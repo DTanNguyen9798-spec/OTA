@@ -1,0 +1,36 @@
+# OTA – App đặt phòng theo giờ
+
+Nền tảng đặt phòng theo giờ cho khách sạn (ra mắt TP.HCM, mô hình love hotel; khách 18–45 tuổi, dùng di động).
+Nguyên tắc: **chi phí thấp**, **riêng tư cho khách**, **lễ tân nhận đơn trong vài giây**.
+Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "Kiến trúc hệ thống app đặt phòng theo giờ (v0.1)" và "App đặt phòng trực tiếp mang tên khách sạn". Các mục `[H#]` trong tài liệu là câu hỏi mở: **không tự đặt giả định**, hỏi chủ dự án.
+
+## Cấu trúc
+- `backend/` NestJS 12, TypeScript, ESM (modular monolith). Chi tiết framework: `backend/AGENTS.md`.
+- `apps/customer_app/` Flutter, app Khách. `apps/partner_app/` Flutter, app Đối tác/lễ tân. (chưa tạo, xem `apps/README.md`)
+- `admin_web/` web quản trị (chờ chốt H1).
+- `infra/` Docker Compose: PostgreSQL 16 + PostGIS, Redis 7, MongoDB (tuỳ chọn, `--profile mongo`).
+
+## Lệnh thường dùng (PowerShell, Windows)
+- Database: `cd infra; docker compose up -d`
+- Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`)
+- Test: `cd backend; npm test`. Build: `npm run build`. Lint: `npm run lint`.
+- Mật khẩu dev nằm trong `infra/.env` và `backend/.env` (đã gitignore). Không đọc, không in, không commit.
+
+## Quy ước kỹ thuật
+- Backend ESM: import tương đối **phải kết thúc bằng `.js`**; test dùng Vitest (`vi.fn()`, không phải `jest`).
+- Tiền và tồn phòng chỉ ghi vào **PostgreSQL** (nguồn sự thật). Redis chỉ là cache/khoá giữ chỗ, mất được. Mongo không bắt buộc ở MVP.
+- Tồn phòng theo block 30 phút (bảng `room_availability`); giữ chỗ 10 phút. Giữ chỗ phải trong **một transaction** `UPDATE ... WHERE booked+held+blocked < total_rooms`, ràng buộc CHECK chống đặt trùng.
+- Sau commit ghi sự kiện vào **outbox**, worker mới đẩy sang Redis/Notification.
+- Thông báo cho lễ tân: WebSocket + FCM song song, SMS/Zalo chỉ khi đơn chưa được nhận sau 60 giây.
+- **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; trường nhạy cảm mã hoá cấp trường; không lưu lịch sử vị trí người dùng. Khách sạn chỉ thấy mã đơn, mã check-in, biệt danh.
+- Thanh toán: tiền về thẳng tài khoản từng khách sạn, mình không giữ tiền.
+
+## Làm việc với Claude (tiết kiệm quota)
+- Mỗi module/việc một phiên; xong thì `/clear` hoặc mở phiên mới.
+- Mặc định **Sonnet 5.5**. Dùng **Opus 5.5** cho: Booking & Inventory (chống đặt trùng), thanh toán/hoàn tiền, đặt ẩn danh/mã hoá, lỗi khó đã thử 2 lần. **Haiku 5.5** cho việc vặt (đổi tên, dịch chuỗi, README).
+- Hỏi rõ file/mục tiêu thay vì để Claude quét cả dự án. Không đọc `node_modules`, `build`, `.dart_tool`, file lock (đã chặn trong `.claude/settings.json`).
+- Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào việc.
+
+## Chưa làm / lưu ý
+- Máy dev Windows: **không build được iOS** (cần Mac hoặc Codemagic). Cài Flutter/Android SDK ở ổ D (ổ C gần đầy).
+- Git: nhánh `main`, remote `origin` trên GitHub (repo private). Commit message tiếng Việt không dấu, ngắn.

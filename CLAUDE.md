@@ -27,7 +27,12 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 
 ## Làm việc với Claude (tiết kiệm quota)
 - Mỗi module/việc một phiên; xong thì `/clear` hoặc mở phiên mới.
-- Mặc định **Sonnet 5.5**. Dùng **Opus 5.5** cho: Booking & Inventory (chống đặt trùng), thanh toán/hoàn tiền, đặt ẩn danh/mã hoá, lỗi khó đã thử 2 lần. **Haiku 5.5** cho việc vặt (đổi tên, dịch chuỗi, README).
+- Mặc định **Sonnet 5.5**.
+- **Opus 5.5** cho: Booking & Inventory (chống đặt trùng, giữ chỗ), thanh toán/hoàn tiền/đối soát, bảo mật và riêng tư (mã hoá, ẩn danh, phân quyền), thiết kế kiến trúc mới, lỗi khó Sonnet đã thử 2 lần, review code trước khi merge vào `main`.
+- **Haiku 5.5** cho việc cơ học: đổi tên, sửa định dạng, dịch chuỗi giao diện, README, tìm hàm/chuỗi, sinh dữ liệu mẫu. Không dùng Haiku cho logic đặt phòng, thanh toán, bảo mật.
+- **Fable 5.2:** gần như không dùng ở MVP; chỉ khi Opus đã thử mà không ra lời giải.
+- Claude **chỉ nhắc đổi model** khi: việc thuộc nhóm Opus mà phiên đang dùng Sonnet/Haiku; việc cơ học, nhiều file mà phiên đang dùng Opus; việc thiết kế lớn mà đang ở Sonnet. Ngoài ra không nhắc.
+- Không tự đổi model được. Người dùng tự đổi bằng `/model` hoặc ô chọn model trong app.
 - Hỏi rõ file/mục tiêu thay vì để Claude quét cả dự án. Không đọc `node_modules`, `build`, `.dart_tool`, file lock (đã chặn trong `.claude/settings.json`).
 - Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào việc.
 

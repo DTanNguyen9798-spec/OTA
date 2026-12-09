@@ -1,0 +1,28 @@
+# Node / NestJS
+node_modules/
+dist/
+coverage/
+*.log
+
+# Env & secrets
+.env
+!.env.example
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+.idea/
+**/android/local.properties
+**/android/key.properties
+**/ios/Pods/
+google-services.json
+GoogleService-Info.plist
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

@@ -1,6 +1,6 @@
 # Ứng dụng di động (Flutter)
 
-Chưa tạo vì máy chưa cài Flutter. Sau khi cài Flutter và chạy `flutter doctor` không còn lỗi, mở PowerShell tại thư mục `D:\Code\OTA\apps` và chạy:
+Đã tạo `customer_app` và `partner_app` (khung mặc định của Flutter). Lệnh tạo dùng để tham khảo, không cần chạy lại:
 
 ```powershell
 flutter create --org vn.ota --project-name customer_app --platforms android,ios customer_app

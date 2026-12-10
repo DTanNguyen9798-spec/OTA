@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/node_modules/**)",
+      "Read(**/dist/**)",
+      "Read(**/build/**)",
+      "Read(**/coverage/**)",
+      "Read(**/.dart_tool/**)",
+      "Read(**/.gradle/**)",
+      "Read(**/Pods/**)",
+      "Read(**/.next/**)",
+      "Read(**/package-lock.json)",
+      "Read(**/pubspec.lock)",
+      "Read(**/*.log)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/google-services.json)",
+      "Read(**/GoogleService-Info.plist)"
+    ]
+  }
+}

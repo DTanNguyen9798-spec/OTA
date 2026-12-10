@@ -26,3 +26,6 @@ GoogleService-Info.plist
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# Build info cua TypeScript
+*.tsbuildinfo

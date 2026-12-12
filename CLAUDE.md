@@ -10,9 +10,13 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - `admin_web/` web quản trị (chờ chốt H1).
 - `infra/` Docker Compose: PostgreSQL 16 + PostGIS, Redis 7, MongoDB (tuỳ chọn, `--profile mongo`).
 
+- `docs/nghiep-vu-khach-san.md` quy tắc vận hành thật của khách sạn (phòng, tiền, đối soát, lưu trú, hoá đơn). **Đọc trước khi làm module quản trị khách sạn.**
+
 ## Lệnh thường dùng (PowerShell, Windows)
 - Database: `cd infra; docker compose up -d`
 - Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`)
+- Schema: migration SQL ở `backend/db/migrations/`. `npm run db:migrate`, `npm run db:rollback`, `npm run db:seed` (18 phòng mẫu). Không sửa migration đã chạy, thêm file mới.
+- Test database: `cd backend; npm run test:e2e` (cần Docker đang chạy, tự tạo và xoá database tạm).
 - Test: `cd backend; npm test`. Build: `npm run build`. Lint: `npm run lint`.
 - Mật khẩu dev nằm trong `infra/.env` và `backend/.env` (đã gitignore). Không đọc, không in, không commit.
 

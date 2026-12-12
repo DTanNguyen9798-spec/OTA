@@ -1,0 +1,148 @@
+# Nghiệp vụ khách sạn (rút từ workbook vận hành đang dùng)
+
+Nguồn: Google Sheet vận hành của chủ dự án, đọc ngày 12/12/2026. Tài liệu này **không chứa dữ liệu khách**.
+Ký hiệu: **[Có]** = thấy trong dữ liệu/công thức. **[Suy ra]** = suy luận, cần xác nhận. **[Đề xuất]** = thiết kế cho app mới, chưa duyệt.
+
+## 1. Phòng và loại lưu trú [Có]
+
+18 phòng, 6 tầng × 3 phòng. Sức chứa theo hạng khớp với công thức đếm phòng trống:
+
+| Hạng | Số phòng | Phòng |
+|---|---|---|
+| STANDARD | 6 | 102, 202, 302, 402, 502, 602 |
+| DELUXE | 7 | 101, 103, 201, 203, 301, 303, 401 |
+| LUXURY | 5 | 403, 501, 503, 601, 603 |
+
+| Loại | Vào mặc định | Ra mặc định |
+|---|---|---|
+| Hour | Giờ nhập | Giờ nhập; nếu trống, tạm giữ 6 giờ |
+| Night | 22:00 | 12:00 hôm sau |
+| Day | 14:00 | 12:00 hôm sau (có thể nhiều ngày) |
+
+- Giờ ra nhỏ hơn hoặc bằng giờ vào thì hiểu là hôm sau.
+- Phòng trống = sức chứa của hạng − **số phòng bận cao nhất tại một thời điểm** trong khung giờ. Cancelled và No-show không tính.
+- Booking nhiều phòng đang nằm trong ghi chú ("2 phòng standard + 1 phòng deluxe") hoặc ô phòng ("202,302"), rồi được dò bằng regex.
+- Có cảnh báo "Full Day": booking loại Day đã lấp hết hạng trong khi ngày đó vẫn có khách Hour/Night.
+
+## 2. Vòng đời booking
+
+Trạng thái hiện có: `Checked in`, `Cancelled`, `No-show`, hoặc trống (chưa chốt).
+
+Nguồn: Zalo, G2J, EZ Agoda, EZ Booking, EZ Trip, EZ Tiket, Facebook, Other, KYNP. Nhóm `EZ` đi qua EZCloud.
+
+1. Lễ tân tạo/sửa booking ở **khung nhập duy nhất**. Gõ CCCD/hộ chiếu, điện thoại hoặc nick để tra khách cũ.
+2. Khách đến: chốt `Checked in`, ghi giờ nhận phòng thực tế và mã lượt check-in.
+3. Booking quá hạn chưa chốt vào danh sách "BOOKING CHƯA CHỐT", tự kiểm tra lúc 06h, 12h, 18h, 24h.
+4. Có tiền chuyển khoản thì vào hàng chờ duyệt. Có người lưu trú thì vào hàng chờ khai lưu trú. Đủ điều kiện thì vào hàng chờ xuất hoá đơn.
+
+**Trạng thái đang bị dùng chồng nghĩa [Có]:** booking G2J khách huỷ nhưng không được hoàn tiền vẫn ghi `Checked in` kèm cờ riêng, vì khách sạn vẫn có doanh thu.
+**[Đề xuất]** Tách ba trục độc lập:
+- Lưu trú: `pending → confirmed → checked_in → checked_out`, hoặc `cancelled`, `no_show`.
+- Thanh toán: chưa thu, thu một phần, đã thu, lệch, đã hoàn, **giữ tiền huỷ**.
+- Nguồn tiền: khách sạn thu hay kênh thu hộ.
+
+## 3. Tiền
+
+Sheet ghi theo **nghìn đồng**; hoá đơn và nhật ký ghi theo đồng. [Đề xuất] App lưu số nguyên VND ở mọi nơi.
+
+| Cột | Nghĩa |
+|---|---|
+| BANKING | Chuyển khoản, khách sạn thu |
+| CASH | Tiền mặt, khách sạn thu |
+| DEBT | Công nợ: kênh thu hộ, trả lại sau |
+
+Một booking có thể có nhiều hình thức cùng lúc.
+
+### Duyệt chuyển khoản [Có]
+- Áp dụng cho booking có tiền chuyển khoản, theo dõi từ 16/11/2026.
+- Người duyệt nhập **thực nhận**. Kết quả: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`, `Không nhận tiền – Đã hủy booking`.
+- Lễ tân sửa số tiền sau khi đã duyệt thì booking về `Chờ duyệt lại`.
+- Nhật ký chỉ thêm, có mã yêu cầu để bấm hai lần không ghi trùng. Duyệt hàng loạt được.
+
+### Đối soát G2J [Có]
+- Hai kỳ mỗi tháng: ngày 01–15 và 16–cuối tháng, **theo ngày check-out**.
+- Hoa hồng = 16,2% × (DEBT + BANKING + CASH), **làm tròn từng booking rồi mới cộng**.
+- Phí dịch vụ (thường 3.000đ/booking) chỉ tính khi khách trả tiền tại khách sạn.
+- Công nợ ròng = DEBT − hoa hồng − phí dịch vụ.
+
+### Đối soát EZCloud [Có]
+- Công nợ ròng = DEBT − 8% × tổng tiền − 800.000đ. Ý nghĩa của 8% và 800.000đ **cần xác nhận**.
+- Tổng theo kênh lọc theo ngày ghi nhận, nhưng công nợ ròng lọc theo ngày check-out. Hai số có thể lệch ở booking vắt qua tháng.
+
+[Đề xuất] Tỷ lệ, phí, kỳ và mốc ngày là **cấu hình theo kênh, có ngày hiệu lực**. Không viết cứng trong code.
+
+## 4. Hoá đơn [Có]
+- Trước thuế = tiền phòng / 1,08.
+- Cột `TAX` trong DATA thực chất là **giá trị đưa lên hoá đơn**, không phải tiền thuế. Đầu 07/2026 có dòng ghi trước thuế, về sau ghi sau thuế. Cần chuẩn hoá khi nhập dữ liệu cũ.
+- Hoá đơn sinh theo sự kiện: `ARRIVAL` (khách đến) hoặc `PAYMENT` (nhận tiền). Trạng thái: `pending`, `issued`, `needs_review`.
+- Chụp lại thông tin khi xuất. Sau đó người mua hoặc số tiền thay đổi thì chuyển `needs_review`, không sửa hoá đơn cũ.
+- MST chỉ dùng cho hoá đơn, tách khỏi CCCD.
+
+[Đề xuất] Mọi khoản thu đều có trạng thái hoá đơn rõ ràng. Quy tắc xuất phải do kế toán xác nhận.
+
+## 5. Khai báo lưu trú [Có]
+- Khai **theo từng người**, không theo booking. Một booking có nhiều người, mỗi người gắn một phòng.
+- Hồ sơ: họ tên, ngày sinh, giới tính, loại và số giấy tờ, quốc tịch, địa chỉ, điện thoại, giờ vào/ra, phòng.
+- Trạng thái: `CHƯA KHAI`, `ĐÃ KHAI`, `ĐÃ KHAI — HỒ SƠ ĐÃ CẬP NHẬT`. Có danh sách trường còn thiếu.
+- Lưu bản chụp và hash lúc khai. Hồ sơ đổi sau đó thì tạo **lần khai** mới.
+
+**Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` ghi khách sạn chỉ thấy mã đơn, mã check-in và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
+[Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
+
+## 6. Nhân sự và việc khác [Có]
+- Chấm công theo ngày trong tháng, có lưu bảng công cũ.
+- Danh sách tặng quà cho khách.
+- Công thức VAT tham chiếu sheet `CHI` (chi phí), nhưng sheet này **không có trong workbook**.
+
+## 7. Điểm đau app phải giải quyết
+1. **Giới hạn dòng:** DATA đặt trong vùng 2.080 dòng, dòng cuối đã dùng là 2.079.
+2. **Chồng giờ:** 63 cặp lượt ở cùng phòng bị chồng giờ, sau khi đã loại đơn huỷ giữ tiền. Chưa rõ là đặt trùng thật hay ghi sai phòng/giờ.
+3. **Dùng chung tài khoản:** gần như mọi thao tác nằm ở hai tài khoản, không biết nhân viên nào làm.
+4. **Nhập muộn:** khoảng 18% booking từ tháng 10 được tạo sau giờ vào dự kiến. Nửa số booking được nhập trước giờ vào chưa tới 2 giờ.
+5. **Dữ liệu tự do:** phòng, mã đơn, ghi chú gõ tay. Một booking nhiều phòng không có cấu trúc.
+6. **Sao lưu thủ công:** phần lớn sheet là bản sao lưu ẩn, chứa lại toàn bộ thông tin khách.
+
+## 8. Mô hình dữ liệu [Đề xuất]
+
+| Bảng | Vai trò |
+|---|---|
+| `room_types`, `rooms` | Hạng và phòng |
+| `bookings` | Nguồn, mã đơn kênh, trạng thái lưu trú; duy nhất theo (khách sạn, kênh, mã đơn) |
+| `booking_rooms` | Mỗi phòng một dòng: hạng, phòng, giờ vào/ra dự kiến và thực tế |
+| `room_availability` | Tồn theo hạng, block 30 phút |
+| `payments` | Chỉ thêm; sửa bằng bút toán điều chỉnh |
+| `payment_reviews` | Ghi nhận, thực nhận, lệch, người duyệt |
+| `channels`, `channel_terms` | Hoa hồng, phí, kỳ đối soát theo ngày hiệu lực |
+| `settlements`, `settlement_lines` | Kỳ đối soát đã chốt |
+| `guests`, `booking_guests` | Hồ sơ mã hoá, tách khỏi booking |
+| `stay_declarations` | Bản chụp từng lần khai |
+| `invoice_events` | Sự kiện hoá đơn và trạng thái |
+| `expenses` | Chi phí, VAT đầu vào |
+| `staff`, `shifts`, `audit_log` | Đăng nhập riêng, ca làm, nhật ký |
+
+Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`) khi bán, và ràng buộc loại trừ theo **phòng + khoảng giờ** (`btree_gist`, đã bật) khi gán phòng.
+
+**Đã làm (12/12/2026):** `hotels`, `room_types`, `rooms`, `channels`, `bookings`, `booking_rooms` và lớp chống trùng theo phòng. Xem `backend/db/migrations/`.
+- Khoảng chiếm phòng = giờ vào (hoặc giờ đến sớm) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn đang để 0, chờ chốt.
+- Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
+- Trạng thái đã chốt chưa có đường sửa lại, chờ chốt ai được quyền sửa (câu 8).
+
+**Chưa có:** `room_availability`. Booking **chưa gán phòng** hiện chưa bị chặn bán vượt số phòng của hạng.
+
+## 9. Thứ tự làm [Đề xuất]
+1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.
+2. Thanh toán và duyệt chuyển khoản.
+3. Khai lưu trú và hoá đơn.
+4. Đối soát kênh, chi phí, báo cáo.
+5. Đặt phòng trực tiếp và lễ tân AI.
+6. Kết nối OTA.
+
+## 10. Cần chủ dự án trả lời
+1. EZCloud: 8% và 800.000đ là phí gì, tính theo kỳ nào?
+2. Cần bao nhiêu phút dọn giữa hai khách cùng phòng? (72/935 lượt liền nhau cách dưới 15 phút)
+3. Bảng giá chuẩn theo hạng, số giờ, cuối tuần, lễ và phụ thu quá giờ?
+4. Bán giờ có được lấn vào phòng đang chừa cho đêm không? Chừa mấy phòng?
+5. `KYNP` là nguồn gì?
+6. Sheet `CHI` đang nằm ở đâu?
+7. Quy tắc xuất hoá đơn cho khách đặt trực tiếp (kế toán xác nhận)?
+8. Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?

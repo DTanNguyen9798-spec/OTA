@@ -34,6 +34,12 @@ export class DatabaseService implements OnApplicationShutdown {
     for (let attempt = 1; ; attempt++) {
       const client = await this.pool.connect();
       let broken = false;
+      // Pool chỉ nghe lỗi của kết nối rảnh. Kết nối đang dùng mà đứt, thiếu listener
+      // này thì tiến trình sập; câu truy vấn đang chạy vẫn tự báo lỗi như thường.
+      const onError = () => {
+        broken = true;
+      };
+      client.on('error', onError);
       try {
         await client.query('BEGIN');
         const result = await work(client);
@@ -47,6 +53,7 @@ export class DatabaseService implements OnApplicationShutdown {
           error instanceof pg.DatabaseError && RETRYABLE.has(error.code ?? '');
         if (!retryable || attempt === MAX_ATTEMPTS) throw error;
       } finally {
+        client.off('error', onError);
         client.release(broken);
       }
     }

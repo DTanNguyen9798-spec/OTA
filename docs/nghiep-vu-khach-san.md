@@ -123,13 +123,16 @@ Một booking có thể có nhiều hình thức cùng lúc.
 Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`) khi bán, và ràng buộc loại trừ theo **phòng + khoảng giờ** (`btree_gist`, đã bật) khi gán phòng.
 
 **Đã làm (12/12/2026):** `hotels`, `room_types`, `rooms`, `channels`, `bookings`, `booking_rooms` và lớp chống trùng theo phòng. Xem `backend/db/migrations/`.
-- Khoảng chiếm phòng = giờ vào (hoặc giờ đến sớm) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn đang để 0, chờ chốt.
+- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn đang để 0, chờ chốt.
+- Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
+- Biệt danh không được chứa số điện thoại, database từ chối.
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
 - Trạng thái đã chốt chưa có đường sửa lại, chờ chốt ai được quyền sửa (câu 8).
 
 **Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
 - Số đếm do trigger cập nhật cùng transaction với `booking_rooms`. Code **không tự cộng trừ** `booked`/`held`.
-- Giờ lẻ chiếm trọn block: 14:10–16:05 tính là 14:00–16:30.
+- Giờ lẻ chiếm trọn block: 14:10–16:05 tính là 14:00–16:30. Hai lượt nối nhau trong cùng một phòng thật chỉ tính là một phòng bận (`room_block_usage`).
+- Code đổi trạng thái lượt ở phải khoá dòng `bookings` trước, rồi mới sửa `booking_rooms`, để tránh deadlock.
 - Khách được nâng hạng thì tính vào hạng của phòng thật.
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
 - Cột `blocked` dành cho phòng bảo trì và phòng chừa khách đêm, chưa dùng vì chờ chốt câu 4.

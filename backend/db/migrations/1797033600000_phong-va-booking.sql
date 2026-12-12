@@ -68,7 +68,9 @@ CREATE TABLE bookings (
   channel_code text NOT NULL REFERENCES channels (code),
   -- Mã đơn do kênh cấp. Nick Zalo/Facebook để ở guest_nickname, không để ở đây.
   external_code text CHECK (btrim(external_code) <> ''),
-  guest_nickname text,
+  -- Chặn dán số điện thoại vào biệt danh.
+  guest_nickname text
+    CONSTRAINT bookings_nickname_no_phone CHECK (guest_nickname !~ '([0-9][ .-]?){9,}'),
   status text NOT NULL DEFAULT 'confirmed'
     CHECK (status IN ('held', 'confirmed', 'cancelled', 'expired')),
   hold_expires_at timestamptz,
@@ -94,6 +96,8 @@ CREATE TABLE booking_rooms (
   -- Hạng đã bán. Phòng thực tế có thể khác hạng khi khách được nâng hạng.
   room_type_id uuid NOT NULL,
   room_id uuid,
+  -- Khách chuyển phòng giữa chừng: lượt cũ đóng lại, lượt mới trỏ về lượt cũ.
+  moved_from_id uuid REFERENCES booking_rooms (id),
   stay_type text NOT NULL CHECK (stay_type IN ('hour', 'night', 'day')),
   status text NOT NULL DEFAULT 'reserved'
     CHECK (status IN ('reserved', 'checked_in', 'checked_out', 'cancelled', 'no_show')),
@@ -114,6 +118,10 @@ CREATE TABLE booking_rooms (
   FOREIGN KEY (room_id, hotel_id) REFERENCES rooms (id, hotel_id),
 
   CHECK (ends_at > starts_at),
+  -- Chặn gõ nhầm năm. 366 ngày là trần kỹ thuật, không phải quy định của khách sạn.
+  CONSTRAINT booking_rooms_max_length CHECK (
+    isfinite(starts_at) AND isfinite(ends_at) AND ends_at <= starts_at + interval '366 days'
+  ),
   CHECK (checked_out_at >= checked_in_at),
   CONSTRAINT booking_rooms_stay_fields CHECK (
     CASE status
@@ -208,6 +216,13 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'booking_rooms_fixed_booking';
   END IF;
 
+  -- Đổi thẳng room_id sẽ xoá dấu vết phòng cũ. Chuyển phòng là mở lượt mới.
+  IF TG_OP = 'UPDATE' AND OLD.status IN ('checked_in', 'checked_out')
+    AND NEW.room_id IS DISTINCT FROM OLD.room_id THEN
+    RAISE EXCEPTION 'luot o: khach da nhan phong, hay dung chuyen phong'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'booking_rooms_fixed_room';
+  END IF;
+
   IF TG_OP = 'INSERT' AND NEW.status <> 'reserved' THEN
     RAISE EXCEPTION 'luot o: phai bat dau tu reserved, khong phai %', NEW.status
       USING ERRCODE = 'check_violation', CONSTRAINT = 'booking_rooms_status_transition';
@@ -236,14 +251,14 @@ BEGIN
     SELECT cleaning_minutes INTO NEW.cleaning_minutes FROM hotels WHERE id = NEW.hotel_id;
   END IF;
 
-  -- Đến sớm: chiếm phòng từ lúc đến. Ra sớm: nhả phòng sớm.
+  -- Đã nhận phòng thì tính từ giờ đến thật, dù sớm hay muộn. Ra sớm: nhả phòng sớm.
   -- Ra muộn: không kéo dài khoảng chiếm, để việc trả phòng luôn ghi nhận được.
   -- Muốn ở thêm thì dời ends_at; khi đó ràng buộc chống trùng sẽ kiểm tra lại.
   IF NEW.ends_at > NEW.starts_at THEN
     NEW.occupied := tstzrange(
-      LEAST(NEW.starts_at, NEW.checked_in_at),
+      COALESCE(NEW.checked_in_at, NEW.starts_at),
       GREATEST(
-        LEAST(NEW.starts_at, NEW.checked_in_at),
+        COALESCE(NEW.checked_in_at, NEW.starts_at),
         LEAST(NEW.ends_at, NEW.checked_out_at)
       ) + make_interval(mins => NEW.cleaning_minutes),
       '[)'

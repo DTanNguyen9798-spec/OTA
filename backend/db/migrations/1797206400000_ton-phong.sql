@@ -17,10 +17,21 @@ CREATE TABLE room_availability (
   CONSTRAINT room_availability_capacity CHECK (booked + held + blocked <= total_rooms)
 );
 
--- Phần mỗi lượt ở đang chiếm trong room_availability, để trừ lại đúng bằng lúc cộng.
+-- Phòng thật nào bận ở block nào. Hai lượt nối nhau trong một phòng có thể cùng chạm một
+-- block (ra 16:10, vào 16:15) nhưng vẫn chỉ là MỘT phòng bận, nên phải đếm theo phòng.
+CREATE TABLE room_block_usage (
+  room_id uuid NOT NULL REFERENCES rooms (id),
+  block_start timestamptz NOT NULL,
+  -- Hạng lúc bắt đầu bận: phòng đổi hạng về sau không làm dịch số đếm cũ.
+  room_type_id uuid NOT NULL REFERENCES room_types (id),
+  stays integer NOT NULL CHECK (stays >= 0),
+  PRIMARY KEY (room_id, block_start)
+);
+
+-- Lượt ở đang được đếm vào đâu; NULL = không chiếm phòng.
+-- Đã gán phòng thì luôn là 'booked' và đếm qua room_block_usage.
 ALTER TABLE booking_rooms
-  ADD COLUMN counted_as text CHECK (counted_as IN ('held', 'booked')),
-  ADD COLUMN counted_room_type_id uuid REFERENCES room_types (id);
+  ADD COLUMN counted_as text CHECK (counted_as IN ('held', 'booked'));
 
 -- Khoảng lẻ được nới ra trọn block: 14:10-16:05 chiếm từ block 14:00 đến hết block 16:00.
 CREATE FUNCTION blocks_of(period tstzrange) RETURNS SETOF timestamptz
@@ -36,30 +47,27 @@ $$;
 -- Chạy sau booking_rooms_guard (theo thứ tự tên trigger), khi occupied đã được tính.
 CREATE FUNCTION booking_rooms_set_counted() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  room record;
+  room_is_active boolean;
 BEGIN
   IF NEW.status NOT IN ('reserved', 'checked_in', 'checked_out') THEN
     NEW.counted_as := NULL;
-    NEW.counted_room_type_id := NULL;
     RETURN NEW;
   END IF;
 
-  SELECT CASE status WHEN 'held' THEN 'held' ELSE 'booked' END
-    INTO NEW.counted_as FROM bookings WHERE id = NEW.booking_id;
+  IF NEW.room_id IS NULL THEN
+    SELECT CASE status WHEN 'held' THEN 'held' ELSE 'booked' END
+      INTO NEW.counted_as FROM bookings WHERE id = NEW.booking_id;
+    RETURN NEW;
+  END IF;
 
-  -- Đã gán phòng thì tính vào hạng của phòng thật: khách Standard được nâng lên
-  -- phòng Deluxe thì Deluxe bớt một phòng và Standard có lại một phòng.
-  NEW.counted_room_type_id := NEW.room_type_id;
-  IF NEW.room_id IS NOT NULL THEN
-    SELECT room_type_id, is_active INTO room
+  NEW.counted_as := 'booked';
+  -- Bắt đầu chiếm phòng: gán mới, đổi phòng, hoặc khách no-show quay lại.
+  IF TG_OP = 'INSERT' OR NEW.room_id IS DISTINCT FROM OLD.room_id OR OLD.counted_as IS NULL THEN
+    SELECT is_active INTO room_is_active
       FROM rooms WHERE id = NEW.room_id AND hotel_id = NEW.hotel_id FOR SHARE;
-    IF FOUND THEN
-      IF NOT room.is_active
-        AND (TG_OP = 'INSERT' OR NEW.room_id IS DISTINCT FROM OLD.room_id) THEN
-        RAISE EXCEPTION 'luot o: phong dang ngung hoat dong'
-          USING ERRCODE = 'check_violation', CONSTRAINT = 'booking_rooms_room_active';
-      END IF;
-      NEW.counted_room_type_id := room.room_type_id;
+    IF NOT room_is_active THEN
+      RAISE EXCEPTION 'luot o: phong dang ngung hoat dong'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'booking_rooms_room_active';
     END IF;
   END IF;
   RETURN NEW;
@@ -70,63 +78,98 @@ CREATE TRIGGER booking_rooms_inventory_set BEFORE INSERT OR UPDATE ON booking_ro
 
 CREATE FUNCTION booking_rooms_apply_inventory() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  -- Biến NULL thay cho OLD/NEW không tồn tại ở INSERT/DELETE.
-  before_row booking_rooms;
-  after_row booking_rooms;
+  -- Phần chiếm trước và sau thay đổi. Khoảng rỗng = không chiếm gì.
+  old_period tstzrange := 'empty';
+  new_period tstzrange := 'empty';
+  old_room uuid;
+  new_room uuid;
+  old_type uuid;
+  new_type uuid;
+  old_bucket text;
+  new_bucket text;
+  -- Thay đổi cần cộng vào room_availability, bốn mảng song song.
+  d_type uuid[];
+  d_block timestamptz[];
+  d_bucket text[];
+  d_n integer[];
 BEGIN
-  IF TG_OP <> 'INSERT' THEN before_row := OLD; END IF;
-  IF TG_OP <> 'DELETE' THEN after_row := NEW; END IF;
-
-  IF before_row.counted_as IS NOT DISTINCT FROM after_row.counted_as
-    AND before_row.counted_room_type_id IS NOT DISTINCT FROM after_row.counted_room_type_id
-    AND before_row.occupied IS NOT DISTINCT FROM after_row.occupied THEN
+  IF TG_OP <> 'INSERT' AND OLD.counted_as IS NOT NULL THEN
+    old_period := OLD.occupied; old_room := OLD.room_id;
+    old_type := OLD.room_type_id; old_bucket := OLD.counted_as;
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW.counted_as IS NOT NULL THEN
+    new_period := NEW.occupied; new_room := NEW.room_id;
+    new_type := NEW.room_type_id; new_bucket := NEW.counted_as;
+  END IF;
+  IF (old_period, old_room, old_type, old_bucket)
+    IS NOT DISTINCT FROM (new_period, new_room, new_type, new_bucket) THEN
     RETURN NULL;
+  END IF;
+  -- Đã gán phòng thì hạng của phòng thật mới là hạng bị chiếm (khách được nâng hạng).
+  IF new_room IS NOT NULL THEN
+    SELECT room_type_id INTO new_type FROM rooms WHERE id = new_room;
   END IF;
 
   -- Chặn đổi số phòng của hạng trong lúc đang tạo block mới.
-  PERFORM 1 FROM room_types
-    WHERE id IN (before_row.counted_room_type_id, after_row.counted_room_type_id)
-    ORDER BY id FOR SHARE;
+  PERFORM 1 FROM room_types WHERE id = new_type FOR SHARE;
 
-  IF after_row.counted_as IS NOT NULL THEN
-    INSERT INTO room_availability (room_type_id, block_start, total_rooms)
-    SELECT after_row.counted_room_type_id, b,
-      (SELECT count(*) FROM rooms
-        WHERE room_type_id = after_row.counted_room_type_id AND is_active)
-    FROM blocks_of(after_row.occupied) AS b
+  WITH old_blocks AS (SELECT b FROM blocks_of(old_period) AS b),
+  new_blocks AS (SELECT b FROM blocks_of(new_period) AS b),
+  -- Cùng phòng thì chỉ đụng tới các block khác nhau giữa trước và sau.
+  room_freed AS (
+    UPDATE room_block_usage u SET stays = u.stays - 1
+    WHERE u.room_id = old_room
+      AND u.block_start IN (SELECT b FROM old_blocks)
+      AND NOT (new_room IS NOT DISTINCT FROM old_room
+        AND u.block_start IN (SELECT b FROM new_blocks))
+    RETURNING u.room_type_id, u.block_start, u.stays
+  ),
+  room_taken AS (
+    INSERT INTO room_block_usage AS u (room_id, block_start, room_type_id, stays)
+    SELECT new_room, b, new_type, 1 FROM new_blocks
+    WHERE new_room IS NOT NULL
+      AND NOT (new_room IS NOT DISTINCT FROM old_room AND b IN (SELECT b FROM old_blocks))
     ORDER BY b
-    ON CONFLICT DO NOTHING;
-  END IF;
+    ON CONFLICT (room_id, block_start) DO UPDATE SET stays = u.stays + 1
+    RETURNING u.room_type_id, u.block_start, u.stays
+  ),
+  changes AS (
+    SELECT room_type_id, block_start, 'booked' AS bucket, -1 AS n FROM room_freed WHERE stays = 0
+    UNION ALL
+    SELECT room_type_id, block_start, 'booked', 1 FROM room_taken WHERE stays = 1
+    UNION ALL
+    SELECT old_type, b, old_bucket, -1 FROM old_blocks WHERE old_room IS NULL
+    UNION ALL
+    SELECT new_type, b, new_bucket, 1 FROM new_blocks WHERE new_room IS NULL
+  )
+  SELECT array_agg(room_type_id), array_agg(block_start), array_agg(bucket), array_agg(n)
+    INTO d_type, d_block, d_bucket, d_n FROM changes;
+
+  DELETE FROM room_block_usage WHERE room_id = old_room AND stays = 0;
+
+  INSERT INTO room_availability (room_type_id, block_start, total_rooms)
+  SELECT t, b, (SELECT count(*) FROM rooms r WHERE r.room_type_id = t AND r.is_active)
+  FROM unnest(d_type, d_block, d_n) AS d (t, b, n)
+  WHERE n > 0
+  ORDER BY t, b
+  ON CONFLICT DO NOTHING;
 
   -- Khoá các block theo một thứ tự cố định để hai transaction không chờ vòng nhau.
   PERFORM 1 FROM room_availability
-  WHERE (before_row.counted_as IS NOT NULL
-      AND room_type_id = before_row.counted_room_type_id
-      AND block_start IN (SELECT blocks_of(before_row.occupied)))
-    OR (after_row.counted_as IS NOT NULL
-      AND room_type_id = after_row.counted_room_type_id
-      AND block_start IN (SELECT blocks_of(after_row.occupied)))
+  WHERE (room_type_id, block_start) IN (SELECT * FROM unnest(d_type, d_block))
   ORDER BY room_type_id, block_start
   FOR UPDATE;
 
   UPDATE room_availability a
   SET booked = a.booked + d.booked, held = a.held + d.held
   FROM (
-    SELECT room_type_id, block_start,
+    SELECT t, b,
       COALESCE(sum(n) FILTER (WHERE bucket = 'booked'), 0) AS booked,
       COALESCE(sum(n) FILTER (WHERE bucket = 'held'), 0) AS held
-    FROM (
-      SELECT before_row.counted_room_type_id AS room_type_id, b AS block_start,
-        before_row.counted_as AS bucket, -1 AS n
-      FROM blocks_of(before_row.occupied) AS b WHERE before_row.counted_as IS NOT NULL
-      UNION ALL
-      SELECT after_row.counted_room_type_id, b, after_row.counted_as, 1
-      FROM blocks_of(after_row.occupied) AS b WHERE after_row.counted_as IS NOT NULL
-    ) changes
-    GROUP BY room_type_id, block_start
+    FROM unnest(d_type, d_block, d_bucket, d_n) AS x (t, b, bucket, n)
+    GROUP BY t, b
   ) d
-  WHERE a.room_type_id = d.room_type_id AND a.block_start = d.block_start
-    AND (d.booked <> 0 OR d.held <> 0);
+  WHERE a.room_type_id = d.t AND a.block_start = d.b AND (d.booked <> 0 OR d.held <> 0);
   RETURN NULL;
 END $$;
 
@@ -171,13 +214,16 @@ BEGIN
     WHEN 'DELETE' THEN ARRAY[OLD.room_type_id]
     ELSE ARRAY[OLD.room_type_id, NEW.room_type_id]
   END;
-  PERFORM 1 FROM room_types WHERE id = ANY (type_ids) ORDER BY id FOR UPDATE;
-  -- Giữ nguyên block đã qua: đó là lịch sử.
+  PERFORM 1 FROM room_types WHERE id = ANY (type_ids) ORDER BY id FOR NO KEY UPDATE;
+  -- Giữ nguyên block đã qua: đó là lịch sử. Block đang chạy chỉ tăng, không giảm:
+  -- phòng vừa trả rồi ngừng vẫn đã bận trong block này.
   UPDATE room_availability a
-  SET total_rooms = (
-    SELECT count(*) FROM rooms r WHERE r.room_type_id = a.room_type_id AND r.is_active
-  )
-  WHERE a.room_type_id = ANY (type_ids)
+  SET total_rooms = CASE WHEN a.block_start > now() THEN t.n ELSE GREATEST(a.total_rooms, t.n) END
+  FROM (
+    SELECT rt.id, (SELECT count(*) FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active) AS n
+    FROM room_types rt WHERE rt.id = ANY (type_ids)
+  ) t
+  WHERE a.room_type_id = t.id
     AND a.block_start >= date_bin('30 minutes', now(), 'epoch'::timestamptz);
   RETURN NULL;
 END $$;
@@ -202,5 +248,6 @@ DROP FUNCTION bookings_recount_rooms();
 DROP FUNCTION booking_rooms_apply_inventory();
 DROP FUNCTION booking_rooms_set_counted();
 DROP FUNCTION blocks_of(tstzrange);
-ALTER TABLE booking_rooms DROP COLUMN counted_as, DROP COLUMN counted_room_type_id;
+ALTER TABLE booking_rooms DROP COLUMN counted_as;
+DROP TABLE room_block_usage;
 DROP TABLE room_availability;

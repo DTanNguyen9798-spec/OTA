@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -37,7 +38,15 @@ const CONFLICTS: Record<string, string> = {
   room_availability_capacity: 'Hạng phòng đã hết trong khung giờ này',
   bookings_cancel_after_check_in: 'Khách đã nhận phòng, không thể huỷ booking',
   bookings_status_transition: 'Booking không còn ở trạng thái cho phép',
+  booking_rooms_no_overlap: 'Phòng đã có khách trong khung giờ này',
+  booking_rooms_one_guest_in_room: 'Phòng đang có khách chưa trả',
+  booking_rooms_room_active: 'Phòng đang ngừng hoạt động',
 };
+const BAD_REQUESTS: Record<string, string> = {
+  bookings_nickname_no_phone: 'Biệt danh không được chứa số điện thoại',
+  booking_rooms_max_length: 'Thời gian ở quá dài, hãy kiểm tra lại ngày',
+};
+const FOREIGN_KEY_VIOLATION = '23503';
 
 /**
  * Số phòng trống do trigger trong PostgreSQL giữ đúng; service không tự cộng trừ.
@@ -53,6 +62,7 @@ export class BookingService {
     startsAt: Date,
     endsAt: Date,
   ): Promise<RoomTypeAvailability[]> {
+    this.checkPeriod(startsAt, endsAt);
     await this.releaseExpiredHolds(hotelId);
     return this.db.query<RoomTypeAvailability>(
       // Cộng thêm phút dọn để kết quả khớp với lúc giữ chỗ thật.
@@ -78,7 +88,10 @@ export class BookingService {
     request: HoldRequest,
   ): Promise<{ bookingId: string; holdExpiresAt: Date }> {
     if (request.rooms.length === 0) {
-      throw new ConflictException('Booking phải có ít nhất một phòng');
+      throw new BadRequestException('Booking phải có ít nhất một phòng');
+    }
+    for (const room of request.rooms) {
+      this.checkPeriod(room.startsAt, room.endsAt);
     }
     await this.releaseExpiredHolds(request.hotelId);
 
@@ -89,7 +102,7 @@ export class BookingService {
         a.startsAt.getTime() - b.startsAt.getTime(),
     );
 
-    return this.translateConflicts(() =>
+    return this.translateErrors(() =>
       this.db.transaction(async (tx) => {
         const { rows } = await tx.query<{
           bookingId: string;
@@ -127,7 +140,7 @@ export class BookingService {
 
   /** Gọi lại nhiều lần vẫn an toàn: booking đã xác nhận thì coi như thành công. */
   async confirm(hotelId: string, bookingId: string): Promise<void> {
-    await this.translateConflicts(() =>
+    await this.translateErrors(() =>
       this.db.transaction(async (tx) => {
         const booking = await this.lockBooking(tx, hotelId, bookingId);
         if (booking.status === 'confirmed') return;
@@ -141,7 +154,7 @@ export class BookingService {
 
   /** Huỷ và nhả mọi phòng. Gọi lại nhiều lần vẫn an toàn. */
   async cancel(hotelId: string, bookingId: string): Promise<void> {
-    await this.translateConflicts(() =>
+    await this.translateErrors(() =>
       this.db.transaction(async (tx) => {
         const booking = await this.lockBooking(tx, hotelId, bookingId);
         if (booking.status === 'cancelled' || booking.status === 'expired') {
@@ -152,20 +165,83 @@ export class BookingService {
     );
   }
 
+  /**
+   * Chuyển khách đang ở sang phòng khác: đóng lượt cũ, mở lượt mới từ bây giờ tới
+   * giờ ra đã hẹn. Phòng mới không trống thì khách vẫn ở nguyên phòng cũ.
+   */
+  async moveGuest(
+    hotelId: string,
+    bookingRoomId: string,
+    newRoomId: string,
+  ): Promise<{ bookingRoomId: string }> {
+    return this.translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        const { rows: found } = await tx.query<{ bookingId: string }>(
+          `SELECT booking_id AS "bookingId" FROM booking_rooms WHERE id = $1 AND hotel_id = $2`,
+          [bookingRoomId, hotelId],
+        );
+        if (found.length === 0) {
+          throw new NotFoundException('Không tìm thấy lượt ở');
+        }
+        // Luôn khoá booking trước, lượt ở sau: cùng thứ tự với xác nhận và huỷ.
+        await this.lockBooking(tx, hotelId, found[0].bookingId);
+
+        const { rows: closed } = await tx.query<{ overdue: boolean }>(
+          `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = now()
+           WHERE id = $1 AND status = 'checked_in' AND room_id <> $2
+           RETURNING ends_at <= now() AS overdue`,
+          [bookingRoomId, newRoomId],
+        );
+        if (closed.length === 0) {
+          throw new ConflictException(
+            'Chỉ chuyển được khách đang ở, sang một phòng khác',
+          );
+        }
+        if (closed[0].overdue) {
+          throw new ConflictException(
+            'Khách đã quá giờ ra, hãy gia hạn trước khi chuyển phòng',
+          );
+        }
+
+        const { rows: opened } = await tx.query<{ bookingRoomId: string }>(
+          `INSERT INTO booking_rooms
+             (hotel_id, booking_id, room_type_id, room_id, moved_from_id, stay_type, starts_at, ends_at)
+           SELECT hotel_id, booking_id, room_type_id, $2, id, stay_type, now(), ends_at
+           FROM booking_rooms WHERE id = $1
+           RETURNING id AS "bookingRoomId"`,
+          [bookingRoomId, newRoomId],
+        );
+        await tx.query(
+          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = now() WHERE id = $1`,
+          [opened[0].bookingRoomId],
+        );
+        return opened[0];
+      }),
+    );
+  }
+
   /** Nhả các giữ chỗ quá 10 phút. Trả về số booking đã nhả. */
   async releaseExpiredHolds(hotelId: string): Promise<number> {
     // SKIP LOCKED: booking đang được xác nhận ở nơi khác thì bỏ qua, không chờ.
-    const released = await this.db.query(
-      `UPDATE bookings SET status = 'expired'
+    const { rowCount } = await this.db.transaction((tx) =>
+      tx.query(
+        `UPDATE bookings SET status = 'expired'
        WHERE id IN (
          SELECT id FROM bookings
          WHERE hotel_id = $1 AND status = 'held' AND hold_expires_at <= now()
          FOR UPDATE SKIP LOCKED
-       )
-       RETURNING id`,
-      [hotelId],
+       )`,
+        [hotelId],
+      ),
     );
-    return released.length;
+    return rowCount ?? 0;
+  }
+
+  private checkPeriod(startsAt: Date, endsAt: Date): void {
+    // So sánh với NaN luôn sai, nên ngày không hợp lệ cũng bị chặn ở đây.
+    if (!(endsAt.getTime() > startsAt.getTime())) {
+      throw new BadRequestException('Giờ ra phải sau giờ vào');
+    }
   }
 
   private async lockBooking(
@@ -197,15 +273,26 @@ export class BookingService {
     ]);
   }
 
-  private async translateConflicts<T>(work: () => Promise<T>): Promise<T> {
+  private async translateErrors<T>(work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (error) {
-      const message =
-        error instanceof pg.DatabaseError && error.constraint
-          ? CONFLICTS[error.constraint]
-          : undefined;
-      if (message) throw new ConflictException(message, { cause: error });
+      if (!(error instanceof pg.DatabaseError)) throw error;
+      const constraint = error.constraint ?? '';
+      if (CONFLICTS[constraint]) {
+        throw new ConflictException(CONFLICTS[constraint], { cause: error });
+      }
+      if (BAD_REQUESTS[constraint]) {
+        throw new BadRequestException(BAD_REQUESTS[constraint], {
+          cause: error,
+        });
+      }
+      if (error.code === FOREIGN_KEY_VIOLATION) {
+        throw new BadRequestException(
+          'Khách sạn, kênh, hạng phòng hoặc phòng không tồn tại',
+          { cause: error },
+        );
+      }
       throw error;
     }
   }

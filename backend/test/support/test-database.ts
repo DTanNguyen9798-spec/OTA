@@ -29,7 +29,9 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const pool = new pg.Pool({ connectionString: url.toString() });
   const drop = async () => {
     await pool.end();
-    await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    // Không dùng WITH (FORCE): nó cắt ngang kết nối đang đóng, gây lỗi không ai bắt và
+    // Vitest in cả mật khẩu ra log. PostgreSQL tự chờ tối đa 5 giây cho kết nối đóng hết.
+    await admin.query(`DROP DATABASE IF EXISTS ${name}`);
     await admin.end();
   };
 

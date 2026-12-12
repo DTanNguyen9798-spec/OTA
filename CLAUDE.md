@@ -15,7 +15,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 ## Lệnh thường dùng (PowerShell, Windows)
 - Database: `cd infra; docker compose up -d`
 - Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`)
-- Schema: migration SQL ở `backend/db/migrations/`. `npm run db:migrate`, `npm run db:rollback`, `npm run db:seed` (18 phòng mẫu). Không sửa migration đã chạy, thêm file mới.
+- Schema: migration SQL ở `backend/db/migrations/`. `npm run db:migrate`, `npm run db:rollback`, `npm run db:seed` (18 phòng mẫu). Không sửa migration đã vào `main`, thêm file mới.
 - Test database: `cd backend; npm run test:e2e` (cần Docker đang chạy, tự tạo và xoá database tạm).
 - Test: `cd backend; npm test`. Build: `npm run build`. Lint: `npm run lint`.
 - Mật khẩu dev nằm trong `infra/.env` và `backend/.env` (đã gitignore). Không đọc, không in, không commit.

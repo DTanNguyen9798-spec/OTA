@@ -1,0 +1,75 @@
+name: Backend
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'infra/db-init/**'
+      - 'infra/docker-compose.yml'
+      - '.github/workflows/backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'infra/db-init/**'
+      - 'infra/docker-compose.yml'
+      - '.github/workflows/backend.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        # Cùng image với infra/docker-compose.yml
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: ota
+          POSTGRES_USER: ota
+          # Chỉ dùng cho database tạm trong CI, không phải mật khẩu thật.
+          POSTGRES_PASSWORD: ci-only-password
+          TZ: Asia/Ho_Chi_Minh
+        ports:
+          - 5432:5432
+        # -h 127.0.0.1: chờ server chính, không nhận nhầm server tạm lúc initdb.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ota -d ota"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgres://ota:ci-only-password@127.0.0.1:5432/ota
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Service container khởi động trước checkout nên không mount được db-init.
+      - name: Cài extension PostgreSQL
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ../infra/db-init/01-extensions.sql
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:e2e

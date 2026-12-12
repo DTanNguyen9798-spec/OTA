@@ -1,19 +1,10 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { runner } from 'node-pg-migrate';
 import pg from 'pg';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
-// Chạy trên PostgreSQL thật, trong một database tạm được tạo rồi xoá sau khi test.
-const root = join(import.meta.dirname, '..');
-if (!process.env.DATABASE_URL && existsSync(join(root, '.env'))) {
-  process.loadEnvFile(join(root, '.env'));
-}
-
-const dbName = `ota_test_${process.pid}_${Date.now()}`;
 const HOTEL = '00000000-0000-4000-8000-00000000000a';
 const OTHER_HOTEL = '00000000-0000-4000-8000-00000000000b';
 
-let admin: pg.Client;
+let database: TestDatabase;
 let pool: pg.Pool;
 let typeId: string;
 let room101: string;
@@ -83,35 +74,11 @@ const setBooking = (id: string, status: string) =>
 const OVERLAP = { code: '23P01', constraint: 'booking_rooms_no_overlap' };
 
 beforeAll(async () => {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error('Thieu DATABASE_URL');
-  admin = new pg.Client({ connectionString: url });
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${dbName}`);
-
-  const testUrl = new URL(url);
-  testUrl.pathname = `/${dbName}`;
-  const migrate = (direction: 'up' | 'down') =>
-    runner({
-      databaseUrl: testUrl.toString(),
-      dir: join(root, 'db', 'migrations'),
-      migrationsTable: 'pgmigrations',
-      direction,
-      count: Infinity,
-      log: () => {},
-    });
-  // up -> down -> up: kiểm tra luôn phần Down Migration.
-  await migrate('up');
-  await migrate('down');
-  await migrate('up');
-  pool = new pg.Pool({ connectionString: testUrl.toString() });
+  database = await createTestDatabase();
+  pool = database.pool;
 }, 60_000);
 
-afterAll(async () => {
-  await pool?.end();
-  await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
-  await admin?.end();
-});
+afterAll(() => database?.drop());
 
 beforeEach(async () => {
   await pool.query('TRUNCATE hotels CASCADE');

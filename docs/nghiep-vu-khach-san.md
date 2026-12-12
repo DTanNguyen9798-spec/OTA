@@ -127,7 +127,14 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
 - Trạng thái đã chốt chưa có đường sửa lại, chờ chốt ai được quyền sửa (câu 8).
 
-**Chưa có:** `room_availability`. Booking **chưa gán phòng** hiện chưa bị chặn bán vượt số phòng của hạng.
+**Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
+- Số đếm do trigger cập nhật cùng transaction với `booking_rooms`. Code **không tự cộng trừ** `booked`/`held`.
+- Giờ lẻ chiếm trọn block: 14:10–16:05 tính là 14:00–16:30.
+- Khách được nâng hạng thì tính vào hạng của phòng thật.
+- Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
+- Cột `blocked` dành cho phòng bảo trì và phòng chừa khách đêm, chưa dùng vì chờ chốt câu 4.
+
+**Chưa có:** API HTTP (chờ phân quyền nhân viên), outbox và thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

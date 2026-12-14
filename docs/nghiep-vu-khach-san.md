@@ -140,7 +140,12 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
 - Cột `blocked` dành cho phòng bảo trì và phòng chừa khách đêm, chưa dùng vì chờ chốt câu 4.
 
-**Chưa có:** API HTTP (chờ phân quyền nhân viên), outbox và thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
+- `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
+- Giờ gửi lên phải kèm múi giờ. Giữ chỗ, xác nhận, huỷ và chuyển phòng đều ghi nhật ký; bấm lại mà không đổi gì thì không ghi. Giữ chỗ tự hết hạn cũng không ghi.
+- Huỷ chưa bắt ghi lý do. Khách vãng lai tạm dùng kênh `other`.
+
+**Chưa có:** API nhận phòng, trả phòng, gia hạn, danh sách booking và phòng, mã đơn của kênh; outbox và thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

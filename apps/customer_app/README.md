@@ -1,17 +1,19 @@
-# customer_app
+# customer_app (Ngơi)
 
-A new Flutter project.
+App Khách: tìm và đặt phòng theo giờ. Bản này dùng dữ liệu mẫu, không gọi mạng.
 
-## Getting Started
+## Cấu trúc
+- `lib/domain/`: model, quy tắc khung giờ (`stay_window.dart`), kiểm biệt danh, lỗi.
+- `lib/data/`: `BookingRepository` (interface) và `FakeBookingRepository` (bản giả trong bộ nhớ).
+  Sau này nối API chỉ cần thêm bản cài đặt mới và đổi chỗ khởi tạo trong `main.dart`.
+- `lib/core/clock.dart`: đồng hồ đưa từ ngoài vào, test điều khiển được thời gian.
+- `lib/screens/`, `lib/ui/`: màn hình, theme, widget dùng chung.
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Chạy và kiểm tra
+```
+flutter run
+dart format lib test
+flutter analyze
+flutter test
+```
+Test dùng màn hình 360 px, chữ 1.3 lần để bắt lỗi tràn chữ.

@@ -13,16 +13,16 @@ Monorepo cho MVP. Kiến trúc: xem tài liệu "Kiến trúc hệ thống app �
 
 ## Chạy lần đầu
 
-1. Bật Docker Desktop, rồi chạy database (lệnh `copy` tạo `infra/.env`; đặt mật khẩu trong đó trước khi chạy):
+1. Bật Docker Desktop, rồi chạy database (lệnh `copy` tạo `infra/.env` với mật khẩu mẫu; muốn đổi thì sửa file đó trước lần `up` đầu tiên). Mỗi bước dưới đây bắt đầu từ thư mục gốc:
    ```powershell
    cd infra; copy .env.example .env; docker compose up -d
    ```
-2. Chạy backend (mật khẩu trong `DATABASE_URL` của `backend/.env` phải khớp `infra/.env`):
+2. Mở terminal mới ở thư mục gốc, chạy backend (mật khẩu trong `DATABASE_URL` của `backend/.env` phải khớp `infra/.env`):
    ```powershell
    cd backend; copy .env.example .env; npm install; npm run db:migrate; npm run db:seed; npm run start:dev
    ```
    Kiểm tra: mở http://localhost:3000/health
-3. Tạo tài khoản chủ khách sạn để đăng nhập app Lễ tân (khách sạn mẫu có mã `MAU`):
+3. Tạo tài khoản chủ khách sạn để đăng nhập app Lễ tân (khách sạn mẫu có mã `MAU`), trong một terminal khác ở thư mục gốc:
    ```powershell
    cd backend; npm run staff:owner MAU <mã nhân viên> "<tên>"
    ```

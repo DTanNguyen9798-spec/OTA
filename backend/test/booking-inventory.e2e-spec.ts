@@ -541,8 +541,23 @@ describe('dữ liệu nhập sai', () => {
   it('không cho số điện thoại vào biệt danh', async () => {
     const withNickname = (guestNickname: string) =>
       bookings.hold({ ...request('14:00', '16:00'), guestNickname });
-    await expect(withNickname('Khach, 0900 000 000')).rejects.toThrow(
-      BadRequestException,
+    for (const phone of [
+      '0900 000 000',
+      '0900  000  000',
+      '0900/000/000',
+      '0900_000_000',
+      '+84 (90) 000 0000',
+      '900000000',
+      '0900 goi minh 000 000',
+    ]) {
+      await expect(withNickname('Khach, ' + phone), phone).rejects.toThrow(
+        BadRequestException,
+      );
+    }
+    // Ngày sinh không phải số điện thoại.
+    await bookings.cancel(
+      HOTEL,
+      (await withNickname('Meo 01/01/1998')).bookingId,
     );
     // Lỗi trả về cũng không được mang theo số vừa gõ.
     const error = await withNickname('Khach 0900 000 000').catch(

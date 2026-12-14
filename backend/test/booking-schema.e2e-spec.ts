@@ -81,7 +81,7 @@ beforeAll(async () => {
 afterAll(() => database?.drop());
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE hotels CASCADE');
+  await database.clear();
   await pool.query(
     `INSERT INTO hotels (id, name) VALUES ($1, 'A'), ($2, 'B')`,
     [HOTEL, OTHER_HOTEL],

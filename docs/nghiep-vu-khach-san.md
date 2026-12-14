@@ -177,11 +177,16 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **API cho khách** (app Khách, không đăng nhập; `backend/src/booking/guest.*`):
 - Định danh bằng header `x-device-key`: 32 byte ngẫu nhiên, base64url (chốt 14/12/2026). Máy chủ chỉ lưu bản băm; thiếu hoặc sai dạng trả 401, đơn của mã khác trả 404.
 - `POST /public/holds` `{ hotelId, roomTypeId, stayType, startsAt, endsAt }`, `DELETE /public/holds/:id`, `POST /public/holds/:id/confirm` `{ nickname }`, `GET /public/bookings`, `POST /public/bookings/:id/cancel`.
-- Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`.
+- Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`, `booking_restricted`.
+- **Chặn đặt ảo** (chủ dự án: làm theo mô hình app hiện tại, ưu tiên G2J; Go2Joy khoá tài khoản và có trả trước, mình chưa có thanh toán nên chỉ làm phần khoá): mã máy bị quầy chốt không đến từ **N** đơn trong **D** ngày thì `POST /public/holds` trả `403` (`booking_restricted`), câu báo lịch sự, không nói lý do hay số lần. Code: `backend/src/booking/guest-no-show.ts`.
+  - Mặc định N = 2, D = 90: **số tự chọn, chủ dự án chưa chốt con số**. Chỉnh bằng `GUEST_NO_SHOW_LIMIT` (N, `0` là tắt) và `GUEST_NO_SHOW_DAYS` (D, từ 1 đến 3650); sai dạng thì backend không khởi động.
+  - Đếm đơn từ app của mã máy ở mọi khách sạn, theo giờ hẹn của lượt bị chốt `no_show`. Không tính đơn đã huỷ, đơn nhân viên nhập hay kênh khác. Chốt không đến rồi khách vẫn tới nhận phòng thì không tính. Hết D ngày thì tự mở lại; chưa có cách mở tay ngoài SQL.
+  - Chỉ chặn giữ chỗ mới: chỗ đang giữ gửi lại vẫn nhận lại được, xác nhận được; đơn đã có vẫn xem, huỷ được.
+  - Chỉ hạn chế một phần: xoá app hoặc xoá dữ liệu app là thành máy mới, không còn lịch sử.
 - Giữ chỗ mới chỉ nhận ở khách sạn nhận đặt (cùng điều kiện với tìm phòng, `backend/src/booking/guest-hotel.ts`); không có hoặc không nhận đặt đều trả `404` (`hotel_not_found`). Chỗ đang giữ và đơn đã có không bị ảnh hưởng khi khách sạn thôi nhận đặt: gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó; nhả, xác nhận, huỷ vẫn được.
 - Kênh luôn là `direct`. Khung giờ theo quy tắc nhận khách của từng khách sạn (mục 1, mục 11); "Qua đêm" luôn vào trễ nhất 03:00. "Theo ngày" trên app chỉ một đêm.
 - Mỗi máy một chỗ đang giữ: giữ chỗ khác thì chỗ cũ được nhả. Giữ chỗ giới hạn 20 lần mỗi phút theo IP.
-- Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
+- Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí. Hạn huỷ: chủ dự án chốt 14/12/2026 giữ như hiện tại (huỷ tới hết giờ trả phòng khi chưa nhận phòng).
 - **Mã check-in** 6 chữ số, cấp cho đơn từ app **lúc xác nhận** (giữ chỗ chưa có mã); quầy thấy ở `checkinCode` trong `GET /bookings`. Duy nhất trong các đơn `confirmed` của khách sạn: đơn huỷ vẫn hiện mã cũ nhưng mã có thể cấp lại, nên tìm theo mã phải bỏ qua đơn đã huỷ. Đơn đã trả phòng hoặc không đến vẫn giữ mã. Thử 20 lượt không ra mã trống thì trả `503` (`checkin_code_unavailable`), chỗ vẫn giữ, gọi lại được.
 - Đơn khách đang giữ chỗ trên app thì chỉ khách xác nhận được: quầy gọi `POST /bookings/:id/confirm` nhận `409` (chủ dự án chốt 14/12/2026). Quầy vẫn huỷ được.
 - **Tìm phòng** (chỉ đọc, không cần `x-device-key`; `backend/src/booking/guest-catalog.*`):

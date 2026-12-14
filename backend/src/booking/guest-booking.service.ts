@@ -26,6 +26,12 @@ import {
 } from './booking.service.js';
 import type { GuestHold } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
+import {
+  bookingRestricted,
+  NO_SHOW_COUNT,
+  type NoShowLimit,
+  readNoShowLimit,
+} from './guest-no-show.js';
 import { isGuestWindow } from './guest-window.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
@@ -117,6 +123,8 @@ async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
  */
 @Injectable()
 export class GuestBookingService {
+  private readonly noShowLimit: NoShowLimit = readNoShowLimit(process.env);
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -172,12 +180,21 @@ export class GuestBookingService {
         const same = held.find((booking) => booking.same);
         if (same) return this.holdView(tx, same.id, same.expiresAt);
         // Kiểm sau khi tìm chỗ cũ: app gửi lại đúng chỗ đang giữ thì vẫn nhận lại chỗ đó,
-        // dù khách sạn vừa siết quy tắc nhận khách hay thôi nhận đặt. Chỗ mới thì không,
-        // và chỗ cũ vẫn còn nguyên.
+        // dù khách sạn vừa siết quy tắc nhận khách, thôi nhận đặt hay máy vừa bị chặn vì
+        // không đến. Chỗ mới thì không, và chỗ cũ vẫn còn nguyên.
         if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone, rules)) {
           throw invalidWindow();
         }
         if (!eligible) throw hotelNotFound();
+        if (this.noShowLimit.count > 0) {
+          const { rows: noShows } = await tx.query<{ n: number }>(
+            NO_SHOW_COUNT,
+            [device, this.noShowLimit.days],
+          );
+          if (noShows[0].n >= this.noShowLimit.count) {
+            throw bookingRestricted();
+          }
+        }
 
         if (held.length > 0) {
           const ids = held.map((booking) => booking.id);

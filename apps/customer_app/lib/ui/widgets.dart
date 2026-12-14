@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/exceptions.dart';
 import '../domain/models.dart';
+import 'app_scope.dart';
 import 'format.dart';
 
 String amenityLabel(Amenity a) => switch (a) {
@@ -79,7 +80,7 @@ class Pill extends StatelessWidget {
 
 enum PillTone { neutral, accent, muted, danger }
 
-/// Giá kèm nhãn "giá mẫu". Quy tắc giá thật chưa chốt.
+/// Giá; kèm nhãn "giá mẫu" khi app chạy dữ liệu mẫu.
 class SamplePrice extends StatelessWidget {
   const SamplePrice({
     super.key,
@@ -103,6 +104,7 @@ class SamplePrice extends StatelessWidget {
     final t = Theme.of(context);
     final c = t.colorScheme;
     final price = this.price;
+    final sample = AppScope.of(context).repository.isSample;
     if (price == null) {
       return Text(
         noPriceText,
@@ -134,14 +136,15 @@ class SamplePrice extends StatelessWidget {
               text: ' $suffix',
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
             ),
-          TextSpan(
-            text: ' · giá mẫu',
-            style: TextStyle(
-              color: c.onSurfaceVariant,
-              fontSize: 12,
-              fontStyle: FontStyle.italic,
+          if (sample)
+            TextSpan(
+              text: ' · giá mẫu',
+              style: TextStyle(
+                color: c.onSurfaceVariant,
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+              ),
             ),
-          ),
         ],
       ),
     );

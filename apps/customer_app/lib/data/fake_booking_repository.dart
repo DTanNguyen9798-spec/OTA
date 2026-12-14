@@ -262,6 +262,9 @@ class FakeBookingRepository implements BookingRepository {
   @override
   Stream<void> get changes => _changes.stream;
 
+  @override
+  bool get isSample => true;
+
   String _newCode() {
     String code;
     do {

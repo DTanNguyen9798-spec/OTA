@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:customer_app/core/hotel_time.dart';
 import 'package:customer_app/data/api/api_booking_repository.dart';
 import 'package:customer_app/data/api/api_client.dart';
 import 'package:customer_app/data/api/device_key.dart';
@@ -105,15 +106,21 @@ void main() {
     window = defaultWindowFor(StayType.hour, clock.now);
   });
 
-  test('giờ gửi đi có múi giờ và đọc lại đúng thời điểm', () {
-    final sent = isoWithOffset(window.start);
+  test('giờ theo khách sạn +07:00, không theo múi giờ của máy', () {
     expect(
-      sent,
-      matches(RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$')),
+      hotelIso(DateTime(2026, 12, 14, 20, 30)),
+      '2026-12-14T20:30:00+07:00',
     );
-    expect(DateTime.parse(sent).isAtSameMomentAs(window.start), isTrue);
-    final utc = DateTime.utc(2026, 12, 14, 13, 30);
-    expect(DateTime.parse(isoWithOffset(utc)).isAtSameMomentAs(utc), isTrue);
+    // 17:00 UTC là 00:00 hôm sau ở khách sạn, máy ở múi giờ nào cũng vậy.
+    expect(toHotelTime(DateTime.utc(2026, 12, 14, 17)), DateTime(2026, 12, 15));
+    expect(
+      parseHotelTime('2026-12-14T13:30:00.000Z'),
+      DateTime(2026, 12, 14, 20, 30),
+    );
+    expect(
+      parseHotelTime('2026-12-14T22:30:00+09:00'),
+      DateTime(2026, 12, 14, 20, 30),
+    );
   });
 
   test('tìm phòng: gửi đúng tham số, không gửi mã máy, giá và '
@@ -125,11 +132,8 @@ void main() {
     expect(server.last.url.path, '/public/hotels');
     expect(q['areaId'], 'area-1');
     expect(q['stayType'], 'hour');
-    expect(
-      DateTime.parse(q['startsAt']!).isAtSameMomentAs(window.start),
-      isTrue,
-    );
-    expect(q['endsAt'], isoWithOffset(window.end));
+    expect(q['startsAt'], '2026-12-14T20:30:00+07:00');
+    expect(q['endsAt'], '2026-12-14T22:30:00+07:00');
     expect(server.last.headers[ApiClient.deviceKeyHeader], isNull);
 
     final l = list.single;
@@ -261,8 +265,8 @@ void main() {
       'hotelId': 'hotel-1',
       'roomTypeId': 'rt-1',
       'stayType': 'hour',
-      'startsAt': isoWithOffset(window.start),
-      'endsAt': isoWithOffset(window.end),
+      'startsAt': hotelIso(window.start),
+      'endsAt': hotelIso(window.end),
     });
 
     expect(h.remaining(clock.now), const Duration(minutes: 9, seconds: 30));
@@ -314,8 +318,8 @@ void main() {
       expect(b.areaName, isNull);
       expect(b.price, isNull);
       expect(b.window.type, StayType.hour);
-      expect(b.window.start, DateTime.utc(2026, 12, 14, 13, 30).toLocal());
-      expect(b.window.start.isUtc, isFalse);
+      expect(b.window.start, DateTime(2026, 12, 14, 20, 30));
+      expect(b.window.end, DateTime(2026, 12, 14, 22, 30));
 
       // Đã thành đơn thì càng không nhả.
       await repo.releaseHold('hold-1');
@@ -353,7 +357,7 @@ void main() {
     final list = await repo.bookings();
     expect(server.last.headers[ApiClient.deviceKeyHeader], deviceKey);
     // Sau giờ ra của đơn mẫu.
-    final now = DateTime.utc(2026, 12, 14, 16).toLocal();
+    final now = DateTime(2026, 12, 14, 23);
 
     final [inStay, noShow, out, cancelled] = list;
     expect(inStay.isInProgress(now), isTrue);
@@ -369,7 +373,7 @@ void main() {
       server.reply = (_) async => json([bookingJson()]);
       return repo.bookings();
     }()).single;
-    final duringWindow = DateTime.utc(2026, 12, 14, 14).toLocal();
+    final duringWindow = DateTime(2026, 12, 14, 21);
     expect(reserved.canCancel(duringWindow), isTrue);
     expect(reserved.isInProgress(duringWindow), isFalse);
   });
@@ -390,8 +394,13 @@ void main() {
   test('phản hồi sai dạng thành lỗi máy chủ, không làm vỡ app', () async {
     server.reply = (_) async => json({'khong': 'phai danh sach'});
     await expectLater(repo.bookings(), throwsA(isA<ServerException>()));
-    server.reply = (_) async => json([bookingJson(status: 'held')]);
-    await expectLater(repo.bookings(), throwsA(isA<ServerException>()));
+    // Một đơn sai dạng không làm mất các đơn còn lại.
+    server.reply = (_) async => json([
+      bookingJson(status: 'held'),
+      {'id': 1},
+      bookingJson(),
+    ]);
+    expect(await repo.bookings(), hasLength(1));
   });
 
   test('lỗi không lộ mã máy hay biệt danh', () async {
@@ -414,4 +423,114 @@ void main() {
       expect(e.toString(), isNot(contains('Mây Trắng')));
     }
   });
+
+  for (final status in [400, 401, 422, 429]) {
+    test(
+      'xác nhận bị $status: chắc chắn chưa thành đơn, nhả chỗ được',
+      () async {
+        final changes = <void>[];
+        final sub = repo.changes.listen(changes.add);
+        addTearDown(sub.cancel);
+        server.reply = (_) async => json({'message': 'Bị từ chối'}, status);
+        await expectLater(
+          repo.confirmHold(holdId: 'hold-1', nickname: 'Mây Trắng'),
+          throwsA(
+            isA<BookingException>().having(outcomeUnknown, 'chưa rõ', isFalse),
+          ),
+        );
+        await pumpEventQueue();
+        expect(changes, isEmpty);
+        server.reply = (_) async => http.Response('', 204);
+        await repo.releaseHold('hold-1');
+        expect(server.last.method, 'DELETE');
+      },
+    );
+  }
+
+  test('xác nhận thành công mà phản hồi sai dạng: vẫn báo danh sách đổi, '
+      'không nhả chỗ', () async {
+    final changes = <void>[];
+    final sub = repo.changes.listen(changes.add);
+    addTearDown(sub.cancel);
+    server.reply = (_) async => json({'khong': 'phai don'});
+    await expectLater(
+      repo.confirmHold(holdId: 'hold-1', nickname: 'Mây Trắng'),
+      throwsA(isA<ServerException>().having(outcomeUnknown, 'chưa rõ', isTrue)),
+    );
+    await pumpEventQueue();
+    expect(changes, hasLength(1));
+    final before = server.requests.length;
+    await repo.releaseHold('hold-1');
+    expect(server.requests, hasLength(before));
+
+    server.reply = (_) async => json({'khong': 'phai don'});
+    await expectLater(
+      repo.cancelBooking('booking-1'),
+      throwsA(isA<ServerException>()),
+    );
+    await pumpEventQueue();
+    expect(changes, hasLength(2));
+  });
+
+  test('biệt danh có ký tự điều khiển bị chặn trước khi gửi', () async {
+    server.reply = (_) async => fail('không được gọi máy chủ');
+    for (final name in ['Mây\nTrắng', 'Mây\tTrắng', 'Mây\u0000']) {
+      await expectLater(
+        repo.confirmHold(holdId: 'hold-1', nickname: name),
+        throwsA(isA<InvalidNicknameException>()),
+      );
+    }
+    expect(server.requests, isEmpty);
+  });
+
+  test('kho mã máy lỗi thành lỗi của app, không kèm lỗi gốc', () async {
+    final broken = ApiBookingRepository(
+      api: ApiClient(
+        baseUrl: Uri.parse('http://may-chu.test'),
+        client: MockClient(server.handle),
+        deviceKey: DeviceKey(_BrokenStore()),
+      ),
+      clock: clock.call,
+    );
+    await expectLater(
+      broken.bookings(),
+      throwsA(
+        isA<DeviceKeyException>().having(
+          (e) => e.toString(),
+          'text',
+          isNot(contains('keystore')),
+        ),
+      ),
+    );
+    expect(server.requests, isEmpty);
+  });
+
+  test('quy tắc ô chọn giờ: mức rộng nhất của khách sạn đã tải', () async {
+    expect((await repo.searchRules()).maxHours, 8);
+    server.reply = (_) async => json([
+      hotelJson,
+      {
+        ...hotelJson,
+        'id': 'hotel-2',
+        'rules': {'maxHours': 12, 'bookableDays': 7, 'dayLastStartHour': 22},
+      },
+    ]);
+    await repo.searchHotels(areaId: 'area-1', window: window);
+    final rules = await repo.searchRules();
+    expect(rules.maxHours, 12);
+    expect(rules.bookableDays, 7);
+    expect(rules.dayLastStartHour, 27);
+  });
+
+  test('bản nối API không phải dữ liệu mẫu', () {
+    expect(repo.isSample, isFalse);
+  });
+}
+
+class _BrokenStore implements SecretStore {
+  @override
+  Future<String?> read(String key) async => throw Exception('keystore hỏng');
+
+  @override
+  Future<void> write(String key, String value) async {}
 }

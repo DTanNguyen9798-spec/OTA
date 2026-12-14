@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../core/clock.dart';
+import '../../core/hotel_time.dart';
 import '../../domain/exceptions.dart';
 import '../../domain/models.dart';
 import '../../domain/nickname.dart';
@@ -29,6 +30,9 @@ class ApiBookingRepository implements BookingRepository {
   Stream<void> get changes => _changes.stream;
 
   @override
+  bool get isSample => false;
+
+  @override
   Future<List<Area>> areas() async {
     final body = await api.get('/public/areas');
     return _parse(
@@ -39,10 +43,14 @@ class ApiBookingRepository implements BookingRepository {
     );
   }
 
-  /// Backend chưa có API quy tắc chung; quy tắc từng khách sạn đi kèm kết quả tìm.
-  /// Mức mặc định của app trùng `GUEST_RULES` của backend.
+  /// Quy tắc của các khách sạn đã tải, để [searchRules] lấy mức rộng nhất.
+  final Map<String, BookingRules> _rules = {};
+
+  /// Backend chưa có API quy tắc chung: lấy mức rộng nhất trong các khách sạn đã
+  /// tải, không thấp hơn mức mặc định (trùng `GUEST_RULES` của backend).
   @override
-  Future<BookingRules> searchRules() async => const BookingRules();
+  Future<BookingRules> searchRules() async =>
+      BookingRules.widest(_rules.values);
 
   @override
   Future<List<HotelListing>> searchHotels({
@@ -55,7 +63,11 @@ class ApiBookingRepository implements BookingRepository {
         query: {'areaId': areaId, ..._windowQuery(window)},
       ),
     );
-    return _parse(() => [for (final h in _list(body)) _listing(h)]);
+    final list = _parse(() => [for (final h in _list(body)) _listing(h)]);
+    for (final l in list) {
+      _rules[l.hotel.id] = l.hotel.rules;
+    }
+    return list;
   }
 
   @override
@@ -140,31 +152,42 @@ class ApiBookingRepository implements BookingRepository {
         identify: true,
         body: {'nickname': nickname.trim()},
       );
-    } on ServerException catch (e) {
-      final translated = _translate(e, notFound: const HoldExpiredException());
-      if (translated is HoldExpiredException ||
-          translated is InvalidNicknameException) {
-        // Máy chủ trả lời chắc chắn là chưa thành đơn.
-        _confirming.remove(holdId);
-      } else {
+    } on BookingException catch (e) {
+      if (outcomeUnknown(e)) {
+        // Không biết đơn đã thành hay chưa: giữ trong [_confirming], báo danh
+        // sách tải lại. Khách bấm lại xác nhận vẫn chỉ ra một đơn.
         _changes.add(null);
+        rethrow;
       }
-      throw translated;
-    } on NetworkException {
-      // Không biết đơn đã thành hay chưa: báo danh sách tải lại, khách bấm lại
-      // xác nhận vẫn chỉ ra một đơn.
-      _changes.add(null);
+      // Máy chủ trả lời chắc chắn là chưa thành đơn (4xx).
+      _confirming.remove(holdId);
+      if (e is ServerException) {
+        throw _translate(e, notFound: const HoldExpiredException());
+      }
       rethrow;
     }
-    final booking = _parse(() => _booking(body));
-    _changes.add(null);
-    return booking;
+    try {
+      return _parse<Booking>(() => _booking(body));
+    } finally {
+      // Đơn đã thành kể cả khi phản hồi đọc không được.
+      _changes.add(null);
+    }
   }
 
+  /// Đơn sai dạng thì bỏ qua, không làm hỏng cả danh sách.
   @override
   Future<List<Booking>> bookings() async {
     final body = await api.get('/public/bookings', identify: true);
-    return _parse(() => [for (final b in _list(body)) _booking(b)]);
+    final raw = _parse(() => _list(body));
+    final result = <Booking>[];
+    for (final b in raw) {
+      try {
+        result.add(_parse(() => _booking(b)));
+      } on ServerException {
+        continue;
+      }
+    }
+    return result;
   }
 
   @override
@@ -175,15 +198,21 @@ class ApiBookingRepository implements BookingRepository {
         '/public/bookings/${_id(bookingId)}/cancel',
         identify: true,
       );
-    } on ServerException catch (e) {
-      throw _translate(e, notFound: const BookingNotFoundException());
-    } on NetworkException {
-      _changes.add(null);
+    } on BookingException catch (e) {
+      if (outcomeUnknown(e)) {
+        _changes.add(null);
+        rethrow;
+      }
+      if (e is ServerException) {
+        throw _translate(e, notFound: const BookingNotFoundException());
+      }
       rethrow;
     }
-    final booking = _parse(() => _booking(body));
-    _changes.add(null);
-    return booking;
+    try {
+      return _parse<Booking>(() => _booking(body));
+    } finally {
+      _changes.add(null);
+    }
   }
 
   Future<Object?> _catalog(Future<Object?> Function() call) async {
@@ -223,25 +252,11 @@ class ApiBookingRepository implements BookingRepository {
 
 Map<String, String> _windowQuery(StayWindow w) => {
   'stayType': w.type.name,
-  'startsAt': isoWithOffset(w.start),
-  'endsAt': isoWithOffset(w.end),
+  'startsAt': hotelIso(w.start),
+  'endsAt': hotelIso(w.end),
 };
 
 String _id(String id) => Uri.encodeComponent(id);
-
-String _two(int n) => n.toString().padLeft(2, '0');
-
-/// Giờ ISO 8601 kèm múi giờ của máy, ví dụ `2026-12-14T20:30:00+07:00`.
-/// Backend từ chối giờ không kèm múi giờ.
-String isoWithOffset(DateTime t) {
-  final l = t.toLocal();
-  final offset = l.timeZoneOffset;
-  final minutes = offset.inMinutes.abs();
-  final sign = offset.isNegative ? '-' : '+';
-  return '${l.year.toString().padLeft(4, '0')}-${_two(l.month)}-${_two(l.day)}'
-      'T${_two(l.hour)}:${_two(l.minute)}:${_two(l.second)}'
-      '$sign${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
-}
 
 // --- Đọc về ---
 
@@ -269,8 +284,7 @@ String _str(Object? map, String key) => _map(map)[key] as String;
 
 int? _int(Object? map, String key) => (_map(map)[key] as num?)?.toInt();
 
-DateTime _time(Object? map, String key) =>
-    DateTime.parse(_str(map, key)).toLocal();
+DateTime _time(Object? map, String key) => parseHotelTime(_str(map, key));
 
 StayType _stayType(Object? raw) => StayType.values.firstWhere(
   (t) => t.name == raw,

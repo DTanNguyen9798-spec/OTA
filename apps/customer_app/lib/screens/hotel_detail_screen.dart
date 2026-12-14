@@ -214,8 +214,9 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
             },
           ),
           Text(
-            'Giữ chỗ trong ${holdDuration.inMinutes} phút. Giá là giá mẫu; '
-            'thanh toán, đặt cọc và phụ thu chưa chốt nên chưa có trong bản này.',
+            'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
+            '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu; ' : ''}'
+            'Thanh toán, đặt cọc và phụ thu chưa có trong bản này.',
             style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
           ),
         ],

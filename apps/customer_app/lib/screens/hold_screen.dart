@@ -116,7 +116,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
       });
     } on InvalidNicknameException catch (e) {
       if (!mounted) return;
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _unsure = false;
+      });
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
@@ -124,12 +127,13 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _unsure = true;
+        _unsure = outcomeUnknown(e);
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e is NetworkException
+            e is BookingException &&
+                    (e is NetworkException || !outcomeUnknown(e))
                 ? 'Chưa xác nhận được. ${e.message}'
                 : 'Chưa xác nhận được, hãy thử lại',
           ),

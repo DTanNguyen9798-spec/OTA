@@ -15,6 +15,10 @@ class NoDataRepository extends FakeBookingRepository {
         seedDemoBookings: false,
       );
 
+  // Giả như đang nối backend thật.
+  @override
+  bool get isSample => false;
+
   @override
   Future<List<HotelListing>> searchHotels({
     required String areaId,
@@ -69,22 +73,26 @@ class NoDataRepository extends FakeBookingRepository {
 }
 
 void main() {
-  testWidgets('thiếu giá và khoảng cách: hiện chữ trung tính, không bịa số', (
-    tester,
-  ) async {
-    final clock = FakeClock(testNow());
-    await pumpApp(tester, clock, NoDataRepository(clock));
-    expect(find.textContaining('cách'), findsNothing);
-    expect(find.textContaining(RegExp(r'\d\.\d{3}đ')), findsNothing);
-    expectNoOverflow(tester);
+  testWidgets(
+    'backend thật thiếu giá và khoảng cách: chữ trung tính, không ghi "mẫu"',
+    (tester) async {
+      final clock = FakeClock(testNow());
+      await pumpApp(tester, clock, NoDataRepository(clock));
+      expect(find.textContaining('mẫu'), findsNothing);
+      expect(find.textContaining('cách'), findsNothing);
+      expect(find.textContaining(RegExp(r'\d\.\d{3}đ')), findsNothing);
+      expectNoOverflow(tester);
 
-    await tapText(tester, 'Sắc Lam');
-    expect(find.text(SamplePrice.noPriceText), findsWidgets);
-    expect(find.textContaining('cách'), findsNothing);
-    expectNoOverflow(tester);
+      await tapText(tester, 'Sắc Lam');
+      expect(find.text(SamplePrice.noPriceText), findsWidgets);
+      expect(find.textContaining('mẫu'), findsNothing);
+      expect(find.textContaining('cách'), findsNothing);
+      expectNoOverflow(tester);
 
-    await tapText(tester, 'Giữ chỗ 10 phút');
-    expect(find.text(SamplePrice.noPriceText), findsOneWidget);
-    expectNoOverflow(tester);
-  });
+      await tapText(tester, 'Giữ chỗ 10 phút');
+      expect(find.text(SamplePrice.noPriceText), findsOneWidget);
+      expect(find.textContaining('mẫu'), findsNothing);
+      expectNoOverflow(tester);
+    },
+  );
 }

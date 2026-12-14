@@ -48,4 +48,7 @@ abstract class BookingRepository {
 
   /// Phát tín hiệu mỗi khi danh sách đơn đổi (hoặc có thể đã đổi).
   Stream<void> get changes;
+
+  /// true: dữ liệu mẫu. Màn hình chỉ ghi "giá mẫu", "dữ liệu mẫu" khi true.
+  bool get isSample;
 }

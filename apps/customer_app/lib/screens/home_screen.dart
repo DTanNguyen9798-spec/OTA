@@ -248,10 +248,11 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
         const SizedBox(height: 8),
-        Text(
-          'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',
-          style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
-        ),
+        if (services.repository.isSample)
+          Text(
+            'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',
+            style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+          ),
       ],
     );
   }

@@ -1,0 +1,481 @@
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import pg from 'pg';
+import { alertContactContext } from '../alert/alert-contact.service.js';
+import {
+  ALERT_PROVIDER,
+  type AlertMessage,
+  type AlertProvider,
+  type BookingWaitingParams,
+  type SendResult,
+} from '../alert/alert-provider.js';
+import { ALERT_CONFIG, type AlertConfig } from '../alert/alert.config.js';
+import { FieldCrypto } from '../crypto/field-crypto.js';
+import { DatabaseService } from '../database/database.service.js';
+
+/** Vì sao không lập hoặc không gửi tin. Ghi vào `alert_messages.error_code`. */
+type SkipReason =
+  | 'acknowledged'
+  | 'closed'
+  | 'booking_inactive'
+  | 'stay_ended'
+  | 'disabled'
+  | 'contact_removed'
+  | 'daily_limit'
+  | 'hotel_code_missing';
+
+export interface EscalationRound {
+  /** Tin `sending` quá hạn (worker chết) vừa chuyển sang `unknown`. */
+  lost: number;
+  /** Tin `pending` vừa lập. */
+  planned: number;
+  /** Số lần đã gọi nhà cung cấp. */
+  sent: number;
+}
+
+interface BookingState {
+  bookingStatus: string;
+  ackStatus: string;
+  beforeEnd: boolean;
+  enabled: boolean;
+  hotelCode: string | null;
+  bookingCode: string;
+  waitingSince: string;
+}
+
+interface SendJob {
+  id: string;
+  hotelId: string;
+  contactId: string;
+  attempts: number;
+  phoneEncrypted: string;
+  params: BookingWaitingParams;
+}
+
+/**
+ * Báo lại bằng tin nhắn khi đơn chờ nhận quá 60 giây (docs/thiet-ke-nhan-don.md, mục 4).
+ * Nguồn sự thật là `booking_acks.escalate_at`; mọi phép so giờ dùng đồng hồ PostgreSQL.
+ * Chạy được nhiều tiến trình. Chọn **thà sót một tin còn hơn gửi trùng**: tin đã gọi nhà
+ * cung cấp mà không rõ kết quả thì thành `unknown`, không bao giờ tự gửi lại.
+ */
+@Injectable()
+export class EscalationWorker implements OnModuleDestroy {
+  private readonly logger = new Logger(EscalationWorker.name);
+  private readonly stopping = new AbortController();
+  private loop?: Promise<void>;
+
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly crypto: FieldCrypto,
+    @Inject(ALERT_CONFIG) private readonly config: AlertConfig,
+    @Inject(ALERT_PROVIDER) private readonly provider: AlertProvider | null,
+  ) {}
+
+  /** `ALERT_PROVIDER=none` thì không chạy: đơn và nút nhận vẫn hoạt động như thường. */
+  start(): void {
+    if (!this.provider) {
+      this.logger.log('Tat bao lai bang tin nhan (ALERT_PROVIDER=none)');
+      return;
+    }
+    if (this.loop) throw new Error('EscalationWorker da chay');
+    this.logger.log(`Bao lai bang tin nhan qua ${this.provider.name}`);
+    this.loop = this.run();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.stopping.abort();
+    await this.loop;
+  }
+
+  /** Một vòng: dọn tin treo, lập tin cho đơn tới hạn, gửi tin tới giờ. */
+  async runOnce(): Promise<EscalationRound> {
+    if (!this.provider) throw new Error('Chua cau hinh ALERT_PROVIDER');
+    const lost = await this.markLost();
+    const planned = await this.planDue();
+    const sent = await this.sendDue(this.provider);
+    return { lost, planned, sent };
+  }
+
+  private async run(): Promise<void> {
+    const { signal } = this.stopping;
+    while (!signal.aborted) {
+      try {
+        await this.runOnce();
+      } catch (error) {
+        this.logger.error(`Vong bao lai loi: ${errorCode(error)}`);
+      }
+      await sleep(this.config.pollMs, signal);
+    }
+  }
+
+  /** Worker chết giữa lúc gọi nhà cung cấp: không biết tin đã đi chưa, nên không gửi lại. */
+  private async markLost(): Promise<number> {
+    const rows = await this.db.query<{ id: string }>(
+      `UPDATE alert_messages
+       SET status = 'unknown', error_code = 'worker_lost', finished_at = clock_timestamp()
+       WHERE status = 'sending' AND sending_at < now() - make_interval(secs => $1)
+       RETURNING id`,
+      [this.config.lostAfterSeconds],
+    );
+    for (const { id } of rows) {
+      this.logger.warn(`Tin #${id} dang gui thi worker mat: chuyen unknown`);
+    }
+    return rows.length;
+  }
+
+  // ---------------------------------------------------------------- Bước A, lập tin
+
+  private async planDue(): Promise<number> {
+    // Không khoá: chỉ để biết đơn nào cần xét, kiểm tra lại sau khi khoá.
+    const due = await this.db.query<{ bookingId: string }>(
+      `SELECT booking_id AS "bookingId" FROM booking_acks
+       WHERE status = 'waiting' AND escalated_at IS NULL AND escalate_at <= now()
+       ORDER BY escalate_at LIMIT $1`,
+      [this.config.batchSize],
+    );
+    let planned = 0;
+    for (const { bookingId } of due) {
+      planned += await this.db.transaction((tx) => this.plan(tx, bookingId));
+    }
+    return planned;
+  }
+
+  private async plan(tx: pg.PoolClient, bookingId: string): Promise<number> {
+    // Khoá bookings trước (cùng thứ tự với huỷ đơn và nhận đơn). Đang bận thì để vòng sau.
+    const { rows: locked } = await tx.query<{ hotelId: string }>(
+      `SELECT hotel_id AS "hotelId" FROM bookings WHERE id = $1 FOR UPDATE SKIP LOCKED`,
+      [bookingId],
+    );
+    if (!locked[0]) return 0;
+    const { hotelId } = locked[0];
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM booking_acks
+       WHERE booking_id = $1 AND status = 'waiting' AND escalated_at IS NULL
+         AND escalate_at <= now()
+       FOR UPDATE`,
+      [bookingId],
+    );
+    if (!rowCount) return 0;
+
+    let planned = 0;
+    if (!skipReason(await bookingState(tx, bookingId))) {
+      const inserted = await tx.query(
+        `INSERT INTO alert_messages (hotel_id, booking_id, contact_id)
+         SELECT hotel_id, $1, id FROM alert_contacts WHERE hotel_id = $2 AND is_active
+         ON CONFLICT (booking_id, contact_id) DO NOTHING`,
+        [bookingId, hotelId],
+      );
+      planned = inserted.rowCount ?? 0;
+    }
+    // Đánh dấu cả khi không lập tin nào (tính năng tắt, quá giờ ra, chưa có số): đơn này
+    // đã xét xong, bật tính năng hay thêm số sau đó cũng không nhắn muộn cho nó.
+    await tx.query(
+      'UPDATE booking_acks SET escalated_at = clock_timestamp() WHERE booking_id = $1',
+      [bookingId],
+    );
+    return planned;
+  }
+
+  // ---------------------------------------------------------------- Bước B, gửi
+
+  private async sendDue(provider: AlertProvider): Promise<number> {
+    const due = await this.db.query<{ id: string; bookingId: string }>(
+      `SELECT id, booking_id AS "bookingId" FROM alert_messages
+       WHERE status = 'pending' AND available_at <= now()
+       ORDER BY available_at, id LIMIT $1`,
+      [this.config.batchSize],
+    );
+    const results = await Promise.allSettled(
+      due.map((message) => this.sendOne(provider, message)),
+    );
+    // Lỗi ở đây là lỗi database. Tin đang `sending` thì vòng sau tự thành `unknown`.
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    return results.filter((r) => r.status === 'fulfilled' && r.value).length;
+  }
+
+  /** Trả true nếu đã gọi nhà cung cấp. */
+  private async sendOne(
+    provider: AlertProvider,
+    message: { id: string; bookingId: string },
+  ): Promise<boolean> {
+    const job = await this.db.transaction((tx) =>
+      this.prepare(tx, provider, message.id, message.bookingId),
+    );
+    if (!job) return false;
+
+    let to: string;
+    try {
+      // Giải mã ngay trước khi gọi, không giữ số ở đâu khác.
+      to = this.crypto.decrypt(
+        job.phoneEncrypted,
+        alertContactContext(job.hotelId, job.contactId),
+      );
+    } catch {
+      // Chưa gọi nhà cung cấp nên chắc chắn chưa gửi.
+      await this.finish(job, {
+        outcome: 'rejected',
+        code: 'decrypt_failed',
+        retryable: false,
+      });
+      return false;
+    }
+    const result = await this.call(provider, {
+      messageId: job.id,
+      to,
+      template: 'booking_waiting',
+      params: job.params,
+    });
+    await this.finish(job, result);
+    return true;
+  }
+
+  /** Kiểm tra lại đơn còn chờ và hạn mức, rồi chuyển `pending` -> `sending`. */
+  private async prepare(
+    tx: pg.PoolClient,
+    provider: AlertProvider,
+    id: string,
+    bookingId: string,
+  ): Promise<SendJob | null> {
+    // Thứ tự khoá: bookings -> booking_acks -> alert_messages -> hotel_alert_settings.
+    await tx.query('SELECT 1 FROM bookings WHERE id = $1 FOR UPDATE', [
+      bookingId,
+    ]);
+    await tx.query(
+      'SELECT 1 FROM booking_acks WHERE booking_id = $1 FOR UPDATE',
+      [bookingId],
+    );
+    const { rows } = await tx.query<{
+      hotelId: string;
+      contactId: string;
+      phoneEncrypted: string | null;
+    }>(
+      `SELECT m.hotel_id AS "hotelId", m.contact_id AS "contactId",
+         c.phone_encrypted AS "phoneEncrypted"
+       FROM alert_messages m JOIN alert_contacts c ON c.id = m.contact_id
+       WHERE m.id = $1 AND m.status = 'pending' AND m.available_at <= now()
+       FOR UPDATE OF m FOR SHARE OF c`,
+      [id],
+    );
+    // Worker khác đã lấy, hoặc đang chờ thử lại.
+    if (!rows[0]) return null;
+    const { hotelId, contactId, phoneEncrypted } = rows[0];
+
+    const state = await bookingState(tx, bookingId);
+    let reason = skipReason(state);
+    if (!reason && !phoneEncrypted) reason = 'contact_removed';
+    if (!reason && !state.hotelCode) reason = 'hotel_code_missing';
+    if (!reason && !(await this.withinDailyLimit(tx, hotelId))) {
+      reason = 'daily_limit';
+      this.logger.warn(`Khach san ${hotelId} het han muc tin trong ngay`);
+    }
+    if (reason) {
+      await tx.query(
+        `UPDATE alert_messages
+         SET status = 'skipped', error_code = $2, finished_at = clock_timestamp()
+         WHERE id = $1`,
+        [id, reason],
+      );
+      return null;
+    }
+
+    const { rows: claimed } = await tx.query<{ attempts: number }>(
+      `UPDATE alert_messages
+       SET status = 'sending', attempts = attempts + 1, sending_at = clock_timestamp(),
+         provider = $2
+       WHERE id = $1 RETURNING attempts`,
+      [id, provider.name],
+    );
+    return {
+      id,
+      hotelId,
+      contactId,
+      attempts: claimed[0].attempts,
+      phoneEncrypted: phoneEncrypted!,
+      // Đúng ba giá trị, không lấy cả dòng booking: không thể lỡ đưa biệt danh vào tin.
+      params: {
+        hotelCode: state.hotelCode!,
+        bookingCode: state.bookingCode,
+        waitingSince: state.waitingSince,
+      },
+    };
+  }
+
+  /**
+   * Khoá dòng cấu hình khách sạn khi đếm, nên nhiều worker không vượt hạn mức. Tin đang gửi
+   * và chưa rõ kết quả cũng tính, vì có thể đã tốn tiền. Ngày theo múi giờ khách sạn.
+   */
+  private async withinDailyLimit(
+    tx: pg.PoolClient,
+    hotelId: string,
+  ): Promise<boolean> {
+    const { rows } = await tx.query<{ limit: number; used: number }>(
+      `WITH s AS (
+         SELECT coalesce(s.daily_limit, $2) AS "limit", h.timezone
+         FROM hotel_alert_settings s JOIN hotels h ON h.id = s.hotel_id
+         WHERE s.hotel_id = $1 FOR UPDATE OF s
+       )
+       SELECT s."limit", (
+         SELECT count(*)::int FROM alert_messages m
+         WHERE m.hotel_id = $1 AND m.status IN ('sending', 'accepted', 'unknown')
+           AND m.sending_at >= date_trunc('day', now() AT TIME ZONE s.timezone)
+             AT TIME ZONE s.timezone
+       ) AS used FROM s`,
+      [hotelId, this.config.dailyLimit],
+    );
+    return !!rows[0] && rows[0].used < rows[0].limit;
+  }
+
+  /** Gọi nhà cung cấp ngoài transaction, có hạn chờ. Ném lỗi hay hết giờ đều là `unknown`. */
+  private async call(
+    provider: AlertProvider,
+    message: AlertMessage,
+  ): Promise<SendResult> {
+    const signal = AbortSignal.timeout(this.config.sendTimeoutMs);
+    // Nhà cung cấp có thể lờ signal đi, nên vẫn phải tự dừng chờ.
+    const timedOut = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason as Error), {
+        once: true,
+      });
+    });
+    try {
+      const result = await Promise.race([
+        (async () => provider.send(message, signal))(),
+        timedOut,
+      ]);
+      return validResult(result);
+    } catch {
+      return {
+        outcome: 'unknown',
+        code: signal.aborted ? 'timeout' : 'provider_error',
+      };
+    }
+  }
+
+  /** Chỉ ghi nếu tin còn `sending` đúng lần thử này (chưa bị coi là worker chết). */
+  private async finish(job: SendJob, result: SendResult): Promise<void> {
+    const where = `WHERE id = $1 AND status = 'sending' AND attempts = $2`;
+    const key = [job.id, job.attempts];
+    if (result.outcome === 'accepted') {
+      await this.db.query(
+        `UPDATE alert_messages SET status = 'accepted', finished_at = clock_timestamp(),
+           provider_message_id = $3, cost_vnd = $4, error_code = NULL ${where}`,
+        [
+          ...key,
+          result.providerMessageId?.slice(0, 200) ?? null,
+          result.costVnd ?? null,
+        ],
+      );
+      return;
+    }
+    const code = cleanCode(result.code);
+    if (
+      result.outcome === 'rejected' &&
+      result.retryable &&
+      job.attempts <= this.config.maxRetries
+    ) {
+      // Chắc chắn chưa gửi: về pending, lần sau vẫn kiểm tra lại đơn và hạn mức.
+      await this.db.query(
+        `UPDATE alert_messages SET status = 'pending', error_code = $3,
+           available_at = now() + make_interval(secs => $4) ${where}`,
+        [...key, code, this.config.retryDelaySeconds],
+      );
+      return;
+    }
+    const status = result.outcome === 'unknown' ? 'unknown' : 'failed';
+    // Chỉ ID tin, mã lỗi, số lần thử. Không số điện thoại, nội dung hay phản hồi gốc.
+    this.logger.warn(
+      `Tin #${job.id} ${status} sau ${job.attempts} lan: ${code}`,
+    );
+    await this.db.query(
+      `UPDATE alert_messages SET status = $3, error_code = $4,
+         finished_at = clock_timestamp() ${where}`,
+      [...key, status, code],
+    );
+  }
+}
+
+/** Đọc sau khi đã khoá bookings và booking_acks, nên là trạng thái mới nhất. */
+async function bookingState(
+  tx: pg.PoolClient,
+  bookingId: string,
+): Promise<BookingState> {
+  const { rows } = await tx.query<BookingState>(
+    `SELECT b.status AS "bookingStatus", k.status AS "ackStatus",
+       -- Q6: còn phòng chưa tới giờ ra thì vẫn nhắn, kể cả sau khi hệ thống ngừng lâu.
+       EXISTS (
+         SELECT 1 FROM booking_rooms r
+         WHERE r.booking_id = b.id AND r.status = 'reserved' AND r.ends_at > now()
+       ) AS "beforeEnd",
+       coalesce(s.enabled_at <= k.waiting_since, false) AS enabled,
+       h.code AS "hotelCode", b.code AS "bookingCode",
+       to_char(k.waiting_since AT TIME ZONE h.timezone, 'HH24:MI') AS "waitingSince"
+     FROM bookings b
+     JOIN booking_acks k ON k.booking_id = b.id
+     JOIN hotels h ON h.id = b.hotel_id
+     LEFT JOIN hotel_alert_settings s ON s.hotel_id = b.hotel_id
+     WHERE b.id = $1`,
+    [bookingId],
+  );
+  return rows[0];
+}
+
+function skipReason(state: BookingState): SkipReason | null {
+  if (state.ackStatus === 'acknowledged') return 'acknowledged';
+  if (state.ackStatus !== 'waiting') return 'closed';
+  if (state.bookingStatus !== 'confirmed') return 'booking_inactive';
+  if (!state.beforeEnd) return 'stay_ended';
+  // Tắt, hoặc đơn bắt đầu chờ trước lúc bật.
+  if (!state.enabled) return 'disabled';
+  return null;
+}
+
+/** Nhà cung cấp trả kết quả lạ thì coi như không biết tin đã đi chưa. */
+function validResult(result: unknown): SendResult {
+  const r = result as Partial<Record<string, unknown>> | null;
+  if (r?.outcome === 'accepted') {
+    return {
+      outcome: 'accepted',
+      providerMessageId:
+        typeof r.providerMessageId === 'string'
+          ? r.providerMessageId
+          : undefined,
+      costVnd:
+        Number.isSafeInteger(r.costVnd) && (r.costVnd as number) >= 0
+          ? (r.costVnd as number)
+          : undefined,
+    };
+  }
+  if (r?.outcome === 'rejected' && typeof r.retryable === 'boolean') {
+    return { outcome: 'rejected', code: String(r.code), retryable: r.retryable };
+  }
+  if (r?.outcome === 'unknown') return { outcome: 'unknown', code: String(r.code) };
+  return { outcome: 'unknown', code: 'bad_result' };
+}
+
+/** Mã lỗi của nhà cung cấp chỉ giữ ký tự an toàn, không để lọt nội dung lạ vào database. */
+function cleanCode(code: string): string {
+  const cleaned = code
+    .toLowerCase()
+    .replace(/[^a-z0-9_.:-]+/g, '_')
+    .slice(0, 64);
+  return cleaned || 'khong_ro';
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+function errorCode(error: unknown): string {
+  if (!(error instanceof Error)) return 'khong ro';
+  const { code } = error as Error & { code?: unknown };
+  return typeof code === 'string' ? `${error.name} ${code}` : error.name;
+}

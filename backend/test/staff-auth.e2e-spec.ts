@@ -12,6 +12,8 @@ import { StaffRole } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
+// Mọi mật khẩu tạm đã sinh, để cuối cùng kiểm là không cái nào lọt vào nhật ký.
+const issued: string[] = [];
 
 // Route thử: quên khai quyền, và một quyền chưa có API thật.
 @Controller('probe')
@@ -159,6 +161,12 @@ describe('đăng nhập', () => {
     for (let i = 0; i < 5; i++) await login('KHOA', 'khong-dung').expect(401);
     await login('KHOA').expect(401);
     expect((await actions(id)).at(-1)).toBe('auth.locked');
+    const { rows } = await pool.query<{ minutes: number }>(
+      'SELECT extract(epoch FROM locked_until - now())::float / 60 AS minutes FROM staff WHERE id = $1',
+      [id],
+    );
+    expect(rows[0].minutes).toBeGreaterThan(14);
+    expect(rows[0].minutes).toBeLessThanOrEqual(15);
     await pool.query(
       `UPDATE staff SET locked_until = now() - interval '1 second' WHERE id = $1`,
       [id],
@@ -197,6 +205,36 @@ describe('đăng nhập', () => {
       .send({ hotelCode: '!', staffCode: 'LT', password: 'bi-mat-cua-toi' })
       .expect(400);
     expect(response.text).not.toContain('bi-mat-cua-toi');
+    const tooLong = 'bi-mat-cua-toi'.repeat(10);
+    const long = await login('LT', tooLong).expect(400);
+    expect(long.text).not.toContain('bi-mat-cua-toi');
+  });
+
+  it('gửi kèm token cũ vẫn đăng nhập lại được', async () => {
+    await http()
+      .post('/auth/login')
+      .set('Authorization', 'Bearer token-het-han')
+      .send({ hotelCode: 'KSA', staffCode: 'LT', password: PASSWORD })
+      .expect(200);
+  });
+
+  it('mật khẩu bị đặt lại đúng lúc đang kiểm thì không mở được phiên', async () => {
+    const id = await addStaff(hotelA, 'DUA2', 'receptionist');
+    const hasher = app.get(PasswordHasher);
+    const verify = hasher.verify.bind(hasher);
+    const spy = vi
+      .spyOn(hasher, 'verify')
+      .mockImplementationOnce(async (password, hash) => {
+        const valid = await verify(password, hash);
+        await pool.query(
+          `UPDATE staff SET password_hash = 'khac' WHERE id = $1`,
+          [id],
+        );
+        return valid;
+      });
+    await login('DUA2').expect(401);
+    spy.mockRestore();
+    expect(await actions(id)).toEqual([]);
   });
 });
 
@@ -247,6 +285,7 @@ describe('mật khẩu', () => {
       role: 'manager',
     }).expect(201);
     const { temporaryPassword } = created.body as { temporaryPassword: string };
+    issued.push(temporaryPassword);
     const token = await tokenOf('QL2', temporaryPassword);
     const otherDevice = await tokenOf('QL2', temporaryPassword);
 
@@ -263,6 +302,10 @@ describe('mật khẩu', () => {
     await change(temporaryPassword, temporaryPassword).expect(400);
     await change(temporaryPassword, 'mat-khau-ql2').expect(400);
     await change('khong-dung', 'mat-khau-moi-9').expect(400);
+    const me = await call(token, 'get', '/auth/me').expect(200);
+    expect((await actions((me.body as { id: string }).id)).at(-1)).toBe(
+      'auth.password_change_failed',
+    );
     await change(temporaryPassword, 'mat-khau-moi-9').expect(204);
 
     await call(token, 'get', '/staff').expect(200);
@@ -283,6 +326,7 @@ describe('mật khẩu', () => {
     const { temporaryPassword } = response.body as {
       temporaryPassword: string;
     };
+    issued.push(temporaryPassword);
     await call(old, 'get', '/auth/me').expect(401);
     await login('QUEN').expect(401);
     const again = await login('QUEN', temporaryPassword).expect(200);
@@ -300,6 +344,7 @@ describe('mật khẩu', () => {
       ...input,
       hotelId: rows[0].id,
     });
+    issued.push(first.temporaryPassword);
     expect(first.created).toBe(true);
     await login('CHU', first.temporaryPassword, 'KSC').expect(200);
     const second = await service.provisionOwner(input);
@@ -358,6 +403,65 @@ describe('quyền', () => {
     const { id } = me.body as { id: string };
     await call(owner, 'patch', `/staff/${id}`, { isActive: false }).expect(403);
     await call(owner, 'post', `/staff/${id}/reset-password`).expect(403);
+    // PostgreSQL coi uuid viết hoa là cùng một người.
+    const upper = id.toUpperCase();
+    await call(owner, 'patch', `/staff/${upper}`, { isActive: false }).expect(
+      403,
+    );
+    await call(owner, 'post', `/staff/${upper}/reset-password`).expect(403);
+  });
+
+  it('quản lý bị khoá giữa chừng thì thao tác đang dở bị huỷ', async () => {
+    const owner = await tokenOf('CHU');
+    const managerId = await addStaff(hotelA, 'QLX', 'manager');
+    const targetId = await addStaff(hotelA, 'LTX', 'receptionist');
+    const hasher = app.get(PasswordHasher);
+    const hash = hasher.hash.bind(hasher);
+    for (const [path, body] of [
+      ['/staff', { code: 'LTY', displayName: 'x', role: 'receptionist' }],
+      [`/staff/${targetId}/reset-password`, undefined],
+    ] as const) {
+      await call(owner, 'patch', `/staff/${managerId}`, {
+        isActive: true,
+      }).expect(200);
+      const manager = await tokenOf('QLX');
+      const spy = vi
+        .spyOn(hasher, 'hash')
+        .mockImplementationOnce(async (password) => {
+          await call(owner, 'patch', `/staff/${managerId}`, {
+            isActive: false,
+          }).expect(200);
+          return hash(password);
+        });
+      await call(manager, 'post', path, body).expect(401);
+      spy.mockRestore();
+    }
+    const { rowCount } = await pool.query(
+      "SELECT 1 FROM staff WHERE code = 'LTY'",
+    );
+    expect(rowCount).toBe(0);
+    await login('LTX').expect(200);
+  });
+
+  it('hai chủ khoá nhau cùng lúc thì chỉ một người thành công', async () => {
+    const ids = [
+      await addStaff(hotelA, 'CHU1', 'owner'),
+      await addStaff(hotelA, 'CHU2', 'owner'),
+    ];
+    for (let round = 0; round < 5; round++) {
+      await pool.query(
+        'UPDATE staff SET is_active = true WHERE id = ANY($1::uuid[])',
+        [ids],
+      );
+      const tokens = [await tokenOf('CHU1'), await tokenOf('CHU2')];
+      const results = await Promise.all([
+        call(tokens[0], 'patch', `/staff/${ids[1]}`, { isActive: false }),
+        call(tokens[1], 'patch', `/staff/${ids[0]}`, { isActive: false }),
+      ]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+        200, 401,
+      ]);
+    }
   });
 
   it('đổi vai trò hoặc khoá tài khoản thì phiên cũ mất ngay', async () => {
@@ -446,6 +550,10 @@ describe('nhật ký', () => {
       ['|'],
     );
     expect(rows[0].dump).not.toMatch(/mat-khau|khong-dung/);
+    expect(issued).toHaveLength(3);
+    for (const password of issued) {
+      expect(rows[0].dump).not.toContain(password);
+    }
   });
 
   it('người thao tác phải thuộc đúng khách sạn', async () => {

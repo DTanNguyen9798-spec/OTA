@@ -8,6 +8,7 @@ export type AuditAction =
   | 'auth.locked'
   | 'auth.logout'
   | 'auth.password_changed'
+  | 'auth.password_change_failed'
   | 'staff.created'
   | 'staff.updated'
   | 'staff.password_reset'

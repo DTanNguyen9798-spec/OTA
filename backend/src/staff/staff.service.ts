@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -60,11 +61,12 @@ export class StaffService {
     actor: StaffUser,
     input: CreateStaff,
   ): Promise<{ staff: StaffAccount; temporaryPassword: string }> {
-    await this.authorizeRole(actor, input.role);
     const temporaryPassword = newTemporaryPassword();
     const passwordHash = await this.passwords.hash(temporaryPassword);
     try {
       const staff = await this.db.transaction(async (tx) => {
+        const current = await this.lockActor(tx, actor);
+        await this.authorizeRole(current, input.role);
         const { rows } = await tx.query<StaffAccount>(
           `INSERT INTO staff (hotel_id, code, display_name, role, password_hash)
            VALUES ($1, $2, $3, $4, $5) RETURNING ${ACCOUNT}`,
@@ -104,8 +106,9 @@ export class StaffService {
     input: UpdateStaff,
   ): Promise<StaffAccount> {
     return this.db.transaction(async (tx) => {
-      const target = await this.lockTarget(tx, actor, staffId);
-      if (input.role) await this.authorizeRole(actor, input.role);
+      const current = await this.lockActor(tx, actor, staffId);
+      const target = await this.findTarget(tx, current, staffId);
+      if (input.role) await this.authorizeRole(current, input.role);
       const { rows } = await tx.query<StaffAccount>(
         `UPDATE staff SET display_name = COALESCE($2, display_name),
            role = COALESCE($3, role), is_active = COALESCE($4, is_active)
@@ -149,7 +152,8 @@ export class StaffService {
     const temporaryPassword = newTemporaryPassword();
     const passwordHash = await this.passwords.hash(temporaryPassword);
     await this.db.transaction(async (tx) => {
-      await this.lockTarget(tx, actor, staffId);
+      const current = await this.lockActor(tx, actor, staffId);
+      await this.findTarget(tx, current, staffId);
       await this.setTemporaryPassword(tx, staffId, passwordHash);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
@@ -166,7 +170,8 @@ export class StaffService {
     staffId: string,
   ): Promise<{ revoked: number }> {
     return this.db.transaction(async (tx) => {
-      await this.lockTarget(tx, actor, staffId);
+      const current = await this.lockActor(tx, actor, staffId);
+      await this.findTarget(tx, current, staffId);
       const revoked = await this.sessions.revokeAll(tx, staffId);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
@@ -189,11 +194,13 @@ export class StaffService {
     const temporaryPassword = newTemporaryPassword();
     const passwordHash = await this.passwords.hash(temporaryPassword);
     const created = await this.db.transaction(async (tx) => {
+      let codeAssigned = false;
       if (input.hotelId) {
-        await tx.query(
+        const assigned = await tx.query(
           'UPDATE hotels SET code = $2 WHERE id = $1 AND code IS NULL',
           [input.hotelId, input.hotelCode],
         );
+        codeAssigned = assigned.rowCount === 1;
       }
       const hotels = await tx.query<{ id: string }>(
         'SELECT id FROM hotels WHERE code = $1 AND ($2::uuid IS NULL OR id = $2)',
@@ -204,8 +211,12 @@ export class StaffService {
         throw new NotFoundException('Không có khách sạn mang mã này');
       }
 
-      const staff = await tx.query<{ id: string; role: StaffRole }>(
-        'SELECT id, role FROM staff WHERE hotel_id = $1 AND code = $2 FOR UPDATE',
+      const staff = await tx.query<{
+        id: string;
+        role: StaffRole;
+        isActive: boolean;
+      }>(
+        'SELECT id, role, is_active AS "isActive" FROM staff WHERE hotel_id = $1 AND code = $2 FOR UPDATE',
         [hotelId, input.staffCode],
       );
       const existing = staff.rows[0];
@@ -231,7 +242,11 @@ export class StaffService {
         actorId: null,
         action: existing ? 'staff.password_reset' : 'staff.created',
         target: { type: 'staff', id: staffId },
-        details: { source: 'server_command' },
+        details: {
+          source: 'server_command',
+          ...(existing && !existing.isActive && { isActive: true }),
+          ...(codeAssigned && { hotelCodeAssigned: input.hotelCode }),
+        },
       });
       return !existing;
     });
@@ -242,19 +257,45 @@ export class StaffService {
     return this.authorization.authorize(StaffPolicy, 'manageRole', actor, role);
   }
 
-  /** Khoá dòng và kiểm quyền. Người của khách sạn khác coi như không tồn tại. */
-  private async lockTarget(
+  /**
+   * Gọi đầu transaction. Khoá người thao tác (và người bị thao tác) rồi đọc lại vai trò:
+   * người vừa bị khoá hay hạ quyền không hoàn tất được thao tác đang dở.
+   * Khoá theo thứ tự id để hai người sửa nhau cùng lúc không deadlock.
+   */
+  private async lockActor(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+    targetId: string = actor.id,
+  ): Promise<StaffUser> {
+    await tx.query(
+      `SELECT id FROM staff WHERE hotel_id = $1 AND id = ANY($2::uuid[])
+       ORDER BY id FOR UPDATE`,
+      [actor.hotelId, [actor.id, targetId]],
+    );
+    const { rows } = await tx.query<{ role: StaffRole }>(
+      `SELECT s.role FROM staff s JOIN staff_sessions ss ON ss.staff_id = s.id
+       WHERE s.id = $1 AND s.is_active AND ss.id = $2 AND ss.revoked_at IS NULL`,
+      [actor.id, actor.sessionId],
+    );
+    if (!rows[0]) {
+      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ');
+    }
+    return { ...actor, role: rows[0].role };
+  }
+
+  /** Dòng đã được lockActor khoá. Người của khách sạn khác coi như không tồn tại. */
+  private async findTarget(
     tx: pg.ClientBase,
     actor: StaffUser,
     staffId: string,
   ): Promise<StaffAccount> {
     const { rows } = await tx.query<StaffAccount>(
-      `SELECT ${ACCOUNT} FROM staff WHERE id = $1 AND hotel_id = $2 FOR UPDATE`,
+      `SELECT ${ACCOUNT} FROM staff WHERE id = $1 AND hotel_id = $2`,
       [staffId, actor.hotelId],
     );
     if (!rows[0]) throw new NotFoundException('Không tìm thấy nhân viên');
     // Không tự khoá mình, tự hạ quyền hay bỏ qua bước nhập mật khẩu cũ.
-    if (staffId === actor.id) {
+    if (rows[0].id === actor.id) {
       throw new ForbiddenException('Không thể tự sửa tài khoản của mình ở đây');
     }
     await this.authorizeRole(actor, rows[0].role);

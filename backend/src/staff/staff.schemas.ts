@@ -14,7 +14,8 @@ const password = z.string().normalize('NFC').min(1).max(128);
 const displayName = z.string().trim().min(1).max(100);
 const role = z.enum(STAFF_ROLES);
 
-export const idSchema = z.uuid();
+// PostgreSQL so uuid không phân biệt hoa thường còn JavaScript thì có: chuẩn hoá ngay từ cửa.
+export const idSchema = z.uuid().toLowerCase();
 
 export const loginSchema = z.strictObject({
   hotelCode: code,

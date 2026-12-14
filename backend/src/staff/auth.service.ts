@@ -99,7 +99,11 @@ export class AuthService {
       new BadRequestException(
         `Mật khẩu hiện tại không đúng, hoặc đã nhập sai ${MAX_ATTEMPTS} lần và phải chờ ${LOCK_MINUTES} phút`,
       );
-    const attempt = await this.checkPassword(user.id, input.currentPassword);
+    const attempt = await this.checkPassword(
+      user.id,
+      input.currentPassword,
+      user.id,
+    );
     if (!attempt) throw wrongPassword();
 
     const newHash = await this.passwords.hash(input.newPassword);
@@ -125,10 +129,12 @@ export class AuthService {
   /**
    * Trừ lượt thử TRƯỚC khi so mật khẩu: gửi 100 yêu cầu cùng lúc cũng chỉ thử được 5 lần.
    * Nơi gọi phải xoá bộ đếm khi thành công.
+   * `actorId`: người đang đăng nhập mà đổi mật khẩu; bỏ trống khi là đăng nhập.
    */
   private async checkPassword(
     staffId: string | undefined,
     password: string,
+    actorId: string | null = null,
   ): Promise<Attempt | null> {
     const [attempt] = staffId
       ? await this.db.query<Attempt>(
@@ -144,15 +150,20 @@ export class AuthService {
           [staffId, MAX_ATTEMPTS, LOCK_MINUTES],
         )
       : [];
-    // Không có tài khoản thì vẫn so với một hash giả, để thời gian trả lời như nhau.
+    // Không có tài khoản thì vẫn so với một hash giả, để bù phần băm
+    // (~0,3 giây). Chênh vài mili giây ghi database còn lại đã có giới hạn số lần thử che.
     const valid = await this.passwords.verify(password, attempt?.passwordHash);
     if (!attempt) return null;
     if (valid) return attempt;
     await this.db.transaction((tx) =>
       this.audit.record(tx, {
         hotelId: attempt.hotelId,
-        actorId: null,
-        action: attempt.isLast ? 'auth.locked' : 'auth.login_failed',
+        actorId,
+        action: attempt.isLast
+          ? 'auth.locked'
+          : actorId
+            ? 'auth.password_change_failed'
+            : 'auth.login_failed',
         target: { type: 'staff', id: attempt.id },
       }),
     );

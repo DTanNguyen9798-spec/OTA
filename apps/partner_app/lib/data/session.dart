@@ -28,15 +28,27 @@ class SecureSessionStorage implements SessionStorage {
 }
 
 class Staff {
-  const Staff({required this.displayName, required this.mustChangePassword});
+  const Staff({
+    required this.displayName,
+    required this.mustChangePassword,
+    this.role,
+  });
 
   factory Staff.fromJson(Map<String, Object?> json) => Staff(
     displayName: json['displayName'] as String,
     mustChangePassword: json['mustChangePassword'] as bool,
+    role: json['role'] as String?,
   );
 
   final String displayName;
   final bool mustChangePassword;
+
+  /// `owner`, `manager`, `receptionist`, `accountant`. Chỉ để ẩn hiện nút;
+  /// quyền thật do máy chủ kiểm (StaffPolicy).
+  final String? role;
+
+  /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
+  bool get canManageHotel => role == 'owner' || role == 'manager';
 }
 
 enum AuthStatus {

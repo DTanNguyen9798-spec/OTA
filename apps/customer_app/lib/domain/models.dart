@@ -11,14 +11,18 @@ enum Amenity {
   parking,
 }
 
-enum RoomTier {
-  standard('Standard'),
-  deluxe('Deluxe'),
-  luxury('Luxury');
+/// Hạng phòng do từng khách sạn tự đặt (bảng `room_types` ở backend).
+class RoomType {
+  const RoomType({required this.id, required this.name});
 
-  const RoomTier(this.label);
+  final String id;
+  final String name;
 
-  final String label;
+  @override
+  bool operator ==(Object other) => other is RoomType && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 class Area {
@@ -58,9 +62,11 @@ class HotelListing {
   });
 
   final Hotel hotel;
-  final double distanceKm;
 
-  /// Giá mẫu thấp nhất trong các hạng còn phòng; null nếu hết phòng.
+  /// null: chưa có toạ độ khách sạn, không hiện khoảng cách.
+  final double? distanceKm;
+
+  /// Giá thấp nhất trong các hạng còn phòng; null nếu hết phòng hoặc chưa có giá.
   final int? fromPrice;
   final int roomsLeft;
 }
@@ -68,20 +74,22 @@ class HotelListing {
 /// Một hạng phòng của khách sạn, tính cho một khung giờ cụ thể.
 class RoomOffer {
   const RoomOffer({
-    required this.tier,
+    required this.roomType,
     required this.description,
     required this.amenities,
     required this.roomsLeft,
     required this.price,
   });
 
-  final RoomTier tier;
+  final RoomType roomType;
+
+  /// Có thể rỗng.
   final String description;
   final List<Amenity> amenities;
   final int roomsLeft;
 
-  /// Giá mẫu của cả khung giờ, đồng.
-  final int price;
+  /// Giá của cả khung giờ, đồng. null: khách sạn chưa có bảng giá.
+  final int? price;
 }
 
 class Hold {
@@ -89,7 +97,7 @@ class Hold {
     required this.id,
     required this.hotelName,
     required this.areaName,
-    required this.tier,
+    required this.roomType,
     required this.window,
     required this.price,
     required this.createdAt,
@@ -99,12 +107,13 @@ class Hold {
   final String id;
   final String hotelName;
   final String areaName;
-  final RoomTier tier;
+  final RoomType roomType;
   final StayWindow window;
-  final int price;
+  final int? price;
   final DateTime createdAt;
 
-  /// Thời điểm hết hạn. Đếm ngược luôn tính từ mốc này.
+  /// Thời điểm hết hạn theo đồng hồ của máy này (bản nối API đã bù độ lệch
+  /// với giờ máy chủ). Đếm ngược luôn tính từ mốc này.
   final DateTime expiresAt;
 
   Duration remaining(DateTime now) {
@@ -115,7 +124,22 @@ class Hold {
   bool isExpired(DateTime now) => !now.isBefore(expiresAt);
 }
 
+/// Trạng thái đơn. "Đơn của tôi" chỉ có đơn đã xác nhận, nên không có `held`
+/// hay `expired`.
 enum BookingStatus { confirmed, cancelled }
+
+/// Lượt ở của đơn, do quầy cập nhật.
+enum StayStatus {
+  reserved('Sắp tới'),
+  checkedIn('Đang ở'),
+  checkedOut('Đã trả phòng'),
+  cancelled('Đã huỷ'),
+  noShow('Không đến');
+
+  const StayStatus(this.label);
+
+  final String label;
+}
 
 enum BookingBucket {
   upcoming('Sắp tới'),
@@ -133,56 +157,78 @@ class Booking {
     required this.code,
     required this.checkinCode,
     required this.hotelName,
-    required this.areaName,
-    required this.tier,
+    this.areaName,
+    required this.roomType,
     required this.window,
     required this.price,
     required this.nickname,
     required this.status,
+    this.stayStatus = StayStatus.reserved,
   });
 
   final String id;
 
-  /// Mã đơn, ví dụ DH-7K4M2P.
+  /// Mã đơn 6 ký tự, ví dụ 7K4M2P.
   final String code;
 
   /// Mã check-in 6 chữ số, đưa cho lễ tân.
   final String checkinCode;
   final String hotelName;
-  final String areaName;
-  final RoomTier tier;
+
+  /// null: máy chủ không trả khu vực trong đơn.
+  final String? areaName;
+  final RoomType roomType;
   final StayWindow window;
-  final int price;
-  final String nickname;
+  final int? price;
+
+  /// Biệt danh lúc xác nhận; máy chủ có thể trả null.
+  final String? nickname;
   final BookingStatus status;
+  final StayStatus stayStatus;
+
+  bool get isCancelled =>
+      status == BookingStatus.cancelled || stayStatus == StayStatus.cancelled;
 
   BookingBucket bucket(DateTime now) {
-    if (status == BookingStatus.cancelled) return BookingBucket.cancelled;
-    return window.end.isAfter(now)
-        ? BookingBucket.upcoming
-        : BookingBucket.done;
+    if (isCancelled) return BookingBucket.cancelled;
+    return switch (stayStatus) {
+      StayStatus.checkedOut || StayStatus.noShow => BookingBucket.done,
+      StayStatus.checkedIn => BookingBucket.upcoming,
+      _ =>
+        window.end.isAfter(now) ? BookingBucket.upcoming : BookingBucket.done,
+    };
   }
 
-  /// Đơn đang ở (đã qua giờ vào, chưa tới giờ ra).
+  /// Đang ở: quầy đã nhận khách, chưa trả phòng.
   bool isInProgress(DateTime now) =>
-      status == BookingStatus.confirmed &&
-      !window.start.isAfter(now) &&
+      !isCancelled && stayStatus == StayStatus.checkedIn;
+
+  /// Như backend: huỷ được khi chưa nhận phòng và chưa qua giờ ra.
+  bool canCancel(DateTime now) =>
+      !isCancelled &&
+      stayStatus == StayStatus.reserved &&
       window.end.isAfter(now);
 
-  /// Chỉ huỷ được khi chưa tới giờ vào.
-  bool canCancel(DateTime now) =>
-      status == BookingStatus.confirmed && window.start.isAfter(now);
+  /// Nhãn trạng thái ngắn cho danh sách và chi tiết.
+  String label(DateTime now) => switch (stayStatus) {
+    _ when isCancelled => BookingBucket.cancelled.label,
+    StayStatus.checkedIn ||
+    StayStatus.checkedOut ||
+    StayStatus.noShow => stayStatus.label,
+    _ => bucket(now).label,
+  };
 
-  Booking copyWith({BookingStatus? status}) => Booking(
+  Booking copyWith({BookingStatus? status, StayStatus? stayStatus}) => Booking(
     id: id,
     code: code,
     checkinCode: checkinCode,
     hotelName: hotelName,
     areaName: areaName,
-    tier: tier,
+    roomType: roomType,
     window: window,
     price: price,
     nickname: nickname,
     status: status ?? this.status,
+    stayStatus: stayStatus ?? this.stayStatus,
   );
 }

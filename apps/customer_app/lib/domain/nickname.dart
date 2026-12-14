@@ -6,6 +6,9 @@ const int phoneLikeDigitCount = 9;
 
 final RegExp _digit = RegExp(r'\p{Nd}', unicode: true);
 
+/// Ký tự điều khiển (xuống dòng, tab, NUL...): backend cũng từ chối.
+final RegExp _control = RegExp(r'\p{Cc}', unicode: true);
+
 /// Trả về thông báo lỗi, hoặc null nếu biệt danh hợp lệ.
 ///
 /// Đếm mọi chữ số trong chuỗi, nên "090 123 4567", "090.123.4567",
@@ -13,6 +16,7 @@ final RegExp _digit = RegExp(r'\p{Nd}', unicode: true);
 String? validateNickname(String? input) {
   final value = (input ?? '').trim();
   if (value.isEmpty) return 'Nhập biệt danh để lễ tân gọi bạn';
+  if (_control.hasMatch(value)) return 'Biệt danh chứa ký tự không hợp lệ';
   if (value.length < nicknameMinLength) {
     return 'Biệt danh cần ít nhất $nicknameMinLength ký tự';
   }

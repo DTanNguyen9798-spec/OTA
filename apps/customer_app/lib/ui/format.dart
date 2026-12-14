@@ -49,7 +49,7 @@ String formatWindow(StayWindow w, DateTime now) {
 
 /// Độ dài khung giờ: "2 giờ", "1 đêm", "1 ngày".
 String formatUnit(StayWindow w) => switch (w.type) {
-  StayType.hourly => '${w.hours} giờ',
+  StayType.hour => '${w.hours} giờ',
   StayType.night => '1 đêm',
   StayType.day => '1 ngày',
 };
@@ -63,3 +63,7 @@ String formatCountdown(Duration d) {
 /// "482917" -> "482 917"
 String groupCode(String code) =>
     code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+
+/// "Quận 1 · cách 0,6 km"; chưa có khoảng cách thì chỉ tên khu vực.
+String formatPlace(String areaName, double? km) =>
+    km == null ? areaName : '$areaName · cách ${formatDistance(km)}';

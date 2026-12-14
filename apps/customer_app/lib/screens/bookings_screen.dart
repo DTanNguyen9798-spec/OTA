@@ -78,12 +78,20 @@ class _BookingsScreenState extends State<BookingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
           child: Text(
             'Đơn của tôi',
             style: t.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
             ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Text(
+            deviceOnlyNotice,
+            key: const Key('device-only-notice'),
+            style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
           ),
         ),
         Padding(
@@ -163,7 +171,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${b.tier.label} · ${formatWindow(b.window, now)}',
+                                '${b.roomType.name} · ${formatWindow(b.window, now)}',
                                 style: TextStyle(color: c.onSurfaceVariant),
                               ),
                               const SizedBox(height: 8),

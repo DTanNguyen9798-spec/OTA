@@ -13,6 +13,9 @@ const TABLE = {
   viewPastGuestDocuments: ['owner', 'manager'],
   viewAuditLog: ['owner'],
   manageStaff: ['owner', 'manager'],
+  // Không có trong bảng chốt: tự chọn khi làm quy tắc nhận khách (mục 1).
+  viewBookingRules: ['owner', 'manager', 'receptionist', 'accountant'],
+  manageBookingRules: ['owner', 'manager'],
 } as const;
 
 describe('StaffPolicy', () => {

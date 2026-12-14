@@ -40,12 +40,12 @@ class FlakyRepository extends FakeBookingRepository {
 
   @override
   Future<Hold> createHold({
-    required String hotelId,
-    required RoomTier tier,
+    required Hotel hotel,
+    required RoomType roomType,
     required StayWindow window,
   }) => _call(
     'hold',
-    () => super.createHold(hotelId: hotelId, tier: tier, window: window),
+    () => super.createHold(hotel: hotel, roomType: roomType, window: window),
   );
 
   @override

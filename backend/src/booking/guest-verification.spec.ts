@@ -55,7 +55,10 @@ describe('cọc/OTP cho máy bị chặn', () => {
       { GUEST_VERIFICATION_MODE: 'sms' },
       { GUEST_VERIFICATION_MODE: 'otp' },
       { GUEST_VERIFICATION_MODE: 'otp', GUEST_VERIFICATION_PROVIDER: 'momo' },
-      { GUEST_VERIFICATION_MODE: 'deposit', GUEST_VERIFICATION_PROVIDER: 'fake' },
+      {
+        GUEST_VERIFICATION_MODE: 'deposit',
+        GUEST_VERIFICATION_PROVIDER: 'fake',
+      },
       {
         GUEST_VERIFICATION_MODE: 'deposit',
         GUEST_VERIFICATION_PROVIDER: 'fake',
@@ -73,7 +76,11 @@ describe('cọc/OTP cho máy bị chặn', () => {
 
   it('nhà cung cấp giả chỉ nhận đúng bằng chứng giả', async () => {
     const fake = new FakeVerificationProvider();
-    const base = { mode: 'otp' as const, device: Buffer.alloc(32), hotelId: 'h' };
+    const base = {
+      mode: 'otp' as const,
+      device: Buffer.alloc(32),
+      hotelId: 'h',
+    };
     expect(await fake.verify({ ...base, proof: FAKE_VERIFICATION_PROOF })).toBe(
       true,
     );

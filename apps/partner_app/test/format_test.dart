@@ -1,0 +1,41 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:partner_app/ui/format.dart';
+
+void main() {
+  final now = DateTime(2026, 12, 12, 15);
+
+  test('formatTime đệm số 0', () {
+    expect(formatTime(DateTime(2026, 1, 1, 7, 5)), '07:05');
+    expect(formatTime(DateTime(2026, 1, 1, 0, 0)), '00:00');
+  });
+
+  test('formatMoment: cùng ngày chỉ giờ, khác ngày kèm ngày/tháng', () {
+    expect(formatMoment(DateTime(2026, 12, 12, 9, 30), now), '09:30');
+    expect(formatMoment(DateTime(2026, 12, 13, 12), now), '12:00 13/12');
+    expect(formatMoment(DateTime(2026, 12, 3, 8), now), '08:00 03/12');
+    // Cùng ngày/tháng nhưng khác năm vẫn phải kèm ngày.
+    expect(formatMoment(DateTime(2027, 12, 12, 8), now), '08:00 12/12');
+  });
+
+  test('formatRange qua đêm ghi ngày ở đầu ra', () {
+    expect(
+      formatRange(DateTime(2026, 12, 12, 22), DateTime(2026, 12, 13, 12), now),
+      '22:00 – 12:00 13/12',
+    );
+  });
+
+  test('formatDuration: phút, giờ tròn, giờ lẻ', () {
+    expect(formatDuration(Duration.zero), '0 phút');
+    expect(formatDuration(const Duration(minutes: 59)), '59 phút');
+    expect(formatDuration(const Duration(minutes: 60)), '1 giờ');
+    expect(formatDuration(const Duration(minutes: 61)), '1 giờ 01');
+    expect(formatDuration(const Duration(minutes: 80)), '1 giờ 20');
+    expect(formatDuration(const Duration(hours: 2)), '2 giờ');
+  });
+
+  test('formatWaiting là phút:giây', () {
+    expect(formatWaiting(Duration.zero), '00:00');
+    expect(formatWaiting(const Duration(seconds: 125)), '02:05');
+    expect(formatWaiting(const Duration(minutes: 61, seconds: 9)), '61:09');
+  });
+}

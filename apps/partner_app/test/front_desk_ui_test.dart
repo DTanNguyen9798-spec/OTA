@@ -1,29 +1,26 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:partner_app/data/demo_data.dart';
+import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
+import 'package:partner_app/data/session.dart';
 import 'package:partner_app/main.dart';
 
+import 'fake_api.dart';
+
 void main() {
-  late DateTime now;
+  final now = DateTime(2026, 12, 12, 15);
+  late FakeApi api;
   late FrontDeskStore store;
+  late AuthController auth;
   late int rings;
 
-  Future<void> open(WidgetTester tester, Size size) async {
-    tester.view
-      ..physicalSize = size
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    now = DateTime(2026, 12, 12, 15);
-    store = FrontDeskStore(
-      rooms: demoRooms,
-      bookings: demoBookings(now),
-      clock: () => now,
-    );
-    rings = 0;
-    await tester.pumpWidget(PartnerApp(store: store, ring: () => rings++));
-  }
+  DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+  Finder key(String value) => find.byKey(ValueKey(value));
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -31,63 +28,178 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder key(String value) => find.byKey(ValueKey(value));
+  Future<http.Response> server(http.Request request) async {
+    if (request.url.path != '/auth/login') return http.Response('', 204);
+    return http.Response.bytes(
+      utf8.encode(
+        jsonEncode({
+          'token': 'T',
+          'expiresAt': at(600).toIso8601String(),
+          'staff': {'displayName': 'Lan', 'mustChangePassword': false},
+        }),
+      ),
+      200,
+    );
+  }
+
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(360, 740),
+    FakeApi? fake,
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    api =
+        fake ??
+        FakeApi(
+          bookings: [
+            booking('a', [stay('a1', at(30), at(150))], nickname: 'Mây'),
+          ],
+        );
+    auth = AuthController(
+      api: ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient(server),
+      ),
+      storage: MemoryStorage(),
+    );
+    await auth.restore();
+    rings = 0;
+    await tester.pumpWidget(
+      PartnerApp(
+        auth: auth,
+        createDesk: () => store = FrontDeskStore(api, clock: () => now),
+        ring: () => rings++,
+      ),
+    );
+    await tester.enterText(key('hotel-code'), 'MAU');
+    await tester.enterText(key('staff-code'), 'LAN');
+    await tester.enterText(key('password'), 'mat-khau-test');
+    await tap(tester, key('login'));
+  }
 
   for (final (name, size) in [
     ('điện thoại', const Size(360, 740)),
     ('tablet', const Size(1180, 820)),
   ]) {
-    testWidgets('$name: nhận đơn, check-in rồi trả phòng', (tester) async {
-      await open(tester, size);
-      await tap(tester, key('demo-booking'));
-      final booking = store.newBookings.single;
-      expect(find.text('Đã chờ 00:00'), findsOneWidget);
-
-      now = now.add(const Duration(seconds: 61));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Đã chờ 01:01'), findsOneWidget);
-
-      await tap(tester, key('acknowledge'));
-      expect(key('acknowledge'), findsNothing);
-
+    testWidgets('$name: đăng nhập, check-in rồi trả phòng', (tester) async {
+      await open(tester, size: size);
       await tap(tester, find.text('Đơn'));
-      await tap(tester, find.textContaining(booking.code));
+      await tap(tester, find.textContaining('MA-a'));
       await tap(tester, find.text('Check-in'));
-      final room = store.roomsFor(booking.stays.single, forCheckIn: true).first;
-      await tap(tester, key('pick-${room.code}'));
+      await tap(tester, key('pick-102'));
       await tap(tester, key('pick-room'));
-      expect(store.stateOf(room), RoomState.occupied);
+      expect(store.stateOf(r102), RoomState.occupied);
 
       await tap(tester, find.text('Trả phòng'));
       await tap(tester, key('confirm'));
-      expect(booking.stays.single.status, StayStatus.checkedOut);
+      expect(api.calls, ['checkIn a1 r102', 'checkOut a1']);
     });
   }
 
-  testWidgets('tìm theo mã check-in trong mọi nhóm', (tester) async {
-    await open(tester, const Size(360, 740));
-    await tap(tester, find.text('Đơn'));
-    await tester.enterText(find.byType(TextField), '7730');
-    await tester.pumpAndSettle();
-    expect(find.textContaining('OTA-1029'), findsOneWidget);
-    expect(find.byType(ListTile), findsOneWidget);
+  testWidgets('máy chủ từ chối thì hiện lời báo', (tester) async {
+    await open(tester);
+    api.actionFailure = const ApiException(
+      'Phòng đang có khách chưa trả',
+      statusCode: 409,
+    );
+    await tap(tester, key('room-102'));
+    await tap(tester, key('walk-in'));
+
+    expect(find.text('Phòng đang có khách chưa trả'), findsOneWidget);
+    await tap(tester, find.text('Đã hiểu'));
+    // Hộp khách vãng lai còn đó để chọn lại.
+    expect(key('walk-in'), findsOneWidget);
   });
 
   testWidgets('chạm phòng trống để nhận khách vãng lai', (tester) async {
-    await open(tester, const Size(360, 740));
-    await tap(tester, key('room-602'));
+    await open(tester);
+    await tap(tester, key('room-102'));
     await tester.enterText(key('nickname'), 'Na');
     await tap(tester, key('walk-in'));
-    expect(store.bookings.last.nickname, 'Na');
+
+    expect(api.calls, ['walkIn r102 hour Na']);
+    expect(key('walk-in'), findsNothing);
     expect(find.text('Đang ở'), findsWidgets);
   });
 
+  testWidgets('tìm theo mã check-in, bỏ qua đơn đã huỷ', (tester) async {
+    await open(
+      tester,
+      fake: FakeApi(
+        bookings: [
+          booking('moi', [stay('m1', at(30), at(90))], checkinCode: '012345'),
+          booking(
+            'huy',
+            [stay('h1', at(30), at(90), status: StayStatus.cancelled)],
+            status: BookingStatus.cancelled,
+            checkinCode: '012345',
+          ),
+          // Mới giữ chỗ: chưa có mã.
+          booking('giu', [
+            stay('g1', at(30), at(90)),
+          ], status: BookingStatus.held),
+        ],
+      ),
+    );
+    await tap(tester, find.text('Đơn'));
+    await tester.enterText(find.byType(TextField), '012 345');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('MA-moi'), findsOneWidget);
+    expect(find.textContaining('MA-huy'), findsNothing);
+    expect(find.textContaining('MA-giu'), findsNothing);
+    await tap(tester, find.textContaining('MA-moi'));
+    expect(find.text('Mã check-in: 012345'), findsOneWidget);
+  });
+
+  testWidgets('xác nhận đơn đang giữ chỗ', (tester) async {
+    await open(
+      tester,
+      fake: FakeApi(
+        bookings: [
+          booking('h', [
+            stay('h1', at(30), at(90)),
+          ], status: BookingStatus.held),
+        ],
+      ),
+    );
+    await tap(tester, find.text('Đơn'));
+    await tap(tester, find.textContaining('MA-h'));
+    expect(find.text('Check-in'), findsNothing);
+
+    await tap(tester, find.text('Xác nhận đơn'));
+    await tap(tester, key('confirm'));
+    expect(api.calls, ['confirm h null']);
+  });
+
+  testWidgets('mất mạng lúc đầu: báo lỗi, thử lại thì hiện phòng', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      fake: FakeApi()..loadFailure = const ApiException('Không kết nối được'),
+    );
+    expect(find.text('Không kết nối được'), findsOneWidget);
+
+    api.loadFailure = null;
+    await tap(tester, find.text('Thử lại'));
+    expect(key('room-101'), findsOneWidget);
+  });
+
+  testWidgets('khách sạn chưa có phòng', (tester) async {
+    await open(tester, fake: FakeApi(rooms: []));
+    expect(find.text('Khách sạn chưa có phòng nào'), findsOneWidget);
+  });
+
   testWidgets('chuông kêu tới khi nhận đơn', (tester) async {
-    await open(tester, const Size(360, 740));
+    await open(tester);
     await tester.pump(const Duration(seconds: 4));
     expect(rings, 0);
 
-    await tap(tester, key('demo-booking'));
+    await store.announce('a');
     await tester.pump(const Duration(seconds: 7));
     expect(rings, greaterThanOrEqualTo(2));
 
@@ -95,5 +207,16 @@ void main() {
     final before = rings;
     await tester.pump(const Duration(seconds: 7));
     expect(rings, before);
+  });
+
+  testWidgets('đăng xuất về màn đăng nhập, đóng mọi hộp thoại', (tester) async {
+    await open(tester);
+    await tap(tester, key('room-101'));
+
+    await auth.logout();
+    await tester.pumpAndSettle();
+
+    expect(key('login'), findsOneWidget);
+    expect(key('walk-in'), findsNothing);
   });
 }

@@ -1,59 +1,119 @@
-/// Tên và trạng thái bám theo schema backend (`bookings`, `booking_rooms`).
+/// Bám theo dữ liệu `GET /rooms` và `GET /bookings` của backend.
 library;
 
-enum RoomType {
-  standard('Standard'),
-  deluxe('Deluxe'),
-  luxury('Luxury');
+/// Hạng phòng do từng khách sạn khai, app không giả định trước.
+class RoomType {
+  const RoomType(this.code);
 
-  const RoomType(this.label);
-  final String label;
+  final String code;
+
+  /// "STANDARD" -> "Standard".
+  String get label => code.isEmpty
+      ? code
+      : '${code[0].toUpperCase()}${code.substring(1).toLowerCase()}';
+
+  @override
+  bool operator ==(Object other) => other is RoomType && other.code == code;
+
+  @override
+  int get hashCode => code.hashCode;
 }
 
 enum StayType {
-  hour('Theo giờ'),
-  night('Qua đêm'),
-  day('Theo ngày');
+  hour('hour', 'Theo giờ'),
+  night('night', 'Qua đêm'),
+  day('day', 'Theo ngày');
 
-  const StayType(this.label);
+  const StayType(this.wire, this.label);
+  final String wire;
   final String label;
 }
 
-enum StayStatus { reserved, checkedIn, checkedOut, noShow }
+enum StayStatus {
+  reserved('reserved'),
+  checkedIn('checked_in'),
+  checkedOut('checked_out'),
+  cancelled('cancelled'),
+  noShow('no_show');
+
+  const StayStatus(this.wire);
+  final String wire;
+}
+
+enum BookingStatus { held, confirmed, cancelled, expired }
 
 class Room {
-  const Room(this.code, this.type);
+  const Room({
+    required this.id,
+    required this.code,
+    required this.type,
+    this.active = true,
+  });
 
+  factory Room.fromJson(Map<String, Object?> json) => Room(
+    id: json['roomId'] as String,
+    code: json['code'] as String,
+    type: RoomType(json['roomTypeCode'] as String),
+    active: json['state'] != 'inactive',
+  );
+
+  final String id;
   final String code;
   final RoomType type;
 
-  int get floor => int.parse(code.substring(0, code.length - 2));
+  /// Phòng ngừng dùng thì không xếp khách được.
+  final bool active;
+
+  /// "302" là tầng 3. Mã không theo kiểu số thì gom vào tầng 0.
+  int get floor => code.length > 2
+      ? int.tryParse(code.substring(0, code.length - 2)) ?? 0
+      : 0;
 }
+
+DateTime _time(Object? value) => DateTime.parse(value as String).toLocal();
+DateTime? _optionalTime(Object? value) => value == null ? null : _time(value);
 
 /// Một phòng trong booking. Booking 3 phòng có 3 lượt.
 class Stay {
-  Stay({
+  const Stay({
+    required this.id,
     required this.type,
     required this.stayType,
     required this.startsAt,
     required this.endsAt,
+    this.roomId,
     this.roomCode,
     this.status = StayStatus.reserved,
     this.checkedInAt,
     this.checkedOutAt,
   });
 
+  factory Stay.fromJson(Map<String, Object?> json) => Stay(
+    id: json['bookingRoomId'] as String,
+    type: RoomType(json['roomTypeCode'] as String),
+    stayType: StayType.values.firstWhere((t) => t.wire == json['stayType']),
+    startsAt: _time(json['startsAt']),
+    endsAt: _time(json['endsAt']),
+    roomId: json['roomId'] as String?,
+    roomCode: json['roomCode'] as String?,
+    status: StayStatus.values.firstWhere((s) => s.wire == json['status']),
+    checkedInAt: _optionalTime(json['checkedInAt']),
+    checkedOutAt: _optionalTime(json['checkedOutAt']),
+  );
+
+  /// `bookingRoomId`, dùng cho mọi thao tác trên lượt ở.
+  final String id;
+
   /// Hạng đã bán. Phòng thực tế có thể khác hạng.
   final RoomType type;
   final StayType stayType;
   final DateTime startsAt;
-
-  /// Đổi được khi khách ở thêm giờ.
-  DateTime endsAt;
-  String? roomCode;
-  StayStatus status;
-  DateTime? checkedInAt;
-  DateTime? checkedOutAt;
+  final DateTime endsAt;
+  final String? roomId;
+  final String? roomCode;
+  final StayStatus status;
+  final DateTime? checkedInAt;
+  final DateTime? checkedOutAt;
 
   bool isOverdue(DateTime now) =>
       status == StayStatus.checkedIn && now.isAfter(endsAt);
@@ -62,27 +122,53 @@ class Stay {
 /// Khách sạn chỉ thấy mã đơn, mã check-in và biệt danh.
 /// Không thêm họ tên, điện thoại hay giấy tờ vào đây.
 class Booking {
-  Booking({
+  const Booking({
+    required this.id,
     required this.code,
-    required this.checkInCode,
     required this.channel,
-    required this.receivedAt,
+    required this.createdAt,
     required this.stays,
+    this.status = BookingStatus.confirmed,
     this.nickname,
-    this.acknowledgedAt,
+    this.externalCode,
+    this.checkinCode,
   });
 
+  factory Booking.fromJson(Map<String, Object?> json) {
+    final stays = (json['stays'] as List<Object?>).cast<Map<String, Object?>>();
+    // Chuyển phòng tạo lượt mới; lượt cũ chỉ còn là lịch sử, không đếm thành phòng.
+    final movedAway = {for (final s in stays) s['movedFromId']};
+    return Booking(
+      id: json['bookingId'] as String,
+      code: json['code'] as String,
+      channel: json['channelName'] as String,
+      createdAt: _time(json['createdAt']),
+      status: BookingStatus.values.byName(json['status'] as String),
+      nickname: json['guestNickname'] as String?,
+      externalCode: json['externalCode'] as String?,
+      checkinCode: json['checkinCode'] as String?,
+      stays: [
+        for (final s in stays)
+          if (!movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
+      ],
+    );
+  }
+
+  final String id;
   final String code;
-  final String checkInCode;
   final String channel;
-  final DateTime receivedAt;
+  final DateTime createdAt;
+  final BookingStatus status;
   final List<Stay> stays;
   final String? nickname;
 
-  /// Lúc lễ tân bấm nhận đơn. Chưa có thì đơn còn đang báo.
-  DateTime? acknowledgedAt;
+  /// Mã đơn của kênh bán (G2J, EZCloud).
+  final String? externalCode;
 
-  bool get isNew => acknowledgedAt == null;
+  /// 6 số khách đọc khi nhận phòng. Chỉ đơn khách đặt trên app, từ lúc xác nhận.
+  /// Đơn huỷ vẫn giữ mã cũ nhưng mã đó có thể đã cấp cho đơn khác.
+  final String? checkinCode;
+
   String get guestLabel => nickname ?? 'Khách ẩn danh';
   DateTime get firstStart =>
       stays.map((s) => s.startsAt).reduce((a, b) => a.isBefore(b) ? a : b);

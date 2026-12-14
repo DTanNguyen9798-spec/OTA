@@ -1,0 +1,172 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'api_client.dart';
+
+/// Nơi giữ phiên đăng nhập giữa các lần mở app.
+abstract interface class SessionStorage {
+  Future<String?> read();
+  Future<void> write(String value);
+  Future<void> delete();
+}
+
+/// Keystore (Android), Keychain (iOS). Bản web mã hoá trong localStorage.
+class SecureSessionStorage implements SessionStorage {
+  static const _key = 'staff_session';
+  static const _storage = FlutterSecureStorage();
+
+  @override
+  Future<String?> read() => _storage.read(key: _key);
+
+  @override
+  Future<void> write(String value) => _storage.write(key: _key, value: value);
+
+  @override
+  Future<void> delete() => _storage.delete(key: _key);
+}
+
+class Staff {
+  const Staff({required this.displayName, required this.mustChangePassword});
+
+  factory Staff.fromJson(Map<String, Object?> json) => Staff(
+    displayName: json['displayName'] as String,
+    mustChangePassword: json['mustChangePassword'] as bool,
+  );
+
+  final String displayName;
+  final bool mustChangePassword;
+}
+
+enum AuthStatus {
+  /// Đang đọc phiên đã lưu.
+  starting,
+
+  /// Có phiên đã lưu nhưng chưa hỏi được máy chủ.
+  unreachable,
+  signedOut,
+  passwordChange,
+  signedIn,
+}
+
+const sessionExpiredNotice = 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.';
+
+class AuthController extends ChangeNotifier {
+  AuthController({
+    required this.api,
+    required this.storage,
+    this.clock = DateTime.now,
+  }) {
+    api.onUnauthorized = () => _signOut(sessionExpiredNotice);
+    api.onPasswordChangeRequired = () => _set(AuthStatus.passwordChange);
+  }
+
+  final ApiClient api;
+  final SessionStorage storage;
+  final DateTime Function() clock;
+
+  AuthStatus _status = AuthStatus.starting;
+  Staff? _staff;
+  String? _notice;
+
+  AuthStatus get status => _status;
+  Staff? get staff => _staff;
+
+  /// Lý do bị đưa về màn đăng nhập hoặc chưa vào được.
+  String? get notice => _notice;
+
+  Future<void> restore() async {
+    _set(AuthStatus.starting);
+    try {
+      final saved = await storage.read();
+      if (saved == null) return _set(AuthStatus.signedOut);
+      final json = jsonDecode(saved) as Map<String, Object?>;
+      final expiresAt = DateTime.parse(json['expiresAt'] as String);
+      if (!expiresAt.isAfter(clock())) {
+        return await _signOut(sessionExpiredNotice);
+      }
+      api.token = json['token'] as String;
+    } catch (_) {
+      // Kho khoá hỏng (đổi máy, khôi phục sao lưu) thì đăng nhập lại.
+      return await _signOut(null);
+    }
+    try {
+      final me = await api.get('auth/me') as Map<String, Object?>;
+      _enter(Staff.fromJson(me));
+    } on ApiException catch (error) {
+      // 401 thì `onUnauthorized` đã đưa về màn đăng nhập.
+      if (_status == AuthStatus.signedOut) return;
+      _set(AuthStatus.unreachable, notice: error.message);
+    }
+  }
+
+  Future<void> login({
+    required String hotelCode,
+    required String staffCode,
+    required String password,
+  }) async {
+    api.token = null;
+    final result = await api.post('auth/login', {
+      'hotelCode': hotelCode.trim(),
+      'staffCode': staffCode.trim(),
+      'password': password,
+    }) as Map<String, Object?>;
+    final token = result['token'] as String;
+    api.token = token;
+    try {
+      await storage.write(
+        jsonEncode({'token': token, 'expiresAt': result['expiresAt']}),
+      );
+    } catch (_) {
+      // Không lưu được thì vẫn làm việc, chỉ phải đăng nhập lại lần sau.
+    }
+    _enter(Staff.fromJson(result['staff'] as Map<String, Object?>));
+  }
+
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    await api.post('auth/change-password', {
+      'currentPassword': current,
+      'newPassword': next,
+    });
+    _set(AuthStatus.signedIn);
+  }
+
+  Future<void> logout() async {
+    if (api.token != null) {
+      try {
+        await api.post('auth/logout');
+      } on ApiException {
+        // Mất mạng vẫn phải thoát được; phiên trên máy chủ tự hết hạn.
+      }
+    }
+    await _signOut(null);
+  }
+
+  void _enter(Staff staff) {
+    _staff = staff;
+    _set(
+      staff.mustChangePassword
+          ? AuthStatus.passwordChange
+          : AuthStatus.signedIn,
+    );
+  }
+
+  Future<void> _signOut(String? notice) async {
+    api.token = null;
+    _staff = null;
+    _set(AuthStatus.signedOut, notice: notice);
+    try {
+      await storage.delete();
+    } catch (_) {}
+  }
+
+  void _set(AuthStatus status, {String? notice}) {
+    _status = status;
+    _notice = notice;
+    notifyListeners();
+  }
+}

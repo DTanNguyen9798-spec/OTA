@@ -1,0 +1,254 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:partner_app/config.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_api.dart';
+import 'package:partner_app/data/models.dart';
+
+final base = Uri.parse('https://api.example/');
+
+http.Response reply(Object? body, [int status = 200]) => http.Response.bytes(
+  utf8.encode(jsonEncode(body)),
+  status,
+  headers: {'content-type': 'application/json'},
+);
+
+(ApiClient, List<http.Request>) clientWith(
+  FutureOr<http.Response> Function(http.Request) handle,
+) {
+  final sent = <http.Request>[];
+  final client = ApiClient(
+    base,
+    client: MockClient((request) async {
+      sent.add(request);
+      return handle(request);
+    }),
+    timeout: const Duration(milliseconds: 100),
+  );
+  return (client, sent);
+}
+
+Map<String, Object?> stayJson(String id, {String? movedFrom, String? status}) =>
+    {
+      'bookingRoomId': id,
+      'roomTypeId': 't1',
+      'roomTypeCode': 'STANDARD',
+      'roomId': 'r1',
+      'roomCode': '102',
+      'movedFromId': movedFrom,
+      'stayType': 'hour',
+      'status': status ?? 'checked_in',
+      'startsAt': '2026-12-12T05:00:00.000Z',
+      'endsAt': '2026-12-12T07:00:00.000Z',
+      'checkedInAt': '2026-12-12T05:00:00.000Z',
+      'checkedOutAt': null,
+    };
+
+Map<String, Object?> bookingJson(String id, [List<Object?>? stays]) => {
+  'bookingId': id,
+  'code': 'K7M2QX',
+  'channelCode': 'zalo',
+  'channelName': 'Zalo',
+  'externalCode': null,
+  'guestNickname': 'Mây',
+  'checkinCode': '012345',
+  'status': 'confirmed',
+  'holdExpiresAt': null,
+  'createdAt': '2026-12-12T04:00:00.000Z',
+  'stays': stays ?? [stayJson('$id-1')],
+};
+
+Matcher apiError(int? status, [String? message]) => throwsA(
+  isA<ApiException>()
+      .having((e) => e.statusCode, 'statusCode', status)
+      .having(
+        (e) => e.message,
+        'message',
+        message == null ? anything : contains(message),
+      ),
+);
+
+void main() {
+  test('gửi token, giờ kèm múi giờ và đúng đường dẫn', () async {
+    final (client, sent) = clientWith((_) => reply(null, 204));
+    client.token = 'T';
+    final api = HttpFrontDeskApi(client);
+    final end = DateTime.utc(2026, 12, 12, 7);
+
+    await api.walkIn(roomId: 'r1', stayType: StayType.night, endsAt: end);
+    await api.checkIn('s1', 'r1');
+    await api.checkOut('s1');
+    await api.move('s1', 'r2');
+    await api.assign('s1', 'r2');
+    await api.extend('s1', end);
+    await api.markNoShow('s1');
+    await api.confirm('b1', externalCode: 'AB1');
+    await api.cancel('b1');
+
+    expect(sent.map((r) => '${r.method} ${r.url.path}'), [
+      'POST /bookings/walk-in',
+      'POST /booking-rooms/s1/check-in',
+      'POST /booking-rooms/s1/check-out',
+      'POST /booking-rooms/s1/move',
+      'POST /booking-rooms/s1/assign',
+      'POST /booking-rooms/s1/extend',
+      'POST /booking-rooms/s1/no-show',
+      'POST /bookings/b1/confirm',
+      'POST /bookings/b1/cancel',
+    ]);
+    expect(sent.first.headers['authorization'], 'Bearer T');
+    // Backend dùng strictObject: không có biệt danh thì không gửi khoá đó.
+    expect(jsonDecode(sent.first.body), {
+      'roomId': 'r1',
+      'stayType': 'night',
+      'endsAt': '2026-12-12T07:00:00.000Z',
+    });
+    expect(jsonDecode(sent[7].body), {'externalCode': 'AB1'});
+  });
+
+  test('đọc phòng, kể cả phòng ngừng dùng', () async {
+    final (client, _) = clientWith(
+      (_) => reply([
+        {
+          'roomId': 'r1',
+          'code': '302',
+          'roomTypeId': 't1',
+          'roomTypeCode': 'DELUXE',
+          'state': 'inactive',
+          'current': null,
+          'next': null,
+        },
+      ]),
+    );
+
+    final room = (await HttpFrontDeskApi(client).rooms()).single;
+
+    expect((room.floor, room.type.label, room.active), (3, 'Deluxe', false));
+  });
+
+  test('booking: hỏi theo khoảng giờ và đơn chưa chốt, gộp theo id', () async {
+    final (client, sent) = clientWith((_) => reply([bookingJson('a')]));
+
+    final bookings = await HttpFrontDeskApi(client)
+        .bookings(DateTime.utc(2026, 12, 11), DateTime.utc(2026, 12, 13));
+
+    expect(bookings.single.nickname, 'Mây');
+    expect(bookings.single.checkinCode, '012345');
+    expect(bookings.single.stays.single.status, StayStatus.checkedIn);
+    expect(sent.map((r) => r.url.queryParameters), [
+      {
+        'from': '2026-12-11T00:00:00.000Z',
+        'to': '2026-12-13T00:00:00.000Z',
+        'limit': '200',
+      },
+      {'unsettled': 'true', 'limit': '200'},
+    ]);
+  });
+
+  test('đủ một trang thì hỏi trang sau bằng id cuối', () async {
+    final (client, sent) = clientWith((request) {
+      final query = request.url.queryParameters;
+      if (query.containsKey('unsettled')) return reply(<Object>[]);
+      return reply([
+        if (query['after'] == null)
+          for (var i = 0; i < 200; i++) bookingJson('p$i')
+        else
+          bookingJson('last'),
+      ]);
+    });
+
+    final bookings = await HttpFrontDeskApi(client)
+        .bookings(DateTime.utc(2026, 12, 11), DateTime.utc(2026, 12, 13));
+
+    expect(bookings, hasLength(201));
+    expect(sent.last.url.queryParameters['after'], 'p199');
+  });
+
+  test('lượt đã chuyển phòng không còn đếm là một phòng', () {
+    final booking = Booking.fromJson(
+      bookingJson('a', [
+        stayJson('old', status: 'checked_out'),
+        stayJson('new', movedFrom: 'old'),
+      ]),
+    );
+
+    expect(booking.stays.map((s) => s.id), ['new']);
+  });
+
+  test('lời lỗi của máy chủ được giữ nguyên tiếng Việt', () async {
+    final (client, _) = clientWith(
+      (_) => reply({'message': 'Hạng phòng đã hết'}, 409),
+    );
+
+    await expectLater(client.get('rooms'), apiError(409, 'Hạng phòng đã hết'));
+  });
+
+  test('lỗi mạng, quá giờ chờ, trang HTML đều ra ApiException', () async {
+    final (offline, _) = clientWith((_) => throw http.ClientException('x'));
+    final (slow, _) = clientWith((_) => Completer<http.Response>().future);
+    final (html, _) = clientWith((_) => http.Response('<html>', 200));
+    final (proxy, _) = clientWith((_) => http.Response('<html>', 502));
+
+    await expectLater(offline.get('rooms'), apiError(null));
+    await expectLater(slow.get('rooms'), apiError(null));
+    await expectLater(html.get('rooms'), apiError(null));
+    await expectLater(proxy.get('rooms'), apiError(502, 'Máy chủ đang lỗi'));
+  });
+
+  test('401 chỉ đá phiên khi token bị từ chối còn đang dùng', () async {
+    var kicked = 0;
+    final gate = Completer<http.Response>();
+    final (client, _) = clientWith(
+      (request) => request.url.path == '/slow'
+          ? gate.future
+          : reply({'message': 'x'}, 401),
+    );
+    client.onUnauthorized = () => kicked++;
+
+    await expectLater(client.post('auth/login'), apiError(401));
+    expect(kicked, 0);
+
+    client.token = 'cu';
+    final late = expectLater(client.get('slow'), apiError(401));
+    client.token = 'moi';
+    gate.complete(reply({'message': 'x'}, 401));
+    await late;
+    expect(kicked, 0);
+
+    await expectLater(client.get('rooms'), apiError(401));
+    expect(kicked, 1);
+  });
+
+  group('địa chỉ API', () {
+    Uri? resolve(String setting, {bool web = false, bool release = false}) =>
+        resolveApiBaseUrl(
+          setting,
+          web: web,
+          release: release,
+          page: Uri.parse('https://desk.example/app/'),
+        );
+
+    test('giữ đoạn đường dẫn, thêm "/" cuối', () {
+      expect(
+        '${resolve('https://x.example/v1')!.resolve('rooms')}',
+        'https://x.example/v1/rooms',
+      );
+    });
+
+    test('bản web nhận đường dẫn tương đối', () {
+      expect('${resolve('/api/', web: true)}', 'https://desk.example/api/');
+      expect(resolve('/api/'), isNull);
+    });
+
+    test('bỏ trống, sai, hay http ở bản phát hành đều bị từ chối', () {
+      expect(resolve(''), isNull);
+      expect(resolve('ftp://x'), isNull);
+      expect(resolve('http://x.example', release: true), isNull);
+      expect(resolve('http://x.example'), isNotNull);
+    });
+  });
+}

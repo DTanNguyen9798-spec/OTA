@@ -4,13 +4,19 @@ import '../data/front_desk_store.dart';
 
 /// Chạy thao tác quầy, báo lỗi bằng hộp thoại (SnackBar sẽ nằm khuất sau).
 /// Trả về `true` nếu làm được.
-bool runDeskAction(BuildContext context, VoidCallback action) {
+Future<bool> runDeskAction(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  // Nút vừa bấm có thể biến mất khi danh sách tải lại, nên giữ Navigator trước.
+  final navigator = Navigator.of(context);
   try {
-    action();
+    await action();
     return true;
   } on FrontDeskException catch (error) {
-    showDialog<void>(
-      context: context,
+    if (!navigator.mounted) return false;
+    await showDialog<void>(
+      context: navigator.context,
       builder: (context) => AlertDialog(
         title: const Text('Chưa thực hiện được'),
         content: Text(error.message),

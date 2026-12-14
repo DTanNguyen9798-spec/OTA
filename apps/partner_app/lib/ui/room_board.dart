@@ -14,6 +14,9 @@ class RoomBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (store.rooms.isEmpty) {
+      return const Center(child: Text('Khách sạn chưa có phòng nào'));
+    }
     final floors = store.rooms.map((r) => r.floor).toSet().toList()
       ..sort((a, b) => b.compareTo(a));
     return ListView(
@@ -60,7 +63,8 @@ class _FreeSummary extends StatelessWidget {
       runSpacing: 4,
       children: [
         Text('Đang trống', style: Theme.of(context).textTheme.titleSmall),
-        for (final type in RoomType.values) Text(count(type)),
+        for (final type in {for (final r in store.rooms) r.type})
+          Text(count(type)),
       ],
     );
   }
@@ -89,7 +93,7 @@ class _RoomTile extends StatelessWidget {
       RoomState.overdue => formatDuration(now.difference(current!.endsAt)),
       RoomState.awaiting =>
         'Trễ ${formatDuration(now.difference(next!.startsAt))}',
-      RoomState.free => null,
+      RoomState.free || RoomState.inactive => null,
     };
     // Với phòng đang ở hoặc trống, báo trước khách kế tiếp.
     final upcoming = state == RoomState.awaiting ? null : next;
@@ -106,9 +110,15 @@ class _RoomTile extends StatelessWidget {
       child: InkWell(
         key: ValueKey('room-${room.code}'),
         // Phòng trống thì nhận khách vãng lai, phòng có khách thì xem đơn.
-        onTap: state == RoomState.free
-            ? () => showWalkInDialog(context, store, room)
-            : () => showBookingDetail(context, store, store.bookingOf(stay!)),
+        onTap: switch (state) {
+          RoomState.free => () => showWalkInDialog(context, store, room),
+          RoomState.inactive => null,
+          _ => () => showBookingDetail(
+            context,
+            store,
+            store.bookingOf(stay!).id,
+          ),
+        },
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 92),
           child: Padding(

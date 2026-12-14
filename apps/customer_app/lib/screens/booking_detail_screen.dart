@@ -69,14 +69,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _cancelling = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(errorMessage(e))));
       // Máy chủ từ chối vì đơn đã đổi (quầy đã nhận khách...): hiện lại cho đúng.
       if (e is BookingNotCancellableException) {
         await _refresh(repo);
       } else if (e is BookingNotFoundException) {
         await _refresh(repo, missingMeansGone: true);
+        // Đơn đã mất thì ghi chú trên màn hình là đủ, không hiện thêm snackbar.
+        if (_gone) return;
       }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage(e))));
     }
   }
 

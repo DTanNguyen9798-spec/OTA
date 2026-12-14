@@ -1,0 +1,321 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/exceptions.dart';
+import '../domain/models.dart';
+import '../domain/nickname.dart';
+import '../ui/app_scope.dart';
+import '../ui/format.dart';
+import '../ui/widgets.dart';
+import 'booking_detail_screen.dart';
+
+/// Màn 4: giữ chỗ 10 phút, nhập biệt danh, xác nhận.
+class HoldScreen extends StatefulWidget {
+  const HoldScreen({super.key, required this.hold});
+
+  final Hold hold;
+
+  @override
+  State<HoldScreen> createState() => _HoldScreenState();
+}
+
+class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
+  final _formKey = GlobalKey<FormState>();
+  final _nickname = TextEditingController();
+  Timer? _ticker;
+  bool _expired = false;
+  bool _submitting = false;
+  bool _finished = false;
+  late AppServices _services;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _services = AppScope.of(context);
+    if (_started) return;
+    _started = true;
+    _expired = widget.hold.isExpired(_services.clock());
+    if (!_expired) {
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    }
+  }
+
+  /// Luôn tính lại từ thời điểm hết hạn, không trừ dần một biến,
+  /// nên đúng cả khi app ra nền rồi quay lại.
+  void _tick() {
+    if (!mounted) return;
+    final expired = widget.hold.isExpired(_services.clock());
+    // Đang chờ kết quả xác nhận thì không tự trả phòng: đơn có thể vừa thành công.
+    if (expired && !_submitting) _markExpired();
+    setState(() {});
+  }
+
+  void _markExpired() {
+    _expired = true;
+    _ticker?.cancel();
+    _services.repository.releaseHold(widget.hold.id);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_expired && !_finished) _tick();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker?.cancel();
+    _nickname.dispose();
+    if (!_finished && !_expired && !_submitting) {
+      // Rời màn hình mà chưa xác nhận thì trả phòng lại.
+      _services.repository.releaseHold(widget.hold.id);
+    }
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (_expired || _submitting) return;
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _submitting = true);
+    try {
+      final booking = await _services.repository.confirmHold(
+        holdId: widget.hold.id,
+        nickname: _nickname.text,
+      );
+      _finished = true;
+      _ticker?.cancel();
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      _services.tabIndex.value = 1;
+      nav.popUntil((r) => r.isFirst);
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              BookingDetailScreen(booking: booking, justBooked: true),
+        ),
+      );
+    } on HoldExpiredException {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _markExpired();
+      });
+    } on InvalidNicknameException catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa xác nhận được, hãy thử lại')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = _services.clock();
+    final hold = widget.hold;
+    final t = Theme.of(context);
+    final c = t.colorScheme;
+    final remaining = hold.remaining(now);
+    final total = hold.expiresAt.difference(hold.createdAt);
+    final urgent = remaining < const Duration(minutes: 1);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Giữ chỗ')),
+      bottomNavigationBar: _expired
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: FilledButton(
+                  onPressed: _submitting ? null : _confirm,
+                  child: Text(
+                    _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
+                  ),
+                ),
+              ),
+            ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          if (_expired)
+            _ExpiredCard(onRetry: () => Navigator.of(context).pop())
+          else
+            Card(
+              color: urgent ? c.tertiaryContainer : c.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  children: [
+                    Text(
+                      'Phòng được giữ cho bạn trong',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: urgent
+                            ? c.onTertiaryContainer
+                            : c.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Semantics(
+                      label:
+                          'Còn ${remaining.inMinutes} phút '
+                          '${remaining.inSeconds % 60} giây',
+                      excludeSemantics: true,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatCountdown(remaining),
+                          key: const Key('countdown'),
+                          style: TextStyle(
+                            fontSize: 52,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: urgent
+                                ? c.onTertiaryContainer
+                                : c.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: total.inSeconds == 0
+                            ? 0
+                            : remaining.inSeconds / total.inSeconds,
+                        minHeight: 8,
+                        backgroundColor: c.surface.withValues(alpha: 0.6),
+                        color: urgent ? c.tertiary : c.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hold.hotelName,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  InfoRow('Khu vực', hold.areaName),
+                  InfoRow('Hạng phòng', hold.tier.label),
+                  InfoRow('Khung giờ', formatWindow(hold.window, now)),
+                  const SizedBox(height: 6),
+                  SamplePrice(
+                    price: hold.price,
+                    suffix: '/ ${formatUnit(hold.window)}',
+                    large: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (!_expired) ...[
+            const SizedBox(height: 20),
+            Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
+                    'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
+                    'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
+                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    key: const Key('nickname'),
+                    controller: _nickname,
+                    maxLength: nicknameMaxLength,
+                    textInputAction: TextInputAction.done,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: validateNickname,
+                    onFieldSubmitted: (_) => _confirm(),
+                    decoration: const InputDecoration(
+                      hintText: 'Ví dụ: Mây Trắng',
+                      counterText: '',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Chưa chốt: thanh toán và đặt cọc. Bản này chưa thu tiền.',
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpiredCard extends StatelessWidget {
+  const _ExpiredCard({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Card(
+      color: c.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          children: [
+            Icon(Icons.timer_off_outlined, size: 36, color: c.onErrorContainer),
+            const SizedBox(height: 8),
+            Text(
+              'Đã hết thời gian giữ chỗ',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: c.onErrorContainer,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Phòng đã được trả lại, đơn chưa được xác nhận. '
+              'Bạn có thể chọn lại khung giờ hoặc hạng phòng.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.onErrorContainer),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: onRetry, child: const Text('Chọn lại')),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,162 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/models.dart';
+import '../ui/app_scope.dart';
+import '../ui/format.dart';
+import '../ui/widgets.dart';
+import 'booking_detail_screen.dart';
+
+/// Màn 5a: Đơn của tôi, chia sắp tới / đã xong / đã huỷ.
+class BookingsScreen extends StatefulWidget {
+  const BookingsScreen({super.key});
+
+  @override
+  State<BookingsScreen> createState() => _BookingsScreenState();
+}
+
+class _BookingsScreenState extends State<BookingsScreen> {
+  BookingBucket _bucket = BookingBucket.upcoming;
+  List<Booking>? _bookings;
+  StreamSubscription<void>? _sub;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final repo = AppScope.of(context).repository;
+    _sub = repo.changes.listen((_) => _load());
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list = await AppScope.of(context).repository.bookings();
+    if (mounted) setState(() => _bookings = list);
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = AppScope.of(context).clock();
+    final t = Theme.of(context);
+    final c = t.colorScheme;
+    final all = _bookings;
+    final shown =
+        (all ?? const <Booking>[])
+            .where((b) => b.bucket(now) == _bucket)
+            .toList()
+          ..sort(
+            (a, b) => _bucket == BookingBucket.upcoming
+                ? a.window.start.compareTo(b.window.start)
+                : b.window.start.compareTo(a.window.start),
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Text(
+            'Đơn của tôi',
+            style: t.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: ChoiceRow(
+            tiles: [
+              for (final b in BookingBucket.values)
+                ChoiceTile(
+                  title: b.label,
+                  selected: _bucket == b,
+                  onTap: () => setState(() => _bucket = b),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: all == null
+              ? const Center(child: CircularProgressIndicator())
+              : shown.isEmpty
+              ? EmptyState(
+                  icon: Icons.inbox_outlined,
+                  message: switch (_bucket) {
+                    BookingBucket.upcoming => 'Chưa có đơn sắp tới.',
+                    BookingBucket.done => 'Chưa có đơn nào đã xong.',
+                    BookingBucket.cancelled => 'Chưa có đơn nào bị huỷ.',
+                  },
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  itemCount: shown.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) {
+                    final b = shown[i];
+                    return Card(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => BookingDetailScreen(booking: b),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      b.hotelName,
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  if (b.isInProgress(now)) ...[
+                                    const SizedBox(width: 8),
+                                    const Pill('Đang ở', tone: PillTone.accent),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${b.tier.label} · ${formatWindow(b.window, now)}',
+                                style: TextStyle(color: c.onSurfaceVariant),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Mã đơn ${b.code}',
+                                style: TextStyle(
+                                  color: c.onSurfaceVariant,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}

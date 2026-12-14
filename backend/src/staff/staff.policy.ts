@@ -1,0 +1,51 @@
+import { Policy } from '@nestjs/authorization';
+import type { StaffRole, StaffUser } from './staff.types.js';
+
+const has = (user: StaffUser | null, ...roles: StaffRole[]) =>
+  user !== null && roles.includes(user.role);
+
+/** Bảng quyền chủ dự án chốt ngày 14/12/2026. Xem docs/nghiep-vu-khach-san.md, mục 11. */
+@Policy()
+export class StaffPolicy {
+  /** Tạo booking, nhận, trả, chuyển phòng. */
+  operateBookings(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /** Sửa booking đã chốt. Nơi gọi phải bắt ghi lý do và ghi nhật ký. */
+  editClosedBookings(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /** Duyệt tiền chuyển khoản. Lễ tân không tự duyệt khoản mình thu. */
+  approvePayments(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'accountant');
+  }
+
+  /** Giấy tờ khách ĐANG Ở, để khai lưu trú. Nơi gọi phải ghi nhật ký mỗi lần xem. */
+  viewCurrentGuestDocuments(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /** Giấy tờ khách cũ. Nơi gọi phải ghi nhật ký mỗi lần xem. */
+  viewPastGuestDocuments(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
+  viewAuditLog(user: StaffUser | null) {
+    return has(user, 'owner');
+  }
+
+  /** Vào được phần quản lý tài khoản. Từng tài khoản còn phải qua `manageRole`. */
+  manageStaff(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
+  /** Chủ quản lý mọi vai trò, quản lý chỉ quản lý lễ tân. */
+  manageRole(user: StaffUser, role: StaffRole) {
+    return (
+      user.role === 'owner' ||
+      (user.role === 'manager' && role === 'receptionist')
+    );
+  }
+}

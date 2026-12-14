@@ -22,17 +22,22 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:migrate": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir db/migrations",
     "db:rollback": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down --migrations-dir db/migrations",
-    "db:seed": "node --env-file=.env db/seed.mjs"
+    "db:seed": "node --env-file=.env db/seed.mjs",
+    "staff:owner": "nest build && node --env-file=.env dist/staff/owner.cli.js"
   },
   "dependencies": {
+    "@nestjs/authentication": "^1.0.0",
+    "@nestjs/authorization": "^1.0.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/observe": "^0.3.0",
     "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/throttler": "^6.8.0",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",

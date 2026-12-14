@@ -64,7 +64,7 @@ afterAll(async () => {
 
 // 3 phòng Standard.
 beforeEach(async () => {
-  await pool.query('TRUNCATE hotels CASCADE');
+  await database.clear();
   await pool.query(`INSERT INTO hotels (id, name) VALUES ($1, 'A')`, [HOTEL]);
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO room_types (hotel_id, code, name) VALUES ($1, 'STANDARD', 'Standard') RETURNING id`,

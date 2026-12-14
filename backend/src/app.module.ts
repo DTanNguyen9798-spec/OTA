@@ -1,10 +1,14 @@
-import { Module } from '@nestjs/common';
+import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { APP_PIPE } from '@nestjs/core';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { BookingModule } from './booking/booking.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
+import { StaffModule } from './staff/staff.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -18,11 +22,19 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'backend',
     }),
+    // Hai guard toàn cục, đúng thứ tự này: chưa đăng nhập thì 401, rồi route nào không
+    // khai quyền bằng @Can(...) thì 403. Mở cho người ngoài phải ghi rõ @Public().
+    AuthenticationModule.forRoot({}),
+    AuthorizationModule.forRoot(),
     DatabaseModule,
+    StaffModule,
     BookingModule,
     OutboxModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
+  ],
 })
 export class AppModule {}

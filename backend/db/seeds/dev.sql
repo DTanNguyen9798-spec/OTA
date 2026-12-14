@@ -4,6 +4,8 @@ BEGIN;
 INSERT INTO hotels (id, name)
 VALUES ('00000000-0000-4000-8000-000000000001', 'Khách sạn mẫu')
 ON CONFLICT (id) DO NOTHING;
+UPDATE hotels SET code = 'MAU'
+WHERE id = '00000000-0000-4000-8000-000000000001' AND code IS NULL;
 
 INSERT INTO room_types (hotel_id, code, name, sort_order)
 SELECT '00000000-0000-4000-8000-000000000001', code, name, sort_order

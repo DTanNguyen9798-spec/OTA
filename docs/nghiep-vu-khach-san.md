@@ -20,6 +20,8 @@ Ký hiệu: **[Có]** = thấy trong dữ liệu/công thức. **[Suy ra]** = su
 | Day | 14:00 | 12:00 hôm sau (có thể nhiều ngày) |
 
 - Giờ ra nhỏ hơn hoặc bằng giờ vào thì hiểu là hôm sau.
+- **Đã chốt 14/12/2026:** khách đặt "Qua đêm" trên app được tới 03:00 sáng của đêm đó. Đặt sau 22:00 thì giờ vào là bước 30 phút kế tiếp, vẫn trả phòng lúc 12:00.
+- **Đã chốt 14/12/2026:** ba quy tắc nhận khách do từng khách sạn cài. Mặc định: theo ngày vào trễ tới 03:00 sáng (trả phòng 12:00), theo giờ tối đa 8 giờ, đặt trước 3 ngày. Hiện chỉ có ở app Khách (dữ liệu mẫu); backend chưa lưu, chờ phân quyền.
 - Phòng trống = sức chứa của hạng − **số phòng bận cao nhất tại một thời điểm** trong khung giờ. Cancelled và No-show không tính.
 - Booking nhiều phòng đang nằm trong ghi chú ("2 phòng standard + 1 phòng deluxe") hoặc ô phòng ("202,302"), rồi được dò bằng regex.
 - Có cảnh báo "Full Day": booking loại Day đã lấp hết hạng trong khi ngày đó vẫn có khách Hour/Night.
@@ -162,4 +164,27 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 5. `KYNP` là nguồn gì?
 6. Sheet `CHI` đang nằm ở đâu?
 7. Quy tắc xuất hoá đơn cho khách đặt trực tiếp (kế toán xác nhận)?
-8. Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?
+8. ~~Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?~~ Đã chốt 14/12/2026, xem mục 11.
+
+## 11. Phân quyền nhân viên (chủ dự án chốt 14/12/2026)
+
+| Quyền | Chủ | Quản lý | Lễ tân | Kế toán |
+|---|---|---|---|---|
+| Duyệt tiền chuyển khoản | ✓ | ✓ | | ✓ |
+| Sửa booking đã chốt (phải ghi lý do, có nhật ký) | ✓ | ✓ | ✓ | |
+| Xem giấy tờ khách đang ở | ✓ | ✓ | ✓ | |
+| Xem giấy tờ khách cũ | ✓ | ✓ | | |
+| Quản lý tài khoản lễ tân | ✓ | ✓ | | |
+| Quản lý tài khoản vai trò khác | ✓ | | | |
+| Xem nhật ký thao tác | ✓ | | | |
+
+- Mỗi nhân viên thuộc một khách sạn và có một vai trò. Đăng nhập bằng mã khách sạn + mã nhân viên + mật khẩu (tối thiểu 8 ký tự).
+- Phiên dài 12 giờ. Sai mật khẩu 5 lần thì tạm khoá 15 phút.
+- Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.
+- Mọi lần xem giấy tờ khách đều ghi nhật ký. Nhật ký chỉ thêm.
+
+**Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền, sửa booking, xem giấy tờ đã khai trong `StaffPolicy` nhưng chưa có API dùng tới.
+- Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
+- Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
+- Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.
+- Tạo chủ khách sạn đầu tiên, hoặc khi chủ quên mật khẩu: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"`. Khách sạn chưa có mã thì thêm id khách sạn ở cuối.

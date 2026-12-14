@@ -1,0 +1,234 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/exceptions.dart';
+import '../domain/models.dart';
+import '../ui/app_scope.dart';
+import '../ui/format.dart';
+import '../ui/widgets.dart';
+
+/// Màn 5b: chi tiết đơn, mã to để đưa lễ tân, huỷ đơn.
+class BookingDetailScreen extends StatefulWidget {
+  const BookingDetailScreen({
+    super.key,
+    required this.booking,
+    this.justBooked = false,
+  });
+
+  final Booking booking;
+  final bool justBooked;
+
+  @override
+  State<BookingDetailScreen> createState() => _BookingDetailScreenState();
+}
+
+class _BookingDetailScreenState extends State<BookingDetailScreen> {
+  late Booking _booking = widget.booking;
+  bool _cancelling = false;
+
+  Future<void> _cancel() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Huỷ đơn này?'),
+        content: Text(
+          'Đơn ${_booking.code} sẽ bị huỷ và phòng được trả lại cho khách sạn. '
+          'Không hoàn tác được.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Giữ đơn'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Huỷ đơn'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      final updated = await AppScope.of(context).repository
+          .cancelBooking(_booking.id);
+      if (!mounted) return;
+      setState(() {
+        _booking = updated;
+        _cancelling = false;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã huỷ đơn.')));
+    } on BookingException catch (e) {
+      if (!mounted) return;
+      setState(() => _cancelling = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = AppScope.of(context).clock();
+    final t = Theme.of(context);
+    final c = t.colorScheme;
+    final b = _booking;
+    final cancelled = b.status == BookingStatus.cancelled;
+    final bucket = b.bucket(now);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chi tiết đơn')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          if (widget.justBooked && !cancelled) ...[
+            const Pill(
+              'Đã xác nhận đặt phòng',
+              icon: Icons.check_circle_outline,
+            ),
+            const SizedBox(height: 12),
+          ],
+          Opacity(
+            opacity: cancelled ? 0.45 : 1,
+            child: Card(
+              color: c.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Text(
+                      'Mã check-in',
+                      style: TextStyle(
+                        color: c.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        groupCode(b.checkinCode),
+                        key: const Key('checkin-code'),
+                        style: TextStyle(
+                          fontSize: 56,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 4,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: c.onPrimaryContainer,
+                          decoration: cancelled
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Mã đơn',
+                      style: TextStyle(
+                        color: c.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        b.code,
+                        key: const Key('booking-code'),
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 2,
+                          color: c.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: b.code));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Đã chép mã đơn.')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Chép mã đơn'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            cancelled
+                ? 'Đơn đã huỷ, mã không còn dùng được.'
+                : 'Đưa mã check-in và mã đơn cho lễ tân khi đến.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        b.hotelName,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Pill(
+                        b.isInProgress(now) ? 'Đang ở' : bucket.label,
+                        tone: switch (bucket) {
+                          BookingBucket.upcoming => PillTone.neutral,
+                          BookingBucket.done => PillTone.muted,
+                          BookingBucket.cancelled => PillTone.danger,
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  InfoRow('Khu vực', b.areaName),
+                  InfoRow('Hạng phòng', b.tier.label),
+                  InfoRow('Khung giờ', formatWindow(b.window, now)),
+                  InfoRow('Biệt danh', b.nickname),
+                  const SizedBox(height: 6),
+                  SamplePrice(
+                    price: b.price,
+                    suffix: '/ ${formatUnit(b.window)}',
+                    large: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (b.canCancel(now)) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: _cancelling ? null : _cancel,
+              style: OutlinedButton.styleFrom(foregroundColor: c.error),
+              child: Text(_cancelling ? 'Đang huỷ...' : 'Huỷ đơn'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Chưa chốt: chính sách huỷ và hoàn tiền.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

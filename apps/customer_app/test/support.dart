@@ -1,0 +1,79 @@
+import 'package:customer_app/app.dart';
+import 'package:customer_app/data/fake_booking_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Đồng hồ giả: chỉ đổi khi test gọi [advance].
+class FakeClock {
+  FakeClock(this.now);
+
+  DateTime now;
+
+  DateTime call() => now;
+
+  void advance(Duration d) => now = now.add(d);
+}
+
+/// 14/12/2026, 20:10: giờ vào theo giờ sớm nhất là 20:30.
+DateTime testNow() => DateTime(2026, 12, 14, 20, 10);
+
+FakeBookingRepository makeRepo(FakeClock clock, {bool seed = false}) =>
+    FakeBookingRepository(
+      clock: clock.call,
+      varyAvailability: false,
+      seedDemoBookings: seed,
+    );
+
+/// Màn hình 360 px, cỡ chữ 1.3 lần, như yêu cầu kiểm tra tràn chữ.
+Future<void> pumpApp(
+  WidgetTester tester,
+  FakeClock clock,
+  FakeBookingRepository repo, {
+  Brightness brightness = Brightness.light,
+  double textScale = 1.3,
+}) async {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  tester.platformDispatcher.platformBrightnessTestValue = brightness;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearAllTestValues();
+  });
+  await tester.pumpWidget(CustomerApp(repository: repo, clock: clock.call));
+  await settle(tester);
+}
+
+/// Thay cho pumpAndSettle (màn giữ chỗ có timer lặp nên không bao giờ "yên").
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  final f = find.text(text);
+  if (f.evaluate().isEmpty) {
+    // Mục nằm ngoài vùng đã dựng của danh sách: cuộn tới.
+    await tester.scrollUntilVisible(
+      f,
+      200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+  }
+  await tester.ensureVisible(f.first);
+  await tester.pump();
+  await tester.tap(f.first);
+  await settle(tester);
+}
+
+/// Không có lỗi tràn chữ hay lỗi khung hình nào.
+void expectNoOverflow(WidgetTester tester) {
+  expect(tester.takeException(), isNull);
+}
+
+Future<void> goBack(WidgetTester tester) async {
+  await tester.tap(find.byType(BackButton));
+  await settle(tester);
+}

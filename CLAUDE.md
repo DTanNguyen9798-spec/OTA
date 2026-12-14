@@ -27,7 +27,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Tồn phòng theo block 30 phút (bảng `room_availability`); giữ chỗ 10 phút. Giữ chỗ phải trong **một transaction** `UPDATE ... WHERE booked+held+blocked < total_rooms`, ràng buộc CHECK chống đặt trùng.
 - Đổi trạng thái booking: trigger tự ghi sự kiện vào **outbox** trong cùng transaction, code **không tự ghi**. Worker mới đẩy sang Redis/Notification.
 - Thông báo cho lễ tân: WebSocket + FCM song song, SMS/Zalo chỉ khi đơn chưa được nhận sau 60 giây.
-- **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; trường nhạy cảm mã hoá cấp trường; không lưu lịch sử vị trí người dùng. Khách sạn chỉ thấy mã đơn, mã check-in, biệt danh.
+- **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; trường nhạy cảm mã hoá cấp trường; không lưu lịch sử vị trí người dùng. Khi ẩn danh đang bật, khách sạn chỉ thấy mã đơn, mã check-in, biệt danh. Ẩn danh có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách (chốt 15/12/2026, chưa làm).
 - Thanh toán: tiền về thẳng tài khoản từng khách sạn, mình không giữ tiền.
 
 ## Làm việc với Claude (tiết kiệm quota)

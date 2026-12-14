@@ -104,9 +104,17 @@ const expire = (id: string) =>
     [id],
   );
 
+/** Khách sạn nhận đặt trên app: có khu vực, có mã, có phòng và có người nhận đơn. */
 async function addHotel(): Promise<Hotel> {
   const [{ id }] = await rows<{ id: string }>(
-    `INSERT INTO hotels (name) VALUES ('KSA') RETURNING id`,
+    `WITH area AS (INSERT INTO areas (name) VALUES ('Quận 1') RETURNING id)
+     INSERT INTO hotels (name, code, area_id) SELECT 'KSA', 'KSA', id FROM area
+     RETURNING id`,
+  );
+  await pool.query(
+    `INSERT INTO staff (hotel_id, code, display_name, role, password_hash)
+     VALUES ($1, 'CHU', 'Chu', 'owner', 'khong-dung')`,
+    [id],
   );
   const types = await pool.query<{ id: string }>(
     `INSERT INTO room_types (hotel_id, code, name)
@@ -306,7 +314,6 @@ describe('giữ chỗ', () => {
       { guestNickname: 'x' },
       { priceVnd: 1 },
       { startsAt: '2027-01-10T14:00:00' },
-      { hotelId: UNKNOWN },
       { roomTypeId: UNKNOWN },
     ]) {
       await window(change);
@@ -633,5 +640,59 @@ describe('quầy nhận đơn của khách', () => {
     expect(await rows('SELECT needs_ack FROM bookings')).toEqual([
       { needs_ack: true },
     ]);
+  });
+});
+
+describe('khách sạn không nhận đặt trên app', () => {
+  let areaId: string;
+  /** Bỏ khu vực = khách sạn rời app. Luôn gắn lại sau mỗi test. */
+  const unlist = () =>
+    pool.query('UPDATE hotels SET area_id = NULL WHERE id = $1', [hotel.id]);
+
+  beforeAll(async () => {
+    [{ areaId }] = await rows<{ areaId: string }>(
+      `SELECT area_id AS "areaId" FROM hotels WHERE id = '${hotel.id}'`,
+    );
+  });
+
+  afterEach(async () => {
+    await pool.query('UPDATE hotels SET area_id = $2 WHERE id = $1', [
+      hotel.id,
+      areaId,
+    ]);
+  });
+
+  it('không có hoặc chưa nhận đặt thì 404 và không lưu gì', async () => {
+    const unknown = await holdCall(newDevice(), { hotelId: UNKNOWN }).expect(
+      404,
+    );
+    expect(code(unknown)).toBe('hotel_not_found');
+    await unlist();
+    const hidden = await holdCall(newDevice()).expect(404);
+    expect(code(hidden)).toBe('hotel_not_found');
+    expect(await statuses()).toEqual([]);
+  });
+
+  it('chỗ đã giữ và đơn đã có vẫn gửi lại, nhả, xác nhận, huỷ được', async () => {
+    const device = newDevice();
+    const other = newDevice();
+    const id = await hold(device);
+    const otherId = await hold(other, { roomTypeId: hotel.deluxe });
+    await unlist();
+
+    // Gửi lại đúng chỗ đang giữ: nhận lại chỗ cũ.
+    const again = await holdCall(device).expect(201);
+    expect((again.body as Hold).holdId).toBe(id);
+    // Giữ chỗ khác: từ chối, chỗ cũ vẫn còn.
+    expect(code(await holdCall(device, { endsAt: time(2) }).expect(404))).toBe(
+      'hotel_not_found',
+    );
+    expect(await statuses()).toEqual(['held', 'held']);
+
+    await confirm(other, otherId).expect(200);
+    await release(device, id).expect(204);
+    expect(await statuses()).toEqual(['expired', 'confirmed']);
+    await cancel(other, otherId).expect(200);
+    expect(await statuses()).toEqual(['expired', 'cancelled']);
   });
 });

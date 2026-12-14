@@ -1,7 +1,7 @@
 # Thiết kế: lễ tân "đã nhận đơn" và báo lại sau 60 giây
 
-Trạng thái: **bản đề xuất ngày 14/12/2026, chưa có code hay migration.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
-Dựa trên `main` sau PR 14, cộng PR 13 (WebSocket) và PR 15 (hạn chờ database) đang mở.
+Trạng thái: **bản đề xuất ngày 14/12/2026; PR 1 và PR 2 ở mục 7 đã xong, PR 3–5 chưa làm.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
+Viết dựa trên `main` sau PR 14, cộng PR 13 (WebSocket) và PR 15 (hạn chờ database), cả hai nay đã vào `main`.
 Ký hiệu **[Q5]…[Q11]** trỏ tới câu hỏi ở mục 8. Chỗ nào có ký hiệu thì thiết kế đang viết theo phương án đề xuất, chưa phải quyết định.
 
 ## 1. "Đã nhận đơn" là gì
@@ -198,17 +198,17 @@ Nhà cung cấp thật: một bộ test chung chạy với máy chủ giả, c�
 
 ## 7. Chia PR
 
-Làm sau khi PR 13 và 15 đã vào `main`.
+Số PR trong bảng là thứ tự của thiết kế; số GitHub ghi trong ngoặc.
 
 | PR | Nội dung | Phụ thuộc | Model |
 |---|---|---|---|
-| 1 | `needs_ack`, `booking_acks`, trigger, `POST /acknowledge`, trường `ack`, sự kiện, test 1–3, 11 | PR 13, PR 15 (Q1–Q4 đã chốt) | Opus |
-| 2 | App Lễ tân: nối nút "Nhận đơn", tắt chuông máy khác, tải lại đơn đang chờ | PR 1 | Sonnet |
+| 1 (**đã xong**, GitHub #18) | `needs_ack`, `booking_acks`, trigger, `POST /acknowledge`, trường `ack`, sự kiện, test 1–3, 11 | PR 13, PR 15 (Q1–Q4 đã chốt) | Opus |
+| 2 (**đã xong**, GitHub #22; kênh WebSocket ở #21) | App Lễ tân: nối nút "Nhận đơn", tắt chuông máy khác, tải lại đơn đang chờ | PR 1 | Sonnet |
 | 3 | Mã hoá cấp trường, `alert_contacts`, API quản lý số nhận tin | Q5 | Opus |
 | 4 | `EscalationWorker`, `alert_messages`, hạn mức, `fake`; mặc định tắt. Test 4–10 | PR 1, PR 3, Q6–Q8 | Opus |
 | 5 | Cắm nhà cung cấp thật, bật thử ở một khách sạn | PR 4, Q9, Q10 | Opus |
 
-- API đặt phòng của app Khách phải đặt `needs_ack = true`; việc đó nằm ở PR của API đó. Trước lúc ấy, PR 1 chỉ kiểm tra được bằng test.
+- API đặt phòng của app Khách phải đặt `needs_ack = true`: **đã xong** (GitHub #19, `POST /public/holds`).
 - FCM là việc riêng, nên xong **trước PR 5**: thiếu FCM thì SMS phải gánh thay và tốn tiền.
 
 ## 8. Câu hỏi cho chủ dự án

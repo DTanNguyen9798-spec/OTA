@@ -1,22 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
 import { invalidWindow } from './booking.errors.js';
 import { STAY_TYPES, type StayType } from './booking.service.js';
 import type { HotelSearch, OffersQuery } from './guest.schemas.js';
+import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { GUEST_RULES, isGuestWindow } from './guest-window.js';
-
-/**
- * Khách sạn nhận đặt trên app: đã gán khu vực (lên app), có phòng đang hoạt động và có
- * nhân viên nhận đơn được (quyền operateBookings). Dùng với bí danh `h` cho bảng hotels.
- */
-const ELIGIBLE_HOTEL = `
-  h.area_id IS NOT NULL AND h.code IS NOT NULL
-  AND EXISTS (SELECT 1 FROM rooms r WHERE r.hotel_id = h.id AND r.is_active)
-  AND EXISTS (
-    SELECT 1 FROM staff s
-    WHERE s.hotel_id = h.id AND s.is_active
-      AND s.role IN ('owner', 'manager', 'receptionist')
-  )`;
 
 const HOTEL_SELECT = `
   SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now
@@ -127,13 +115,7 @@ export class GuestCatalogService {
       `${HOTEL_SELECT} WHERE h.id = $1 AND ${ELIGIBLE_HOTEL}`,
       [hotelId],
     );
-    if (!hotel) {
-      throw new NotFoundException({
-        statusCode: 404,
-        message: 'Không tìm thấy khách sạn',
-        errorCode: 'hotel_not_found',
-      });
-    }
+    if (!hotel) throw hotelNotFound();
     if (!this.fits(hotel, query)) throw invalidWindow();
     const types = await this.roomTypes([hotel.id], query);
     return types.map((type) => ({
@@ -167,13 +149,27 @@ export class GuestCatalogService {
   ): Promise<TypeRow[]> {
     if (hotelIds.length === 0) return Promise.resolve([]);
     return this.db.query<TypeRow>(
-      `WITH overdue AS (
+      // span: các block trọn 30 phút mà khung giờ (cộng phút dọn phòng) chạm tới, giống
+      // blocks_of(tstzrange(startsAt, endsAt + phút dọn)) lúc giữ chỗ.
+      `WITH span AS MATERIALIZED (
+         SELECT h.id AS hotel_id, tstzrange(
+           date_bin('30 minutes', $2::timestamptz, 'epoch'::timestamptz),
+           date_bin('30 minutes',
+             $3::timestamptz + make_interval(mins => h.cleaning_minutes)
+               - interval '1 microsecond',
+             'epoch'::timestamptz) + interval '30 minutes'
+         ) AS blocks
+         FROM hotels h WHERE h.id = ANY ($1::uuid[])
+       ),
+       -- Chỗ giữ quá hạn chưa nhả, chỉ ở các block trong khung giờ.
+       overdue AS MATERIALIZED (
          SELECT br.room_type_id, blk AS block_start, count(*) AS n
-         FROM bookings b
+         FROM span
+         JOIN bookings b ON b.hotel_id = span.hotel_id
          JOIN booking_rooms br ON br.booking_id = b.id
-         CROSS JOIN LATERAL blocks_of(br.occupied) AS blk
-         WHERE b.hotel_id = ANY ($1::uuid[]) AND b.status = 'held'
-           AND b.hold_expires_at <= now() AND br.counted_as = 'held'
+         CROSS JOIN LATERAL blocks_of(br.occupied * span.blocks) AS blk
+         WHERE b.status = 'held' AND b.hold_expires_at <= now()
+           AND br.counted_as = 'held' AND br.occupied && span.blocks
          GROUP BY br.room_type_id, blk
        )
        SELECT rt.hotel_id AS "hotelId", rt.id AS "roomTypeId", rt.name,
@@ -183,12 +179,10 @@ export class GuestCatalogService {
               FROM room_availability a
               LEFT JOIN overdue o
                 ON o.room_type_id = a.room_type_id AND o.block_start = a.block_start
-             WHERE a.room_type_id = rt.id
-               AND a.block_start IN (SELECT blocks_of(tstzrange(
-                 $2, $3::timestamptz + make_interval(mins => h.cleaning_minutes))))
+             WHERE a.room_type_id = rt.id AND a.block_start <@ span.blocks
            )
          ))::int AS "roomsLeft"
-       FROM room_types rt JOIN hotels h ON h.id = rt.hotel_id
+       FROM room_types rt JOIN span ON span.hotel_id = rt.hotel_id
        WHERE rt.hotel_id = ANY ($1::uuid[])
          AND EXISTS (SELECT 1 FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active)
        ORDER BY rt.hotel_id, rt.sort_order, rt.code`,

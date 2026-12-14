@@ -241,7 +241,7 @@ describe('đẩy sự kiện', () => {
     expect(lease).toBeLessThanOrEqual(30);
   });
 
-  it('gửi lỗi thì thử lại sau 2, 4, 8... giây, không bao giờ quá 60 giây', async () => {
+  it('gửi lỗi thì thử lại sau 2, 4 rồi 5 giây, lỗi bao nhiêu lần cũng không chờ lâu hơn', async () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     await hold();
     const delays: number[] = [];
@@ -252,9 +252,9 @@ describe('đẩy sự kiện', () => {
       delays.push(await secondsUntilDue());
       await makeDue();
     }
-    for (const [i, expected] of [2, 4, 8, 16, 32, 60, 60, 60].entries()) {
+    for (const [i, expected] of [2, 4, 5, 5, 5, 5, 5, 5].entries()) {
       expect(delays[i]).toBeLessThanOrEqual(expected);
-      expect(delays[i]).toBeGreaterThan(expected - 1.5);
+      expect(delays[i]).toBeGreaterThan(expected - 0.9);
     }
   });
 

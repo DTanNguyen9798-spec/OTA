@@ -9,6 +9,10 @@ import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
+  BOOKING_RULES_SELECT,
+  type BookingRules,
+} from '../hotel/booking-rules.js';
+import {
   invalidWindow,
   NO_CHECKIN_CODE,
   translateErrors,
@@ -129,15 +133,17 @@ export class GuestBookingService {
       timezone: string;
       now: Date;
       eligible: boolean;
+      rules: BookingRules;
     }>(
-      `SELECT h.timezone, now() AS now, (${ELIGIBLE_HOTEL}) AS eligible
+      `SELECT h.timezone, now() AS now, (${ELIGIBLE_HOTEL}) AS eligible,
+         ${BOOKING_RULES_SELECT} AS rules
        FROM hotels h WHERE h.id = $1`,
       [request.hotelId],
     );
     if (hotels.length === 0) throw hotelNotFound();
     const { stayType, startsAt, endsAt } = request;
-    const { timezone, now, eligible } = hotels[0];
-    if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone)) {
+    const { timezone, now, eligible, rules } = hotels[0];
+    if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone, rules)) {
       throw invalidWindow();
     }
     await this.bookings.releaseExpiredHolds(request.hotelId);

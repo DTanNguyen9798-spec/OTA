@@ -1,10 +1,19 @@
 import { isGuestWindow } from './guest-window.js';
 import type { StayType } from './booking.service.js';
+import {
+  type BookingRules,
+  DEFAULT_BOOKING_RULES,
+} from '../hotel/booking-rules.js';
 
 const ZONE = 'Asia/Ho_Chi_Minh';
 const at = (time: string) => new Date(`2027-01-${time}:00+07:00`);
-const check = (type: StayType, from: string, to: string, now = '10T09:00') =>
-  isGuestWindow(type, at(from), at(to), at(now), ZONE);
+const check = (
+  type: StayType,
+  from: string,
+  to: string,
+  now = '10T09:00',
+  rules: BookingRules = DEFAULT_BOOKING_RULES,
+) => isGuestWindow(type, at(from), at(to), at(now), ZONE, rules);
 
 describe('khung giờ khách tự đặt', () => {
   it('theo giờ: bước 30 phút, trọn giờ, từ 1 đến 8 tiếng', () => {
@@ -52,7 +61,70 @@ describe('khung giờ khách tự đặt', () => {
         new Date('2027-01-11T05:00:00Z'),
         at('10T09:00'),
         ZONE,
+        DEFAULT_BOOKING_RULES,
       ),
     ).toBe(true);
+  });
+
+  describe('theo quy tắc riêng của khách sạn', () => {
+    const rules = (custom: Partial<BookingRules>) => ({
+      ...DEFAULT_BOOKING_RULES,
+      ...custom,
+    });
+
+    it('theo giờ: tối đa theo maxHours', () => {
+      const twelve = rules({ maxHours: 12 });
+      expect(check('hour', '10T10:00', '10T22:00', '10T09:00', twelve)).toBe(
+        true,
+      );
+      expect(check('hour', '10T10:00', '10T23:00', '10T09:00', twelve)).toBe(
+        false,
+      );
+      const one = rules({ maxHours: 1 });
+      expect(check('hour', '10T10:00', '10T11:00', '10T09:00', one)).toBe(true);
+      expect(check('hour', '10T10:00', '10T12:00', '10T09:00', one)).toBe(
+        false,
+      );
+    });
+
+    it('đặt trước theo bookableDays, tính cả hôm nay', () => {
+      const week = rules({ bookableDays: 7 });
+      expect(check('hour', '16T23:00', '17T00:00', '10T09:00', week)).toBe(
+        true,
+      );
+      expect(check('hour', '17T00:00', '17T01:00', '10T09:00', week)).toBe(
+        false,
+      );
+      const today = rules({ bookableDays: 1 });
+      expect(check('hour', '10T23:00', '11T00:00', '10T09:00', today)).toBe(
+        true,
+      );
+      expect(check('hour', '11T00:00', '11T01:00', '10T09:00', today)).toBe(
+        false,
+      );
+    });
+
+    it('theo ngày: vào trễ nhất theo dayLastStartHour', () => {
+      const ten = rules({ dayLastStartHour: 22 });
+      expect(check('day', '10T22:00', '11T12:00', '10T09:00', ten)).toBe(true);
+      expect(check('day', '10T22:30', '11T12:00', '10T09:00', ten)).toBe(false);
+      const five = rules({ dayLastStartHour: 29 });
+      expect(check('day', '11T05:00', '11T12:00', '10T09:00', five)).toBe(true);
+      expect(check('day', '11T05:30', '11T12:00', '10T09:00', five)).toBe(
+        false,
+      );
+    });
+
+    it('qua đêm vẫn vào trễ nhất 03:00, không theo dayLastStartHour', () => {
+      for (const dayLastStartHour of [22, 29]) {
+        const custom = rules({ dayLastStartHour });
+        expect(check('night', '11T03:00', '11T12:00', '10T09:00', custom)).toBe(
+          true,
+        );
+        expect(check('night', '11T03:30', '11T12:00', '10T09:00', custom)).toBe(
+          false,
+        );
+      }
+    });
   });
 });

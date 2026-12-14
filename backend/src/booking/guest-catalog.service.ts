@@ -1,13 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  BOOKING_RULES_SELECT,
+  type BookingRules,
+} from '../hotel/booking-rules.js';
 import { invalidWindow } from './booking.errors.js';
 import { STAY_TYPES, type StayType } from './booking.service.js';
 import type { HotelSearch, OffersQuery } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
-import { GUEST_RULES, isGuestWindow } from './guest-window.js';
+import { isGuestWindow } from './guest-window.js';
 
 const HOTEL_SELECT = `
-  SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now
+  SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now,
+    ${BOOKING_RULES_SELECT} AS rules
   FROM hotels h JOIN areas a ON a.id = h.area_id`;
 
 export interface AreaView {
@@ -23,7 +28,8 @@ export interface HotelListingView {
   /** null: chưa có toạ độ khách sạn, và app không gửi vị trí khách. */
   distanceKm: null;
   stayTypes: StayType[];
-  rules: typeof GUEST_RULES;
+  /** Quy tắc nhận khách của khách sạn này. */
+  rules: BookingRules;
   /** null: chưa có bảng giá. */
   fromPriceVnd: null;
   roomsLeft: number;
@@ -47,6 +53,7 @@ interface HotelRow {
   areaId: string;
   areaName: string;
   now: Date;
+  rules: BookingRules;
 }
 
 interface TypeRow {
@@ -102,7 +109,7 @@ export class GuestCatalogService {
         areaName: hotel.areaName,
         distanceKm: null,
         stayTypes: [...STAY_TYPES],
-        rules: GUEST_RULES,
+        rules: hotel.rules,
         fromPriceVnd: null,
         roomsLeft: left.get(hotel.id) ?? 0,
       }))
@@ -135,6 +142,7 @@ export class GuestCatalogService {
       query.endsAt,
       hotel.now,
       hotel.timezone,
+      hotel.rules,
     );
   }
 

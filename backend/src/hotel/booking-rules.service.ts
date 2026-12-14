@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { BOOKING_RULES_SELECT, type BookingRules } from './booking-rules.js';
 import type { UpdateBookingRules } from './booking-rules.schemas.js';
+
+const hotelMissing = () => new NotFoundException('Không tìm thấy khách sạn');
 
 const KEYS = ['maxHours', 'bookableDays', 'dayLastStartHour'] as const;
 
@@ -20,6 +22,7 @@ export class BookingRulesService {
       `SELECT ${BOOKING_RULES_SELECT} AS rules FROM hotels h WHERE h.id = $1`,
       [actor.hotelId],
     );
+    if (!row) throw hotelMissing();
     return row.rules;
   }
 
@@ -31,6 +34,7 @@ export class BookingRulesService {
          WHERE h.id = $1 FOR NO KEY UPDATE`,
         [actor.hotelId],
       );
+      if (before.length === 0) throw hotelMissing();
       const { rows } = await tx.query<{ rules: BookingRules }>(
         `UPDATE hotels h SET
            guest_max_hours = COALESCE($2, guest_max_hours),

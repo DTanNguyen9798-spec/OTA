@@ -7,7 +7,7 @@ const MAX_ROOMS = 20;
 const MAX_PERIOD_MS = 366 * 24 * 3_600_000;
 
 // Bắt buộc kèm múi giờ: "14:00" trống không sẽ bị hiểu theo giờ của máy chủ.
-const instant = z.iso
+export const instant = z.iso
   .datetime({
     offset: true,
     // Dừng ngay khi sai dạng, để bước kiểm khoảng thời gian không nhận phải chuỗi thô.
@@ -26,7 +26,7 @@ export const availabilityQuerySchema = z
 export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
 
 // Số điện thoại trong biệt danh do database từ chối.
-const guestNickname = z
+export const guestNickname = z
   .string()
   .trim()
   .min(1)

@@ -1,0 +1,383 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import pg from 'pg';
+import { type AuditAction, AuditService } from '../audit/audit.service.js';
+import { DatabaseService } from '../database/database.service.js';
+import {
+  NO_CHECKIN_CODE,
+  translateErrors,
+  UNKNOWN_REFERENCE,
+} from './booking.errors.js';
+import {
+  BookingService,
+  type BookingStatus,
+  HOLD_MINUTES,
+  type StayStatus,
+  type StayType,
+} from './booking.service.js';
+import type { GuestHold } from './guest.schemas.js';
+import { isGuestWindow } from './guest-window.js';
+
+/** Trần kỹ thuật cho một lần tải, không phải quy định. */
+const LIST_LIMIT = 100;
+
+export interface GuestHoldView {
+  holdId: string;
+  expiresAt: Date;
+  /** Để app đếm ngược đúng khi giờ máy khách lệch. */
+  serverTime: Date;
+  /** null: chưa có bảng giá. */
+  priceVnd: number | null;
+}
+
+export interface GuestBookingView {
+  id: string;
+  code: string;
+  checkinCode: string;
+  hotelId: string;
+  hotelName: string;
+  roomTypeId: string;
+  roomTypeName: string;
+  stayType: StayType;
+  startsAt: Date;
+  endsAt: Date;
+  priceVnd: number | null;
+  nickname: string | null;
+  status: BookingStatus;
+  stayStatus: StayStatus;
+}
+
+interface OwnBooking {
+  hotelId: string;
+  status: BookingStatus;
+  overdue: boolean;
+  wasConfirmed: boolean;
+}
+
+/** `errorCode` không đổi, để app không phải đọc câu chữ. */
+const holdExpired = () =>
+  new ConflictException({
+    statusCode: 409,
+    message: 'Đã hết thời gian giữ chỗ',
+    errorCode: 'hold_expired',
+  });
+const notCancellable = () =>
+  new ConflictException({
+    statusCode: 409,
+    message: 'Đơn này không huỷ được nữa',
+    errorCode: 'not_cancellable',
+  });
+
+async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await translateErrors(work);
+  } catch (error) {
+    const cause = (error as Error).cause;
+    if (cause instanceof pg.DatabaseError) {
+      if (cause.constraint === 'room_availability_capacity') {
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Hạng phòng đã hết trong khung giờ này',
+          errorCode: 'sold_out',
+        });
+      }
+      if (cause.constraint === NO_CHECKIN_CODE) {
+        // Chỗ vẫn đang giữ, app gọi xác nhận lại được.
+        throw new ServiceUnavailableException({
+          statusCode: 503,
+          message: 'Chưa cấp được mã check-in, hãy thử lại',
+          errorCode: 'checkin_code_unavailable',
+        });
+      }
+      if (cause.constraint === 'bookings_nickname_no_phone') {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: 'Biệt danh không được chứa số điện thoại',
+          errorCode: 'invalid_nickname',
+        });
+      }
+    }
+    throw error;
+  }
+}
+
+/**
+ * Đơn của khách đặt trên app. Mọi truy vấn lọc theo bản băm mã máy: đơn của mã khác coi
+ * như không có. Nhật ký ghi không có người thao tác, không kèm mã máy hay biệt danh.
+ */
+@Injectable()
+export class GuestBookingService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+    private readonly bookings: BookingService,
+  ) {}
+
+  /**
+   * Giữ một phòng 10 phút. Mỗi máy chỉ có MỘT chỗ đang giữ: giữ y hệt thì trả lại chỗ
+   * cũ (app gửi lại khi mất mạng), giữ chỗ khác thì nhả chỗ cũ trong cùng transaction,
+   * nên chỗ mới thất bại thì chỗ cũ vẫn còn.
+   */
+  async hold(device: Buffer, request: GuestHold): Promise<GuestHoldView> {
+    const hotels = await this.db.query<{ timezone: string; now: Date }>(
+      'SELECT timezone, now() AS now FROM hotels WHERE id = $1',
+      [request.hotelId],
+    );
+    if (hotels.length === 0) {
+      throw new BadRequestException(UNKNOWN_REFERENCE);
+    }
+    const { stayType, startsAt, endsAt } = request;
+    const { timezone, now } = hotels[0];
+    if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'Khung giờ này không đặt được trên app',
+        errorCode: 'invalid_window',
+      });
+    }
+    await this.bookings.releaseExpiredHolds(request.hotelId);
+
+    return guestErrors(() =>
+      this.db.transaction(async (tx) => {
+        // Hai request cùng lúc của một máy xếp hàng ở đây, không tạo ra hai chỗ giữ.
+        await tx.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended(encode($1, 'hex'), 0))`,
+          [device],
+        );
+        const { rows: held } = await tx.query<{
+          id: string;
+          hotelId: string;
+          expiresAt: Date;
+          same: boolean;
+        }>(
+          `SELECT b.id, b.hotel_id AS "hotelId", b.hold_expires_at AS "expiresAt",
+             b.hold_expires_at > clock_timestamp() AND EXISTS (
+               SELECT 1 FROM booking_rooms br
+               WHERE br.booking_id = b.id AND br.room_type_id = $2 AND br.stay_type = $3
+                 AND br.starts_at = $4 AND br.ends_at = $5
+             ) AS same
+           FROM bookings b
+           WHERE b.device_hash = $1 AND b.status = 'held'
+           ORDER BY b.id FOR UPDATE OF b`,
+          [device, request.roomTypeId, stayType, startsAt, endsAt],
+        );
+        const same = held.find((booking) => booking.same);
+        if (same) return this.holdView(tx, same.id, same.expiresAt);
+
+        if (held.length > 0) {
+          const ids = held.map((booking) => booking.id);
+          // Khoá cả hạng cũ lẫn hạng mới một lượt theo thứ tự id, tránh deadlock.
+          await tx.query(
+            `SELECT 1 FROM room_types WHERE id IN (
+               SELECT room_type_id FROM booking_rooms WHERE booking_id = ANY ($1)
+               UNION SELECT $2::uuid
+             )
+             ORDER BY id FOR NO KEY UPDATE`,
+            [ids, request.roomTypeId],
+          );
+          await tx.query(
+            `UPDATE bookings SET status = 'expired' WHERE id = ANY ($1)`,
+            [ids],
+          );
+          for (const old of held) {
+            await this.record(tx, old.hotelId, old.id, 'booking.cancelled', {
+              fromStatus: 'held',
+            });
+          }
+        }
+
+        const { rows } = await tx.query<{ id: string; expiresAt: Date }>(
+          // needs_ack: quầy phải bấm nhận đơn này. Máy chủ tự đặt, không nhận từ app.
+          `INSERT INTO bookings
+             (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack)
+           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true)
+           RETURNING id, hold_expires_at AS "expiresAt"`,
+          [request.hotelId, HOLD_MINUTES, device],
+        );
+        await tx.query(
+          `INSERT INTO booking_rooms
+             (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            request.hotelId,
+            rows[0].id,
+            request.roomTypeId,
+            stayType,
+            startsAt,
+            endsAt,
+          ],
+        );
+        await this.record(tx, request.hotelId, rows[0].id, 'booking.held', {
+          channel: 'direct',
+          rooms: 1,
+        });
+        return this.holdView(tx, rows[0].id, rows[0].expiresAt);
+      }),
+    );
+  }
+
+  /** Nhả chỗ đang giữ. Đã xác nhận, đã nhả hoặc hết hạn thì không làm gì. */
+  async release(device: Buffer, bookingId: string): Promise<void> {
+    await guestErrors(() =>
+      this.db.transaction(async (tx) => {
+        const booking = await this.lockOwn(tx, device, bookingId);
+        if (booking.status !== 'held') return;
+        await this.bookings.lockRoomTypes(tx, [bookingId]);
+        // 'expired' chứ không phải 'cancelled': khách chưa từng đặt đơn này.
+        await tx.query(`UPDATE bookings SET status = 'expired' WHERE id = $1`, [
+          bookingId,
+        ]);
+        await this.record(tx, booking.hotelId, bookingId, 'booking.cancelled', {
+          fromStatus: 'held',
+        });
+      }),
+    );
+  }
+
+  /** Gọi lại được: đã xác nhận thì trả về đơn đang có, giữ biệt danh lần đầu. */
+  async confirm(
+    device: Buffer,
+    bookingId: string,
+    nickname: string,
+  ): Promise<GuestBookingView> {
+    await guestErrors(() =>
+      this.db.transaction(async (tx) => {
+        const booking = await this.lockOwn(tx, device, bookingId);
+        if (booking.status === 'confirmed') return;
+        if (booking.status !== 'held' || booking.overdue) throw holdExpired();
+        await this.bookings.lockRoomTypes(tx, [bookingId]);
+        await tx.query(
+          `UPDATE bookings SET status = 'confirmed', guest_nickname = $2 WHERE id = $1`,
+          [bookingId, nickname],
+        );
+        await this.record(tx, booking.hotelId, bookingId, 'booking.confirmed');
+      }),
+    );
+    return this.view(device, bookingId);
+  }
+
+  /**
+   * Huỷ đơn đã đặt, gọi lại được. Không huỷ được khi đã nhận phòng, đã chốt không đến
+   * hoặc đã qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
+   */
+  async cancel(device: Buffer, bookingId: string): Promise<GuestBookingView> {
+    await guestErrors(() =>
+      this.db.transaction(async (tx) => {
+        const booking = await this.lockOwn(tx, device, bookingId);
+        if (!booking.wasConfirmed) throw notCancellable();
+        if (booking.status === 'cancelled') return;
+        // Quầy luôn khoá booking trước khi sửa lượt ở, nên trạng thái không đổi nữa.
+        const { rows } = await tx.query<{ open: boolean }>(
+          `SELECT bool_and(status = 'reserved') AND max(ends_at) > clock_timestamp() AS open
+           FROM booking_rooms WHERE booking_id = $1`,
+          [bookingId],
+        );
+        if (!rows[0].open) throw notCancellable();
+        await this.bookings.lockRoomTypes(tx, [bookingId]);
+        await tx.query(
+          `UPDATE bookings SET status = 'cancelled' WHERE id = $1`,
+          [bookingId],
+        );
+        await this.record(tx, booking.hotelId, bookingId, 'booking.cancelled', {
+          fromStatus: 'confirmed',
+        });
+      }),
+    );
+    return this.view(device, bookingId);
+  }
+
+  /** Đơn đã đặt của máy này, mới nhất trước. Chỗ giữ bỏ ngang không phải là đơn. */
+  async list(device: Buffer): Promise<GuestBookingView[]> {
+    return this.views(device, null);
+  }
+
+  private async view(
+    device: Buffer,
+    bookingId: string,
+  ): Promise<GuestBookingView> {
+    const [view] = await this.views(device, bookingId);
+    if (!view) throw new NotFoundException('Không tìm thấy đơn');
+    return view;
+  }
+
+  private async views(
+    device: Buffer,
+    bookingId: string | null,
+  ): Promise<GuestBookingView[]> {
+    const rows = await this.db.query<
+      Omit<GuestBookingView, 'priceVnd'> & { priceVnd: string | null }
+    >(
+      // Quầy chuyển phòng thì có nhiều lượt: lấy lượt mới nhất, giờ vào lấy lượt đầu.
+      `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
+         h.id AS "hotelId", h.name AS "hotelName",
+         rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
+         s.first_start AS "startsAt", s.ends_at AS "endsAt", s.price_vnd AS "priceVnd",
+         b.guest_nickname AS nickname, b.status, s.status AS "stayStatus"
+       FROM bookings b
+       JOIN hotels h ON h.id = b.hotel_id
+       CROSS JOIN LATERAL (
+         SELECT br.*, min(br.starts_at) OVER () AS first_start
+         FROM booking_rooms br WHERE br.booking_id = b.id
+         ORDER BY br.starts_at DESC LIMIT 1
+       ) s
+       JOIN room_types rt ON rt.id = s.room_type_id
+       WHERE b.device_hash = $1 AND b.confirmed_at IS NOT NULL
+         AND ($2::uuid IS NULL OR b.id = $2)
+       ORDER BY b.created_at DESC, b.id
+       LIMIT $3`,
+      [device, bookingId, LIST_LIMIT],
+    );
+    return rows.map((row) => ({
+      ...row,
+      priceVnd: row.priceVnd === null ? null : Number(row.priceVnd),
+    }));
+  }
+
+  private async holdView(
+    tx: pg.PoolClient,
+    holdId: string,
+    expiresAt: Date,
+  ): Promise<GuestHoldView> {
+    const { rows } = await tx.query<{ now: Date }>(
+      'SELECT clock_timestamp() AS now',
+    );
+    return { holdId, expiresAt, serverTime: rows[0].now, priceVnd: null };
+  }
+
+  private async lockOwn(
+    tx: pg.PoolClient,
+    device: Buffer,
+    bookingId: string,
+  ): Promise<OwnBooking> {
+    const { rows } = await tx.query<OwnBooking>(
+      `SELECT hotel_id AS "hotelId", status,
+         COALESCE(hold_expires_at <= clock_timestamp(), false) AS overdue,
+         confirmed_at IS NOT NULL AS "wasConfirmed"
+       FROM bookings WHERE id = $1 AND device_hash = $2 FOR UPDATE`,
+      [bookingId, device],
+    );
+    if (rows.length === 0) throw new NotFoundException('Không tìm thấy đơn');
+    return rows[0];
+  }
+
+  private record(
+    tx: pg.PoolClient,
+    hotelId: string,
+    bookingId: string,
+    action: AuditAction,
+    details: Record<string, string | number> = {},
+  ): Promise<void> {
+    return this.audit.record(tx, {
+      hotelId,
+      actorId: null,
+      action,
+      target: { type: 'booking', id: bookingId },
+      details: { by: 'guest', ...details },
+    });
+  }
+}

@@ -44,6 +44,8 @@ interface BookingInfo {
   channelName: string;
   externalCode: string | null;
   guestNickname: string | null;
+  /** Chỉ đơn khách đặt trên app mới có; khách đọc mã này khi nhận phòng. */
+  checkinCode: string | null;
   status: BookingStatus;
   holdExpiresAt: Date | null;
   createdAt: Date;
@@ -95,7 +97,7 @@ interface RoomRow extends RoomInfo, RoomStay {
 
 const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channelCode",
   c.name AS "channelName", b.external_code AS "externalCode",
-  b.guest_nickname AS "guestNickname", b.status,
+  b.guest_nickname AS "guestNickname", b.checkin_code AS "checkinCode", b.status,
   b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
   k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
   k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;

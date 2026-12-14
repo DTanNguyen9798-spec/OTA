@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import request from 'supertest';
@@ -423,5 +424,87 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
     expect(code(await cancel(late, second).expect(409))).toBe(
       'not_cancellable',
     );
+  });
+});
+
+describe('quầy nhận đơn của khách', () => {
+  let staffToken: string;
+
+  beforeAll(async () => {
+    const password = 'mat-khau-dung-1';
+    const hash = await app
+      .get(PasswordHasher, { strict: false })
+      .hash(password);
+    await pool.query(`UPDATE hotels SET code = 'KSA' WHERE id = $1`, [
+      hotel.id,
+    ]);
+    await pool.query(
+      `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+       VALUES ($1, 'LT', 'Le Tan', 'receptionist', $2, false)`,
+      [hotel.id, hash],
+    );
+    const response = await send('post', '/auth/login', undefined, {
+      hotelCode: 'KSA',
+      staffCode: 'LT',
+      password,
+    }).expect(200);
+    staffToken = (response.body as { token: string }).token;
+  });
+
+  const desk = async (path: string) =>
+    (
+      await send('get', path)
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200)
+    ).body as unknown;
+  const waiting = () => desk('/bookings?awaitingAck=true');
+
+  it('giữ chỗ chưa cần nhận; xác nhận thì chờ nhận; khách huỷ thì đóng', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    expect(await desk(`/bookings/${id}`)).toMatchObject({ ack: null });
+    expect(await waiting()).toEqual([]);
+
+    const confirmed = await confirm(device, id).expect(200);
+    const order = confirmed.body as Order;
+    expect(await waiting()).toMatchObject([
+      {
+        bookingId: id,
+        checkinCode: order.checkinCode,
+        ack: { status: 'waiting', acknowledgedBy: null },
+      },
+    ]);
+
+    await send('post', `/bookings/${id}/acknowledge`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    // Khách không thấy quầy đã nhận hay ai nhận.
+    expect(await orders(device)).toEqual([order]);
+    expect(order).not.toHaveProperty('ack');
+  });
+
+  it('khách huỷ trước khi quầy bấm nhận thì dòng chờ đóng', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    await confirm(device, id).expect(200);
+    await cancel(device, id).expect(200);
+    expect(await desk(`/bookings/${id}`)).toMatchObject({
+      status: 'cancelled',
+      ack: { status: 'closed' },
+    });
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('khách không tự đặt được cờ cần nhận đơn', async () => {
+    const device = newDevice();
+    await holdCall(device, { needsAck: false }).expect(400);
+    const id = await hold(device);
+    await send('post', `/public/holds/${id}/confirm`, device, {
+      nickname: NICKNAME,
+      needsAck: false,
+    }).expect(400);
+    expect(await rows('SELECT needs_ack FROM bookings')).toEqual([
+      { needs_ack: true },
+    ]);
   });
 });

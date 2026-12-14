@@ -179,8 +179,10 @@ export class GuestBookingService {
         }
 
         const { rows } = await tx.query<{ id: string; expiresAt: Date }>(
-          `INSERT INTO bookings (hotel_id, channel_code, status, hold_expires_at, device_hash)
-           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3)
+          // needs_ack: quầy phải bấm nhận đơn này. Máy chủ tự đặt, không nhận từ app.
+          `INSERT INTO bookings
+             (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack)
+           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true)
            RETURNING id, hold_expires_at AS "expiresAt"`,
           [request.hotelId, HOLD_MINUTES, device],
         );

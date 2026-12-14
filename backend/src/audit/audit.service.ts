@@ -16,6 +16,7 @@ export type AuditAction =
   | 'booking.held'
   | 'booking.confirmed'
   | 'booking.cancelled'
+  | 'booking.acknowledged'
   | 'booking.guest_moved'
   | 'booking.walk_in'
   | 'booking.room_assigned'

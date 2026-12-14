@@ -7,6 +7,7 @@ import {
 import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { BookingAckService } from './booking-ack.service.js';
 import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
 import type { WalkIn } from './booking.schemas.js';
 import {
@@ -56,6 +57,7 @@ export class FrontDeskService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly bookings: BookingService,
+    private readonly acks: BookingAckService,
   ) {}
 
   /** Xếp phòng trước, hoặc đổi phòng đã xếp khi khách chưa đến. Được xếp khác hạng. */
@@ -68,6 +70,13 @@ export class FrontDeskService {
       if (stay.status !== 'reserved') {
         throw new ConflictException('Lượt này không còn chờ xếp phòng');
       }
+      // Đang xử lý đơn thì coi như đã nhận, khỏi bắt bấm thêm.
+      await this.acks.markAcknowledged(
+        tx,
+        actor,
+        stay.bookingId,
+        'room_assigned',
+      );
       if (stay.roomId === roomId) return null;
       await tx.query('UPDATE booking_rooms SET room_id = $2 WHERE id = $1', [
         bookingRoomId,
@@ -105,6 +114,7 @@ export class FrontDeskService {
       if (roomId === null) {
         throw new BadRequestException('Chưa xếp phòng, hãy chọn phòng');
       }
+      await this.acks.markAcknowledged(tx, actor, stay.bookingId, 'checked_in');
       await tx.query(
         `UPDATE booking_rooms
          SET room_id = $2, status = 'checked_in', checked_in_at = clock_timestamp()
@@ -192,6 +202,7 @@ export class FrontDeskService {
       if (stay.now < stay.startsAt) {
         throw new ConflictException('Chưa tới giờ khách hẹn');
       }
+      await this.acks.markAcknowledged(tx, actor, stay.bookingId, 'no_show');
       await tx.query(
         `UPDATE booking_rooms SET status = 'no_show' WHERE id = $1`,
         [bookingRoomId],
@@ -303,7 +314,10 @@ export class FrontDeskService {
     );
   }
 
-  /** Thứ tự khoá: bookings -> booking_rooms -> room_types. Đổi thứ tự sẽ gây deadlock. */
+  /**
+   * Thứ tự khoá: bookings -> booking_rooms -> room_types. Đổi thứ tự sẽ gây deadlock.
+   * booking_acks chỉ được đụng khi đã khoá bookings, nên đứng ở đâu sau đó cũng được.
+   */
   private async lockStay(
     tx: pg.PoolClient,
     hotelId: string,

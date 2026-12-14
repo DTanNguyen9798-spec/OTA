@@ -105,14 +105,21 @@ export const bookingListSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    /** Đơn đang chờ lễ tân bấm nhận. */
+    awaitingAck: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     /** Id booking cuối của trang trước. */
     after: idSchema.optional(),
   })
-  .superRefine(({ from, to, unsettled }, ctx) => {
+  .superRefine(({ from, to, unsettled, awaitingAck }, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
     if (!from && !to) {
-      if (!unsettled) fail('Cần from và to, hoặc unsettled=true');
+      if (!unsettled && !awaitingAck) {
+        fail('Cần from và to, hoặc unsettled=true, hoặc awaitingAck=true');
+      }
     } else if (!from || !to) {
       fail('from và to phải đi cùng nhau');
     } else if (to <= from) {

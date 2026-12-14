@@ -9,6 +9,10 @@ import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
+  BOOKING_RULES_SELECT,
+  type BookingRules,
+} from '../hotel/booking-rules.js';
+import {
   invalidWindow,
   NO_CHECKIN_CODE,
   translateErrors,
@@ -129,17 +133,16 @@ export class GuestBookingService {
       timezone: string;
       now: Date;
       eligible: boolean;
+      rules: BookingRules;
     }>(
-      `SELECT h.timezone, now() AS now, (${ELIGIBLE_HOTEL}) AS eligible
+      `SELECT h.timezone, now() AS now, (${ELIGIBLE_HOTEL}) AS eligible,
+         ${BOOKING_RULES_SELECT} AS rules
        FROM hotels h WHERE h.id = $1`,
       [request.hotelId],
     );
     if (hotels.length === 0) throw hotelNotFound();
     const { stayType, startsAt, endsAt } = request;
-    const { timezone, now, eligible } = hotels[0];
-    if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone)) {
-      throw invalidWindow();
-    }
+    const { timezone, now, eligible, rules } = hotels[0];
     await this.bookings.releaseExpiredHolds(request.hotelId);
 
     return guestErrors(() =>
@@ -169,7 +172,11 @@ export class GuestBookingService {
         const same = held.find((booking) => booking.same);
         if (same) return this.holdView(tx, same.id, same.expiresAt);
         // Kiểm sau khi tìm chỗ cũ: app gửi lại đúng chỗ đang giữ thì vẫn nhận lại chỗ đó,
-        // dù khách sạn vừa thôi nhận đặt. Chỗ mới thì không, và chỗ cũ vẫn còn nguyên.
+        // dù khách sạn vừa siết quy tắc nhận khách hay thôi nhận đặt. Chỗ mới thì không,
+        // và chỗ cũ vẫn còn nguyên.
+        if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone, rules)) {
+          throw invalidWindow();
+        }
         if (!eligible) throw hotelNotFound();
 
         if (held.length > 0) {

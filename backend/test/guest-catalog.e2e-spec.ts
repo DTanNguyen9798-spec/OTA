@@ -431,6 +431,98 @@ describe('GET /public/hotels/:id/offers', () => {
   });
 });
 
+describe('quy tắc nhận khách của từng khách sạn', () => {
+  const setRules = (hotel: Hotel, maxHours: number, bookableDays: number) =>
+    pool.query(
+      `UPDATE hotels SET guest_max_hours = $2, guest_bookable_days = $3 WHERE id = $1`,
+      [hotel.id, maxHours, bookableDays],
+    );
+  afterEach(async () => {
+    await setRules(beta, 8, 3);
+  });
+
+  const longWindow = {
+    ...hourWindow,
+    endsAt: new Date(firstStart + 10 * HOUR).toISOString(),
+  };
+  // 10:00 ngày thứ tư kể cả hôm nay, giờ Việt Nam.
+  const farWindow = {
+    stayType: 'hour',
+    startsAt: new Date(today + 3 * DAY + 10 * HOUR).toISOString(),
+    endsAt: new Date(today + 3 * DAY + 12 * HOUR).toISOString(),
+  };
+
+  it('danh sách trả quy tắc riêng, khung giờ xét theo quy tắc từng khách sạn', async () => {
+    await setRules(beta, 12, 4);
+    const listing = (await search(areas.q1)).find((h) => h.id === beta.id);
+    expect(listing?.rules).toEqual({
+      maxHours: 12,
+      bookableDays: 4,
+      dayLastStartHour: 27,
+    });
+    for (const window of [longWindow, farWindow]) {
+      expect((await search(areas.q1, window)).map((h) => h.id)).toEqual([
+        beta.id,
+      ]);
+      expect(await offers(beta.id, window)).toHaveLength(2);
+      const response = await get(
+        `/public/hotels/${alpha.id}/offers`,
+        window,
+      ).expect(400);
+      expect(code(response)).toBe('invalid_window');
+    }
+  });
+
+  it('giữ chỗ theo quy tắc của khách sạn', async () => {
+    const holdLong = (hotel: Hotel) =>
+      request(app.getHttpServer())
+        .post('/public/holds')
+        .set('x-forwarded-for', newIp())
+        .set('x-device-key', newDevice())
+        .send({
+          hotelId: hotel.id,
+          roomTypeId: hotel.types.STANDARD,
+          ...longWindow,
+        });
+    expect(code(await holdLong(beta).expect(400))).toBe('invalid_window');
+    await setRules(beta, 12, 3);
+    await holdLong(beta).expect(201);
+    expect(code(await holdLong(alpha).expect(400))).toBe('invalid_window');
+  });
+
+  it('quy tắc siết lại sau khi giữ: gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó', async () => {
+    const device = newDevice();
+    const holdAs = (window: object) =>
+      request(app.getHttpServer())
+        .post('/public/holds')
+        .set('x-forwarded-for', newIp())
+        .set('x-device-key', device)
+        .send({ hotelId: beta.id, roomTypeId: beta.types.STANDARD, ...window });
+    await setRules(beta, 12, 3);
+    const first = (await holdAs(longWindow).expect(201)).body as {
+      holdId: string;
+    };
+    await setRules(beta, 8, 3);
+
+    const again = (await holdAs(longWindow).expect(201)).body as {
+      holdId: string;
+    };
+    expect(again.holdId).toBe(first.holdId);
+
+    // Chỗ mới sai quy tắc thì 400, chỗ cũ vẫn còn nguyên.
+    const longer = {
+      ...longWindow,
+      endsAt: new Date(firstStart + 11 * HOUR).toISOString(),
+    };
+    expect(code(await holdAs(longer).expect(400))).toBe('invalid_window');
+    const { rows } = await pool.query<{ status: string }>(
+      'SELECT status FROM bookings WHERE id = $1',
+      [first.holdId],
+    );
+    expect(rows).toEqual([{ status: 'held' }]);
+  });
+});
+
 describe('giới hạn tần suất', () => {
   it('quá 60 lần một phút từ một IP thì 429, đếm riêng từng API', async () => {
     const ip = '192.0.2.10';

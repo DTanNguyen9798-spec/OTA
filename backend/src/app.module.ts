@@ -8,6 +8,7 @@ import { AppService } from './app.service.js';
 import { BookingModule } from './booking/booking.module.js';
 import { GuestModule } from './booking/guest.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { HotelModule } from './hotel/hotel.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
 import { StaffModule } from './staff/staff.module.js';
 
@@ -31,6 +32,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     StaffModule,
     BookingModule,
     GuestModule,
+    HotelModule,
     OutboxModule,
   ],
   controllers: [AppController],

@@ -21,7 +21,7 @@ Ký hiệu: **[Có]** = thấy trong dữ liệu/công thức. **[Suy ra]** = su
 
 - Giờ ra nhỏ hơn hoặc bằng giờ vào thì hiểu là hôm sau.
 - **Đã chốt 14/12/2026:** khách đặt "Qua đêm" trên app được tới 03:00 sáng của đêm đó. Đặt sau 22:00 thì giờ vào là bước 30 phút kế tiếp, vẫn trả phòng lúc 12:00.
-- **Đã chốt 14/12/2026:** ba quy tắc nhận khách do từng khách sạn cài. Mặc định: theo ngày vào trễ tới 03:00 sáng (trả phòng 12:00), theo giờ tối đa 8 giờ, đặt trước 3 ngày. Cài riêng theo khách sạn hiện chỉ có ở app Khách (dữ liệu mẫu); backend chưa lưu, API cho khách đang áp mức mặc định.
+- **Đã chốt 14/12/2026:** ba quy tắc nhận khách do từng khách sạn cài. Mặc định: theo ngày vào trễ tới 03:00 sáng (trả phòng 12:00), theo giờ tối đa 8 giờ, đặt trước 3 ngày. Backend lưu ở `hotels` (`guest_day_last_start_hour`, `guest_max_hours`, `guest_bookable_days`), xem và sửa bằng `/hotel/booking-rules` (mục 11).
 - Phòng trống = sức chứa của hạng − **số phòng bận cao nhất tại một thời điểm** trong khung giờ. Cancelled và No-show không tính.
 - Booking nhiều phòng đang nằm trong ghi chú ("2 phòng standard + 1 phòng deluxe") hoặc ô phòng ("202,302"), rồi được dò bằng regex.
 - Có cảnh báo "Full Day": booking loại Day đã lấp hết hạng trong khi ngày đó vẫn có khách Hour/Night.
@@ -179,7 +179,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - `POST /public/holds` `{ hotelId, roomTypeId, stayType, startsAt, endsAt }`, `DELETE /public/holds/:id`, `POST /public/holds/:id/confirm` `{ nickname }`, `GET /public/bookings`, `POST /public/bookings/:id/cancel`.
 - Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`.
 - Giữ chỗ mới chỉ nhận ở khách sạn nhận đặt (cùng điều kiện với tìm phòng, `backend/src/booking/guest-hotel.ts`); không có hoặc không nhận đặt đều trả `404` (`hotel_not_found`). Chỗ đang giữ và đơn đã có không bị ảnh hưởng khi khách sạn thôi nhận đặt: gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó; nhả, xác nhận, huỷ vẫn được.
-- Kênh luôn là `direct`. Khung giờ theo mức mặc định ở mục 1, chưa cài riêng được theo khách sạn. "Theo ngày" trên app chỉ một đêm.
+- Kênh luôn là `direct`. Khung giờ theo quy tắc nhận khách của từng khách sạn (mục 1, mục 11); "Qua đêm" luôn vào trễ nhất 03:00. "Theo ngày" trên app chỉ một đêm.
 - Mỗi máy một chỗ đang giữ: giữ chỗ khác thì chỗ cũ được nhả. Giữ chỗ giới hạn 20 lần mỗi phút theo IP.
 - Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
 - **Mã check-in** 6 chữ số, cấp cho đơn từ app **lúc xác nhận** (giữ chỗ chưa có mã); quầy thấy ở `checkinCode` trong `GET /bookings`. Duy nhất trong các đơn `confirmed` của khách sạn: đơn huỷ vẫn hiện mã cũ nhưng mã có thể cấp lại, nên tìm theo mã phải bỏ qua đơn đã huỷ. Đơn đã trả phòng hoặc không đến vẫn giữ mã. Thử 20 lượt không ra mã trống thì trả `503` (`checkin_code_unavailable`), chỗ vẫn giữ, gọi lại được.
@@ -188,14 +188,14 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
   - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
   - `GET /public/hotels/:id/offers?stayType&startsAt&endsAt` → `[{ roomTypeId, name, description, amenities, roomsLeft, priceVnd }]`, gồm cả hạng đã hết. Khách sạn không có hoặc không nhận đặt: `404` (`hotel_not_found`).
-  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm`, `fromPriceVnd`, `priceVnd` luôn `null` (chưa có toạ độ, chưa có bảng giá); `description` là `""`, `amenities` là `[]`. `rules` là mức mặc định ở mục 1, `stayTypes` luôn đủ ba loại.
+  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm`, `fromPriceVnd`, `priceVnd` luôn `null` (chưa có toạ độ, chưa có bảng giá); `description` là `""`, `amenities` là `[]`. `rules` là quy tắc nhận khách của khách sạn đó (chưa sửa thì là mặc định ở mục 1), `stayTypes` luôn đủ ba loại.
   - Khung giờ kiểm như lúc giữ chỗ, theo múi giờ khách sạn; sai thì `400` (`invalid_window`). Với danh sách: chỉ báo lỗi khi khung giờ sai với mọi khách sạn trong khu vực.
   - **Khách sạn nhận đặt** = đã gán khu vực (`hotels.area_id`, NULL là chưa lên app), đã có mã khách sạn, có ít nhất một phòng đang hoạt động và một nhân viên đang làm có quyền nhận đơn (chủ, quản lý, lễ tân). Hạng không còn phòng hoạt động nào thì không hiện.
   - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`, chưa có API quản trị: thêm và gán bằng SQL. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
-- Chưa có: bảng giá (`priceVnd` luôn `null`), toạ độ khách sạn, mô tả và tiện ích của hạng, quy tắc nhận khách riêng từng khách sạn, đặt cọc.
+- Chưa có: bảng giá (`priceVnd` luôn `null`), toạ độ khách sạn, mô tả và tiện ích của hạng, đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.
@@ -243,6 +243,9 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Mọi lần xem giấy tờ khách đều ghi nhật ký. Nhật ký chỉ thêm.
 
 **Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền, sửa booking, xem giấy tờ đã khai trong `StaffPolicy` nhưng chưa có API dùng tới.
+- **Quy tắc nhận khách** (`backend/src/hotel/`, tự chọn khi làm, chưa có trong bảng chốt): mọi nhân viên xem được `GET /hotel/booking-rules` → `{ maxHours, bookableDays, dayLastStartHour }`; chỉ chủ và quản lý sửa được `PATCH /hotel/booking-rules` (gửi một hoặc nhiều trường), ghi nhật ký `hotel.booking_rules_updated` kèm giá trị cũ và mới (không đổi gì thì không ghi).
+  - Khoảng hợp lệ, theo cách app Khách hiểu (`stay_window.dart`): `dayLastStartHour` 14–35 (đếm từ 00:00 ngày đặt: 27 là 03:00, 35 là 11:00 sáng hôm sau, trước giờ trả phòng 12:00); `maxHours` 1–24; `bookableDays` 1–30, tính cả hôm nay. Cận trên 24 và 30 là trần kỹ thuật, chủ dự án chưa chốt. Sai thì `400`.
+  - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; app gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó. Chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.

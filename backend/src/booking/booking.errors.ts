@@ -1,0 +1,45 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import pg from 'pg';
+
+// Ràng buộc trong database -> thông báo cho người dùng.
+const CONFLICTS: Record<string, string> = {
+  room_availability_capacity: 'Hạng phòng đã hết trong khung giờ này',
+  bookings_cancel_after_check_in: 'Khách đã nhận phòng, không thể huỷ booking',
+  bookings_status_transition: 'Booking không còn ở trạng thái cho phép',
+  bookings_external_code_key: 'Mã đơn của kênh đã có ở một booking khác',
+  booking_rooms_no_overlap: 'Phòng đã có khách trong khung giờ này',
+  booking_rooms_one_guest_in_room: 'Phòng đang có khách chưa trả',
+  booking_rooms_room_active: 'Phòng đang ngừng hoạt động',
+  booking_rooms_check_in_before_end:
+    'Đã hết giờ đặt, hãy chốt khách không đến rồi tạo lượt mới',
+};
+const BAD_REQUESTS: Record<string, string> = {
+  bookings_nickname_no_phone: 'Biệt danh không được chứa số điện thoại',
+  booking_rooms_max_length: 'Thời gian ở quá dài, hãy kiểm tra lại ngày',
+  booking_rooms_check_in_not_too_early:
+    'Giờ nhận phòng quá sớm so với giờ đặt, hãy kiểm tra lại ngày',
+};
+const FOREIGN_KEY_VIOLATION = '23503';
+
+/** Không nói rõ là của khách sạn khác hay không tồn tại. */
+export const UNKNOWN_REFERENCE =
+  'Khách sạn, kênh, hạng phòng hoặc phòng không tồn tại';
+
+export async function translateErrors<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof pg.DatabaseError)) throw error;
+    const constraint = error.constraint ?? '';
+    if (CONFLICTS[constraint]) {
+      throw new ConflictException(CONFLICTS[constraint], { cause: error });
+    }
+    if (BAD_REQUESTS[constraint]) {
+      throw new BadRequestException(BAD_REQUESTS[constraint], { cause: error });
+    }
+    if (error.code === FOREIGN_KEY_VIOLATION) {
+      throw new BadRequestException(UNKNOWN_REFERENCE, { cause: error });
+    }
+    throw error;
+  }
+}

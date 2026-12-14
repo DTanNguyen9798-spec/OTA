@@ -8,7 +8,9 @@ const HANDLER_TIMEOUT_MS = 5_000;
 const LOOPS = 4;
 // Phải dài hơn HANDLER_TIMEOUT_MS, nếu không worker khác nhận lại việc đang gửi dở.
 const LEASE_SECONDS = 30;
-const MAX_RETRY_SECONDS = 60;
+// Dịch vụ ngoài hồi phục thì đơn tới lễ tân sau khoảng chừng này. 'confirmed' còn phải chờ
+// 'held' thử lại xong, nên để dài là lễ tân nhận đơn trễ.
+const MAX_RETRY_SECONDS = 5;
 
 export interface OutboxEvent {
   /** Không đổi giữa các lần gửi lại: dùng để bỏ qua sự kiện đã xử lý. */

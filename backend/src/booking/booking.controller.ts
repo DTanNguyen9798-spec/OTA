@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -12,15 +13,29 @@ import { Can } from '@nestjs/authorization';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import { idSchema } from '../staff/staff.schemas.js';
 import type { StaffUser } from '../staff/staff.types.js';
+import { BookingListService } from './booking-list.service.js';
 import {
+  type AssignRoom,
+  assignRoomSchema,
   type AvailabilityQuery,
   availabilityQuerySchema,
+  type BookingList,
+  bookingListSchema,
+  type CheckIn,
+  checkInSchema,
+  type Confirm,
+  confirmSchema,
+  type Extend,
+  extendSchema,
   type Hold,
   holdSchema,
   type MoveGuest,
   moveGuestSchema,
+  type WalkIn,
+  walkInSchema,
 } from './booking.schemas.js';
 import { type BookingActor, BookingService } from './booking.service.js';
+import { FrontDeskService } from './front-desk.service.js';
 
 const actorOf = (user: StaffUser): BookingActor => ({
   hotelId: user.hotelId,
@@ -30,7 +45,20 @@ const actorOf = (user: StaffUser): BookingActor => ({
 @Controller('bookings')
 @Can(StaffPolicy, 'operateBookings')
 export class BookingController {
-  constructor(private readonly bookings: BookingService) {}
+  constructor(
+    private readonly bookings: BookingService,
+    private readonly frontDesk: FrontDeskService,
+    private readonly lists: BookingListService,
+  ) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(
+    @CurrentUser() user: StaffUser,
+    @Query({ schema: bookingListSchema }) query: BookingList,
+  ) {
+    return this.lists.bookings(user.hotelId, query);
+  }
 
   @Get('availability')
   availability(
@@ -42,6 +70,25 @@ export class BookingController {
       query.startsAt,
       query.endsAt,
     );
+  }
+
+  // Phải đứng sau 'availability', nếu không ":id" sẽ nuốt mất route đó.
+  @Get(':id')
+  @Header('Cache-Control', 'no-store')
+  get(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.lists.booking(user.hotelId, id);
+  }
+
+  /** Khách vào thẳng quầy: tạo booking và nhận phòng trong một bước. */
+  @Post('walk-in')
+  walkIn(
+    @CurrentUser() user: StaffUser,
+    @Body({ schema: walkInSchema }) body: WalkIn,
+  ) {
+    return this.frontDesk.walkIn(actorOf(user), body);
   }
 
   @Post()
@@ -57,8 +104,9 @@ export class BookingController {
   confirm(
     @CurrentUser() user: StaffUser,
     @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: confirmSchema }) body: Confirm,
   ) {
-    return this.bookings.confirm(actorOf(user), id);
+    return this.bookings.confirm(actorOf(user), id, body.externalCode);
   }
 
   @Post(':id/cancel')
@@ -75,7 +123,10 @@ export class BookingController {
 @Controller('booking-rooms')
 @Can(StaffPolicy, 'operateBookings')
 export class BookingRoomController {
-  constructor(private readonly bookings: BookingService) {}
+  constructor(
+    private readonly bookings: BookingService,
+    private readonly frontDesk: FrontDeskService,
+  ) {}
 
   @Post(':id/move')
   @HttpCode(200)
@@ -85,5 +136,65 @@ export class BookingRoomController {
     @Body({ schema: moveGuestSchema }) body: MoveGuest,
   ) {
     return this.bookings.moveGuest(actorOf(user), id, body.roomId);
+  }
+
+  @Post(':id/assign')
+  @HttpCode(200)
+  assignRoom(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: assignRoomSchema }) body: AssignRoom,
+  ) {
+    return this.frontDesk.assignRoom(actorOf(user), id, body.roomId);
+  }
+
+  @Post(':id/check-in')
+  @HttpCode(200)
+  checkIn(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: checkInSchema }) body: CheckIn,
+  ) {
+    return this.frontDesk.checkIn(actorOf(user), id, body.roomId);
+  }
+
+  @Post(':id/check-out')
+  @HttpCode(200)
+  checkOut(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.frontDesk.checkOut(actorOf(user), id);
+  }
+
+  @Post(':id/extend')
+  @HttpCode(200)
+  extend(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: extendSchema }) body: Extend,
+  ) {
+    return this.frontDesk.extend(actorOf(user), id, body.endsAt);
+  }
+
+  @Post(':id/no-show')
+  @HttpCode(200)
+  markNoShow(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.frontDesk.markNoShow(actorOf(user), id);
+  }
+}
+
+@Controller('rooms')
+@Can(StaffPolicy, 'operateBookings')
+export class RoomController {
+  constructor(private readonly lists: BookingListService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@CurrentUser() user: StaffUser) {
+    return this.lists.rooms(user.hotelId);
   }
 }

@@ -48,6 +48,15 @@ async function pending(): Promise<string[]> {
   );
   return rows.map((r) => r.type);
 }
+/** Số giây còn lại tới lúc sự kiện được nhận lại, tính theo đồng hồ PostgreSQL. */
+const secondsUntilDue = async () => {
+  const { rows } = await pool.query<{ seconds: number }>(
+    `SELECT extract(epoch FROM available_at - clock_timestamp())::float8 AS seconds
+     FROM outbox_events`,
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0].seconds;
+};
 const makeDue = () =>
   pool.query('UPDATE outbox_events SET available_at = now()');
 
@@ -100,6 +109,16 @@ describe('ghi sự kiện cùng transaction với booking', () => {
       'booking.confirmed',
       'booking.cancelled',
     ]);
+  });
+
+  it('ghi lại đúng trạng thái cũ thì không sinh sự kiện', async () => {
+    const id = await hold();
+    const { rowCount } = await pool.query(
+      'UPDATE bookings SET status = status WHERE id = $1',
+      [id],
+    );
+    expect(rowCount).toBe(1);
+    expect(await pending()).toEqual(['booking.held']);
   });
 
   it('giữ chỗ quá hạn cũng có sự kiện', async () => {
@@ -187,7 +206,7 @@ describe('đẩy sự kiện', () => {
 
   it('handler ném lỗi đồng bộ hoặc treo thì vẫn được gửi lại', async () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
-    // Rút hạn chờ 10 giây xuống 50 ms cho test.
+    // Rút hạn chờ 5 giây xuống 50 ms cho test.
     const timeout = AbortSignal.timeout.bind(AbortSignal);
     vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(50));
     await hold();
@@ -209,6 +228,48 @@ describe('đẩy sự kiện', () => {
       await pool.query('UPDATE outbox_events SET attempts = attempts + 1');
     });
     expect(await pending()).toEqual(['booking.held']);
+  });
+
+  it('worker chết giữa chừng thì việc được nhận lại sau khoảng 30 giây', async () => {
+    await hold();
+    let lease = 0;
+    await worker.deliverBatch(async () => {
+      lease = await secondsUntilDue();
+    });
+    // Dài hơn hạn gửi 5 giây để không gửi trùng, đủ ngắn để lễ tân không mất đơn.
+    expect(lease).toBeGreaterThan(10);
+    expect(lease).toBeLessThanOrEqual(30);
+  });
+
+  it('gửi lỗi thì thử lại sau 2, 4 rồi 5 giây, lỗi bao nhiêu lần cũng không chờ lâu hơn', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    await hold();
+    const delays: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      await worker.deliverBatch(async () => {
+        throw new Error('dich vu ngoai loi');
+      });
+      delays.push(await secondsUntilDue());
+      await makeDue();
+    }
+    for (const [i, expected] of [2, 4, 5, 5, 5, 5, 5, 5].entries()) {
+      expect(delays[i]).toBeLessThanOrEqual(expected);
+      expect(delays[i]).toBeGreaterThan(expected - 0.9);
+    }
+  });
+
+  it('worker chậm báo lỗi trễ thì không dời giờ của việc worker khác đã nhận lại', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    await hold();
+    await worker.deliverBatch(async () => {
+      await pool.query(
+        `UPDATE outbox_events
+         SET attempts = attempts + 1, available_at = now() + interval '30 seconds'`,
+      );
+      throw new Error('loi tre');
+    });
+    // Bị dời về 2 giây thì worker thứ ba sẽ gửi trùng trong lúc worker kia còn đang gửi.
+    expect(await secondsUntilDue()).toBeGreaterThan(20);
   });
 
   it('một lần gửi bị treo không chặn đơn mới', async () => {

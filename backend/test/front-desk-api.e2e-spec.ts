@@ -1,0 +1,946 @@
+import { INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { Test } from '@nestjs/testing';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AuditService } from '../src/audit/audit.service.js';
+import type {
+  BookingView,
+  RoomView,
+} from '../src/booking/booking-list.service.js';
+import type { StayState } from '../src/booking/front-desk.service.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const PASSWORD = 'mat-khau-dung-1';
+const NICKNAME = 'Gau Truc';
+const UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
+
+interface Hotel {
+  id: string;
+  staff: Record<string, string>;
+  tokens: Record<string, string>;
+  types: Record<string, string>;
+  rooms: Record<string, string>;
+}
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let a: Hotel;
+let b: Hotel;
+
+const inMinutes = (minutes: number) =>
+  new Date(Date.now() + minutes * 60_000).toISOString();
+
+const post = (token: string, path: string, body?: object) => {
+  const call = request(app.getHttpServer())
+    .post(path)
+    .set('Authorization', `Bearer ${token}`);
+  return body ? call.send(body) : call;
+};
+const get = (token: string, path: string, query: object = {}) =>
+  request(app.getHttpServer())
+    .get(path)
+    .query(query)
+    .set('Authorization', `Bearer ${token}`);
+const act = (hotel: Hotel, stayId: string, action: string, body?: object) =>
+  post(hotel.tokens.LT, `/booking-rooms/${stayId}/${action}`, body);
+
+async function hold(
+  hotel: Hotel,
+  from: number,
+  to: number,
+  { type = 'STANDARD', channel = 'zalo', rooms = 1 } = {},
+) {
+  const response = await post(hotel.tokens.LT, '/bookings', {
+    channelCode: channel,
+    guestNickname: NICKNAME,
+    rooms: Array.from({ length: rooms }, () => ({
+      roomTypeId: hotel.types[type],
+      stayType: 'hour',
+      startsAt: inMinutes(from),
+      endsAt: inMinutes(to),
+    })),
+  }).expect(201);
+  return (response.body as { bookingId: string }).bookingId;
+}
+
+/** Booking đã xác nhận, chưa xếp phòng. Phút tính từ bây giờ. */
+async function booked(
+  hotel: Hotel,
+  from: number,
+  to: number,
+  options: { type?: string; rooms?: number } = {},
+) {
+  const bookingId = await hold(hotel, from, to, options);
+  await post(hotel.tokens.LT, `/bookings/${bookingId}/confirm`).expect(200);
+  const { rows } = await pool.query<{ id: string }>(
+    'SELECT id FROM booking_rooms WHERE booking_id = $1',
+    [bookingId],
+  );
+  return { bookingId, stayId: rows[0].id, stayIds: rows.map((r) => r.id) };
+}
+
+async function checkedIn(
+  hotel: Hotel,
+  roomCode: string,
+  from = -30,
+  to = 90,
+  type = 'STANDARD',
+) {
+  const stay = await booked(hotel, from, to, { type });
+  await act(hotel, stay.stayId, 'check-in', {
+    roomId: hotel.rooms[roomCode],
+  }).expect(200);
+  return stay;
+}
+
+/** Nhận phòng rồi kéo lùi giờ, để khách thành quá giờ. */
+async function overdueIn(hotel: Hotel, roomCode: string) {
+  const stay = await checkedIn(hotel, roomCode);
+  await pool.query(
+    `UPDATE booking_rooms SET starts_at = now() - interval '3 hours',
+       checked_in_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'
+     WHERE id = $1`,
+    [stay.stayId],
+  );
+  return stay;
+}
+
+async function roomView(hotel: Hotel, code: string) {
+  const response = await get(hotel.tokens.LT, '/rooms').expect(200);
+  return (response.body as RoomView[]).find((r) => r.code === code)!;
+}
+const listed = async (hotel: Hotel, query: object) => {
+  const response = await get(hotel.tokens.LT, '/bookings', query).expect(200);
+  return response.body as BookingView[];
+};
+const statusOf = async (stayId: string) =>
+  (
+    await pool.query<{ status: string }>(
+      'SELECT status FROM booking_rooms WHERE id = $1',
+      [stayId],
+    )
+  ).rows[0].status;
+
+async function auditLog() {
+  const { rows } = await pool.query<{
+    hotel_id: string;
+    actor_id: string;
+    action: string;
+    target_id: string;
+    details: Record<string, unknown>;
+  }>(
+    `SELECT hotel_id, actor_id, action, target_id, details
+     FROM audit_log WHERE action LIKE 'booking.%' ORDER BY id`,
+  );
+  return rows;
+}
+const actions = async () => (await auditLog()).map((r) => r.action);
+
+/** Số đếm tồn phòng phải khớp với tính lại từ đầu. */
+async function expectInventoryExact() {
+  const { rows } = await pool.query(
+    `WITH real AS (
+       SELECT COALESCE(r.room_type_id, br.room_type_id) AS t, b AS block,
+         count(DISTINCT COALESCE(br.room_id, br.id)) AS n
+       FROM booking_rooms br LEFT JOIN rooms r ON r.id = br.room_id,
+         blocks_of(br.occupied) AS b
+       WHERE br.status IN ('reserved', 'checked_in', 'checked_out')
+       GROUP BY 1, 2
+     )
+     SELECT * FROM real FULL JOIN room_availability a
+       ON a.room_type_id = real.t AND a.block_start = real.block
+     WHERE COALESCE(real.n, 0) <> COALESCE(a.booked + a.held, 0)`,
+  );
+  expect(rows).toEqual([]);
+}
+
+async function addHotel(code: string, passwordHash: string): Promise<Hotel> {
+  const { rows } = await pool.query<{ id: string }>(
+    'INSERT INTO hotels (name, code) VALUES ($1, $1) RETURNING id',
+    [code],
+  );
+  const id = rows[0].id;
+  const staff = await pool.query<{ id: string; code: string }>(
+    `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+     SELECT $1, c, c, r, $2, false FROM (VALUES
+       ('CHU', 'owner'), ('QL', 'manager'), ('LT', 'receptionist'), ('KT', 'accountant')
+     ) AS t (c, r) RETURNING id, code`,
+    [id, passwordHash],
+  );
+  const types = await pool.query<{ id: string; code: string }>(
+    `INSERT INTO room_types (hotel_id, code, name)
+     VALUES ($1, 'STANDARD', 'Standard'), ($1, 'DELUXE', 'Deluxe') RETURNING id, code`,
+    [id],
+  );
+  const typeIds = Object.fromEntries(types.rows.map((r) => [r.code, r.id]));
+  const rooms = await pool.query<{ id: string; code: string }>(
+    `INSERT INTO rooms (hotel_id, room_type_id, code)
+     VALUES ($1, $2, '102'), ($1, $2, '202'), ($1, $3, '101') RETURNING id, code`,
+    [id, typeIds.STANDARD, typeIds.DELUXE],
+  );
+  const tokens: Record<string, string> = {};
+  for (const staffCode of ['CHU', 'QL', 'LT', 'KT']) {
+    const response = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ hotelCode: code, staffCode, password: PASSWORD })
+      .expect(200);
+    tokens[staffCode] = (response.body as { token: string }).token;
+  }
+  return {
+    id,
+    staff: Object.fromEntries(staff.rows.map((r) => [r.code, r.id])),
+    tokens,
+    types: typeIds,
+    rooms: Object.fromEntries(rooms.rows.map((r) => [r.code, r.id])),
+  };
+}
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  const { AppModule } = await import('../src/app.module.js');
+  const hasher = new PasswordHasher({ logN: 10 });
+  app = (
+    await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PasswordHasher)
+      .useValue(hasher)
+      .compile()
+  ).createNestApplication<INestApplication<App>>();
+  await app.init();
+  const passwordHash = await hasher.hash(PASSWORD);
+  a = await addHotel('KSA', passwordHash);
+  b = await addHotel('KSB', passwordHash);
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+beforeEach(async () => {
+  await pool.query(`
+    ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
+    TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
+    ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;`);
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await expectInventoryExact();
+});
+
+describe('phân quyền', () => {
+  const calls: [string, (token: string) => request.Test][] = [
+    ['danh sách phòng', (t) => get(t, '/rooms')],
+    ['danh sách booking', (t) => get(t, '/bookings', { unsettled: true })],
+    ['chi tiết booking', (t) => get(t, `/bookings/${UNKNOWN}`)],
+    [
+      'khách tại quầy',
+      (t) =>
+        post(t, '/bookings/walk-in', {
+          roomId: a.rooms['102'],
+          stayType: 'hour',
+          endsAt: inMinutes(120),
+        }),
+    ],
+    [
+      'xếp phòng',
+      (t) =>
+        post(t, `/booking-rooms/${UNKNOWN}/assign`, { roomId: a.rooms['102'] }),
+    ],
+    ['nhận phòng', (t) => post(t, `/booking-rooms/${UNKNOWN}/check-in`)],
+    ['trả phòng', (t) => post(t, `/booking-rooms/${UNKNOWN}/check-out`)],
+    [
+      'gia hạn',
+      (t) =>
+        post(t, `/booking-rooms/${UNKNOWN}/extend`, { endsAt: inMinutes(60) }),
+    ],
+    ['không đến', (t) => post(t, `/booking-rooms/${UNKNOWN}/no-show`)],
+  ];
+
+  it.each(calls)(
+    '%s: kế toán và người chưa đăng nhập bị chặn',
+    async (_, call) => {
+      await call(a.tokens.KT).expect(403);
+      await call('khong-co-phien').expect(401);
+      expect((await pool.query('SELECT 1 FROM bookings')).rowCount).toBe(0);
+      expect(await auditLog()).toEqual([]);
+    },
+  );
+});
+
+describe('một lượt ở từ đầu đến cuối', () => {
+  it('xếp phòng, nhận, gia hạn, trả; nhật ký ghi đúng người và không có biệt danh', async () => {
+    const { bookingId, stayId } = await booked(a, -5, 60);
+    const path = `/booking-rooms/${stayId}`;
+    const roomId = a.rooms['102'];
+    await post(a.tokens.QL, `${path}/assign`, { roomId }).expect(200);
+    expect(await roomView(a, '102')).toMatchObject({
+      state: 'awaiting',
+      current: null,
+      next: { bookingRoomId: stayId, guestNickname: NICKNAME },
+    });
+
+    const arrived = await post(a.tokens.LT, `${path}/check-in`).expect(200);
+    expect(arrived.body).toMatchObject({ status: 'checked_in', roomId });
+    const before = (arrived.body as StayState).endsAt;
+    const endsAt = inMinutes(120);
+    await post(a.tokens.CHU, `${path}/extend`, { endsAt }).expect(200);
+    expect(await roomView(a, '102')).toMatchObject({
+      state: 'occupied',
+      current: { bookingRoomId: stayId, endsAt },
+      next: null,
+    });
+
+    const left = await post(a.tokens.LT, `${path}/check-out`).expect(200);
+    expect(left.body).toMatchObject({ status: 'checked_out', roomId });
+    expect(await roomView(a, '102')).toMatchObject({
+      state: 'free',
+      current: null,
+    });
+
+    const log = (await auditLog()).slice(2); // bỏ giữ chỗ và xác nhận
+    const row = (staff: string, action: string, details: object) => ({
+      hotel_id: a.id,
+      actor_id: a.staff[staff],
+      action: `booking.${action}`,
+      target_id: bookingId,
+      details: { bookingRoomId: stayId, ...details },
+    });
+    expect(log).toEqual([
+      row('QL', 'room_assigned', { fromRoomId: null, toRoomId: roomId }),
+      row('LT', 'checked_in', { roomId, fromStatus: 'reserved' }),
+      row('CHU', 'extended', { fromEndsAt: before, toEndsAt: endsAt }),
+      row('LT', 'checked_out', { roomId, overdue: false }),
+    ]);
+    expect(JSON.stringify(await auditLog())).not.toContain(NICKNAME);
+  });
+
+  it('bấm lại thì vẫn thành công, không cộng thêm giờ và không ghi thêm nhật ký', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    const roomId = a.rooms['102'];
+    const endsAt = inMinutes(120);
+    for (const [action, body] of [
+      ['assign', { roomId }],
+      ['check-in', { roomId }],
+      ['extend', { endsAt }],
+      ['check-out', undefined],
+    ] as const) {
+      const first = await act(a, stayId, action, body).expect(200);
+      const second = await act(a, stayId, action, body).expect(200);
+      expect(second.body).toEqual(first.body);
+    }
+    expect((await actions()).slice(2)).toHaveLength(4);
+  });
+
+  it('không ghi được nhật ký thì thao tác cũng không được lưu', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    vi.spyOn(
+      app.get(AuditService, { strict: false }),
+      'record',
+    ).mockRejectedValue(new Error('nhat ky hong'));
+    const roomId = a.rooms['102'];
+    await act(a, stayId, 'check-in', { roomId }).expect(500);
+    await act(a, stayId, 'no-show').expect(500);
+    await post(a.tokens.LT, '/bookings/walk-in', {
+      roomId,
+      stayType: 'hour',
+      endsAt: inMinutes(60),
+    }).expect(500);
+    expect(await statusOf(stayId)).toBe('reserved');
+    expect((await pool.query('SELECT 1 FROM bookings')).rowCount).toBe(1);
+  });
+});
+
+describe('xếp và nhận phòng', () => {
+  it('phòng đang có khách thì 409, khách mới vẫn ở trạng thái chờ', async () => {
+    await checkedIn(a, '102');
+    const { stayId } = await booked(a, -5, 60);
+    const before = await auditLog();
+    for (const action of ['assign', 'check-in']) {
+      await act(a, stayId, action, { roomId: a.rooms['102'] }).expect(409);
+    }
+    expect(await statusOf(stayId)).toBe('reserved');
+    expect(await auditLog()).toEqual(before);
+  });
+
+  it('khách trước quá giờ chưa trả thì chưa nhận được khách sau, trả xong thì được', async () => {
+    const previous = await overdueIn(a, '102');
+    const { stayId } = await booked(a, -5, 60);
+    await act(a, stayId, 'assign', { roomId: a.rooms['102'] }).expect(200);
+    expect(await roomView(a, '102')).toMatchObject({
+      state: 'overdue',
+      current: { bookingRoomId: previous.stayId },
+      next: { bookingRoomId: stayId },
+    });
+    await act(a, stayId, 'check-in').expect(409);
+    await act(a, previous.stayId, 'check-out').expect(200);
+    await act(a, stayId, 'check-in').expect(200);
+    expect((await auditLog()).at(-2)?.details).toMatchObject({ overdue: true });
+  });
+
+  it('xếp sang hạng khác thì trả lại chỗ cho hạng đã bán', async () => {
+    const { stayId } = await booked(a, 60, 120);
+    const free = async () => {
+      const response = await get(a.tokens.LT, '/bookings/availability', {
+        startsAt: inMinutes(60),
+        endsAt: inMinutes(120),
+      }).expect(200);
+      const rows = response.body as { code: string; available: number }[];
+      return Object.fromEntries(rows.map((r) => [r.code, r.available]));
+    };
+    expect(await free()).toEqual({ STANDARD: 1, DELUXE: 1 });
+    await act(a, stayId, 'assign', { roomId: a.rooms['101'] }).expect(200);
+    expect(await free()).toEqual({ STANDARD: 2, DELUXE: 0 });
+  });
+
+  it('chưa chọn phòng thì 400; booking chưa xác nhận, đã huỷ hoặc hết giờ thì 409', async () => {
+    const roomId = a.rooms['102'];
+    const waiting = await booked(a, -5, 60);
+    await act(a, waiting.stayId, 'check-in').expect(400);
+
+    const heldId = await hold(a, -5, 60);
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE booking_id = $1',
+      [heldId],
+    );
+    await act(a, rows[0].id, 'assign', { roomId }).expect(409);
+    await act(a, rows[0].id, 'check-in', { roomId }).expect(409);
+    await post(a.tokens.LT, `/bookings/${heldId}/cancel`).expect(200);
+    await act(a, rows[0].id, 'check-in', { roomId }).expect(409);
+
+    const late = await booked(a, -120, -60);
+    await act(a, late.stayId, 'check-in', { roomId }).expect(409);
+  });
+
+  it('khách đã nhận phòng thì không đổi phòng bằng xếp hay nhận phòng', async () => {
+    const { stayId } = await checkedIn(a, '102');
+    for (const action of ['assign', 'check-in']) {
+      await act(a, stayId, action, { roomId: a.rooms['202'] }).expect(409);
+    }
+    expect(await roomView(a, '102')).toMatchObject({ state: 'occupied' });
+  });
+
+  it('nhiều người cùng đưa khách vào một phòng thì đúng một người được', async () => {
+    const stays = [
+      await booked(a, -5, 60),
+      await booked(a, -5, 60),
+      await booked(a, -5, 60, { type: 'DELUXE' }),
+    ];
+    for (const { stayId } of stays.slice(0, 2)) {
+      await act(a, stayId, 'assign', { roomId: a.rooms['102'] });
+    }
+    await act(a, stays[2].stayId, 'assign', { roomId: a.rooms['101'] });
+    const started = Date.now();
+    const responses = await Promise.all(
+      stays.flatMap(({ stayId }) =>
+        ['102', '102'].map((code) =>
+          act(a, stayId, 'check-in', { roomId: a.rooms[code] }),
+        ),
+      ),
+    );
+    // Deadlock làm PostgreSQL chờ ít nhất 1 giây rồi mới gỡ.
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(responses.map((r) => r.status).filter((s) => s >= 500)).toEqual([]);
+    const { rowCount } = await pool.query(
+      `SELECT 1 FROM booking_rooms WHERE status = 'checked_in'`,
+    );
+    expect(rowCount).toBe(1);
+    expect(
+      (await actions()).filter((x) => x === 'booking.checked_in'),
+    ).toHaveLength(1);
+  });
+
+  it('nhận phòng chéo hạng cùng lúc thì không deadlock', async () => {
+    // Khách STANDARD vào phòng DELUXE và ngược lại: hai bên cần cùng hai hạng.
+    // Thêm một phòng DELUXE để cả hai khách đều còn chỗ.
+    await pool.query(
+      `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '901')`,
+      [a.id, a.types.DELUXE],
+    );
+    for (let round = 0; round < 10; round++) {
+      const one = await booked(a, -5, 60);
+      const two = await booked(a, -5, 60, { type: 'DELUXE' });
+      const started = Date.now();
+      await Promise.all([
+        act(a, one.stayId, 'check-in', { roomId: a.rooms['101'] }).expect(200),
+        act(a, two.stayId, 'check-in', { roomId: a.rooms['102'] }).expect(200),
+      ]);
+      expect(Date.now() - started).toBeLessThan(1000);
+      for (const { stayId } of [one, two]) {
+        await act(a, stayId, 'check-out').expect(200);
+      }
+    }
+    await pool.query(`DELETE FROM rooms WHERE hotel_id = $1 AND code = '901'`, [
+      a.id,
+    ]);
+  });
+});
+
+describe('xếp hàng chờ khoá', () => {
+  /** Giữ khoá mọi hạng của khách sạn A, để các request xếp hàng đúng thứ tự gửi. */
+  async function queued(...calls: (() => request.Test)[]) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'SELECT 1 FROM room_types WHERE hotel_id = $1 ORDER BY id FOR UPDATE',
+        [a.id],
+      );
+      const running: Promise<request.Response>[] = [];
+      for (const call of calls) {
+        running.push(Promise.resolve(call()));
+        await vi.waitFor(
+          async () => {
+            const { rowCount } = await pool.query(
+              `SELECT 1 FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            expect(rowCount).toBe(running.length);
+          },
+          { timeout: 5000 },
+        );
+      }
+      await client.query('COMMIT');
+      return (await Promise.all(running)).map((r) => r.status);
+    } finally {
+      client.release();
+    }
+  }
+
+  it('khách trước trả xong thì khách sau đang chờ nhận được, không bị báo trùng oan', async () => {
+    const previous = await checkedIn(a, '102', -60, 30);
+    const next = await booked(a, -5, 60);
+    expect(
+      await queued(
+        () => act(a, previous.stayId, 'check-out'),
+        () => act(a, next.stayId, 'check-in', { roomId: a.rooms['102'] }),
+      ),
+    ).toEqual([200, 200]);
+  });
+
+  it('khách trước trả xong thì khách đang chờ chuyển phòng cũng sang được', async () => {
+    const previous = await checkedIn(a, '102', -60, 30);
+    const moving = await checkedIn(a, '202');
+    expect(
+      await queued(
+        () => act(a, previous.stayId, 'check-out'),
+        () => act(a, moving.stayId, 'move', { roomId: a.rooms['102'] }),
+      ),
+    ).toEqual([200, 200]);
+  });
+
+  it('chuyển phòng gửi lên khi đang nhận phòng thì không lỗi 500', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    expect(
+      await queued(
+        () => act(a, stayId, 'check-in', { roomId: a.rooms['102'] }),
+        () => act(a, stayId, 'move', { roomId: a.rooms['202'] }),
+      ),
+    ).toEqual([200, 200]);
+  });
+
+  it('xác nhận, huỷ và nhả giữ chỗ quá hạn đều khoá hạng trước khi sửa tồn phòng', async () => {
+    const confirming = await hold(a, 60, 120);
+    expect(
+      await queued(() => post(a.tokens.LT, `/bookings/${confirming}/confirm`)),
+    ).toEqual([200]);
+    expect(
+      await queued(() => post(a.tokens.LT, `/bookings/${confirming}/cancel`)),
+    ).toEqual([200]);
+    const expired = await hold(a, 60, 120);
+    await pool.query(
+      `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+      [expired],
+    );
+    expect(
+      await queued(() => get(a.tokens.LT, `/bookings/${expired}`)),
+    ).toEqual([200]);
+  });
+});
+
+describe('trả phòng', () => {
+  it('khách đã chuyển phòng mà bấm trả ở lượt cũ thì 409, khách vẫn đang ở phòng mới', async () => {
+    const { stayId } = await checkedIn(a, '102');
+    const moved = await act(a, stayId, 'move', {
+      roomId: a.rooms['202'],
+    }).expect(200);
+    await act(a, stayId, 'check-out').expect(409);
+    expect(await roomView(a, '202')).toMatchObject({ state: 'occupied' });
+    const { bookingRoomId } = moved.body as { bookingRoomId: string };
+    await act(a, bookingRoomId, 'check-out').expect(200);
+  });
+
+  it('khách chưa nhận phòng thì 409', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    await act(a, stayId, 'check-out').expect(409);
+  });
+});
+
+describe('gia hạn', () => {
+  it('trùng khách sau đã xếp phòng thì 409, giờ ra giữ nguyên', async () => {
+    const { stayId } = await checkedIn(a, '102', -30, 60);
+    const next = await booked(a, 90, 150);
+    await act(a, next.stayId, 'assign', { roomId: a.rooms['102'] }).expect(200);
+    const before = await roomView(a, '102');
+    const log = await auditLog();
+    await act(a, stayId, 'extend', { endsAt: inMinutes(100) }).expect(409);
+    expect(await roomView(a, '102')).toEqual(before);
+    expect(await auditLog()).toEqual(log);
+    await act(a, stayId, 'extend', { endsAt: inMinutes(80) }).expect(200);
+  });
+
+  it('hạng đã bán hết cho khách chưa xếp phòng thì cũng 409', async () => {
+    const { stayId } = await checkedIn(a, '102', -30, 60);
+    await booked(a, 120, 240, { rooms: 2 });
+    await act(a, stayId, 'extend', { endsAt: inMinutes(180) }).expect(409);
+  });
+
+  it('khách quá giờ gia hạn được, nhưng giờ ra mới phải sau bây giờ', async () => {
+    const { stayId } = await overdueIn(a, '102');
+    await act(a, stayId, 'extend', { endsAt: inMinutes(-10) }).expect(400);
+    await act(a, stayId, 'extend', { endsAt: inMinutes(60) }).expect(200);
+    expect(await roomView(a, '102')).toMatchObject({ state: 'occupied' });
+  });
+
+  it('khách qua đêm và theo ngày cũng gia hạn được', async () => {
+    const { stayId } = await checkedIn(a, '102');
+    for (const [index, type] of ['night', 'day'].entries()) {
+      await pool.query(
+        'UPDATE booking_rooms SET stay_type = $2 WHERE id = $1',
+        [stayId, type],
+      );
+      await act(a, stayId, 'extend', {
+        endsAt: inMinutes(120 + index * 60),
+      }).expect(200);
+    }
+  });
+
+  it('giờ ra sớm hơn thì 400, chưa nhận phòng thì 409', async () => {
+    const { stayId } = await checkedIn(a, '102');
+    await act(a, stayId, 'extend', { endsAt: inMinutes(30) }).expect(400);
+    const waiting = await booked(a, -5, 60);
+    await act(a, waiting.stayId, 'extend', {
+      endsAt: inMinutes(120),
+    }).expect(409);
+  });
+});
+
+describe('khách không đến', () => {
+  it('nhả phòng ngay, khách đến muộn vẫn nhận được nếu phòng còn trống', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    await act(a, stayId, 'assign', { roomId: a.rooms['102'] }).expect(200);
+    await act(a, stayId, 'no-show').expect(200);
+    await act(a, stayId, 'no-show').expect(200);
+    expect(await roomView(a, '102')).toMatchObject({
+      state: 'free',
+      next: null,
+    });
+    await act(a, stayId, 'check-in').expect(200);
+    const log = await auditLog();
+    expect(log.slice(-2)).toMatchObject([
+      { action: 'booking.no_show', actor_id: a.staff.LT },
+      { action: 'booking.checked_in', details: { fromStatus: 'no_show' } },
+    ]);
+  });
+
+  it('phòng đã có khách khác thì khách đến muộn phải chọn phòng khác', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    await act(a, stayId, 'assign', { roomId: a.rooms['102'] }).expect(200);
+    await act(a, stayId, 'no-show').expect(200);
+    await checkedIn(a, '102');
+    await act(a, stayId, 'check-in').expect(409);
+    await act(a, stayId, 'check-in', { roomId: a.rooms['202'] }).expect(200);
+  });
+
+  it('chưa tới giờ hẹn hoặc khách đã nhận phòng thì 409', async () => {
+    const early = await booked(a, 10, 60);
+    await act(a, early.stayId, 'no-show').expect(409);
+    const { stayId } = await checkedIn(a, '102');
+    await act(a, stayId, 'no-show').expect(409);
+  });
+});
+
+describe('khách tại quầy', () => {
+  const walkIn = (hotel: Hotel, code: string, change: object = {}) =>
+    post(hotel.tokens.LT, '/bookings/walk-in', {
+      roomId: hotel.rooms[code],
+      stayType: 'hour',
+      endsAt: inMinutes(120),
+      ...change,
+    });
+
+  it('tạo booking kênh tại quầy và nhận phòng luôn', async () => {
+    const response = await walkIn(a, '102', { guestNickname: NICKNAME }).expect(
+      201,
+    );
+    const body = response.body as {
+      bookingId: string;
+      code: string;
+      bookingRoomId: string;
+    };
+    const detail = await get(a.tokens.LT, `/bookings/${body.bookingId}`).expect(
+      200,
+    );
+    expect(detail.body).toMatchObject({
+      bookingId: body.bookingId,
+      code: body.code,
+      channelCode: 'walk_in',
+      channelName: 'Tại quầy',
+      guestNickname: NICKNAME,
+      status: 'confirmed',
+      stays: [
+        {
+          bookingRoomId: body.bookingRoomId,
+          status: 'checked_in',
+          roomCode: '102',
+        },
+      ],
+    });
+    const log = await auditLog();
+    expect(log).toMatchObject([
+      { action: 'booking.walk_in', actor_id: a.staff.LT },
+    ]);
+    expect(JSON.stringify(log)).not.toContain(NICKNAME);
+  });
+
+  it('phòng bận, hết hạng hoặc giờ ra đã qua thì không để lại booking dở', async () => {
+    await walkIn(a, '102').expect(201);
+    await walkIn(a, '102').expect(409);
+    // Phòng 202 còn trống nhưng đã bán cho khách chưa xếp phòng.
+    await booked(a, 30, 90);
+    await walkIn(a, '202').expect(409);
+    await walkIn(a, '101', { endsAt: inMinutes(-1) }).expect(400);
+    await walkIn(a, '101', { guestNickname: '0900 000 000' }).expect(400);
+    expect((await pool.query('SELECT 1 FROM bookings')).rowCount).toBe(2);
+  });
+
+  it('bấm nhiều lần cùng lúc thì chỉ ra một booking', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () => walkIn(a, '102')),
+    );
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(7);
+    expect((await pool.query('SELECT 1 FROM bookings')).rowCount).toBe(1);
+  });
+
+  it('giữ chỗ đã hết 10 phút không chặn khách tại quầy', async () => {
+    const id = await hold(a, 10, 60, { rooms: 2 });
+    await walkIn(a, '102').expect(409);
+    await pool.query(
+      `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+      [id],
+    );
+    await walkIn(a, '102').expect(201);
+  });
+});
+
+describe('mã đơn', () => {
+  it('mỗi booking có mã 6 ký tự không có ký tự dễ nhầm', async () => {
+    const response = await post(a.tokens.LT, '/bookings', {
+      channelCode: 'zalo',
+      rooms: [
+        {
+          roomTypeId: a.types.STANDARD,
+          stayType: 'hour',
+          startsAt: inMinutes(60),
+          endsAt: inMinutes(120),
+        },
+      ],
+    }).expect(201);
+    expect((response.body as { code: string }).code).toMatch(
+      /^[A-HJKMNP-Z2-9]{6}$/,
+    );
+  });
+
+  it('mã của kênh nhập lúc xác nhận, trùng thì 409 và booking vẫn chờ', async () => {
+    const first = await hold(a, 60, 120, { channel: 'g2j' });
+    const second = await hold(a, 60, 120, { channel: 'g2j' });
+    const confirm = (id: string, externalCode: string) =>
+      post(a.tokens.LT, `/bookings/${id}/confirm`, { externalCode });
+    await confirm(first, ' ab-12 ').expect(200);
+    await confirm(first, 'AB-12').expect(200);
+    await confirm(first, 'AB-13').expect(409);
+    await confirm(second, 'AB-12').expect(409);
+    await confirm(second, 'nguyễn').expect(400);
+    const detail = async (id: string) =>
+      (await get(a.tokens.LT, `/bookings/${id}`)).body as BookingView;
+    expect(await detail(first)).toMatchObject({ externalCode: 'AB-12' });
+    expect(await detail(second)).toMatchObject({
+      status: 'held',
+      externalCode: null,
+    });
+    const log = await auditLog();
+    expect(log.at(-1)).toMatchObject({
+      action: 'booking.confirmed',
+      details: { hasExternalCode: true },
+    });
+    expect(JSON.stringify(log)).not.toContain('AB-12');
+  });
+
+  it('kênh nhắn tin không nhận mã đơn', async () => {
+    const id = await hold(a, 60, 120);
+    await post(a.tokens.LT, `/bookings/${id}/confirm`, {
+      externalCode: 'AB12',
+    }).expect(400);
+  });
+});
+
+describe('danh sách booking', () => {
+  it('lọc theo khoảng giờ, trạng thái và chia trang theo giờ vào', async () => {
+    const late = await booked(a, 300, 360);
+    const early = await booked(a, 60, 120);
+    const held = await hold(a, 180, 240);
+    const range = { from: inMinutes(0), to: inMinutes(400) };
+    const ids = async (query: object) =>
+      (await listed(a, query)).map((x) => x.bookingId);
+    expect(await ids(range)).toEqual([early.bookingId, held, late.bookingId]);
+    expect(await ids({ ...range, status: 'confirmed' })).toEqual([
+      early.bookingId,
+      late.bookingId,
+    ]);
+    expect(await ids({ from: inMinutes(130), to: inMinutes(290) })).toEqual([
+      held,
+    ]);
+    const first = await ids({ ...range, limit: 2 });
+    expect(first).toEqual([early.bookingId, held]);
+    expect(await ids({ ...range, limit: 2, after: first[1] })).toEqual([
+      late.bookingId,
+    ]);
+  });
+
+  it('khách quá giờ chưa trả vẫn nằm trong danh sách của lúc này', async () => {
+    const { bookingId } = await overdueIn(a, '102');
+    const now = { from: inMinutes(-1), to: inMinutes(10) };
+    expect(await listed(a, now)).toMatchObject([{ bookingId }]);
+  });
+
+  it('unsettled chỉ gồm lượt đã hết giờ mà chưa chốt', async () => {
+    const overdue = await overdueIn(a, '102');
+    const missed = await booked(a, -120, -60);
+    await booked(a, -5, 60); // khách tới trễ nhưng còn trong giờ
+    const query = { unsettled: true };
+    const before = await listed(a, query);
+    expect(before.map((x) => x.bookingId).toSorted()).toEqual(
+      [overdue.bookingId, missed.bookingId].toSorted(),
+    );
+    await act(a, missed.stayId, 'no-show').expect(200);
+    await act(a, overdue.stayId, 'check-out').expect(200);
+    expect(await listed(a, query)).toEqual([]);
+  });
+
+  it('giữ chỗ quá hạn hiện là hết hạn', async () => {
+    const id = await hold(a, 60, 120);
+    await pool.query(
+      `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+      [id],
+    );
+    const range = { from: inMinutes(0), to: inMinutes(400) };
+    expect(await listed(a, range)).toMatchObject([{ status: 'expired' }]);
+  });
+
+  it('phòng ngừng hoạt động hiện là inactive', async () => {
+    await pool.query(`UPDATE rooms SET is_active = false WHERE id = $1`, [
+      a.rooms['101'],
+    ]);
+    expect(await roomView(a, '101')).toMatchObject({ state: 'inactive' });
+    await pool.query(`UPDATE rooms SET is_active = true WHERE id = $1`, [
+      a.rooms['101'],
+    ]);
+  });
+});
+
+describe('truy cập chéo khách sạn', () => {
+  it('lượt ở và booking của khách sạn khác trả 404, không đổi gì', async () => {
+    const { bookingId, stayId } = await checkedIn(a, '102');
+    const before = await auditLog();
+    for (const [action, body] of [
+      ['assign', { roomId: b.rooms['102'] }],
+      ['check-in', { roomId: b.rooms['102'] }],
+      ['check-out', undefined],
+      ['extend', { endsAt: inMinutes(300) }],
+      ['no-show', undefined],
+    ] as const) {
+      await post(
+        b.tokens.CHU,
+        `/booking-rooms/${stayId}/${action}`,
+        body,
+      ).expect(404);
+    }
+    await get(b.tokens.CHU, `/bookings/${bookingId}`).expect(404);
+    expect(await statusOf(stayId)).toBe('checked_in');
+    expect(await auditLog()).toEqual(before);
+  });
+
+  it('danh sách chỉ có dữ liệu của khách sạn mình', async () => {
+    const { bookingId } = await checkedIn(a, '102');
+    const range = { from: inMinutes(-60), to: inMinutes(400) };
+    expect(await listed(b, range)).toEqual([]);
+    expect(await listed(b, { ...range, after: bookingId })).toEqual([]);
+    const rooms = (await get(b.tokens.LT, '/rooms').expect(200))
+      .body as RoomView[];
+    expect(rooms.map((r) => r.roomId).toSorted()).toEqual(
+      Object.values(b.rooms).toSorted(),
+    );
+    expect(rooms.every((r) => r.state === 'free')).toBe(true);
+    await get(b.tokens.LT, '/bookings', { ...range, hotelId: a.id }).expect(
+      400,
+    );
+  });
+
+  it('phòng của khách sạn khác báo lỗi giống phòng không tồn tại, kể cả khi đang bận', async () => {
+    await checkedIn(b, '102');
+    const { stayId } = await booked(a, -5, 60);
+    const errors = new Set<string>();
+    for (const roomId of [b.rooms['102'], b.rooms['202'], UNKNOWN]) {
+      for (const action of ['assign', 'check-in']) {
+        errors.add((await act(a, stayId, action, { roomId }).expect(400)).text);
+      }
+      const response = await post(a.tokens.LT, '/bookings/walk-in', {
+        roomId,
+        stayType: 'hour',
+        endsAt: inMinutes(60),
+      }).expect(400);
+      errors.add(response.text);
+    }
+    expect(errors.size).toBe(1);
+  });
+});
+
+describe('dữ liệu nhập sai', () => {
+  it('từ chối với 400', async () => {
+    const { stayId } = await checkedIn(a, '102');
+    const bodies: [string, object][] = [
+      ['assign', {}],
+      ['assign', { roomId: 'khong-phai-uuid' }],
+      ['check-in', { roomId: a.rooms['102'], hotelId: b.id }],
+      ['extend', {}],
+      ['extend', { endsAt: '2027-01-10T14:00:00' }],
+      ['extend', { endsAt: '2127-01-10T14:00:00+07:00' }],
+      ['extend', { hours: 1 }],
+    ];
+    for (const [action, body] of bodies) {
+      const response = await act(a, stayId, action, body);
+      expect(response.status, `${action} ${JSON.stringify(body)}`).toBe(400);
+    }
+    const queries: object[] = [
+      {},
+      { from: inMinutes(0) },
+      { from: inMinutes(10), to: inMinutes(0) },
+      { from: inMinutes(0), to: '2127-01-10T14:00:00+07:00' },
+      { unsettled: 'yes' },
+      { unsettled: true, limit: 201 },
+      { unsettled: true, status: 'checked_in' },
+      { unsettled: true, guestNickname: NICKNAME },
+    ];
+    for (const query of queries) {
+      const response = await get(a.tokens.LT, '/bookings', query);
+      expect(response.status, JSON.stringify(query)).toBe(400);
+    }
+  });
+});

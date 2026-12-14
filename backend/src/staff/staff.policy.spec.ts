@@ -1,0 +1,34 @@
+import { StaffPolicy } from './staff.policy.js';
+import { STAFF_ROLES, StaffRole, StaffUser } from './staff.types.js';
+
+const policy = new StaffPolicy();
+const as = (role: StaffRole) => ({ role }) as StaffUser;
+
+// Bảng chủ dự án đã chốt (docs/nghiep-vu-khach-san.md, mục 11).
+const TABLE = {
+  operateBookings: ['owner', 'manager', 'receptionist'],
+  editClosedBookings: ['owner', 'manager', 'receptionist'],
+  approvePayments: ['owner', 'manager', 'accountant'],
+  viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
+  viewPastGuestDocuments: ['owner', 'manager'],
+  viewAuditLog: ['owner'],
+  manageStaff: ['owner', 'manager'],
+} as const;
+
+describe('StaffPolicy', () => {
+  it.each(Object.entries(TABLE))('%s: chỉ %j', (ability, allowed) => {
+    const check = (user: StaffUser | null) =>
+      policy[ability as keyof typeof TABLE](user);
+    expect(STAFF_ROLES.filter((role) => check(as(role)))).toEqual(allowed);
+    expect(check(null)).toBe(false);
+  });
+
+  it('chủ quản lý mọi vai trò, quản lý chỉ quản lý lễ tân', () => {
+    const manageable = (actor: StaffRole) =>
+      STAFF_ROLES.filter((role) => policy.manageRole(as(actor), role));
+    expect(manageable('owner')).toEqual(STAFF_ROLES);
+    expect(manageable('manager')).toEqual(['receptionist']);
+    expect(manageable('receptionist')).toEqual([]);
+    expect(manageable('accountant')).toEqual([]);
+  });
+});

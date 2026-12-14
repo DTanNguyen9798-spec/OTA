@@ -8,6 +8,8 @@ const root = join(import.meta.dirname, '..', '..');
 export interface TestDatabase {
   url: string;
   pool: pg.Pool;
+  /** Xoá mọi khách sạn và dữ liệu liên quan. */
+  clear(): Promise<void>;
   drop(): Promise<void>;
 }
 
@@ -35,6 +37,14 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     await admin.end();
   };
 
+  // Nhật ký chặn TRUNCATE ở bản thật; chỉ database tạm này mới được gỡ chặn để dọn dữ liệu.
+  const clear = async () => {
+    await pool.query(`
+      ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
+      TRUNCATE hotels CASCADE;
+      ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;`);
+  };
+
   try {
     // up -> down -> up: kiểm tra luôn phần Down Migration.
     for (const direction of ['up', 'down', 'up'] as const) {
@@ -51,5 +61,5 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     await drop();
     throw error;
   }
-  return { url: url.toString(), pool, drop };
+  return { url: url.toString(), pool, clear, drop };
 }

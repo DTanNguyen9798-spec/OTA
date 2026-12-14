@@ -140,6 +140,12 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
 - Cột `blocked` dành cho phòng bảo trì và phòng chừa khách đêm, chưa dùng vì chờ chốt câu 4.
 
+**Outbox:** mỗi lần booking được tạo hoặc đổi trạng thái, trigger ghi một dòng vào `outbox_events` trong cùng transaction. Code **không tự ghi** bảng này.
+- Sự kiện chỉ chứa ID, không có biệt danh. Gửi xong thì xoá dòng.
+- Module thông báo gọi `OutboxWorker.start(handler)`. Chưa gọi thì sự kiện nằm chờ trong bảng, nên lần bật đầu tiên handler phải bỏ qua sự kiện cũ (xem `createdAt`).
+- Một sự kiện có thể gửi hơn một lần, handler phải chịu được. Gửi lỗi thì thử lại mãi, cách nhau tối đa 60 giây.
+- Chưa có sự kiện cho nhận phòng, trả phòng, chuyển phòng.
+
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
 - Giờ gửi lên phải kèm múi giờ. Giữ chỗ, xác nhận, huỷ và chuyển phòng đều ghi nhật ký; bấm lại mà không đổi gì thì không ghi. Giữ chỗ tự hết hạn cũng không ghi.
@@ -158,7 +164,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Không có tìm theo biệt danh ở server, vì địa chỉ URL bị ghi vào log.
 - Thứ tự khoá: `bookings` → `booking_rooms` → `room_types` (theo id) → tồn phòng.
 
-**Chưa có:** sửa booking đã chốt, mã check-in; outbox và thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** sửa booking đã chốt, mã check-in; thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

@@ -11,7 +11,7 @@ Ràng buộc thiết kế (không được đổi nếu không có người dùn
 - Tồn phòng theo block 30 phút, lưu trong bảng `room_availability`.
 - Giữ chỗ 10 phút. Giữ chỗ phải nằm trong một transaction: `UPDATE ... WHERE booked + held + blocked < total_rooms`.
 - Có ràng buộc CHECK ở cơ sở dữ liệu để chống đặt trùng, không chỉ kiểm tra trong code.
-- Sau khi commit, ghi sự kiện vào outbox. Worker mới đẩy sang Redis hoặc thông báo.
+- Trigger tự ghi sự kiện vào outbox trong cùng transaction, code không tự ghi. Worker mới đẩy sang Redis hoặc thông báo.
 - Tiền và tồn phòng chỉ ghi vào PostgreSQL. Redis chỉ là cache hoặc khoá giữ chỗ, mất được.
 - Thông báo lễ tân: WebSocket và FCM song song. SMS/Zalo chỉ gửi khi đơn chưa được nhận sau 60 giây.
 - Thông báo và log không chứa tên hoặc số điện thoại khách.

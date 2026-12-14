@@ -7,14 +7,12 @@ import 'fake_api.dart';
 
 void main() {
   late List<FakeLink> links;
-  late List<String> newOrders;
   late int changes;
   late int ended;
   String? token;
 
   setUp(() {
     links = [];
-    newOrders = [];
     changes = 0;
     ended = 0;
     token = 'T';
@@ -30,7 +28,6 @@ void main() {
     final channel = FrontDeskChannel(
       url: Uri.parse('wss://api.example/front-desk'),
       token: () => token,
-      onNewOrder: newOrders.add,
       onChange: () => changes++,
       onSessionEnded: () => ended++,
       connect: (_) {
@@ -55,35 +52,24 @@ void main() {
     links.single.push('ready', {'heartbeatSeconds': 25});
     await flush(tester);
     expect(changes, 1);
-    expect(newOrders, isEmpty);
   });
 
-  testWidgets('đơn xác nhận thì báo đơn mới, sự kiện khác chỉ tải lại', (
+  testWidgets('mọi sự kiện đơn đều tải lại, tin gửi lại thì bỏ', (
     tester,
   ) async {
     await open(tester);
     links.single
       ..order('booking.confirmed', '1')
+      ..order('booking.confirmed', '1')
       ..order('booking.held', '2')
       ..order('booking.cancelled', '3')
       ..order('booking.expired', '4')
-      ..order('booking.acknowledged', '5');
+      ..order('booking.acknowledged', '5')
+      // Đơn cũ outbox gửi bù: máy chủ còn chờ nhận thì tải lại sẽ reo.
+      ..order('booking.confirmed', '6', age: 3600);
     await flush(tester);
 
-    expect(newOrders, ['b1']);
-    expect(changes, 4);
-  });
-
-  testWidgets('tin gửi lại thì bỏ, đơn cũ thì không reo', (tester) async {
-    await open(tester);
-    links.single
-      ..order('booking.confirmed', '1')
-      ..order('booking.confirmed', '1')
-      ..order('booking.confirmed', '2', bookingId: 'cu', age: 3600);
-    await flush(tester);
-
-    expect(newOrders, ['b1']);
-    expect(changes, 1);
+    expect(changes, 6);
   });
 
   testWidgets('tin lạ hoặc hỏng thì bỏ qua', (tester) async {
@@ -95,7 +81,6 @@ void main() {
       ..push('gi.do');
     await flush(tester);
 
-    expect(newOrders, isEmpty);
     expect(changes, 0);
   });
 

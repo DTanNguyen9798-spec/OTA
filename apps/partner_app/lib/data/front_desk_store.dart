@@ -26,7 +26,9 @@ class FrontDeskStore extends ChangeNotifier {
 
   List<Room> _rooms = const [];
   List<Booking> _bookings = const [];
-  final Set<String> _unacknowledged = {};
+
+  /// Máy chủ đã trả 200 cho "Nhận đơn". Tải lại có hỏng cũng không reo tiếp.
+  final Set<String> _acknowledged = {};
   int _refreshSequence = 0;
   int _appliedSequence = 0;
   bool _disposed = false;
@@ -86,27 +88,19 @@ class FrontDeskStore extends ChangeNotifier {
     _ => 'Dữ liệu máy chủ gửi về không đọc được. Hãy cập nhật app.',
   };
 
-  /// Chỗ gắn thông báo đơn mới (WebSocket `/front-desk`, sau này là FCM).
-  /// Chỉ reo khi máy chủ cũng đang chờ nhận đơn đó, nên đơn quầy tự tạo và đơn
-  /// máy khác đã xử lý không reo.
-  Future<void> announce(String bookingId) {
-    _unacknowledged.add(bookingId);
-    return refresh();
-  }
-
-  /// Đơn chờ lâu nhất đứng đầu.
+  /// Đơn chờ nhận, chờ lâu nhất đứng đầu.
   List<Booking> get newBookings =>
       _bookings.where(isNew).toList()
-        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        ..sort((a, b) => a.waitingSince!.compareTo(b.waitingSince!));
 
+  /// Máy chủ quyết định, nên đơn tới lúc mất mạng hay trước khi mở app vẫn reo.
   bool isNew(Booking booking) =>
-      booking.awaitingAck && _unacknowledged.contains(booking.id);
+      booking.awaitingAck && !_acknowledged.contains(booking.id);
 
-  /// Chỉ tắt chuông trên máy này.
-  void acknowledge(Booking booking) {
-    _unacknowledged.remove(booking.id);
-    notifyListeners();
-  }
+  Future<void> acknowledge(Booking booking) => _act(() async {
+    await api.acknowledge(booking.id);
+    _acknowledged.add(booking.id);
+  });
 
   Iterable<Stay> _staysIn(Room room) =>
       _bookings.expand((b) => b.stays).where((s) => s.roomId == room.id);

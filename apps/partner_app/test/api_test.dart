@@ -130,29 +130,33 @@ void main() {
     expect((room.floor, room.type.label, room.active), (3, 'Deluxe', false));
   });
 
-  test('booking: hỏi theo khoảng giờ và đơn chưa chốt, gộp theo id', () async {
-    final (client, sent) = clientWith((_) => reply([bookingJson('a')]));
+  test(
+    'booking: hỏi theo giờ, đơn chưa chốt, đơn chờ nhận, gộp theo id',
+    () async {
+      final (client, sent) = clientWith((_) => reply([bookingJson('a')]));
 
-    final bookings = await HttpFrontDeskApi(client)
-        .bookings(DateTime.utc(2026, 12, 11), DateTime.utc(2026, 12, 13));
+      final bookings = await HttpFrontDeskApi(client)
+          .bookings(DateTime.utc(2026, 12, 11), DateTime.utc(2026, 12, 13));
 
-    expect(bookings.single.nickname, 'Mây');
-    expect(bookings.single.checkinCode, '012345');
-    expect(bookings.single.stays.single.status, StayStatus.checkedIn);
-    expect(sent.map((r) => r.url.queryParameters), [
-      {
-        'from': '2026-12-11T00:00:00.000Z',
-        'to': '2026-12-13T00:00:00.000Z',
-        'limit': '200',
-      },
-      {'unsettled': 'true', 'limit': '200'},
-    ]);
-  });
+      expect(bookings.single.nickname, 'Mây');
+      expect(bookings.single.checkinCode, '012345');
+      expect(bookings.single.stays.single.status, StayStatus.checkedIn);
+      expect(sent.map((r) => r.url.queryParameters), [
+        {
+          'from': '2026-12-11T00:00:00.000Z',
+          'to': '2026-12-13T00:00:00.000Z',
+          'limit': '200',
+        },
+        {'unsettled': 'true', 'limit': '200'},
+        {'awaitingAck': 'true', 'limit': '200'},
+      ]);
+    },
+  );
 
   test('đủ một trang thì hỏi trang sau bằng id cuối', () async {
     final (client, sent) = clientWith((request) {
       final query = request.url.queryParameters;
-      if (query.containsKey('unsettled')) return reply(<Object>[]);
+      if (!query.containsKey('from')) return reply(<Object>[]);
       return reply([
         if (query['after'] == null)
           for (var i = 0; i < 200; i++) bookingJson('p$i')
@@ -165,7 +169,17 @@ void main() {
         .bookings(DateTime.utc(2026, 12, 11), DateTime.utc(2026, 12, 13));
 
     expect(bookings, hasLength(201));
-    expect(sent.last.url.queryParameters['after'], 'p199');
+    expect(sent.map((r) => r.url.queryParameters['after']), contains('p199'));
+  });
+
+  test('nhận đơn gửi POST không body', () async {
+    final (client, sent) = clientWith((_) => reply({'bookingId': 'a'}));
+
+    await HttpFrontDeskApi(client).acknowledge('a');
+
+    expect(sent.single.method, 'POST');
+    expect(sent.single.url.path, endsWith('/bookings/a/acknowledge'));
+    expect(sent.single.body, isEmpty);
   });
 
   test('lượt đã chuyển phòng không còn đếm là một phòng', () {
@@ -286,7 +300,13 @@ void main() {
     bool waiting(Object? ack) =>
         Booking.fromJson({...bookingJson('a'), 'ack': ack}).awaitingAck;
 
-    expect(waiting({'status': 'waiting'}), isTrue);
+    expect(
+      waiting({
+        'status': 'waiting',
+        'waitingSince': '2026-12-12T04:00:00.000Z',
+      }),
+      isTrue,
+    );
     expect(waiting({'status': 'acknowledged'}), isFalse);
     expect(waiting(null), isFalse);
   });

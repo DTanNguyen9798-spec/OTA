@@ -5,7 +5,8 @@ import 'models.dart';
 abstract interface class FrontDeskApi {
   Future<List<Room>> rooms();
 
-  /// Booking chạm khoảng [from, to), cộng mọi booking hết giờ mà chưa chốt.
+  /// Booking chạm khoảng [from, to), cộng mọi booking hết giờ mà chưa chốt
+  /// và mọi đơn đang chờ nhận.
   Future<List<Booking>> bookings(DateTime from, DateTime to);
 
   Future<void> walkIn({
@@ -14,6 +15,9 @@ abstract interface class FrontDeskApi {
     required DateTime endsAt,
     String? nickname,
   });
+
+  /// "Nhận đơn". Người khác đã nhận trước thì vẫn thành công.
+  Future<void> acknowledge(String bookingId);
   Future<void> confirm(String bookingId, {String? externalCode});
   Future<void> cancel(String bookingId);
   Future<void> assign(String stayId, String roomId);
@@ -50,6 +54,8 @@ class HttpFrontDeskApi implements FrontDeskApi {
       _allPages({'from': _instant(from), 'to': _instant(to)}),
       // Khách quên trả phòng hay không đến từ hôm trước vẫn phải thấy để chốt.
       _allPages({'unsettled': 'true'}),
+      // Đơn phải reo dù ngày đến nằm ngoài khoảng đang xem.
+      _allPages({'awaitingAck': 'true'}),
     ]);
     final byId = {
       for (final booking in pages.expand((p) => p)) booking.id: booking,
@@ -85,6 +91,10 @@ class HttpFrontDeskApi implements FrontDeskApi {
     'endsAt': _instant(endsAt),
     'guestNickname': ?nickname,
   });
+
+  @override
+  Future<void> acknowledge(String bookingId) =>
+      client.post('bookings/$bookingId/acknowledge');
 
   @override
   Future<void> confirm(String bookingId, {String? externalCode}) => client.post(

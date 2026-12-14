@@ -41,7 +41,7 @@ Booking booking(
   List<Stay> stays, {
   BookingStatus status = BookingStatus.confirmed,
   String? nickname,
-  bool awaitingAck = false,
+  DateTime? waitingSince,
   String? checkinCode,
 }) => Booking(
   id: id,
@@ -51,7 +51,7 @@ Booking booking(
   stays: stays,
   status: status,
   nickname: nickname,
-  awaitingAck: awaitingAck,
+  waitingSince: waitingSince,
   checkinCode: checkinCode,
 );
 
@@ -107,6 +107,7 @@ class FakeApi implements FrontDeskApi {
         ],
         status: b.status,
         nickname: b.nickname,
+        waitingSince: b.waitingSince,
       );
     }
   }
@@ -130,6 +131,22 @@ class FakeApi implements FrontDeskApi {
       ], nickname: nickname),
     );
   });
+
+  @override
+  Future<void> acknowledge(String bookingId) =>
+      _record('acknowledge $bookingId', () => stopWaiting(bookingId));
+
+  /// Máy chủ không còn chờ ai nhận đơn này.
+  void stopWaiting(String bookingId) {
+    final i = bookingList.indexWhere((b) => b.id == bookingId);
+    final b = bookingList[i];
+    bookingList[i] = booking(
+      b.id,
+      b.stays,
+      status: b.status,
+      nickname: b.nickname,
+    );
+  }
 
   @override
   Future<void> confirm(String bookingId, {String? externalCode}) =>

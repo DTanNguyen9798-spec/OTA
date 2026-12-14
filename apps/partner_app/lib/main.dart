@@ -44,7 +44,6 @@ void main() {
       createChannel: (desk) => FrontDeskChannel(
         url: frontDeskUrl,
         token: () => client.token,
-        onNewOrder: desk.announce,
         onChange: desk.refresh,
         onSessionEnded: auth.expireSession,
       ),

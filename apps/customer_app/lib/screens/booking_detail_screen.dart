@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/booking_repository.dart';
+import '../domain/exceptions.dart';
 import '../domain/models.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
@@ -51,9 +53,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     );
     if (ok != true || !mounted) return;
     setState(() => _cancelling = true);
+    final repo = AppScope.of(context).repository;
     try {
-      final updated = await AppScope.of(context).repository
-          .cancelBooking(_booking.id);
+      final updated = await repo.cancelBooking(_booking.id);
       if (!mounted) return;
       setState(() {
         _booking = updated;
@@ -66,6 +68,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       setState(() => _cancelling = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage(e))));
+      // Máy chủ từ chối vì đơn đã đổi (quầy đã nhận khách...): hiện lại cho đúng.
+      if (e is BookingNotCancellableException ||
+          e is BookingNotFoundException) {
+        await _refresh(repo);
+      }
+    }
+  }
+
+  Future<void> _refresh(BookingRepository repo) async {
+    try {
+      final list = await repo.bookings();
+      final latest = list.where((b) => b.id == _booking.id).firstOrNull;
+      if (latest != null && mounted) setState(() => _booking = latest);
+    } on BookingException {
+      // Không tải được thì giữ thông tin đang có.
     }
   }
 

@@ -1,0 +1,226 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/hotel_settings_api.dart';
+import 'package:partner_app/data/session.dart';
+import 'package:partner_app/ui/hotel_settings_screen.dart';
+
+class FakeSettingsApi implements HotelSettingsApi {
+  BookingRules rules = const BookingRules(
+    maxHours: 8,
+    bookableDays: 3,
+    dayLastStartHour: 27,
+  );
+  List<AlertContact> contacts = [
+    const AlertContact(id: 'c1', label: 'Quầy', last3: '567'),
+  ];
+  int maxContacts = 2;
+  bool encryptionAvailable = true;
+  ApiException? failContacts;
+  final List<String> calls = [];
+
+  @override
+  Future<BookingRules> bookingRules() async => rules;
+
+  @override
+  Future<BookingRules> updateBookingRules(BookingRules next) async {
+    calls.add('update');
+    return rules = next;
+  }
+
+  @override
+  Future<AlertContactList> alertContacts() async {
+    calls.add('contacts');
+    if (failContacts != null) throw failContacts!;
+    return AlertContactList(
+      contacts: contacts,
+      maxContacts: maxContacts,
+      encryptionAvailable: encryptionAvailable,
+    );
+  }
+
+  @override
+  Future<void> addAlertContact({
+    required String label,
+    required String phone,
+  }) async {
+    calls.add('add');
+    contacts = [
+      ...contacts,
+      AlertContact(
+        id: 'c${contacts.length + 1}',
+        label: label,
+        last3: phone.substring(phone.length - 3),
+      ),
+    ];
+  }
+
+  @override
+  Future<void> removeAlertContact(String id) async {
+    calls.add('remove');
+    contacts = contacts.where((c) => c.id != id).toList();
+  }
+}
+
+void main() {
+  Finder key(String k) => find.byKey(ValueKey(k));
+
+  Future<FakeSettingsApi> open(
+    WidgetTester tester, {
+    required bool canManage,
+    FakeSettingsApi? fake,
+  }) async {
+    final api = fake ?? FakeSettingsApi();
+    tester.view
+      ..physicalSize = const Size(800, 1400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HotelSettingsScreen(api: api, canManage: canManage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return api;
+  }
+
+  test('chỉ chủ và quản lý được sửa', () {
+    Staff staff(String? role) =>
+        Staff(displayName: 'A', mustChangePassword: false, role: role);
+    expect(staff('owner').canManageHotel, isTrue);
+    expect(staff('manager').canManageHotel, isTrue);
+    expect(staff('receptionist').canManageHotel, isFalse);
+    expect(staff('accountant').canManageHotel, isFalse);
+    expect(staff(null).canManageHotel, isFalse);
+    expect(
+      Staff.fromJson({
+        'displayName': 'A',
+        'mustChangePassword': false,
+        'role': 'manager',
+      }).canManageHotel,
+      isTrue,
+    );
+  });
+
+  test('HTTP: đúng đường dẫn và phương thức', () async {
+    final seen = <String>[];
+    final client = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient((request) async {
+        seen.add('${request.method} ${request.url.path}');
+        final body = switch (request.url.path) {
+          '/hotel/booking-rules' => {
+            'maxHours': 6,
+            'bookableDays': 2,
+            'dayLastStartHour': 26,
+          },
+          '/alert-contacts' when request.method == 'GET' => {
+            'contacts': [
+              {'id': 'x', 'label': 'Quầy', 'last3': '123', 'createdAt': 'z'},
+            ],
+            'maxContacts': 2,
+            'encryptionAvailable': true,
+          },
+          _ => null,
+        };
+        return http.Response(
+          body == null ? '' : jsonEncode(body),
+          body == null ? 204 : 200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final api = HttpHotelSettingsApi(client);
+    expect((await api.bookingRules()).maxHours, 6);
+    await api.updateBookingRules(
+      const BookingRules(maxHours: 6, bookableDays: 2, dayLastStartHour: 26),
+    );
+    final list = await api.alertContacts();
+    expect(list.contacts.single.last3, '123');
+    await api.addAlertContact(label: 'Quản lý', phone: '0901234567');
+    await api.removeAlertContact('x');
+    expect(seen, [
+      'GET /hotel/booking-rules',
+      'PATCH /hotel/booking-rules',
+      'GET /alert-contacts',
+      'POST /alert-contacts',
+      'DELETE /alert-contacts/x',
+    ]);
+  });
+
+  testWidgets('lễ tân chỉ xem quy tắc, không thấy số nhận tin', (tester) async {
+    final api = await open(tester, canManage: false);
+    expect(find.text('8'), findsOneWidget);
+    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsOneWidget);
+    expect(key('saveRules'), findsNothing);
+    expect(find.text('Số nhận tin khi đơn chưa ai nhận'), findsNothing);
+    expect(api.calls, isNot(contains('contacts')));
+  });
+
+  testWidgets('quản lý sửa quy tắc', (tester) async {
+    final api = await open(tester, canManage: true);
+    expect(find.textContaining('03:00 sáng hôm sau'), findsOneWidget);
+    await tester.enterText(key('maxHours'), '6');
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(api.rules.maxHours, 6);
+    expect(find.text('Đã lưu quy tắc'), findsOneWidget);
+  });
+
+  testWidgets('quy tắc ngoài khoảng thì không gửi', (tester) async {
+    final api = await open(tester, canManage: true);
+    await tester.enterText(key('maxHours'), '30');
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(find.text('Số giờ tối đa từ 1 đến 24'), findsOneWidget);
+    expect(api.calls, isNot(contains('update')));
+  });
+
+  testWidgets('thêm rồi xoá số nhận tin, chỉ hiện 3 số cuối', (tester) async {
+    final api = await open(tester, canManage: true);
+    expect(find.text('…567'), findsOneWidget);
+    await tester.tap(key('addContact'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('contactLabel'), 'Quản lý');
+    await tester.enterText(key('contactPhone'), '0909888321');
+    await tester.pump();
+    await tester.tap(key('contactSubmit'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('add'));
+    expect(find.text('…321'), findsOneWidget);
+    expect(find.textContaining('0909888321'), findsNothing);
+    // Đủ 2 số thì khoá nút thêm.
+    expect(find.text('Đã đủ số'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Xoá').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xoá'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('remove'));
+    expect(find.text('…567'), findsNothing);
+  });
+
+  testWidgets('máy chủ chưa có khoá mã hoá thì không thêm được', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..encryptionAvailable = false;
+    await open(tester, canManage: true, fake: fake);
+    final button = tester.widget<ButtonStyleButton>(key('addContact'));
+    expect(button.onPressed, isNull);
+    expect(find.textContaining('chưa sẵn sàng lưu số'), findsOneWidget);
+  });
+
+  testWidgets('máy chủ từ chối danh sách số thì báo lỗi', (tester) async {
+    final fake = FakeSettingsApi()
+      ..failContacts = const ApiException(
+        'Tài khoản không có quyền làm việc này.',
+        statusCode: 403,
+      );
+    await open(tester, canManage: true, fake: fake);
+    expect(find.text('Tài khoản không có quyền làm việc này.'), findsOneWidget);
+  });
+}

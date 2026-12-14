@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Header,
+  Headers,
   HttpCode,
   Param,
   Post,
@@ -20,6 +21,7 @@ import {
   guestHoldSchema,
 } from './guest.schemas.js';
 import { GuestBookingService } from './guest-booking.service.js';
+import { readProof, VERIFICATION_HEADER } from './guest-verification.js';
 
 /**
  * API của app Khách. Không đăng nhập: mọi route là @Public() và PHẢI lấy @DeviceHash(),
@@ -37,8 +39,9 @@ export class GuestBookingController {
   hold(
     @DeviceHash() device: Buffer,
     @Body({ schema: guestHoldSchema }) body: GuestHold,
+    @Headers(VERIFICATION_HEADER) proof?: unknown,
   ) {
-    return this.guests.hold(device, body);
+    return this.guests.hold(device, body, readProof(proof));
   }
 
   @Delete('holds/:id')

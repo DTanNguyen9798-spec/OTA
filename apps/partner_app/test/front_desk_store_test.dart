@@ -1,9 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
 
 import 'fake_api.dart';
+
+/// Test tự quyết lúc nào từng lần tải trả về.
+class _SlowApi extends FakeApi {
+  final pending = <Completer<List<Booking>>>[];
+
+  @override
+  Future<List<Booking>> bookings(DateTime from, DateTime to) {
+    pending.add(Completer());
+    return pending.last.future;
+  }
+}
 
 void main() {
   final noon = DateTime(2026, 12, 12, 12);
@@ -88,6 +101,27 @@ void main() {
     expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
     now = DateTime(2026, 12, 13, 11);
     expect(store.walkInEnd(StayType.day), DateTime(2026, 12, 14, 12));
+  });
+
+  test('tải chồng nhau: lần trước vẫn hiện, về muộn thì không đè', () async {
+    final api = _SlowApi();
+    final store = FrontDeskStore(api, clock: () => now);
+    final loads = [store.refresh(), store.refresh(), store.refresh()];
+    List<Booking> only(String id) => [
+      booking(id, [stay('${id}1', at(0), at(60))]),
+    ];
+
+    api.pending[1].complete(only('hai'));
+    await loads[1];
+    expect(store.bookings.single.id, 'hai');
+
+    api.pending[0].complete(only('mot'));
+    await loads[0];
+    expect(store.bookings.single.id, 'hai');
+
+    api.pending[2].complete(only('ba'));
+    await loads[2];
+    expect(store.bookings.single.id, 'ba');
   });
 
   test('tải lỗi thì giữ dữ liệu cũ và báo lỗi', () async {

@@ -37,5 +37,4 @@ flutter test
 ## Chưa có
 
 - **Báo đơn mới:** banner và chuông đã sẵn, nhưng chưa có nguồn gọi `FrontDeskStore.announce()`. Cần WebSocket `/front-desk` và API "đã nhận đơn".
-- **Mã check-in:** backend chưa cấp nên app chưa hiện.
 - Đơn đã xong chỉ giữ trong 24 giờ gần nhất.

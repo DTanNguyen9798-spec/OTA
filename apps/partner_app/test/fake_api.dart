@@ -37,6 +37,7 @@ Booking booking(
   List<Stay> stays, {
   BookingStatus status = BookingStatus.confirmed,
   String? nickname,
+  String? checkinCode,
 }) => Booking(
   id: id,
   code: 'MA-$id',
@@ -45,6 +46,7 @@ Booking booking(
   stays: stays,
   status: status,
   nickname: nickname,
+  checkinCode: checkinCode,
 );
 
 class FakeApi implements FrontDeskApi {

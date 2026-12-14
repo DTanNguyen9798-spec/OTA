@@ -1,8 +1,42 @@
+import 'dart:async';
+
+import 'package:customer_app/data/fake_booking_repository.dart';
+import 'package:customer_app/domain/models.dart';
 import 'package:customer_app/domain/stay_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support.dart';
+
+/// Cho test điều khiển lúc nào máy chủ trả lời xác nhận, và đếm số lần trả phòng.
+class SlowConfirmRepository extends FakeBookingRepository {
+  SlowConfirmRepository(FakeClock clock)
+    : super(
+        clock: clock.call,
+        varyAvailability: false,
+        seedDemoBookings: false,
+      );
+
+  Completer<void> reply = Completer<void>();
+  int released = 0;
+
+  @override
+  Future<Booking> confirmHold({
+    required String holdId,
+    required String nickname,
+  }) async {
+    // Máy chủ ghi nhận đơn ngay, chỉ câu trả lời về chậm.
+    final booking = await super.confirmHold(holdId: holdId, nickname: nickname);
+    await reply.future;
+    return booking;
+  }
+
+  @override
+  Future<void> releaseHold(String holdId) {
+    released++;
+    return super.releaseHold(holdId);
+  }
+}
 
 void main() {
   late FakeClock clock;
@@ -118,6 +152,41 @@ void main() {
       expect(await repo.bookings(), isEmpty);
     },
   );
+
+  testWidgets(
+    'hết giờ trong lúc chờ máy chủ thì không trả phòng, đơn vẫn hiện',
+    (tester) async {
+      final repo = SlowConfirmRepository(clock);
+      await pumpApp(tester, clock, repo);
+      await openHold(tester);
+      await typeNickname(tester, 'Mây Trắng');
+      await tapText(tester, 'Xác nhận đặt phòng');
+
+      clock.advance(holdDuration);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Đã hết thời gian giữ chỗ'), findsNothing);
+      expect(repo.released, 0);
+
+      repo.reply.complete();
+      await settle(tester);
+      expect(find.text('Chi tiết đơn'), findsOneWidget);
+      expect(repo.released, 0);
+    },
+  );
+
+  testWidgets('mất mạng khi xác nhận: báo lỗi và bấm lại được', (tester) async {
+    final repo = SlowConfirmRepository(clock);
+    await pumpApp(tester, clock, repo);
+    await openHold(tester);
+    await typeNickname(tester, 'Mây Trắng');
+    await tapText(tester, 'Xác nhận đặt phòng');
+    expect(find.text('Đang xác nhận...'), findsOneWidget);
+
+    repo.reply.completeError(TimeoutException('mất mạng'));
+    await settle(tester);
+    expect(find.text('Chưa xác nhận được, hãy thử lại'), findsOneWidget);
+    expect(find.text('Xác nhận đặt phòng'), findsOneWidget);
+  });
 
   testWidgets('biệt danh giống số điện thoại bị từ chối, không tạo đơn', (
     tester,

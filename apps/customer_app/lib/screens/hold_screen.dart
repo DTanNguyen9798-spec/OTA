@@ -53,7 +53,8 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   void _tick() {
     if (!mounted) return;
     final expired = widget.hold.isExpired(_services.clock());
-    if (expired) _markExpired();
+    // Đang chờ kết quả xác nhận thì không tự trả phòng: đơn có thể vừa thành công.
+    if (expired && !_submitting) _markExpired();
     setState(() {});
   }
 
@@ -73,7 +74,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _nickname.dispose();
-    if (!_finished && !_expired) {
+    if (!_finished && !_expired && !_submitting) {
       // Rời màn hình mà chưa xác nhận thì trả phòng lại.
       _services.repository.releaseHold(widget.hold.id);
     }
@@ -112,6 +113,13 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa xác nhận được, hãy thử lại')),
+      );
     }
   }
 
@@ -237,8 +245,9 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                   Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
                   const SizedBox(height: 4),
                   Text(
-                    'Khách sạn chỉ thấy biệt danh, mã đơn và mã check-in. '
-                    'Đừng nhập tên thật hay số điện thoại.',
+                    'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
+                    'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
+                    'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
                     style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
                   ),
                   const SizedBox(height: 10),

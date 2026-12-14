@@ -4,21 +4,26 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../domain/exceptions.dart';
+import 'device_key.dart';
 
 /// Gọi HTTP/JSON tới backend và đổi mọi lỗi sang lỗi của app.
 ///
 /// Không ghi log, và lỗi ném ra không kèm địa chỉ hay dữ liệu gửi đi (có biệt
-/// danh của khách). Chưa gửi thông tin định danh nào: cách khách đăng nhập
-/// chưa chốt.
+/// danh của khách). Mã máy chỉ gửi ở lời gọi đặt `identify`.
 class ApiClient {
   ApiClient({
     required this.baseUrl,
     http.Client? client,
+    this.deviceKey,
     this.timeout = const Duration(seconds: 10),
   }) : _http = client ?? http.Client();
 
   final Uri baseUrl;
   final Duration timeout;
+  final DeviceKey? deviceKey;
+
+  /// Header riêng, không dùng `Authorization` để khỏi lẫn với phiên nhân viên.
+  static const deviceKeyHeader = 'x-device-key';
   final http.Client _http;
 
   /// [path] bắt đầu bằng '/', nối sau đường dẫn của [baseUrl].
@@ -29,16 +34,39 @@ class ApiClient {
     return baseUrl.replace(path: '$base$path', queryParameters: query);
   }
 
-  Future<Object?> get(String path, {Map<String, String>? query}) =>
-      _send(() => _http.get(_uri(path, query)));
+  Future<Object?> get(
+    String path, {
+    Map<String, String>? query,
+    bool identify = false,
+  }) async {
+    final headers = await _headers(identify);
+    return _send(() => _http.get(_uri(path, query), headers: headers));
+  }
 
-  Future<Object?> post(String path, {Object? body}) => _send(
-    () => _http.post(
-      _uri(path),
-      headers: {'content-type': 'application/json'},
-      body: jsonEncode(body ?? const <String, Object?>{}),
-    ),
-  );
+  Future<Object?> post(
+    String path, {
+    Object? body,
+    bool identify = false,
+  }) async {
+    final headers = {
+      'content-type': 'application/json',
+      ...await _headers(identify),
+    };
+    return _send(
+      () => _http.post(
+        _uri(path),
+        headers: headers,
+        body: jsonEncode(body ?? const <String, Object?>{}),
+      ),
+    );
+  }
+
+  Future<Map<String, String>> _headers(bool identify) async {
+    if (!identify) return const {};
+    final key = deviceKey;
+    if (key == null) throw StateError('ApiClient chưa có mã máy');
+    return {deviceKeyHeader: await key.value()};
+  }
 
   /// `GET /health`, API công khai duy nhất mà app Khách dùng được lúc này.
   Future<bool> health() async {

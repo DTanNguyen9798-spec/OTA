@@ -8,6 +8,7 @@ App Khách: tìm và đặt phòng theo giờ. Bản này dùng dữ liệu mẫ
   Sau này nối API chỉ cần thêm bản cài đặt mới và đổi chỗ khởi tạo trong `main.dart`.
 - `lib/data/api/`: `ApiClient` (HTTP/JSON, đổi lỗi sang lỗi của app) và địa chỉ máy chủ.
   Đã viết sẵn cho bản nối API, **chưa được app dùng**.
+  Khách được định danh bằng mã ẩn danh theo máy (`device_key.dart`), không tài khoản.
 - `lib/core/clock.dart`: đồng hồ đưa từ ngoài vào, test điều khiển được thời gian.
 - `lib/screens/`, `lib/ui/`: màn hình, theme, widget dùng chung.
 

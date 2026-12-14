@@ -4,6 +4,10 @@
 /// khách sạn**, không phải giờ theo múi giờ của máy: máy để múi giờ khác thì giờ
 /// hiện ra và giờ gửi đi vẫn đúng giờ khách sạn. Đổi qua lại chỉ ở biên (đồng hồ
 /// thật, gửi và nhận API).
+///
+/// Giờ treo tường luôn được giữ bằng `DateTime.utc` (cờ UTC chỉ để tính toán,
+/// không có nghĩa là giờ UTC thật). `DateTime` địa phương sẽ bị máy có giờ mùa hè
+/// làm lệch 1 giờ, nên đừng dựng giờ khách sạn bằng `DateTime(...)`.
 const Duration hotelUtcOffset = Duration(hours: 7);
 
 /// Chuỗi múi giờ gửi kèm, khớp [hotelUtcOffset].
@@ -12,7 +16,7 @@ const String hotelOffsetText = '+07:00';
 /// Một thời điểm thật (bất kỳ múi giờ nào) sang giờ treo tường của khách sạn.
 DateTime toHotelTime(DateTime instant) {
   final t = instant.toUtc().add(hotelUtcOffset);
-  return DateTime(
+  return DateTime.utc(
     t.year,
     t.month,
     t.day,

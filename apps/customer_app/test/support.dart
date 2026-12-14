@@ -17,7 +17,7 @@ class FakeClock {
 }
 
 /// 14/12/2026, 20:10: giờ vào theo giờ sớm nhất là 20:30.
-DateTime testNow() => DateTime(2026, 12, 14, 20, 10);
+DateTime testNow() => DateTime.utc(2026, 12, 14, 20, 10);
 
 FakeBookingRepository makeRepo(FakeClock clock, {bool seed = false}) =>
     FakeBookingRepository(

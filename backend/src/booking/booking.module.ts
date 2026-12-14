@@ -3,13 +3,16 @@ import { AuditModule } from '../audit/audit.module.js';
 import {
   BookingController,
   BookingRoomController,
+  RoomController,
 } from './booking.controller.js';
+import { BookingListService } from './booking-list.service.js';
 import { BookingService } from './booking.service.js';
+import { FrontDeskService } from './front-desk.service.js';
 
 @Module({
   imports: [AuditModule],
-  controllers: [BookingController, BookingRoomController],
-  providers: [BookingService],
+  controllers: [BookingController, BookingRoomController, RoomController],
+  providers: [BookingService, FrontDeskService, BookingListService],
   exports: [BookingService],
 })
 export class BookingModule {}

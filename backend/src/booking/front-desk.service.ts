@@ -1,0 +1,374 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import pg from 'pg';
+import { type AuditAction, AuditService } from '../audit/audit.service.js';
+import { DatabaseService } from '../database/database.service.js';
+import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
+import type { WalkIn } from './booking.schemas.js';
+import {
+  type BookingActor,
+  BookingService,
+  type BookingStatus,
+  type StayStatus,
+} from './booking.service.js';
+
+export interface StayState {
+  bookingRoomId: string;
+  bookingId: string;
+  status: StayStatus;
+  roomId: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  checkedInAt: Date | null;
+  checkedOutAt: Date | null;
+}
+
+interface LockedStay extends StayState {
+  /** Khách đã chuyển sang lượt khác, lượt này chỉ còn là lịch sử. */
+  movedAway: boolean;
+  /** Giờ của database, đọc sau khi đã giữ khoá. */
+  now: Date;
+}
+
+interface Change {
+  action: AuditAction;
+  details: Record<string, string | boolean | null>;
+}
+
+const STAY_COLUMNS = `id AS "bookingRoomId", booking_id AS "bookingId", status,
+  room_id AS "roomId", starts_at AS "startsAt", ends_at AS "endsAt",
+  checked_in_at AS "checkedInAt", checked_out_at AS "checkedOutAt"`;
+
+/**
+ * Thao tác tại quầy trên từng lượt ở. Trùng phòng và hết hạng do PostgreSQL chặn.
+ * Bấm lại mà không đổi gì thì trả về trạng thái đang có, không ghi nhật ký.
+ *
+ * Giờ nhận, trả phòng dùng clock_timestamp() chứ không dùng now(): now() là lúc mở
+ * transaction, nếu phải chờ khoá thì sẽ sớm hơn lúc khách trước trả phòng.
+ */
+@Injectable()
+export class FrontDeskService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+    private readonly bookings: BookingService,
+  ) {}
+
+  /** Xếp phòng trước, hoặc đổi phòng đã xếp khi khách chưa đến. Được xếp khác hạng. */
+  async assignRoom(
+    actor: BookingActor,
+    bookingRoomId: string,
+    roomId: string,
+  ): Promise<StayState> {
+    return this.change(actor, bookingRoomId, roomId, async (tx, stay) => {
+      if (stay.status !== 'reserved') {
+        throw new ConflictException('Lượt này không còn chờ xếp phòng');
+      }
+      if (stay.roomId === roomId) return null;
+      await tx.query('UPDATE booking_rooms SET room_id = $2 WHERE id = $1', [
+        bookingRoomId,
+        roomId,
+      ]);
+      return {
+        action: 'booking.room_assigned',
+        details: { fromRoomId: stay.roomId, toRoomId: roomId },
+      };
+    });
+  }
+
+  /** Khách đã ghi không đến vẫn nhận được, nếu phòng còn trống và chưa hết giờ đặt. */
+  async checkIn(
+    actor: BookingActor,
+    bookingRoomId: string,
+    newRoomId?: string,
+  ): Promise<StayState> {
+    return this.change(actor, bookingRoomId, newRoomId, async (tx, stay) => {
+      const roomId = newRoomId ?? stay.roomId;
+      if (stay.status === 'checked_in') {
+        if (roomId === stay.roomId) return null;
+        throw new ConflictException(
+          'Khách đã nhận phòng khác, hãy dùng chuyển phòng',
+        );
+      }
+      if (stay.status !== 'reserved' && stay.status !== 'no_show') {
+        throw new ConflictException('Lượt này không còn nhận phòng được');
+      }
+      if (stay.endsAt <= stay.now) {
+        throw new ConflictException(
+          'Đã hết giờ đặt, hãy chốt khách không đến rồi tạo lượt mới',
+        );
+      }
+      if (roomId === null) {
+        throw new BadRequestException('Chưa xếp phòng, hãy chọn phòng');
+      }
+      await tx.query(
+        `UPDATE booking_rooms
+         SET room_id = $2, status = 'checked_in', checked_in_at = clock_timestamp()
+         WHERE id = $1`,
+        [bookingRoomId, roomId],
+      );
+      return {
+        action: 'booking.checked_in',
+        details: { roomId, fromStatus: stay.status },
+      };
+    });
+  }
+
+  /** Ra sớm thì phòng được nhả ngay. Ra muộn luôn ghi nhận được. */
+  async checkOut(
+    actor: BookingActor,
+    bookingRoomId: string,
+  ): Promise<StayState> {
+    return this.change(actor, bookingRoomId, undefined, async (tx, stay) => {
+      // Màn hình cũ: báo thành công ở đây thì khách vẫn đang ở phòng mới mà không ai biết.
+      if (stay.movedAway) {
+        throw new ConflictException(
+          'Khách đã chuyển sang phòng khác, hãy tải lại danh sách',
+        );
+      }
+      if (stay.status === 'checked_out') return null;
+      if (stay.status !== 'checked_in') {
+        throw new ConflictException('Khách chưa nhận phòng');
+      }
+      await tx.query(
+        `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = clock_timestamp()
+         WHERE id = $1`,
+        [bookingRoomId],
+      );
+      return {
+        action: 'booking.checked_out',
+        details: { roomId: stay.roomId, overdue: stay.endsAt < stay.now },
+      };
+    });
+  }
+
+  /** `endsAt` là giờ ra mới, không phải số giờ thêm: bấm hai lần không cộng hai lần. */
+  async extend(
+    actor: BookingActor,
+    bookingRoomId: string,
+    endsAt: Date,
+  ): Promise<StayState> {
+    return this.change(actor, bookingRoomId, undefined, async (tx, stay) => {
+      if (stay.status !== 'checked_in') {
+        throw new ConflictException('Chỉ gia hạn được khách đang ở');
+      }
+      if (endsAt.getTime() === stay.endsAt.getTime()) return null;
+      if (endsAt < stay.endsAt) {
+        throw new BadRequestException(
+          'Giờ ra mới phải sau giờ ra hiện tại. Khách ra sớm thì bấm trả phòng',
+        );
+      }
+      if (endsAt <= stay.now) {
+        throw new BadRequestException('Giờ ra mới phải sau bây giờ');
+      }
+      await tx.query('UPDATE booking_rooms SET ends_at = $2 WHERE id = $1', [
+        bookingRoomId,
+        endsAt,
+      ]);
+      return {
+        action: 'booking.extended',
+        details: {
+          fromEndsAt: stay.endsAt.toISOString(),
+          toEndsAt: endsAt.toISOString(),
+        },
+      };
+    });
+  }
+
+  /** Lễ tân tự chốt, từ giờ hẹn trở đi. Phòng được nhả ngay. */
+  async markNoShow(
+    actor: BookingActor,
+    bookingRoomId: string,
+  ): Promise<StayState> {
+    return this.change(actor, bookingRoomId, undefined, async (tx, stay) => {
+      if (stay.status === 'no_show') return null;
+      if (stay.status !== 'reserved') {
+        throw new ConflictException('Lượt này không còn chờ khách');
+      }
+      if (stay.now < stay.startsAt) {
+        throw new ConflictException('Chưa tới giờ khách hẹn');
+      }
+      await tx.query(
+        `UPDATE booking_rooms SET status = 'no_show' WHERE id = $1`,
+        [bookingRoomId],
+      );
+      return { action: 'booking.no_show', details: { roomId: stay.roomId } };
+    });
+  }
+
+  /** Khách vào thẳng quầy: tạo booking đã xác nhận và nhận phòng, lỗi thì không để lại gì. */
+  async walkIn(
+    actor: BookingActor,
+    request: WalkIn,
+  ): Promise<{ bookingId: string; code: string; bookingRoomId: string }> {
+    await this.bookings.releaseExpiredHolds(actor.hotelId);
+    return translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        await this.lockRoomTypes(tx, actor.hotelId, [request.roomId]);
+        const { rows: rooms } = await tx.query<{
+          roomTypeId: string;
+          now: Date;
+        }>(
+          `SELECT room_type_id AS "roomTypeId", clock_timestamp() AS now
+           FROM rooms WHERE id = $1 AND hotel_id = $2`,
+          [request.roomId, actor.hotelId],
+        );
+        if (rooms.length === 0) {
+          throw new BadRequestException(UNKNOWN_REFERENCE);
+        }
+        if (request.endsAt <= rooms[0].now) {
+          throw new BadRequestException('Giờ ra phải sau bây giờ');
+        }
+        const { rows: booked } = await tx.query<{
+          bookingId: string;
+          code: string;
+        }>(
+          `INSERT INTO bookings (hotel_id, channel_code, guest_nickname, status)
+           VALUES ($1, 'walk_in', $2, 'confirmed') RETURNING id AS "bookingId", code`,
+          [actor.hotelId, request.guestNickname ?? null],
+        );
+        const { rows: stays } = await tx.query<{ bookingRoomId: string }>(
+          `INSERT INTO booking_rooms
+             (hotel_id, booking_id, room_type_id, room_id, stay_type, starts_at, ends_at)
+           VALUES ($1, $2, $3, $4, $5, clock_timestamp(), $6)
+           RETURNING id AS "bookingRoomId"`,
+          [
+            actor.hotelId,
+            booked[0].bookingId,
+            rooms[0].roomTypeId,
+            request.roomId,
+            request.stayType,
+            request.endsAt,
+          ],
+        );
+        // Lượt ở luôn phải bắt đầu từ 'reserved' rồi mới nhận phòng.
+        await tx.query(
+          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at
+           WHERE id = $1`,
+          [stays[0].bookingRoomId],
+        );
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.walk_in',
+          target: { type: 'booking', id: booked[0].bookingId },
+          details: {
+            bookingRoomId: stays[0].bookingRoomId,
+            roomId: request.roomId,
+            stayType: request.stayType,
+          },
+        });
+        return { ...booked[0], ...stays[0] };
+      }),
+    );
+  }
+
+  /** `work` trả về dòng nhật ký, hoặc null nếu không có gì thay đổi. */
+  private async change(
+    actor: BookingActor,
+    bookingRoomId: string,
+    newRoomId: string | undefined,
+    work: (tx: pg.PoolClient, stay: LockedStay) => Promise<Change | null>,
+  ): Promise<StayState> {
+    // Giữ chỗ đã hết 10 phút không được chặn khách đang đứng ở quầy.
+    await this.bookings.releaseExpiredHolds(actor.hotelId);
+    return translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        const stay = await this.lockStay(
+          tx,
+          actor.hotelId,
+          bookingRoomId,
+          newRoomId,
+        );
+        const change = await work(tx, stay);
+        if (change) {
+          await this.audit.record(tx, {
+            hotelId: actor.hotelId,
+            actorId: actor.staffId,
+            action: change.action,
+            target: { type: 'booking', id: stay.bookingId },
+            details: { bookingRoomId, ...change.details },
+          });
+        }
+        const { rows } = await tx.query<StayState>(
+          `SELECT ${STAY_COLUMNS} FROM booking_rooms WHERE id = $1`,
+          [bookingRoomId],
+        );
+        return rows[0];
+      }),
+    );
+  }
+
+  /** Thứ tự khoá: bookings -> booking_rooms -> room_types. Đổi thứ tự sẽ gây deadlock. */
+  private async lockStay(
+    tx: pg.PoolClient,
+    hotelId: string,
+    bookingRoomId: string,
+    newRoomId?: string,
+  ): Promise<LockedStay> {
+    const { rows: bookings } = await tx.query<{ status: BookingStatus }>(
+      `SELECT status FROM bookings
+       WHERE id = (SELECT booking_id FROM booking_rooms WHERE id = $1 AND hotel_id = $2)
+       FOR UPDATE`,
+      [bookingRoomId, hotelId],
+    );
+    if (bookings.length === 0) {
+      throw new NotFoundException('Không tìm thấy lượt ở');
+    }
+    if (bookings[0].status !== 'confirmed') {
+      throw new ConflictException(
+        bookings[0].status === 'held'
+          ? 'Booking chưa được xác nhận'
+          : 'Booking đã huỷ hoặc hết hạn giữ chỗ',
+      );
+    }
+    const { rows: locked } = await tx.query<StayState>(
+      `SELECT ${STAY_COLUMNS} FROM booking_rooms WHERE id = $1 FOR UPDATE`,
+      [bookingRoomId],
+    );
+    if (newRoomId !== undefined) {
+      const { rowCount } = await tx.query(
+        'SELECT 1 FROM rooms WHERE id = $1 AND hotel_id = $2',
+        [newRoomId, hotelId],
+      );
+      if (rowCount === 0) throw new BadRequestException(UNKNOWN_REFERENCE);
+    }
+    await this.lockRoomTypes(
+      tx,
+      hotelId,
+      [locked[0].roomId, newRoomId ?? null],
+      bookingRoomId,
+    );
+    const { rows: extra } = await tx.query<{ movedAway: boolean; now: Date }>(
+      `SELECT EXISTS (SELECT 1 FROM booking_rooms WHERE moved_from_id = $1) AS "movedAway",
+         clock_timestamp() AS now`,
+      [bookingRoomId],
+    );
+    return { ...locked[0], ...extra[0] };
+  }
+
+  /**
+   * Khoá hạng của các phòng liên quan và hạng đã bán, theo thứ tự id. Nhờ vậy các thao tác
+   * đụng cùng phòng xếp hàng chờ nhau, không chờ vòng ở ràng buộc chống trùng phòng.
+   */
+  private async lockRoomTypes(
+    tx: pg.PoolClient,
+    hotelId: string,
+    roomIds: (string | null)[],
+    bookingRoomId: string | null = null,
+  ): Promise<void> {
+    await tx.query(
+      `SELECT 1 FROM room_types WHERE id IN (
+         SELECT room_type_id FROM rooms WHERE id = ANY ($1::uuid[]) AND hotel_id = $2
+         UNION
+         SELECT room_type_id FROM booking_rooms WHERE id = $3
+       )
+       ORDER BY id FOR NO KEY UPDATE`,
+      [roomIds, hotelId, bookingRoomId],
+    );
+  }
+}

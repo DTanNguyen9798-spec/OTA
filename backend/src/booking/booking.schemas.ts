@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from '../staff/staff.schemas.js';
-import { STAY_TYPES } from './booking.service.js';
+import { BOOKING_STATUSES, STAY_TYPES } from './booking.service.js';
 
 // Trần kỹ thuật chống gõ nhầm và truy vấn quá nặng, không phải quy định của khách sạn.
 const MAX_ROOMS = 20;
@@ -25,19 +25,20 @@ export const availabilityQuerySchema = z
   .refine(notTooLong, TOO_LONG);
 export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
 
+// Số điện thoại trong biệt danh do database từ chối.
+const guestNickname = z
+  .string()
+  .trim()
+  .min(1)
+  .max(50)
+  .regex(/^\P{Cc}+$/u, 'Biệt danh chứa ký tự không hợp lệ');
+
 export const holdSchema = z.strictObject({
   channelCode: z
     .string()
     .max(32)
     .regex(/^[a-z][a-z0-9_]*$/, 'Mã kênh không hợp lệ'),
-  // Số điện thoại trong biệt danh do database từ chối.
-  guestNickname: z
-    .string()
-    .trim()
-    .min(1)
-    .max(50)
-    .regex(/^\P{Cc}+$/u, 'Biệt danh chứa ký tự không hợp lệ')
-    .optional(),
+  guestNickname: guestNickname.optional(),
   rooms: z
     .array(
       z
@@ -56,3 +57,68 @@ export type Hold = z.infer<typeof holdSchema>;
 
 export const moveGuestSchema = z.strictObject({ roomId: idSchema });
 export type MoveGuest = z.infer<typeof moveGuestSchema>;
+
+// .default({}): nhận cả request không có body.
+export const confirmSchema = z
+  .strictObject({
+    // Viết hoa để "ab12" và "AB12" không thành hai đơn khác nhau.
+    externalCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .max(64)
+      .regex(
+        /^[A-Z0-9][A-Z0-9._/#-]*$/,
+        'Mã đơn của kênh chỉ gồm chữ không dấu, số và . _ / # -',
+      )
+      .optional(),
+  })
+  .default({});
+export type Confirm = z.infer<typeof confirmSchema>;
+
+export const assignRoomSchema = z.strictObject({ roomId: idSchema });
+export type AssignRoom = z.infer<typeof assignRoomSchema>;
+
+export const checkInSchema = z
+  .strictObject({ roomId: idSchema.optional() })
+  .default({});
+export type CheckIn = z.infer<typeof checkInSchema>;
+
+export const extendSchema = z.strictObject({ endsAt: instant });
+export type Extend = z.infer<typeof extendSchema>;
+
+export const walkInSchema = z.strictObject({
+  roomId: idSchema,
+  stayType: z.enum(STAY_TYPES),
+  endsAt: instant,
+  guestNickname: guestNickname.optional(),
+});
+export type WalkIn = z.infer<typeof walkInSchema>;
+
+// Không có lọc theo biệt danh: địa chỉ URL bị ghi vào log.
+export const bookingListSchema = z
+  .strictObject({
+    from: instant.optional(),
+    to: instant.optional(),
+    status: z.enum(BOOKING_STATUSES).optional(),
+    unsettled: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    /** Id booking cuối của trang trước. */
+    after: idSchema.optional(),
+  })
+  .superRefine(({ from, to, unsettled }, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (!from && !to) {
+      if (!unsettled) fail('Cần from và to, hoặc unsettled=true');
+    } else if (!from || !to) {
+      fail('from và to phải đi cùng nhau');
+    } else if (to <= from) {
+      fail('to phải sau from');
+    } else if (!notTooLong({ startsAt: from, endsAt: to })) {
+      fail(TOO_LONG);
+    }
+  });
+export type BookingList = z.infer<typeof bookingListSchema>;

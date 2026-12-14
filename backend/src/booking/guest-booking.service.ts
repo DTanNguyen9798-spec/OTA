@@ -143,9 +143,6 @@ export class GuestBookingService {
     if (hotels.length === 0) throw hotelNotFound();
     const { stayType, startsAt, endsAt } = request;
     const { timezone, now, eligible, rules } = hotels[0];
-    if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone, rules)) {
-      throw invalidWindow();
-    }
     await this.bookings.releaseExpiredHolds(request.hotelId);
 
     return guestErrors(() =>
@@ -175,7 +172,11 @@ export class GuestBookingService {
         const same = held.find((booking) => booking.same);
         if (same) return this.holdView(tx, same.id, same.expiresAt);
         // Kiểm sau khi tìm chỗ cũ: app gửi lại đúng chỗ đang giữ thì vẫn nhận lại chỗ đó,
-        // dù khách sạn vừa thôi nhận đặt. Chỗ mới thì không, và chỗ cũ vẫn còn nguyên.
+        // dù khách sạn vừa siết quy tắc nhận khách hay thôi nhận đặt. Chỗ mới thì không,
+        // và chỗ cũ vẫn còn nguyên.
+        if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone, rules)) {
+          throw invalidWindow();
+        }
         if (!eligible) throw hotelNotFound();
 
         if (held.length > 0) {

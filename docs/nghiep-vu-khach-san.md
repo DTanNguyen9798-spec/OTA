@@ -245,7 +245,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền, sửa booking, xem giấy tờ đã khai trong `StaffPolicy` nhưng chưa có API dùng tới.
 - **Quy tắc nhận khách** (`backend/src/hotel/`, tự chọn khi làm, chưa có trong bảng chốt): mọi nhân viên xem được `GET /hotel/booking-rules` → `{ maxHours, bookableDays, dayLastStartHour }`; chỉ chủ và quản lý sửa được `PATCH /hotel/booking-rules` (gửi một hoặc nhiều trường), ghi nhật ký `hotel.booking_rules_updated` kèm giá trị cũ và mới (không đổi gì thì không ghi).
   - Khoảng hợp lệ, theo cách app Khách hiểu (`stay_window.dart`): `dayLastStartHour` 14–35 (đếm từ 00:00 ngày đặt: 27 là 03:00, 35 là 11:00 sáng hôm sau, trước giờ trả phòng 12:00); `maxHours` 1–24; `bookableDays` 1–30, tính cả hôm nay. Cận trên 24 và 30 là trần kỹ thuật, chủ dự án chưa chốt. Sai thì `400`.
-  - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.
+  - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; app gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó. Chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.

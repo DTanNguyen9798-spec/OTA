@@ -46,13 +46,13 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
   DateTime get _today => dateOnly(widget.now);
 
   DateTime get _yesterday =>
-      DateTime(_today.year, _today.month, _today.day - 1);
+      DateTime.utc(_today.year, _today.month, _today.day - 1);
 
   List<DateTime> get _dates => [
     // Sau nửa đêm: đêm đang diễn ra vẫn đặt được.
     if (_type != StayType.hour && _dateUsable(_yesterday, _type)) _yesterday,
     for (var i = 0; i < widget.rules.bookableDays; i++)
-      DateTime(_today.year, _today.month, _today.day + i),
+      DateTime.utc(_today.year, _today.month, _today.day + i),
   ];
 
   @override

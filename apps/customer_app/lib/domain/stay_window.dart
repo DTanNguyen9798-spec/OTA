@@ -54,9 +54,9 @@ class BookingRules {
 /// Thời gian giữ chỗ.
 const Duration holdDuration = Duration(minutes: 10);
 
-DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
-/// Khung giờ ở: giờ vào và giờ ra (giờ địa phương).
+/// Khung giờ ở: giờ vào và giờ ra (giờ khách sạn, xem hotel_time.dart).
 class StayWindow {
   const StayWindow({
     required this.type,
@@ -91,7 +91,7 @@ StayWindow hourlyWindow({
   required int startMinute,
   required int hours,
 }) {
-  final start = DateTime(date.year, date.month, date.day, 0, startMinute);
+  final start = DateTime.utc(date.year, date.month, date.day, 0, startMinute);
   return StayWindow(
     type: StayType.hour,
     start: start,
@@ -102,9 +102,9 @@ StayWindow hourlyWindow({
 /// Giờ vào cố định [hour] của [date]; nếu khung đó đang diễn ra (chưa quá [last])
 /// thì là bước 30 phút kế tiếp.
 DateTime _entryTime(DateTime date, int hour, DateTime last, DateTime? now) {
-  var start = DateTime(date.year, date.month, date.day, hour);
+  var start = DateTime.utc(date.year, date.month, date.day, hour);
   if (now != null && now.isAfter(start) && !now.isAfter(last)) {
-    start = DateTime(now.year, now.month, now.day, now.hour);
+    start = DateTime.utc(now.year, now.month, now.day, now.hour);
     while (start.isBefore(now)) {
       start = start.add(const Duration(minutes: stepMinutes));
     }
@@ -119,17 +119,17 @@ DateTime _entryTime(DateTime date, int hour, DateTime last, DateTime? now) {
 StayWindow nightWindow(DateTime date, {DateTime? now}) => StayWindow(
   type: StayType.night,
   start: _entryTime(date, nightStartHour, _lastNightStart(date), now),
-  end: DateTime(date.year, date.month, date.day + 1, checkoutHour),
+  end: DateTime.utc(date.year, date.month, date.day + 1, checkoutHour),
 );
 
 DateTime _lastNightStart(DateTime date) =>
-    DateTime(date.year, date.month, date.day + 1, nightLastStartHour);
+    DateTime.utc(date.year, date.month, date.day + 1, nightLastStartHour);
 
 DateTime _lastDayStart(DateTime date, BookingRules rules) =>
-    DateTime(date.year, date.month, date.day, rules.dayLastStartHour);
+    DateTime.utc(date.year, date.month, date.day, rules.dayLastStartHour);
 
 /// Ngày bắt đầu của đêm: vào lúc 1 giờ sáng vẫn thuộc đêm hôm trước.
-DateTime nightDateOf(DateTime start) => DateTime(
+DateTime nightDateOf(DateTime start) => DateTime.utc(
   start.year,
   start.month,
   start.day - (start.hour < checkoutHour ? 1 : 0),
@@ -143,14 +143,14 @@ StayWindow dayWindow(
 }) => StayWindow(
   type: StayType.day,
   start: _entryTime(date, dayStartHour, _lastDayStart(date, rules), now),
-  end: DateTime(date.year, date.month, date.day + 1, checkoutHour),
+  end: DateTime.utc(date.year, date.month, date.day + 1, checkoutHour),
 );
 
 /// Các giờ vào (phút từ 00:00) của [date] chưa qua so với [now].
 List<int> hourlyStartMinutes(DateTime date, DateTime now) {
   final result = <int>[];
   for (var m = 0; m < 24 * 60; m += stepMinutes) {
-    final start = DateTime(date.year, date.month, date.day, 0, m);
+    final start = DateTime.utc(date.year, date.month, date.day, 0, m);
     if (!start.isBefore(now)) result.add(m);
   }
   return result;
@@ -166,7 +166,11 @@ bool isBookableWindow(
   BookingRules rules = const BookingRules(),
 }) {
   if (w.start.isBefore(now)) return false;
-  final lastDay = DateTime(now.year, now.month, now.day + rules.bookableDays);
+  final lastDay = DateTime.utc(
+    now.year,
+    now.month,
+    now.day + rules.bookableDays,
+  );
   if (!w.start.isBefore(lastDay)) return false;
   switch (w.type) {
     case StayType.hour:
@@ -200,7 +204,7 @@ StayWindow defaultWindowFor(
   final today = dateOnly(now);
   // Sau nửa đêm, đêm hôm qua vẫn còn đặt được.
   for (var i = type == StayType.hour ? 0 : -1; i < rules.bookableDays; i++) {
-    final date = DateTime(today.year, today.month, today.day + i);
+    final date = DateTime.utc(today.year, today.month, today.day + i);
     switch (type) {
       case StayType.hour:
         final starts = hourlyStartMinutes(date, now);

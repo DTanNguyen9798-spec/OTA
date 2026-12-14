@@ -3,23 +3,23 @@ import 'package:customer_app/domain/stay_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final today = DateTime(2026, 12, 14);
+  final today = DateTime.utc(2026, 12, 14);
 
   group('khung giờ theo giờ', () {
     test('bước 30 phút, giờ ra = giờ vào + số giờ', () {
       final w = hourlyWindow(date: today, startMinute: 20 * 60 + 30, hours: 3);
-      expect(w.start, DateTime(2026, 12, 14, 20, 30));
-      expect(w.end, DateTime(2026, 12, 14, 23, 30));
+      expect(w.start, DateTime.utc(2026, 12, 14, 20, 30));
+      expect(w.end, DateTime.utc(2026, 12, 14, 23, 30));
       expect(w.hours, 3);
     });
 
     test('qua nửa đêm thì giờ ra sang ngày sau', () {
       final w = hourlyWindow(date: today, startMinute: 23 * 60, hours: 2);
-      expect(w.end, DateTime(2026, 12, 15, 1));
+      expect(w.end, DateTime.utc(2026, 12, 15, 1));
     });
 
     test('không có giờ vào đã qua', () {
-      final now = DateTime(2026, 12, 14, 20, 10);
+      final now = DateTime.utc(2026, 12, 14, 20, 10);
       final starts = hourlyStartMinutes(today, now);
       expect(starts.first, 20 * 60 + 30);
       expect(starts.last, 23 * 60 + 30);
@@ -27,24 +27,24 @@ void main() {
     });
 
     test('đúng giờ tròn thì giờ đó còn chọn được', () {
-      final starts = hourlyStartMinutes(today, DateTime(2026, 12, 14, 20));
+      final starts = hourlyStartMinutes(today, DateTime.utc(2026, 12, 14, 20));
       expect(starts.first, 20 * 60);
     });
 
     test('ngày mai có đủ 48 giờ vào', () {
-      final tomorrow = DateTime(2026, 12, 15);
+      final tomorrow = DateTime.utc(2026, 12, 15);
       expect(
-        hourlyStartMinutes(tomorrow, DateTime(2026, 12, 14, 20)).length,
+        hourlyStartMinutes(tomorrow, DateTime.utc(2026, 12, 14, 20)).length,
         48,
       );
     });
 
     test('từ chối giờ lệch bước, quá số giờ hoặc đã qua', () {
-      final now = DateTime(2026, 12, 14, 20, 10);
+      final now = DateTime.utc(2026, 12, 14, 20, 10);
       final odd = StayWindow(
         type: StayType.hour,
-        start: DateTime(2026, 12, 14, 20, 45),
-        end: DateTime(2026, 12, 14, 22, 45),
+        start: DateTime.utc(2026, 12, 14, 20, 45),
+        end: DateTime.utc(2026, 12, 14, 22, 45),
       );
       expect(isBookableWindow(odd, now), isFalse);
       expect(
@@ -78,43 +78,46 @@ void main() {
   group('qua đêm và theo ngày', () {
     test('đêm: 22:00 đến 12:00 hôm sau', () {
       final w = nightWindow(today);
-      expect(w.start, DateTime(2026, 12, 14, 22));
-      expect(w.end, DateTime(2026, 12, 15, 12));
+      expect(w.start, DateTime.utc(2026, 12, 14, 22));
+      expect(w.end, DateTime.utc(2026, 12, 15, 12));
       expect(w.hours, 14);
     });
 
     test('ngày: 14:00 đến 12:00 hôm sau', () {
       final w = dayWindow(today);
-      expect(w.start, DateTime(2026, 12, 14, 14));
-      expect(w.end, DateTime(2026, 12, 15, 12));
+      expect(w.start, DateTime.utc(2026, 12, 14, 14));
+      expect(w.end, DateTime.utc(2026, 12, 15, 12));
       expect(w.hours, 22);
     });
 
     test('qua cuối tháng, cuối năm vẫn đúng', () {
-      expect(nightWindow(DateTime(2026, 12, 31)).end, DateTime(2027, 1, 1, 12));
+      expect(
+        nightWindow(DateTime.utc(2026, 12, 31)).end,
+        DateTime.utc(2027, 1, 1, 12),
+      );
     });
 
     test('khung đêm 22:00 và khung ngày 14:00 đã qua thì không hợp lệ', () {
-      final late = DateTime(2026, 12, 14, 22, 5);
+      final late = DateTime.utc(2026, 12, 14, 22, 5);
       expect(isBookableWindow(nightWindow(today), late), isFalse);
       expect(
-        isBookableWindow(dayWindow(today), DateTime(2026, 12, 14, 14, 1)),
+        isBookableWindow(dayWindow(today), DateTime.utc(2026, 12, 14, 14, 1)),
         isFalse,
       );
       expect(
-        isBookableWindow(nightWindow(DateTime(2026, 12, 15)), late),
+        isBookableWindow(nightWindow(DateTime.utc(2026, 12, 15)), late),
         isTrue,
       );
     });
 
     test('không đặt xa quá ${const BookingRules().bookableDays} ngày', () {
-      final now = DateTime(2026, 12, 14, 9);
+      final now = DateTime.utc(2026, 12, 14, 9);
       expect(
-        isBookableWindow(nightWindow(DateTime(2026, 12, 16)), now),
+        isBookableWindow(nightWindow(DateTime.utc(2026, 12, 16)), now),
         isTrue,
       );
       expect(
-        isBookableWindow(nightWindow(DateTime(2026, 12, 17)), now),
+        isBookableWindow(nightWindow(DateTime.utc(2026, 12, 17)), now),
         isFalse,
       );
     });
@@ -122,19 +125,22 @@ void main() {
     test('khung đêm bị sửa giờ thì không hợp lệ', () {
       final fake = StayWindow(
         type: StayType.night,
-        start: DateTime(2026, 12, 14, 21),
-        end: DateTime(2026, 12, 15, 12),
+        start: DateTime.utc(2026, 12, 14, 21),
+        end: DateTime.utc(2026, 12, 15, 12),
       );
-      expect(isBookableWindow(fake, DateTime(2026, 12, 14, 9)), isFalse);
+      expect(isBookableWindow(fake, DateTime.utc(2026, 12, 14, 9)), isFalse);
     });
   });
 
   group('quy tắc theo khách sạn', () {
     test('theo ngày vào trễ được tới 03:00, trả phòng 12:00', () {
       for (final (now, start) in [
-        (DateTime(2026, 12, 14, 9), DateTime(2026, 12, 14, 14)),
-        (DateTime(2026, 12, 14, 20, 10), DateTime(2026, 12, 14, 20, 30)),
-        (DateTime(2026, 12, 15, 1, 10), DateTime(2026, 12, 15, 1, 30)),
+        (DateTime.utc(2026, 12, 14, 9), DateTime.utc(2026, 12, 14, 14)),
+        (
+          DateTime.utc(2026, 12, 14, 20, 10),
+          DateTime.utc(2026, 12, 14, 20, 30),
+        ),
+        (DateTime.utc(2026, 12, 15, 1, 10), DateTime.utc(2026, 12, 15, 1, 30)),
       ]) {
         final w = defaultWindowFor(StayType.day, now);
         expect(w.start, start, reason: '$now');
@@ -144,10 +150,10 @@ void main() {
 
     test('khách sạn đóng nhận theo ngày lúc 22:00', () {
       const rules = BookingRules(dayLastStartHour: 22);
-      final now = DateTime(2026, 12, 14, 22, 10);
+      final now = DateTime.utc(2026, 12, 14, 22, 10);
       expect(
         defaultWindowFor(StayType.day, now, rules: rules).start,
-        DateTime(2026, 12, 15, 14),
+        DateTime.utc(2026, 12, 15, 14),
       );
       expect(
         isBookableWindow(
@@ -161,9 +167,9 @@ void main() {
 
     test('số giờ và số ngày đặt trước theo khách sạn', () {
       const rules = BookingRules(maxHours: 12, bookableDays: 7);
-      final now = DateTime(2026, 12, 14, 9);
+      final now = DateTime.utc(2026, 12, 14, 9);
       final long = hourlyWindow(
-        date: DateTime(2026, 12, 20),
+        date: DateTime.utc(2026, 12, 20),
         startMinute: 600,
         hours: 12,
       );
@@ -176,28 +182,37 @@ void main() {
 
   group('khung giờ mặc định', () {
     test('theo giờ: giờ vào sớm nhất, 2 giờ', () {
-      final w = defaultWindowFor(StayType.hour, DateTime(2026, 12, 14, 20, 10));
-      expect(w.start, DateTime(2026, 12, 14, 20, 30));
+      final w = defaultWindowFor(
+        StayType.hour,
+        DateTime.utc(2026, 12, 14, 20, 10),
+      );
+      expect(w.start, DateTime.utc(2026, 12, 14, 20, 30));
       expect(w.hours, 2);
     });
 
     test('sau 23:30 thì sang 00:00 ngày mai', () {
-      final w = defaultWindowFor(StayType.hour, DateTime(2026, 12, 14, 23, 40));
-      expect(w.start, DateTime(2026, 12, 15));
+      final w = defaultWindowFor(
+        StayType.hour,
+        DateTime.utc(2026, 12, 14, 23, 40),
+      );
+      expect(w.start, DateTime.utc(2026, 12, 15));
     });
 
     test('đêm: đặt được đêm nay tới 3 giờ sáng, trả phòng 12:00', () {
       for (final (now, start) in [
-        (DateTime(2026, 12, 14, 20), DateTime(2026, 12, 14, 22)),
-        (DateTime(2026, 12, 14, 22), DateTime(2026, 12, 14, 22)),
-        (DateTime(2026, 12, 14, 22, 5), DateTime(2026, 12, 14, 22, 30)),
-        (DateTime(2026, 12, 14, 23, 40), DateTime(2026, 12, 15)),
-        (DateTime(2026, 12, 15, 0, 0, 1), DateTime(2026, 12, 15, 0, 30)),
-        (DateTime(2026, 12, 15, 3), DateTime(2026, 12, 15, 3)),
+        (DateTime.utc(2026, 12, 14, 20), DateTime.utc(2026, 12, 14, 22)),
+        (DateTime.utc(2026, 12, 14, 22), DateTime.utc(2026, 12, 14, 22)),
+        (DateTime.utc(2026, 12, 14, 22, 5), DateTime.utc(2026, 12, 14, 22, 30)),
+        (DateTime.utc(2026, 12, 14, 23, 40), DateTime.utc(2026, 12, 15)),
+        (
+          DateTime.utc(2026, 12, 15, 0, 0, 1),
+          DateTime.utc(2026, 12, 15, 0, 30),
+        ),
+        (DateTime.utc(2026, 12, 15, 3), DateTime.utc(2026, 12, 15, 3)),
       ]) {
         final w = defaultWindowFor(StayType.night, now);
         expect(w.start, start, reason: '$now');
-        expect(w.end, DateTime(2026, 12, 15, 12), reason: '$now');
+        expect(w.end, DateTime.utc(2026, 12, 15, 12), reason: '$now');
         expect(isBookableWindow(w, now), isTrue, reason: '$now');
       }
     });
@@ -205,17 +220,17 @@ void main() {
     test('đêm: sau 3 giờ sáng thì sang tối cùng ngày', () {
       final w = defaultWindowFor(
         StayType.night,
-        DateTime(2026, 12, 15, 3, 0, 1),
+        DateTime.utc(2026, 12, 15, 3, 0, 1),
       );
-      expect(w.start, DateTime(2026, 12, 15, 22));
+      expect(w.start, DateTime.utc(2026, 12, 15, 22));
       expect(
         isBookableWindow(
           StayWindow(
             type: StayType.night,
-            start: DateTime(2026, 12, 15, 3, 30),
-            end: DateTime(2026, 12, 15, 12),
+            start: DateTime.utc(2026, 12, 15, 3, 30),
+            end: DateTime.utc(2026, 12, 15, 12),
           ),
-          DateTime(2026, 12, 15, 3, 10),
+          DateTime.utc(2026, 12, 15, 3, 10),
         ),
         isFalse,
       );

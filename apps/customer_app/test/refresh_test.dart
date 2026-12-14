@@ -15,12 +15,18 @@ class DeskRepository extends FakeBookingRepository {
   /// Quầy đã nhận khách: không phát tín hiệu [changes], như backend.
   bool checkedIn = false;
   bool cancelNotFound = false;
+
+  /// Đơn đã biến mất khỏi máy chủ.
+  final Set<String> removed = {};
   BookingRules? rules;
   StayWindow? searched;
 
   @override
   Future<List<Booking>> bookings() async {
-    final list = await super.bookings();
+    final list = [
+      for (final b in await super.bookings())
+        if (!removed.contains(b.id)) b,
+    ];
     if (!checkedIn) return list;
     return [for (final b in list) b.copyWith(stayStatus: StayStatus.checkedIn)];
   }
@@ -119,6 +125,30 @@ void main() {
     await tester.tap(find.text('Huỷ đơn').last);
     await settle(tester);
     expect(inStay, findsOneWidget);
+  });
+
+  testWidgets('đơn không còn trên máy chủ thì chi tiết ẩn nút huỷ', (
+    tester,
+  ) async {
+    final held = await repo.createHold(
+      hotel: hotel('h1'),
+      roomType: standard,
+      window: defaultWindowFor(StayType.hour, clock.now),
+    );
+    final booking = await repo.confirmHold(
+      holdId: held.id,
+      nickname: 'Mây Trắng',
+    );
+    await pumpApp(tester, clock, repo);
+    await tapText(tester, 'Đơn của tôi');
+    await tapText(tester, 'Mã đơn ${booking.code}');
+    repo.removed.add(booking.id);
+    repo.cancelNotFound = true;
+    await tapText(tester, 'Huỷ đơn');
+    await tester.tap(find.text('Huỷ đơn').last);
+    await settle(tester);
+    expect(find.widgetWithText(OutlinedButton, 'Huỷ đơn'), findsNothing);
+    expect(find.byKey(const Key('booking-gone-notice')), findsOneWidget);
   });
 
   testWidgets('đóng ô chọn giờ không chọn: danh sách theo khung giờ mới', (

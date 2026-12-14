@@ -27,6 +27,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   late Booking _booking = widget.booking;
   bool _cancelling = false;
 
+  /// Đơn không còn trên máy chủ: không cho huỷ nữa.
+  bool _gone = false;
+
   Future<void> _cancel() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -69,18 +72,27 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage(e))));
       // Máy chủ từ chối vì đơn đã đổi (quầy đã nhận khách...): hiện lại cho đúng.
-      if (e is BookingNotCancellableException ||
-          e is BookingNotFoundException) {
+      if (e is BookingNotCancellableException) {
         await _refresh(repo);
+      } else if (e is BookingNotFoundException) {
+        await _refresh(repo, missingMeansGone: true);
       }
     }
   }
 
-  Future<void> _refresh(BookingRepository repo) async {
+  Future<void> _refresh(
+    BookingRepository repo, {
+    bool missingMeansGone = false,
+  }) async {
     try {
       final list = await repo.bookings();
       final latest = list.where((b) => b.id == _booking.id).firstOrNull;
-      if (latest != null && mounted) setState(() => _booking = latest);
+      if (!mounted) return;
+      if (latest != null) {
+        setState(() => _booking = latest);
+      } else if (missingMeansGone) {
+        setState(() => _gone = true);
+      }
     } on BookingException {
       // Không tải được thì giữ thông tin đang có.
     }
@@ -237,7 +249,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               ),
             ),
           ),
-          if (b.canCancel(now)) ...[
+          if (_gone) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Đơn này không còn trên hệ thống nên không huỷ được nữa. '
+              'Hãy liên hệ khách sạn nếu cần hỗ trợ.',
+              key: const Key('booking-gone-notice'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.error),
+            ),
+          ] else if (b.canCancel(now)) ...[
             const SizedBox(height: 16),
             OutlinedButton(
               onPressed: _cancelling ? null : _cancel,

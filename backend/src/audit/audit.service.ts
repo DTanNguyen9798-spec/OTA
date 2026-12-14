@@ -23,7 +23,9 @@ export type AuditAction =
   | 'booking.checked_in'
   | 'booking.checked_out'
   | 'booking.extended'
-  | 'booking.no_show';
+  | 'booking.no_show'
+  | 'alert_contact.created'
+  | 'alert_contact.removed';
 
 export interface AuditEntry {
   hotelId: string;

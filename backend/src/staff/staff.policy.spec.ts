@@ -13,6 +13,8 @@ const TABLE = {
   viewPastGuestDocuments: ['owner', 'manager'],
   viewAuditLog: ['owner'],
   manageStaff: ['owner', 'manager'],
+  // Q5 chưa chốt, đang theo đề xuất trong docs/thiet-ke-nhan-don.md.
+  manageAlertContacts: ['owner', 'manager'],
 } as const;
 
 describe('StaffPolicy', () => {

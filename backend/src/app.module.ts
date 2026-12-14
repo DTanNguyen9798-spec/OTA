@@ -3,6 +3,7 @@ import { APP_PIPE } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { createObserveModule } from '@nestjs/observe';
+import { AlertModule } from './alert/alert.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { BookingModule } from './booking/booking.module.js';
@@ -32,6 +33,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     BookingModule,
     GuestModule,
     OutboxModule,
+    AlertModule,
   ],
   controllers: [AppController],
   providers: [

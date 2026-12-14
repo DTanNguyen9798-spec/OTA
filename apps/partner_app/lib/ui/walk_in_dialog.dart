@@ -12,7 +12,10 @@ Future<void> showWalkInDialog(
   Room room,
 ) => showDialog<void>(
   context: context,
-  builder: (_) => _WalkInDialog(store: store, room: room),
+  builder: (_) => ListenableBuilder(
+    listenable: store,
+    builder: (_, _) => _WalkInDialog(store: store, room: room),
+  ),
 );
 
 class _WalkInDialog extends StatefulWidget {
@@ -59,7 +62,7 @@ class _WalkInDialogState extends State<_WalkInDialog> {
                     final booking = store.bookingOf(next);
                     final navigator = Navigator.of(context);
                     navigator.pop();
-                    showBookingDetail(navigator.context, store, booking);
+                    showBookingDetail(navigator.context, store, booking.id);
                   },
                   child: Text(
                     'Phòng có khách lúc '
@@ -97,7 +100,7 @@ class _WalkInDialogState extends State<_WalkInDialog> {
               TextField(
                 key: const ValueKey('nickname'),
                 controller: _nickname,
-                maxLength: 30,
+                maxLength: 50,
                 decoration: const InputDecoration(
                   labelText: 'Biệt danh (không bắt buộc)',
                   helperText: 'Không ghi họ tên, số điện thoại',
@@ -115,18 +118,23 @@ class _WalkInDialogState extends State<_WalkInDialog> {
         ),
         FilledButton(
           key: const ValueKey('walk-in'),
-          onPressed: () {
-            final ok = runDeskAction(
-              context,
-              () => store.walkIn(
-                room,
-                stayType: _type,
-                hours: _hours,
-                nickname: _nickname.text,
-              ),
-            );
-            if (ok) Navigator.pop(context);
-          },
+          onPressed: store.busy
+              ? null
+              : () async {
+                  final navigator = Navigator.of(context);
+                  final route = ModalRoute.of(context)!;
+                  final ok = await runDeskAction(
+                    context,
+                    () => store.walkIn(
+                      room,
+                      stayType: _type,
+                      hours: _hours,
+                      nickname: _nickname.text,
+                    ),
+                  );
+                  // Chỉ đóng đúng hộp thoại này, nếu nó còn mở.
+                  if (ok && route.isActive) navigator.removeRoute(route);
+                },
           child: const Text('Nhận phòng'),
         ),
       ],

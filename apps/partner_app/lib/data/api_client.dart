@@ -1,0 +1,121 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+/// Lỗi gọi API. [message] hiển thị thẳng cho lễ tân.
+class ApiException implements Exception {
+  const ApiException(this.message, {this.statusCode, this.errorCode});
+
+  final String message;
+
+  /// `null` khi không tới được máy chủ, lúc đó không biết thao tác đã chạy chưa.
+  final int? statusCode;
+  final String? errorCode;
+
+  bool get isNetwork => statusCode == null;
+
+  @override
+  String toString() => 'ApiException($statusCode)';
+}
+
+/// HTTP + JSON tới backend. Không ghi log: body và header chứa token, mật khẩu.
+class ApiClient {
+  ApiClient(
+    this.baseUrl, {
+    http.Client? client,
+    this.timeout = const Duration(seconds: 10),
+  }) : _http = client ?? http.Client();
+
+  final Uri baseUrl;
+  final Duration timeout;
+  final http.Client _http;
+
+  String? token;
+
+  /// Token đang dùng bị máy chủ từ chối.
+  void Function()? onUnauthorized;
+  void Function()? onPasswordChangeRequired;
+
+  Future<Object?> get(String path, [Map<String, String>? query]) =>
+      _send('GET', path, query: query);
+
+  Future<Object?> post(String path, [Map<String, Object?>? body]) =>
+      _send('POST', path, body: body);
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+  }) async {
+    var url = baseUrl.resolve(path);
+    if (query != null) url = url.replace(queryParameters: query);
+    final sentToken = token;
+    final request = http.Request(method, url);
+    request.headers['accept'] = 'application/json';
+    if (sentToken != null) {
+      request.headers['authorization'] = 'Bearer $sentToken';
+    }
+    if (body != null) {
+      request.headers['content-type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+
+    final int status;
+    final Object? data;
+    try {
+      final response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(timeout);
+      status = response.statusCode;
+      data = _decode(response);
+    } on Exception {
+      throw const ApiException(
+        'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+      );
+    }
+    if (status >= 200 && status < 300) return data;
+
+    final fields = data is Map<String, Object?> ? data : const {};
+    final errorCode = fields['errorCode'] as String?;
+    // Phản hồi muộn của phiên cũ không được đá phiên mới ra.
+    if (sentToken != null && sentToken == token) {
+      if (status == 401) onUnauthorized?.call();
+      if (errorCode == 'password_change_required') {
+        onPasswordChangeRequired?.call();
+      }
+    }
+    throw ApiException(
+      _messageOf(status, fields['message']),
+      statusCode: status,
+      errorCode: errorCode,
+    );
+  }
+
+  static Object? _decode(http.Response response) {
+    if (response.bodyBytes.isEmpty) return null;
+    try {
+      // `response.body` đoán latin1 khi thiếu charset, hỏng tiếng Việt.
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      // Trang lỗi HTML của proxy. Thành công mà không đọc được thì là sai địa chỉ.
+      if (response.statusCode >= 200 && response.statusCode < 300) rethrow;
+      return null;
+    }
+  }
+
+  static String _messageOf(int status, Object? message) {
+    if (status == 429) return 'Thử quá nhiều lần, đợi một lúc rồi thử lại.';
+    if (status >= 500) return 'Máy chủ đang lỗi, thử lại sau ít phút.';
+    if (status == 403 && message == 'Forbidden resource') {
+      return 'Tài khoản không có quyền làm việc này.';
+    }
+    return switch (message) {
+      final String text => text,
+      final List<Object?> list when list.isNotEmpty => list.join('\n'),
+      _ => 'Máy chủ từ chối yêu cầu (mã $status).',
+    };
+  }
+}

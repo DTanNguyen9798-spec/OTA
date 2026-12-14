@@ -3,16 +3,27 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
-import '../data/demo_data.dart';
 import '../data/front_desk_store.dart';
+import '../data/session.dart';
+import 'booking_detail.dart';
 import 'booking_list.dart';
+import 'format.dart';
 import 'new_booking_banner.dart';
 import 'room_board.dart';
 
+/// Nhịp tự tải lại khi chưa có WebSocket.
+const refreshEvery = Duration(seconds: 20);
+
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.store, this.ring = playAlarm});
+  const HomeShell({
+    super.key,
+    required this.store,
+    required this.auth,
+    this.ring = playAlarm,
+  });
 
   final FrontDeskStore store;
+  final AuthController auth;
   final void Function() ring;
 
   @override
@@ -24,10 +35,14 @@ class _HomeShellState extends State<HomeShell> {
   late final Timer _ticker;
   int _pendingSeconds = 0;
   int _lastPending = 0;
+  int _ticks = 0;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    // Mở lại app sau khi khoá màn hình: không chờ tới nhịp sau.
+    _lifecycle = AppLifecycleListener(onResume: widget.store.refresh);
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // Chuông kêu lại mỗi 3 giây tới khi mọi đơn được nhận.
@@ -36,6 +51,7 @@ class _HomeShellState extends State<HomeShell> {
       if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
       _lastPending = pending;
       if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
+      if (++_ticks % refreshEvery.inSeconds == 0) widget.store.refresh();
       setState(() {});
     });
   }
@@ -43,10 +59,45 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _ticker.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
   void _select(int index) => setState(() => _tab = index);
+
+  Future<void> _logout() async {
+    final ok = await confirmAction(
+      context,
+      title: 'Đăng xuất?',
+      body: 'Ca sau đăng nhập bằng mã của mình.',
+      action: 'Đăng xuất',
+    );
+    if (ok) await widget.auth.logout();
+  }
+
+  Widget _content(FrontDeskStore store, {required Widget child}) {
+    if (store.loadedAt != null) return child;
+    final error = store.loadError;
+    if (error == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            Text(error, textAlign: TextAlign.center),
+            FilledButton(
+              onPressed: store.refresh,
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,15 +106,22 @@ class _HomeShellState extends State<HomeShell> {
 
     final scaffold = Scaffold(
       appBar: AppBar(
-        title: const Text('Lễ tân'),
+        title: Text(
+          'Lễ tân · ${widget.auth.staff?.displayName ?? ''}',
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
-          TextButton.icon(
-            key: const ValueKey('demo-booking'),
-            onPressed: () => store.receive(demoIncomingBooking(store)),
-            icon: const Icon(Icons.add_alert_outlined),
-            label: const Text('Tạo đơn giả'),
+          IconButton(
+            tooltip: 'Tải lại',
+            onPressed: store.refresh,
+            icon: const Icon(Icons.refresh),
           ),
-          const SizedBox(width: 8),
+          IconButton(
+            key: const ValueKey('logout'),
+            tooltip: 'Đăng xuất',
+            onPressed: _logout,
+            icon: const Icon(Icons.logout),
+          ),
         ],
       ),
       body: ListenableBuilder(
@@ -74,6 +132,19 @@ class _HomeShellState extends State<HomeShell> {
               const ListTile(
                 leading: Icon(Icons.notifications_off),
                 title: Text('Chuông đang tắt. Chạm vào màn hình để bật.'),
+              ),
+            if (store.busy) const LinearProgressIndicator(),
+            if (store.loadedAt != null && store.loadError != null)
+              ListTile(
+                leading: const Icon(Icons.cloud_off),
+                title: Text(
+                  'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
+                ),
+                subtitle: Text(store.loadError!),
+                trailing: TextButton(
+                  onPressed: store.refresh,
+                  child: const Text('Thử lại'),
+                ),
               ),
             NewBookingBanner(store: store),
             Expanded(
@@ -97,12 +168,15 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   Expanded(
                     // Giữ nguyên ô tìm và bộ lọc khi đổi tab.
-                    child: IndexedStack(
-                      index: _tab,
-                      children: [
-                        RoomBoard(store: store),
-                        BookingList(store: store),
-                      ],
+                    child: _content(
+                      store,
+                      child: IndexedStack(
+                        index: _tab,
+                        children: [
+                          RoomBoard(store: store),
+                          BookingList(store: store),
+                        ],
+                      ),
                     ),
                   ),
                 ],

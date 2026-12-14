@@ -1,34 +1,140 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'alarm/alarm.dart';
-import 'data/demo_data.dart';
+import 'config.dart';
+import 'data/api_client.dart';
+import 'data/front_desk_api.dart';
 import 'data/front_desk_store.dart';
+import 'data/session.dart';
 import 'ui/home_shell.dart';
+import 'ui/login_screen.dart';
+import 'ui/password_screen.dart';
 import 'ui/theme.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  final baseUrl = resolveApiBaseUrl(
+    apiBaseUrlSetting,
+    web: kIsWeb,
+    release: kReleaseMode,
+    page: Uri.base,
+  );
+  if (baseUrl == null) {
+    runApp(const MissingConfigApp());
+    return;
+  }
+  final client = ApiClient(baseUrl);
+  final auth = AuthController(api: client, storage: SecureSessionStorage());
+  unawaited(auth.restore());
   runApp(
     PartnerApp(
-      store: FrontDeskStore(
-        rooms: demoRooms,
-        bookings: demoBookings(DateTime.now()),
+      auth: auth,
+      createDesk: () => FrontDeskStore(HttpFrontDeskApi(client)),
+    ),
+  );
+}
+
+class MissingConfigApp extends StatelessWidget {
+  const MissingConfigApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Lễ tân',
+    theme: buildTheme(Brightness.light),
+    home: const Scaffold(
+      body: Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Chưa cấu hình địa chỉ máy chủ.\n'
+            'Build lại với --dart-define=API_BASE_URL=https://...',
+            textAlign: TextAlign.center,
+          ),
+        ),
       ),
     ),
   );
 }
 
-class PartnerApp extends StatelessWidget {
-  const PartnerApp({super.key, required this.store, this.ring = playAlarm});
+class PartnerApp extends StatefulWidget {
+  const PartnerApp({
+    super.key,
+    required this.auth,
+    required this.createDesk,
+    this.ring = playAlarm,
+  });
 
-  final FrontDeskStore store;
+  final AuthController auth;
+
+  /// Mỗi phiên đăng nhập một kho dữ liệu riêng, đăng xuất là bỏ.
+  final FrontDeskStore Function() createDesk;
   final void Function() ring;
+
+  @override
+  State<PartnerApp> createState() => _PartnerAppState();
+}
+
+class _PartnerAppState extends State<PartnerApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  FrontDeskStore? _desk;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.auth.addListener(_onAuthChanged);
+    _syncDesk();
+  }
+
+  @override
+  void dispose() {
+    widget.auth.removeListener(_onAuthChanged);
+    _desk?.dispose();
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    // Hộp thoại đang mở của phiên cũ không được nằm lại trên màn đăng nhập.
+    if (widget.auth.status != AuthStatus.signedIn) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+    }
+    setState(_syncDesk);
+  }
+
+  void _syncDesk() {
+    final signedIn = widget.auth.status == AuthStatus.signedIn;
+    if (signedIn && _desk == null) {
+      _desk = widget.createDesk();
+      unawaited(_desk!.refresh());
+    } else if (!signedIn && _desk != null) {
+      final old = _desk!;
+      _desk = null;
+      // Bỏ sau khi màn hình cũ đã gỡ khỏi cây.
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Lễ tân',
+    navigatorKey: _navigator,
     debugShowCheckedModeBanner: false,
     theme: buildTheme(Brightness.light),
     darkTheme: buildTheme(Brightness.dark),
-    home: HomeShell(store: store, ring: ring),
+    home: switch (widget.auth.status) {
+      AuthStatus.starting => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      ),
+      AuthStatus.unreachable => UnreachableScreen(auth: widget.auth),
+      AuthStatus.signedOut => LoginScreen(auth: widget.auth),
+      AuthStatus.passwordChange => PasswordScreen(auth: widget.auth),
+      AuthStatus.signedIn => HomeShell(
+        store: _desk!,
+        auth: widget.auth,
+        ring: widget.ring,
+      ),
+    },
   );
 }

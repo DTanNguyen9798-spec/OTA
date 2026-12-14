@@ -1,0 +1,122 @@
+import 'api_client.dart';
+import 'models.dart';
+
+/// Những gì quầy lễ tân cần từ máy chủ. Lỗi ném [ApiException].
+abstract interface class FrontDeskApi {
+  Future<List<Room>> rooms();
+
+  /// Booking chạm khoảng [from, to), cộng mọi booking hết giờ mà chưa chốt.
+  Future<List<Booking>> bookings(DateTime from, DateTime to);
+
+  Future<void> walkIn({
+    required String roomId,
+    required StayType stayType,
+    required DateTime endsAt,
+    String? nickname,
+  });
+  Future<void> confirm(String bookingId, {String? externalCode});
+  Future<void> cancel(String bookingId);
+  Future<void> assign(String stayId, String roomId);
+  Future<void> checkIn(String stayId, String roomId);
+  Future<void> checkOut(String stayId);
+  Future<void> move(String stayId, String roomId);
+  Future<void> extend(String stayId, DateTime endsAt);
+  Future<void> markNoShow(String stayId);
+}
+
+class HttpFrontDeskApi implements FrontDeskApi {
+  HttpFrontDeskApi(this.client);
+
+  final ApiClient client;
+
+  static const _pageSize = 200;
+
+  /// Chặn vòng lặp vô tận; 2000 đơn là quá xa nhu cầu một quầy.
+  static const _maxPages = 10;
+
+  /// Máy chủ đòi giờ kèm múi giờ.
+  static String _instant(DateTime t) => t.toUtc().toIso8601String();
+
+  static List<Map<String, Object?>> _list(Object? data) =>
+      (data as List<Object?>).cast<Map<String, Object?>>();
+
+  @override
+  Future<List<Room>> rooms() async =>
+      _list(await client.get('rooms')).map(Room.fromJson).toList();
+
+  @override
+  Future<List<Booking>> bookings(DateTime from, DateTime to) async {
+    final pages = await Future.wait([
+      _allPages({'from': _instant(from), 'to': _instant(to)}),
+      // Khách quên trả phòng hay không đến từ hôm trước vẫn phải thấy để chốt.
+      _allPages({'unsettled': 'true'}),
+    ]);
+    final byId = {
+      for (final booking in pages.expand((p) => p)) booking.id: booking,
+    };
+    return byId.values.toList();
+  }
+
+  Future<List<Booking>> _allPages(Map<String, String> filter) async {
+    final all = <Booking>[];
+    for (var page = 0; page < _maxPages; page++) {
+      final rows = _list(
+        await client.get('bookings', {
+          ...filter,
+          'limit': '$_pageSize',
+          if (all.isNotEmpty) 'after': all.last.id,
+        }),
+      );
+      all.addAll(rows.map(Booking.fromJson));
+      if (rows.length < _pageSize) break;
+    }
+    return all;
+  }
+
+  @override
+  Future<void> walkIn({
+    required String roomId,
+    required StayType stayType,
+    required DateTime endsAt,
+    String? nickname,
+  }) => client.post('bookings/walk-in', {
+    'roomId': roomId,
+    'stayType': stayType.wire,
+    'endsAt': _instant(endsAt),
+    'guestNickname': ?nickname,
+  });
+
+  @override
+  Future<void> confirm(String bookingId, {String? externalCode}) => client.post(
+    'bookings/$bookingId/confirm',
+    {'externalCode': ?externalCode},
+  );
+
+  @override
+  Future<void> cancel(String bookingId) =>
+      client.post('bookings/$bookingId/cancel');
+
+  @override
+  Future<void> assign(String stayId, String roomId) =>
+      client.post('booking-rooms/$stayId/assign', {'roomId': roomId});
+
+  @override
+  Future<void> checkIn(String stayId, String roomId) =>
+      client.post('booking-rooms/$stayId/check-in', {'roomId': roomId});
+
+  @override
+  Future<void> checkOut(String stayId) =>
+      client.post('booking-rooms/$stayId/check-out');
+
+  @override
+  Future<void> move(String stayId, String roomId) =>
+      client.post('booking-rooms/$stayId/move', {'roomId': roomId});
+
+  @override
+  Future<void> extend(String stayId, DateTime endsAt) =>
+      client.post('booking-rooms/$stayId/extend', {'endsAt': _instant(endsAt)});
+
+  @override
+  Future<void> markNoShow(String stayId) =>
+      client.post('booking-rooms/$stayId/no-show');
+}

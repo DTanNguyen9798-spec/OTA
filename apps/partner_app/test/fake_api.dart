@@ -1,0 +1,176 @@
+/// DỮ LIỆU GIẢ cho test.
+library;
+
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_api.dart';
+import 'package:partner_app/data/models.dart';
+import 'package:partner_app/data/session.dart';
+
+const standard = RoomType('STANDARD');
+const deluxe = RoomType('DELUXE');
+
+const r101 = Room(id: 'r101', code: '101', type: deluxe);
+const r102 = Room(id: 'r102', code: '102', type: standard);
+const r202 = Room(id: 'r202', code: '202', type: standard);
+
+Stay stay(
+  String id,
+  DateTime startsAt,
+  DateTime endsAt, {
+  Room? room,
+  StayStatus status = StayStatus.reserved,
+}) => Stay(
+  id: id,
+  type: standard,
+  stayType: StayType.hour,
+  startsAt: startsAt,
+  endsAt: endsAt,
+  roomId: room?.id,
+  roomCode: room?.code,
+  status: status,
+  checkedInAt: status == StayStatus.checkedIn ? startsAt : null,
+  checkedOutAt: status == StayStatus.checkedOut ? endsAt : null,
+);
+
+Booking booking(
+  String id,
+  List<Stay> stays, {
+  BookingStatus status = BookingStatus.confirmed,
+  String? nickname,
+}) => Booking(
+  id: id,
+  code: 'MA-$id',
+  channel: 'Zalo',
+  createdAt: stays.first.startsAt,
+  stays: stays,
+  status: status,
+  nickname: nickname,
+);
+
+class FakeApi implements FrontDeskApi {
+  FakeApi({List<Room>? rooms, List<Booking>? bookings})
+    : roomList = rooms ?? [r101, r102, r202],
+      bookingList = bookings ?? [];
+
+  final List<Room> roomList;
+  final List<Booking> bookingList;
+  final calls = <String>[];
+
+  /// Đặt khác `null` để các lần gọi sau đó hỏng.
+  ApiException? loadFailure;
+  ApiException? actionFailure;
+
+  @override
+  Future<List<Room>> rooms() async {
+    if (loadFailure case final failure?) throw failure;
+    return [...roomList];
+  }
+
+  @override
+  Future<List<Booking>> bookings(DateTime from, DateTime to) async {
+    if (loadFailure case final failure?) throw failure;
+    return [...bookingList];
+  }
+
+  Future<void> _record(String call, [void Function()? apply]) async {
+    calls.add(call);
+    if (actionFailure case final failure?) throw failure;
+    apply?.call();
+  }
+
+  void _setStay(String stayId, StayStatus status, [String? roomId]) {
+    for (var i = 0; i < bookingList.length; i++) {
+      final b = bookingList[i];
+      bookingList[i] = booking(
+        b.id,
+        [
+          for (final s in b.stays)
+            s.id != stayId
+                ? s
+                : stay(
+                    s.id,
+                    s.startsAt,
+                    s.endsAt,
+                    status: status,
+                    room: roomList
+                        .where((r) => r.id == (roomId ?? s.roomId))
+                        .firstOrNull,
+                  ),
+        ],
+        status: b.status,
+        nickname: b.nickname,
+      );
+    }
+  }
+
+  @override
+  Future<void> walkIn({
+    required String roomId,
+    required StayType stayType,
+    required DateTime endsAt,
+    String? nickname,
+  }) => _record('walkIn $roomId ${stayType.wire} $nickname', () {
+    bookingList.add(
+      booking('new', [
+        stay(
+          'new-1',
+          endsAt.subtract(const Duration(hours: 2)),
+          endsAt,
+          room: roomList.firstWhere((r) => r.id == roomId),
+          status: StayStatus.checkedIn,
+        ),
+      ], nickname: nickname),
+    );
+  });
+
+  @override
+  Future<void> confirm(String bookingId, {String? externalCode}) =>
+      _record('confirm $bookingId $externalCode');
+
+  @override
+  Future<void> cancel(String bookingId) => _record('cancel $bookingId');
+
+  @override
+  Future<void> assign(String stayId, String roomId) => _record(
+    'assign $stayId $roomId',
+    () => _setStay(stayId, StayStatus.reserved, roomId),
+  );
+
+  @override
+  Future<void> checkIn(String stayId, String roomId) => _record(
+    'checkIn $stayId $roomId',
+    () => _setStay(stayId, StayStatus.checkedIn, roomId),
+  );
+
+  @override
+  Future<void> checkOut(String stayId) => _record(
+    'checkOut $stayId',
+    () => _setStay(stayId, StayStatus.checkedOut),
+  );
+
+  @override
+  Future<void> move(String stayId, String roomId) =>
+      _record('move $stayId $roomId');
+
+  @override
+  Future<void> extend(String stayId, DateTime endsAt) =>
+      _record('extend $stayId ${endsAt.toIso8601String()}');
+
+  @override
+  Future<void> markNoShow(String stayId) => _record('noShow $stayId');
+}
+
+class MemoryStorage implements SessionStorage {
+  MemoryStorage([this.value]);
+
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async => this.value = value;
+
+  @override
+  Future<void> delete() async => value = null;
+}

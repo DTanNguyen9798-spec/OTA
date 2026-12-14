@@ -16,6 +16,7 @@ extension RoomStateStyle on RoomState {
     RoomState.awaiting => 'Chờ khách',
     RoomState.occupied => 'Đang ở',
     RoomState.overdue => 'Quá giờ',
+    RoomState.inactive => 'Ngừng dùng',
   };
 
   (Color background, Color foreground) colors(ColorScheme scheme) {
@@ -31,6 +32,10 @@ extension RoomStateStyle on RoomState {
             ? (scheme.primaryContainer, scheme.onPrimaryContainer)
             : (scheme.primary, scheme.onPrimary),
       RoomState.overdue => (scheme.error, scheme.onError),
+      RoomState.inactive => (
+        scheme.surfaceContainerHighest,
+        scheme.onSurfaceVariant,
+      ),
     };
   }
 }

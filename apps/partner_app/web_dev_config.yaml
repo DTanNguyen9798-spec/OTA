@@ -1,0 +1,6 @@
+# Chỉ dùng cho `flutter run` bản web: backend chưa bật CORS nên đi qua proxy.
+server:
+  proxy:
+    - target: "http://localhost:3000"
+      prefix: "/api/"
+      replace: "/"

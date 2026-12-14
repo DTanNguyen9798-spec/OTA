@@ -23,7 +23,7 @@ class NewBookingBanner extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final booking = pending.first;
     final stay = booking.stays.first;
-    final waited = store.now.difference(booking.receivedAt);
+    final waited = store.now.difference(booking.createdAt);
     final late = waited >= escalationAfter;
     final background = late ? scheme.error : scheme.tertiaryContainer;
     final foreground = late ? scheme.onError : scheme.onTertiaryContainer;
@@ -32,7 +32,7 @@ class NewBookingBanner extends StatelessWidget {
     return Material(
       color: background,
       child: InkWell(
-        onTap: () => showBookingDetail(context, store, booking),
+        onTap: () => showBookingDetail(context, store, booking.id),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(

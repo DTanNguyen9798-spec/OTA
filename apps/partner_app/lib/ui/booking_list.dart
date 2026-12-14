@@ -38,7 +38,7 @@ class _BookingListState extends State<BookingList> {
 
   bool _matches(Booking booking, String query) =>
       booking.code.toLowerCase().contains(query) ||
-      booking.checkInCode.contains(query) ||
+      (booking.externalCode?.toLowerCase().contains(query) ?? false) ||
       booking.guestLabel.toLowerCase().contains(query);
 
   @override
@@ -65,7 +65,7 @@ class _BookingListState extends State<BookingList> {
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'Mã đơn, mã check-in hoặc biệt danh',
+              hintText: 'Mã đơn hoặc biệt danh',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -125,23 +125,27 @@ class _BookingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final first = booking.stays.first;
     return ListTile(
-      onTap: () => showBookingDetail(context, store, booking),
+      onTap: () => showBookingDetail(context, store, booking.id),
       title: Text('${booking.guestLabel} · ${booking.code}'),
       subtitle: Text(
         '${formatRange(first.startsAt, first.endsAt, store.now)}\n'
         '${describeRooms(booking)}',
       ),
       isThreeLine: true,
-      trailing: booking.isNew
-          ? const Text('Đơn mới')
-          : const Icon(Icons.chevron_right),
+      trailing: switch (booking.status) {
+        _ when store.isNew(booking) => const Text('Đơn mới'),
+        BookingStatus.held => const Text('Chờ xác nhận'),
+        BookingStatus.cancelled => const Text('Đã huỷ'),
+        BookingStatus.expired => const Text('Hết hạn'),
+        BookingStatus.confirmed => const Icon(Icons.chevron_right),
+      },
     );
   }
 }
 
 /// "2 Standard, 1 Deluxe".
 String describeTypes(Booking booking) => [
-  for (final type in RoomType.values)
+  for (final type in {for (final s in booking.stays) s.type})
     if (booking.stays.where((s) => s.type == type).length case final n
         when n > 0)
       '$n ${type.label}',

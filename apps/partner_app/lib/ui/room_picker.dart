@@ -38,7 +38,7 @@ class _RoomPickerState extends State<RoomPicker> {
 
   /// Phòng đã xếp từ trước, nếu giờ vẫn vào được. Không tự chọn hộ phòng khác.
   late final Room? _assigned = _rooms
-      .where((r) => r.code == widget.stay.roomCode)
+      .where((r) => r.id == widget.stay.roomId)
       .firstOrNull;
   late Room? _selected = _assigned;
 

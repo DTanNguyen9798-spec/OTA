@@ -7,6 +7,9 @@ import 'home_screen.dart';
 class ShellScreen extends StatelessWidget {
   const ShellScreen({super.key});
 
+  /// Vị trí tab "Đơn của tôi".
+  static const bookingsTab = 1;
+
   @override
   Widget build(BuildContext context) {
     final tab = AppScope.of(context).tabIndex;

@@ -7,6 +7,7 @@ import '../ui/app_scope.dart';
 import '../ui/format.dart';
 import '../ui/widgets.dart';
 import 'booking_detail_screen.dart';
+import 'shell_screen.dart';
 
 /// Màn 5a: Đơn của tôi, chia sắp tới / đã xong / đã huỷ.
 class BookingsScreen extends StatefulWidget {
@@ -16,34 +17,58 @@ class BookingsScreen extends StatefulWidget {
   State<BookingsScreen> createState() => _BookingsScreenState();
 }
 
-class _BookingsScreenState extends State<BookingsScreen> {
+class _BookingsScreenState extends State<BookingsScreen>
+    with WidgetsBindingObserver {
   BookingBucket _bucket = BookingBucket.upcoming;
   List<Booking>? _bookings;
   Object? _error;
   StreamSubscription<void>? _sub;
+  ValueNotifier<int>? _tab;
   bool _started = false;
+
+  /// Chỉ nhận kết quả của lần tải mới nhất.
+  int _loads = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  // Quầy đổi trạng thái đơn mà app không được báo: tải lại khi khách mở lại
+  // tab này hoặc đưa app trở lại.
+  void _onTab() {
+    if (_tab?.value == ShellScreen.bookingsTab) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    final repo = AppScope.of(context).repository;
-    _sub = repo.changes.listen((_) => _load());
+    final services = AppScope.of(context);
+    _sub = services.repository.changes.listen((_) => _load());
+    _tab = services.tabIndex..addListener(_onTab);
     _load();
   }
 
   Future<void> _load() async {
+    final load = ++_loads;
     try {
       final list = await AppScope.of(context).repository.bookings();
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _bookings = list;
         _error = null;
       });
     } catch (e) {
       // Đã có danh sách cũ thì vẫn hiện: khách cần mã đơn khi mạng chập chờn.
-      if (mounted) setState(() => _error = e);
+      if (mounted && load == _loads) setState(() => _error = e);
     }
   }
 
@@ -55,6 +80,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _tab?.removeListener(_onTab);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

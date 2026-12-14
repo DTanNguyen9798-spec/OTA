@@ -303,7 +303,7 @@ void main() {
   testWidgets('lúc 23:10 chọn Qua đêm là đêm nay, không nhảy sang đêm mai', (
     tester,
   ) async {
-    final clock = FakeClock(DateTime(2026, 12, 14, 23, 10));
+    final clock = FakeClock(DateTime.utc(2026, 12, 14, 23, 10));
     await pumpApp(tester, clock, makeRepo(clock));
     await tapText(tester, 'Qua đêm');
     expect(find.text('Hôm nay · 23:30 → 12:00 hôm sau'), findsOneWidget);
@@ -312,7 +312,7 @@ void main() {
   testWidgets('lúc 1 giờ sáng: vào ngay đêm nay hoặc chọn tối cùng ngày', (
     tester,
   ) async {
-    final clock = FakeClock(DateTime(2026, 12, 15, 1, 10));
+    final clock = FakeClock(DateTime.utc(2026, 12, 15, 1, 10));
     await pumpApp(tester, clock, makeRepo(clock));
     await tapText(tester, 'Qua đêm');
     expect(find.text('Hôm nay · 01:30 → 12:00'), findsOneWidget);

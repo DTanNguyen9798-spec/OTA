@@ -108,18 +108,21 @@ void main() {
 
   test('giờ theo khách sạn +07:00, không theo múi giờ của máy', () {
     expect(
-      hotelIso(DateTime(2026, 12, 14, 20, 30)),
+      hotelIso(DateTime.utc(2026, 12, 14, 20, 30)),
       '2026-12-14T20:30:00+07:00',
     );
     // 17:00 UTC là 00:00 hôm sau ở khách sạn, máy ở múi giờ nào cũng vậy.
-    expect(toHotelTime(DateTime.utc(2026, 12, 14, 17)), DateTime(2026, 12, 15));
+    expect(
+      toHotelTime(DateTime.utc(2026, 12, 14, 17)),
+      DateTime.utc(2026, 12, 15),
+    );
     expect(
       parseHotelTime('2026-12-14T13:30:00.000Z'),
-      DateTime(2026, 12, 14, 20, 30),
+      DateTime.utc(2026, 12, 14, 20, 30),
     );
     expect(
       parseHotelTime('2026-12-14T22:30:00+09:00'),
-      DateTime(2026, 12, 14, 20, 30),
+      DateTime.utc(2026, 12, 14, 20, 30),
     );
   });
 
@@ -246,9 +249,9 @@ void main() {
       'holdId': 'hold-1',
       'expiresAt': serverNow
           .add(const Duration(minutes: 9, seconds: 30))
-          .toUtc()
+          .subtract(hotelUtcOffset)
           .toIso8601String(),
-      'serverTime': serverNow.toUtc().toIso8601String(),
+      'serverTime': serverNow.subtract(hotelUtcOffset).toIso8601String(),
       'priceVnd': null,
     });
     final h = await repo.createHold(
@@ -318,8 +321,8 @@ void main() {
       expect(b.areaName, isNull);
       expect(b.price, isNull);
       expect(b.window.type, StayType.hour);
-      expect(b.window.start, DateTime(2026, 12, 14, 20, 30));
-      expect(b.window.end, DateTime(2026, 12, 14, 22, 30));
+      expect(b.window.start, DateTime.utc(2026, 12, 14, 20, 30));
+      expect(b.window.end, DateTime.utc(2026, 12, 14, 22, 30));
 
       // Đã thành đơn thì càng không nhả.
       await repo.releaseHold('hold-1');
@@ -357,7 +360,7 @@ void main() {
     final list = await repo.bookings();
     expect(server.last.headers[ApiClient.deviceKeyHeader], deviceKey);
     // Sau giờ ra của đơn mẫu.
-    final now = DateTime(2026, 12, 14, 23);
+    final now = DateTime.utc(2026, 12, 14, 23);
 
     final [inStay, noShow, out, cancelled] = list;
     expect(inStay.isInProgress(now), isTrue);
@@ -373,7 +376,7 @@ void main() {
       server.reply = (_) async => json([bookingJson()]);
       return repo.bookings();
     }()).single;
-    final duringWindow = DateTime(2026, 12, 14, 21);
+    final duringWindow = DateTime.utc(2026, 12, 14, 21);
     expect(reserved.canCancel(duringWindow), isTrue);
     expect(reserved.isInProgress(duringWindow), isFalse);
   });

@@ -289,12 +289,12 @@ class FakeBookingRepository implements BookingRepository {
   void _seed() {
     final today = dateOnly(clock());
     final past = hourlyWindow(
-      date: DateTime(today.year, today.month, today.day - 2),
+      date: DateTime.utc(today.year, today.month, today.day - 2),
       startMinute: 20 * 60,
       hours: 2,
     );
     final cancelledWindow = nightWindow(
-      DateTime(today.year, today.month, today.day + 1),
+      DateTime.utc(today.year, today.month, today.day + 1),
     );
     final s = sampleHotels[2];
     _bookings.addAll([

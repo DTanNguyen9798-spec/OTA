@@ -69,7 +69,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage(e))));
       // Máy chủ từ chối vì đơn đã đổi (quầy đã nhận khách...): hiện lại cho đúng.
-      if (e is BookingNotCancellableException) await _refresh(repo);
+      if (e is BookingNotCancellableException ||
+          e is BookingNotFoundException) {
+        await _refresh(repo);
+      }
     }
   }
 

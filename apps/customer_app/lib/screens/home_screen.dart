@@ -141,7 +141,12 @@ class _HomeScreenState extends State<HomeScreen> {
       // Giữ quy tắc đang có.
     }
     if (!mounted) return;
-    _freshenWindow();
+    // Khung giờ đổi thì danh sách đổi theo ngay, kể cả khi khách đóng ô chọn.
+    final old = _window;
+    setState(() {
+      _freshenWindow();
+      if (_window != old) _reload();
+    });
     final now = services.clock();
     final w = await showStayPicker(
       context,

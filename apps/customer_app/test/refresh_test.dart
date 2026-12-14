@@ -14,6 +14,7 @@ class DeskRepository extends FakeBookingRepository {
 
   /// Quầy đã nhận khách: không phát tín hiệu [changes], như backend.
   bool checkedIn = false;
+  bool cancelNotFound = false;
   BookingRules? rules;
   StayWindow? searched;
 
@@ -26,6 +27,7 @@ class DeskRepository extends FakeBookingRepository {
 
   @override
   Future<Booking> cancelBooking(String bookingId) async {
+    if (cancelNotFound) throw const BookingNotFoundException();
     if (checkedIn) throw const BookingNotCancellableException();
     return super.cancelBooking(bookingId);
   }
@@ -96,6 +98,39 @@ void main() {
     await settle(tester);
     expect(inStay, findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Huỷ đơn'), findsNothing);
+  });
+
+  testWidgets('huỷ báo không tìm thấy đơn thì cũng tải lại', (tester) async {
+    final held = await repo.createHold(
+      hotel: hotel('h1'),
+      roomType: standard,
+      window: defaultWindowFor(StayType.hour, clock.now),
+    );
+    final booking = await repo.confirmHold(
+      holdId: held.id,
+      nickname: 'Mây Trắng',
+    );
+    await pumpApp(tester, clock, repo);
+    await tapText(tester, 'Đơn của tôi');
+    await tapText(tester, 'Mã đơn ${booking.code}');
+    repo.checkedIn = true;
+    repo.cancelNotFound = true;
+    await tapText(tester, 'Huỷ đơn');
+    await tester.tap(find.text('Huỷ đơn').last);
+    await settle(tester);
+    expect(inStay, findsOneWidget);
+  });
+
+  testWidgets('đóng ô chọn giờ không chọn: danh sách theo khung giờ mới', (
+    tester,
+  ) async {
+    await pumpApp(tester, clock, repo);
+    clock.advance(const Duration(hours: 3));
+    await tapText(tester, 'Khung giờ');
+    await tester.tapAt(const Offset(10, 10));
+    await settle(tester);
+    expect(find.text('Áp dụng'), findsNothing);
+    expect(repo.searched!.start.isBefore(clock.now), isFalse);
   });
 
   testWidgets('để app mở qua giờ vào thì tìm lại bằng khung giờ mới', (

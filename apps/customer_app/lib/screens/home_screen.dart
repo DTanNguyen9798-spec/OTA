@@ -33,7 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_started) return;
     _started = true;
     final s = AppScope.of(context);
-    _window = defaultWindowFor(StayType.hourly, s.clock());
+    _window = defaultWindowFor(StayType.hour, s.clock());
     _loadAreas();
   }
 
@@ -350,7 +350,10 @@ class _HotelCard extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${listing.hotel.areaName} · cách ${formatDistance(listing.distanceKm)}',
+                            formatPlace(
+                              listing.hotel.areaName,
+                              listing.distanceKm,
+                            ),
                             style: TextStyle(color: c.onSurfaceVariant),
                           ),
                         ],

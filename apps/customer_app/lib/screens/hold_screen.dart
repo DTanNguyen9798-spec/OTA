@@ -230,7 +230,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 8),
                   InfoRow('Khu vực', hold.areaName),
-                  InfoRow('Hạng phòng', hold.tier.label),
+                  InfoRow('Hạng phòng', hold.roomType.name),
                   InfoRow('Khung giờ', formatWindow(hold.window, now)),
                   const SizedBox(height: 6),
                   SamplePrice(

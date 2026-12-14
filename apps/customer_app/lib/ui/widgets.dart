@@ -89,15 +89,30 @@ class SamplePrice extends StatelessWidget {
     this.large = false,
   });
 
-  final int price;
+  /// null: khách sạn chưa có bảng giá. Hiện chữ trung tính, không đoán giá.
+  final int? price;
   final String? prefix;
   final String? suffix;
   final bool large;
+
+  /// Chữ hiện khi chưa có giá.
+  static const noPriceText = 'Chưa có giá';
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final c = t.colorScheme;
+    final price = this.price;
+    if (price == null) {
+      return Text(
+        noPriceText,
+        style: TextStyle(
+          color: c.onSurfaceVariant,
+          fontSize: large ? 16 : 14,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
     return Text.rich(
       TextSpan(
         children: [
@@ -346,3 +361,8 @@ class ErrorState extends StatelessWidget {
     );
   }
 }
+
+/// Khách không có tài khoản: đơn gắn với mã ẩn danh của máy (device_key.dart).
+const deviceOnlyNotice =
+    'Đơn gắn với máy này, không có tài khoản. Đổi máy hoặc xoá app là mất '
+    '"Đơn của tôi", hãy ghi lại mã đơn và mã check-in.';

@@ -28,7 +28,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
   late StayWindow _window = widget.window;
   late Future<List<RoomOffer>> _offers;
   bool _started = false;
-  RoomTier? _busy;
+  RoomType? _busy;
 
   Hotel get _hotel => widget.listing.hotel;
 
@@ -69,11 +69,11 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
 
   Future<void> _hold(RoomOffer offer) async {
     final s = AppScope.of(context);
-    setState(() => _busy = offer.tier);
+    setState(() => _busy = offer.roomType);
     try {
       final hold = await s.repository.createHold(
-        hotelId: _hotel.id,
-        tier: offer.tier,
+        hotel: _hotel,
+        roomType: offer.roomType,
         window: _window,
       );
       if (!mounted) {
@@ -130,7 +130,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                       ),
                     ),
                     Text(
-                      '${_hotel.areaName} · cách ${formatDistance(widget.listing.distanceKm)}',
+                      formatPlace(_hotel.areaName, widget.listing.distanceKm),
                       style: TextStyle(color: c.onSurfaceVariant),
                     ),
                   ],
@@ -204,7 +204,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                     _OfferCard(
                       offer: o,
                       window: _window,
-                      busy: _busy == o.tier,
+                      busy: _busy == o.roomType,
                       onHold: _busy == null ? () => _hold(o) : null,
                     ),
                     const SizedBox(height: 12),
@@ -252,7 +252,7 @@ class _OfferCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    offer.tier.label,
+                    offer.roomType.name,
                     style: const TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
@@ -268,30 +268,38 @@ class _OfferCard extends StatelessWidget {
                       ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              offer.description,
-              style: TextStyle(color: c.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 14,
-              runSpacing: 8,
-              children: [
-                for (final a in offer.amenities)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(amenityIcon(a), size: 16, color: c.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                      Text(
-                        amenityLabel(a),
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+            if (offer.description.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                offer.description,
+                style: TextStyle(color: c.onSurfaceVariant),
+              ),
+            ],
+            if (offer.amenities.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 14,
+                runSpacing: 8,
+                children: [
+                  for (final a in offer.amenities)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          amenityIcon(a),
+                          size: 16,
+                          color: c.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          amenityLabel(a),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 14),
             SamplePrice(
               price: offer.price,

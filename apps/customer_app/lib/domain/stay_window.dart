@@ -1,8 +1,8 @@
 import 'dart:math';
 
-/// Loại ở: theo giờ, qua đêm, theo ngày.
+/// Loại ở: theo giờ, qua đêm, theo ngày. Tên trùng với `stayType` của backend.
 enum StayType {
-  hourly('Theo giờ', 'Chọn giờ vào'),
+  hour('Theo giờ', 'Chọn giờ vào'),
   night('Qua đêm', '22:00 – 12:00'),
   day('Theo ngày', '14:00 – 12:00');
 
@@ -93,7 +93,7 @@ StayWindow hourlyWindow({
 }) {
   final start = DateTime(date.year, date.month, date.day, 0, startMinute);
   return StayWindow(
-    type: StayType.hourly,
+    type: StayType.hour,
     start: start,
     end: start.add(Duration(hours: hours)),
   );
@@ -169,7 +169,7 @@ bool isBookableWindow(
   final lastDay = DateTime(now.year, now.month, now.day + rules.bookableDays);
   if (!w.start.isBefore(lastDay)) return false;
   switch (w.type) {
-    case StayType.hourly:
+    case StayType.hour:
       final h = w.hours;
       return _onStep(w.start) &&
           h >= minHours &&
@@ -199,10 +199,10 @@ StayWindow defaultWindowFor(
 }) {
   final today = dateOnly(now);
   // Sau nửa đêm, đêm hôm qua vẫn còn đặt được.
-  for (var i = type == StayType.hourly ? 0 : -1; i < rules.bookableDays; i++) {
+  for (var i = type == StayType.hour ? 0 : -1; i < rules.bookableDays; i++) {
     final date = DateTime(today.year, today.month, today.day + i);
     switch (type) {
-      case StayType.hourly:
+      case StayType.hour:
         final starts = hourlyStartMinutes(date, now);
         if (starts.isNotEmpty) {
           return hourlyWindow(date: date, startMinute: starts.first, hours: 2);

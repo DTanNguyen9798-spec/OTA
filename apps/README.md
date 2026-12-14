@@ -1,6 +1,6 @@
 # Ứng dụng di động (Flutter)
 
-Đã tạo `customer_app` và `partner_app` (khung mặc định của Flutter). Lệnh tạo dùng để tham khảo, không cần chạy lại:
+Đã tạo `customer_app` và `partner_app`. `partner_app` đã nối backend; `customer_app` còn chạy bằng dữ liệu mẫu (`FakeBookingRepository`), lớp gọi API trong `lib/data/api/` chưa được dùng. Lệnh tạo dùng để tham khảo, không cần chạy lại:
 
 ```powershell
 flutter create --org vn.ota --project-name customer_app --platforms android,ios customer_app
@@ -13,4 +13,4 @@ flutter create --org vn.ota --project-name partner_app --platforms android,ios,w
 - `customer_app`: app Khách (tìm phòng gần, đặt theo giờ, thanh toán, đặt ẩn danh).
 - `partner_app`: app Đối tác / lễ tân (nhận đơn, chuông, tồn phòng, PMS mini). Có thêm `web` để chạy trên tablet hoặc trình duyệt ở quầy.
 
-Gợi ý: đổi `vn.ota` thành tên miền thật của công ty trước khi tạo, vì mã định danh app (package name) rất khó đổi sau khi đã lên store.
+Gợi ý: đổi `vn.ota` thành tên miền thật của công ty trước khi đưa lên store, vì mã định danh app (package name) rất khó đổi sau đó.

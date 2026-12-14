@@ -36,7 +36,12 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
 
   DateTime get _today => dateOnly(widget.now);
 
+  DateTime get _yesterday =>
+      DateTime(_today.year, _today.month, _today.day - 1);
+
   List<DateTime> get _dates => [
+    // Sau nửa đêm: đêm đang diễn ra vẫn đặt được.
+    if (_type == StayType.night && _dateUsable(_yesterday, _type)) _yesterday,
     for (var i = 0; i < bookableDays; i++)
       DateTime(_today.year, _today.month, _today.day + i),
   ];
@@ -46,7 +51,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     super.initState();
     final w = widget.initial;
     _type = w.type;
-    _date = dateOnly(w.start);
+    _date = w.type == StayType.night ? nightDateOf(w.start) : dateOnly(w.start);
     _startMinute = w.start.hour * 60 + w.start.minute;
     _hours = w.type == StayType.hourly ? w.hours : 2;
   }
@@ -54,14 +59,19 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
   /// Ngày còn chọn được cho loại ở hiện tại.
   bool _dateUsable(DateTime date, StayType type) => switch (type) {
     StayType.hourly => hourlyStartMinutes(date, widget.now).isNotEmpty,
-    StayType.night => isBookableWindow(nightWindow(date), widget.now),
+    StayType.night => isBookableWindow(
+      nightWindow(date, now: widget.now),
+      widget.now,
+    ),
     StayType.day => isBookableWindow(dayWindow(date), widget.now),
   };
 
   void _selectType(StayType type) {
     setState(() {
       _type = type;
-      if (!_dateUsable(_date, type)) {
+      // Đổi sang qua đêm lúc 1 giờ sáng thì chọn đêm đang diễn ra.
+      if (!_dateUsable(_date, type) ||
+          (type == StayType.night && _date == _today)) {
         _date = _dates.firstWhere(
           (d) => _dateUsable(d, type),
           orElse: () => _dates.last,
@@ -93,7 +103,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
       startMinute: _startMinute,
       hours: _hours,
     ),
-    StayType.night => nightWindow(_date),
+    StayType.night => nightWindow(_date, now: widget.now),
     StayType.day => dayWindow(_date),
   };
 
@@ -140,7 +150,11 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                     children: [
                       for (final d in _dates)
                         ChoiceChip(
-                          label: Text(formatDay(d, widget.now)),
+                          label: Text(
+                            d == _yesterday
+                                ? 'Vào ngay'
+                                : formatDay(d, widget.now),
+                          ),
                           selected: d == _date,
                           onSelected: _dateUsable(d, _type)
                               ? (_) => _selectDate(d)
@@ -194,9 +208,8 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                   ] else ...[
                     const SizedBox(height: 20),
                     Pill(
-                      _type == StayType.night
-                          ? 'Cố định: vào 22:00, ra 12:00 hôm sau'
-                          : 'Cố định: vào 14:00, ra 12:00 hôm sau',
+                      'Vào ${formatTime(window.start)}, '
+                      'ra ${formatTime(window.end)}',
                       icon: Icons.schedule,
                     ),
                   ],

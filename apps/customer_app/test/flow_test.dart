@@ -299,13 +299,31 @@ void main() {
     expect(find.textContaining('Ngày mai · 00:00 → 03:00'), findsOneWidget);
   });
 
-  testWidgets('lúc 22:30 đêm hôm nay không chọn được, chỉ còn đêm mai', (
+  testWidgets('lúc 23:10 chọn Qua đêm là đêm nay, không nhảy sang đêm mai', (
     tester,
   ) async {
-    clock.now = DateTime(2026, 12, 14, 22, 30);
+    final clock = FakeClock(DateTime(2026, 12, 14, 23, 10));
     await pumpApp(tester, clock, makeRepo(clock));
     await tapText(tester, 'Qua đêm');
-    expect(find.textContaining('Ngày mai · 22:00 → 12:00'), findsOneWidget);
+    expect(find.text('Hôm nay · 23:30 → 12:00 hôm sau'), findsOneWidget);
+  });
+
+  testWidgets('lúc 1 giờ sáng: vào ngay đêm nay hoặc chọn tối cùng ngày', (
+    tester,
+  ) async {
+    final clock = FakeClock(DateTime(2026, 12, 15, 1, 10));
+    await pumpApp(tester, clock, makeRepo(clock));
+    await tapText(tester, 'Qua đêm');
+    expect(find.text('Hôm nay · 01:30 → 12:00'), findsOneWidget);
+
+    await tapText(tester, 'Khung giờ');
+    final now = find.widgetWithText(ChoiceChip, 'Vào ngay');
+    expect(tester.widget<ChoiceChip>(now).selected, isTrue);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hôm nay'));
+    await settle(tester);
+    await tapText(tester, 'Áp dụng');
+    expect(find.text('Hôm nay · 22:00 → 12:00 hôm sau'), findsOneWidget);
+    expectNoOverflow(tester);
   });
 
   testWidgets('không tràn ở 360px, chữ 1.3 lần, cả sáng và tối', (

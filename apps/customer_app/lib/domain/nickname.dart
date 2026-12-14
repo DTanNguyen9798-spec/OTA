@@ -1,3 +1,5 @@
+// Độ dài đếm theo code point (`runes`) như zod ở backend: emoji "😀" là 1,
+// emoji ghép gồm nhiều code point tính nhiều hơn 1.
 const int nicknameMinLength = 2;
 const int nicknameMaxLength = 20;
 
@@ -17,10 +19,10 @@ String? validateNickname(String? input) {
   final value = (input ?? '').trim();
   if (value.isEmpty) return 'Nhập biệt danh để lễ tân gọi bạn';
   if (_control.hasMatch(value)) return 'Biệt danh chứa ký tự không hợp lệ';
-  if (value.length < nicknameMinLength) {
+  if (value.runes.length < nicknameMinLength) {
     return 'Biệt danh cần ít nhất $nicknameMinLength ký tự';
   }
-  if (value.length > nicknameMaxLength) {
+  if (value.runes.length > nicknameMaxLength) {
     return 'Biệt danh tối đa $nicknameMaxLength ký tự';
   }
   if (_digit.allMatches(value).length >= phoneLikeDigitCount) {

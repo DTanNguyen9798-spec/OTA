@@ -8,6 +8,7 @@ import '../domain/nickname.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
 import '../ui/widgets.dart';
+import '../widgets/nickname_length_formatter.dart';
 import 'booking_detail_screen.dart';
 
 /// Màn 4: giữ chỗ 10 phút, nhập biệt danh, xác nhận.
@@ -276,14 +277,13 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                   TextFormField(
                     key: const Key('nickname'),
                     controller: _nickname,
-                    maxLength: nicknameMaxLength,
+                    inputFormatters: const [NicknameLengthFormatter()],
                     textInputAction: TextInputAction.done,
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                     validator: validateNickname,
                     onFieldSubmitted: (_) => _confirm(),
                     decoration: const InputDecoration(
                       hintText: 'Ví dụ: Mây Trắng',
-                      counterText: '',
                     ),
                   ),
                 ],

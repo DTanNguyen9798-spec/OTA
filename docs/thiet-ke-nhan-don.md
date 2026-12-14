@@ -177,7 +177,8 @@ export type SendResult =
 
 - Ném lỗi được tính là `unknown`.
 - Chọn bằng biến môi trường `ALERT_PROVIDER`, mặc định `none`: worker không chạy, đơn và nút nhận vẫn hoạt động. `fake` dùng cho dev và test, không gọi ra ngoài. Tên lạ thì coi như `none` và ghi cảnh báo.
-- Số liệu chỉnh được: `ALERT_MAX_CONTACTS` (mặc định 2), `ALERT_DAILY_LIMIT` (mặc định 20, ghi đè từng khách sạn bằng `hotel_alert_settings.daily_limit`). Các hằng kỹ thuật (quét 5 giây, hạn chờ 5 giây, thử lại 3 lần, mất worker sau 30 giây) nằm trong `src/alert/alert.config.ts`.
+- Số liệu chỉnh được: `ALERT_MAX_CONTACTS` (mặc định 2), `ALERT_DAILY_LIMIT` (mặc định 20, ghi đè từng khách sạn bằng `hotel_alert_settings.daily_limit`). Các hằng kỹ thuật (quét 5 giây, hạn chờ 5 giây, thử lại 3 lần, mất worker sau 30 giây, gửi song song tối đa 4 tin, chuẩn bị lỗi 5 lần thì `failed`) nằm trong `src/alert/alert.config.ts`. `fake` bị từ chối khi `NODE_ENV=production`.
+- Một đơn hay một tin lỗi cố định không chặn worker: lập tin lỗi thì bỏ qua đơn đó (vòng sau xét lại), bước gửi vẫn chạy; chuẩn bị tin lỗi thì lùi `available_at`, tăng `prepare_failures`, quá ngưỡng thì `failed` với `prepare_failed` (chưa gọi nhà cung cấp). Đang tắt máy chủ thì không bắt đầu gửi tin mới.
 - Code: `src/notification/escalation.worker.ts`, `src/alert/alert-provider.ts` (giao diện, mẫu tin), `src/alert/fake-alert.provider.ts`. Test: `test/escalation.e2e-spec.ts`.
 - Nếu dùng cả Zalo và SMS: chỉ chuyển sang kênh thứ hai khi kênh đầu `rejected`, trên cùng một dòng tin. `unknown` thì không chuyển, để tránh nhận hai tin.
 
@@ -185,7 +186,7 @@ export type SendResult =
 
 - Chỉ nhắn cho đơn cần nhận và quá 60 giây chưa ai nhận. Mỗi đơn mỗi số tối đa một tin.
 - Giới hạn số người nhận mỗi khách sạn và số tin mỗi ngày **[Q8]**. Khoá dòng `hotel_alert_settings` khi đếm, nên nhiều worker không vượt hạn mức. `accepted`, `sending` và `unknown` đều tính vào hạn mức.
-- Chạm hạn mức thì ghi `skipped`, và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo.
+- Chạm hạn mức thì ghi `skipped`, và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo. **Chưa làm** phần báo cho quầy (PR 4 chỉ ghi `skipped` với `error_code = 'daily_limit'` và log cảnh báo); cần thêm cách cho app biết, ngoài thiết kế API hiện tại, chờ chủ dự án.
 - Đo từ `booking_acks`: tỷ lệ đơn nhận trong 60 giây và số tin mỗi ngày. Tỷ lệ thấp thì sửa chuông hoặc FCM trước, không tăng hạn mức.
 
 ### Test

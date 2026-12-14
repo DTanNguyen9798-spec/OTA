@@ -1,0 +1,155 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/front_desk_store.dart';
+import '../data/models.dart';
+import 'booking_detail.dart';
+import 'format.dart';
+
+enum BookingFilter {
+  arriving('Sắp đến', 'Không có khách sắp đến'),
+  inHouse('Đang ở', 'Không có khách đang ở'),
+  done('Đã xong', 'Chưa có đơn nào hoàn tất');
+
+  const BookingFilter(this.label, this.emptyText);
+  final String label;
+  final String emptyText;
+
+  /// Booking nhiều phòng nằm ở nhóm còn việc phải làm.
+  static BookingFilter of(Booking booking) {
+    final statuses = booking.stays.map((s) => s.status);
+    if (statuses.contains(StayStatus.reserved)) return arriving;
+    if (statuses.contains(StayStatus.checkedIn)) return inHouse;
+    return done;
+  }
+}
+
+class BookingList extends StatefulWidget {
+  const BookingList({super.key, required this.store});
+
+  final FrontDeskStore store;
+
+  @override
+  State<BookingList> createState() => _BookingListState();
+}
+
+class _BookingListState extends State<BookingList> {
+  BookingFilter _filter = BookingFilter.arriving;
+  String _query = '';
+
+  bool _matches(Booking booking, String query) =>
+      booking.code.toLowerCase().contains(query) ||
+      booking.checkInCode.contains(query) ||
+      booking.guestLabel.toLowerCase().contains(query);
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.store.bookings;
+    final query = _query.trim().toLowerCase();
+    // Khi tìm thì tìm trong mọi nhóm, lễ tân không cần biết đơn nằm ở đâu.
+    final bookings =
+        all
+            .where(
+              (b) => query.isEmpty
+                  ? BookingFilter.of(b) == _filter
+                  : _matches(b, query),
+            )
+            .toList()
+          ..sort((a, b) => a.firstStart.compareTo(b.firstStart));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: TextField(
+            onChanged: (value) => setState(() => _query = value),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Mã đơn, mã check-in hoặc biệt danh',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ),
+        if (query.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final filter in BookingFilter.values)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(
+                      '${filter.label} '
+                      '(${all.where((b) => BookingFilter.of(b) == filter).length})',
+                    ),
+                    selected: _filter == filter,
+                    onSelected: (_) => setState(() => _filter = filter),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: bookings.isEmpty
+              ? Center(
+                  child: Text(
+                    query.isEmpty
+                        ? _filter.emptyText
+                        : 'Không tìm thấy đơn "${_query.trim()}"',
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: bookings.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, index) => _BookingRow(
+                    store: widget.store,
+                    booking: bookings[index],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BookingRow extends StatelessWidget {
+  const _BookingRow({required this.store, required this.booking});
+
+  final FrontDeskStore store;
+  final Booking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = booking.stays.first;
+    return ListTile(
+      onTap: () => showBookingDetail(context, store, booking),
+      title: Text('${booking.guestLabel} · ${booking.code}'),
+      subtitle: Text(
+        '${formatRange(first.startsAt, first.endsAt, store.now)}\n'
+        '${describeRooms(booking)}',
+      ),
+      isThreeLine: true,
+      trailing: booking.isNew
+          ? const Text('Đơn mới')
+          : const Icon(Icons.chevron_right),
+    );
+  }
+}
+
+/// "2 Standard, 1 Deluxe".
+String describeTypes(Booking booking) => [
+  for (final type in RoomType.values)
+    if (booking.stays.where((s) => s.type == type).length case final n
+        when n > 0)
+      '$n ${type.label}',
+].join(', ');
+
+/// "2 Standard, 1 Deluxe · phòng 302".
+String describeRooms(Booking booking) {
+  final codes = booking.stays.map((s) => s.roomCode).nonNulls;
+  final rooms = codes.isEmpty ? 'chưa xếp phòng' : 'phòng ${codes.join(', ')}';
+  return '${describeTypes(booking)} · $rooms';
+}

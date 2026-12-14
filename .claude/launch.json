@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "partner-app",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd apps\\partner_app && flutter run -d web-server --web-port 8123 --no-web-resources-cdn"],
+      "port": 8123
+    }
+  ]
+}

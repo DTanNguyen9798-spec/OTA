@@ -1,0 +1,79 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/front_desk_store.dart';
+import 'booking_detail.dart';
+import 'booking_list.dart';
+import 'format.dart';
+
+/// Quá mốc này backend gửi thêm SMS/Zalo, nên banner đổi sang màu báo động.
+const escalationAfter = Duration(seconds: 60);
+
+/// Nằm trên mọi tab tới khi đơn được nhận. Nhiều đơn thì hiện đơn chờ lâu nhất.
+class NewBookingBanner extends StatelessWidget {
+  const NewBookingBanner({super.key, required this.store});
+
+  final FrontDeskStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = store.newBookings;
+    if (pending.isEmpty) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final booking = pending.first;
+    final stay = booking.stays.first;
+    final waited = store.now.difference(booking.receivedAt);
+    final late = waited >= escalationAfter;
+    final background = late ? scheme.error : scheme.tertiaryContainer;
+    final foreground = late ? scheme.onError : scheme.onTertiaryContainer;
+    final more = pending.length > 1 ? ' (còn ${pending.length - 1} đơn)' : '';
+
+    return Material(
+      color: background,
+      child: InkWell(
+        onTap: () => showBookingDetail(context, store, booking),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: DefaultTextStyle(
+                  style: text.bodyMedium!.copyWith(color: foreground),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Đơn mới ${booking.code}$more',
+                        style: text.titleMedium!.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${formatRange(stay.startsAt, stay.endsAt, store.now)} · '
+                        '${describeTypes(booking)}',
+                      ),
+                      Text('Đã chờ ${formatWaiting(waited)}'),
+                    ],
+                  ),
+                ),
+              ),
+              FilledButton(
+                key: const ValueKey('acknowledge'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: foreground,
+                  foregroundColor: background,
+                  minimumSize: const Size(112, 52),
+                ),
+                onPressed: () => store.acknowledge(booking),
+                child: const Text('Nhận đơn'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

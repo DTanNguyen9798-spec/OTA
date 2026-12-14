@@ -1,0 +1,105 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/front_desk_store.dart';
+import '../data/models.dart';
+
+/// Hộp chọn phòng, trả về [Room] đã chọn.
+class RoomPicker extends StatefulWidget {
+  const RoomPicker({
+    super.key,
+    required this.store,
+    required this.stay,
+    required this.forCheckIn,
+  });
+
+  final FrontDeskStore store;
+  final Stay stay;
+  final bool forCheckIn;
+
+  @override
+  State<RoomPicker> createState() => _RoomPickerState();
+}
+
+class _RoomPickerState extends State<RoomPicker> {
+  late final List<Room> _rooms = widget.store.roomsFor(
+    widget.stay,
+    forCheckIn: widget.forCheckIn,
+  );
+
+  /// Phòng đã xếp từ trước, nếu giờ vẫn vào được. Không tự chọn hộ phòng khác.
+  late final Room? _assigned = _rooms
+      .where((r) => r.code == widget.stay.roomCode)
+      .firstOrNull;
+  late Room? _selected = _assigned;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = widget.stay.type;
+    final assignedCode = widget.stay.roomCode;
+    final sameType = _rooms.where((r) => r.type == type).toList();
+    final otherType = _rooms.where((r) => r.type != type).toList();
+    final action = widget.forCheckIn ? 'Check-in' : 'Xếp phòng';
+
+    return AlertDialog(
+      title: Text(widget.forCheckIn ? 'Check-in vào phòng nào?' : 'Xếp phòng'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              if (assignedCode != null && _assigned == null)
+                Text('Phòng $assignedCode đã xếp hiện chưa vào được.'),
+              Text('Hạng ${type.label}'),
+              if (sameType.isEmpty)
+                const Text('Hết phòng trống trong khung giờ này')
+              else
+                _chips(sameType),
+              if (otherType.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                const Text('Khác hạng đã đặt'),
+                _chips(otherType),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Quay lại'),
+        ),
+        FilledButton(
+          key: const ValueKey('pick-room'),
+          onPressed: _selected == null
+              ? null
+              : () => Navigator.pop(context, _selected),
+          child: Text(
+            _selected == null ? action : '$action ${_selected!.code}',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chips(List<Room> rooms) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final room in rooms)
+        ChoiceChip(
+          key: ValueKey('pick-${room.code}'),
+          showCheckmark: false,
+          label: Text(
+            room.type == widget.stay.type
+                ? room.code
+                : '${room.code} ${room.type.label}',
+          ),
+          selected: _selected == room,
+          onSelected: (_) => setState(() => _selected = room),
+        ),
+    ],
+  );
+}

@@ -16,7 +16,13 @@ export type AuditAction =
   | 'booking.held'
   | 'booking.confirmed'
   | 'booking.cancelled'
-  | 'booking.guest_moved';
+  | 'booking.guest_moved'
+  | 'booking.walk_in'
+  | 'booking.room_assigned'
+  | 'booking.checked_in'
+  | 'booking.checked_out'
+  | 'booking.extended'
+  | 'booking.no_show';
 
 export interface AuditEntry {
   hotelId: string;

@@ -9,6 +9,10 @@ import { OutboxEvent, OutboxWorker } from '../src/outbox/outbox.worker.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const HOTEL = '00000000-0000-4000-8000-00000000000a';
+const ACTOR = {
+  hotelId: HOTEL,
+  staffId: '00000000-0000-4000-8000-0000000000a1',
+};
 
 let database: TestDatabase;
 let pool: pg.Pool;
@@ -24,8 +28,7 @@ const build = () =>
 
 const hold = async () =>
   (
-    await bookings.hold({
-      hotelId: HOTEL,
+    await bookings.hold(ACTOR, {
       channelCode: 'direct',
       guestNickname: 'Mây',
       rooms: [
@@ -66,6 +69,11 @@ afterAll(async () => {
 beforeEach(async () => {
   await database.clear();
   await pool.query(`INSERT INTO hotels (id, name) VALUES ($1, 'A')`, [HOTEL]);
+  await pool.query(
+    `INSERT INTO staff (id, hotel_id, code, display_name, role, password_hash)
+     VALUES ($1, $2, 'LT', 'LT', 'receptionist', 'x')`,
+    [ACTOR.staffId, HOTEL],
+  );
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO room_types (hotel_id, code, name) VALUES ($1, 'STANDARD', 'Standard') RETURNING id`,
     [HOTEL],
@@ -83,10 +91,10 @@ afterEach(() => vi.restoreAllMocks());
 describe('ghi sự kiện cùng transaction với booking', () => {
   it('mỗi lần đổi trạng thái có đúng một sự kiện, gọi lặp không thêm', async () => {
     const id = await hold();
-    await bookings.confirm(HOTEL, id);
-    await bookings.confirm(HOTEL, id);
-    await bookings.cancel(HOTEL, id);
-    await bookings.cancel(HOTEL, id);
+    await bookings.confirm(ACTOR, id);
+    await bookings.confirm(ACTOR, id);
+    await bookings.cancel(ACTOR, id);
+    await bookings.cancel(ACTOR, id);
     expect(await pending()).toEqual([
       'booking.held',
       'booking.confirmed',
@@ -133,7 +141,7 @@ describe('đẩy sự kiện', () => {
       .spyOn(Logger.prototype, 'warn')
       .mockImplementation(() => {});
     const id = await hold();
-    await bookings.confirm(HOTEL, id);
+    await bookings.confirm(ACTOR, id);
     const other = await hold();
 
     const received: string[] = [];

@@ -23,12 +23,21 @@
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Backend của OTA (NestJS, TypeScript): API đặt phòng cho nhân viên và app Khách, đăng nhập và phân quyền nhân viên, kênh WebSocket báo đơn cho quầy. Nghiệp vụ và danh sách API: `docs/nghiep-vu-khach-san.md`.
 
 ## Project setup
 
 ```bash
 $ npm install
+```
+
+Cần PostgreSQL đang chạy (xem `README.md` ở thư mục gốc) và file `.env` chép từ `.env.example`.
+
+```bash
+$ npm run db:migrate
+$ npm run db:seed
+# tạo chủ khách sạn đầu tiên, hoặc đặt lại khi quên mật khẩu
+$ npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"
 ```
 
 ## Compile and run the project

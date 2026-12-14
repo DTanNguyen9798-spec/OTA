@@ -130,7 +130,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Biệt danh không được chứa số điện thoại, database từ chối.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
-- Trạng thái đã chốt chưa có đường sửa lại, chờ chốt ai được quyền sửa (câu 8).
+- Trạng thái đã chốt chưa có đường sửa lại (ai được quyền sửa đã chốt ở mục 11, chưa có API).
 
 **Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
 - Số đếm do trigger cập nhật cùng transaction với `booking_rooms`. Code **không tự cộng trừ** `booked`/`held`.
@@ -205,7 +205,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 5. Mã đóng: `4401` phải đăng nhập lại, `4403` không có quyền hoặc chưa đổi mật khẩu tạm. Mã khác thì tự nối lại.
 - Danh sách máy đang nối nằm trong bộ nhớ: backend chỉ được chạy **một tiến trình**. Muốn chạy nhiều thì phải phát tin qua Redis hoặc `LISTEN/NOTIFY` trước.
 
-**Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây (mới có giờ hẹn trong `booking_acks`, chưa có worker gửi); app Lễ tân chưa nối kênh báo đơn và nút nhận đơn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây (mới có giờ hẹn trong `booking_acks`, chưa có worker gửi). Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

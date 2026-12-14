@@ -24,7 +24,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Backend ESM: import tương đối **phải kết thúc bằng `.js`**; test dùng Vitest (`vi.fn()`, không phải `jest`).
 - Tiền và tồn phòng chỉ ghi vào **PostgreSQL** (nguồn sự thật). Redis chỉ là cache/khoá giữ chỗ, mất được. Mongo không bắt buộc ở MVP.
 - Tồn phòng theo block 30 phút (bảng `room_availability`); giữ chỗ 10 phút. Giữ chỗ phải trong **một transaction** `UPDATE ... WHERE booked+held+blocked < total_rooms`, ràng buộc CHECK chống đặt trùng.
-- Sau commit ghi sự kiện vào **outbox**, worker mới đẩy sang Redis/Notification.
+- Đổi trạng thái booking: trigger tự ghi sự kiện vào **outbox** trong cùng transaction, code **không tự ghi**. Worker mới đẩy sang Redis/Notification.
 - Thông báo cho lễ tân: WebSocket + FCM song song, SMS/Zalo chỉ khi đơn chưa được nhận sau 60 giây.
 - **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; trường nhạy cảm mã hoá cấp trường; không lưu lịch sử vị trí người dùng. Khách sạn chỉ thấy mã đơn, mã check-in, biệt danh.
 - Thanh toán: tiền về thẳng tài khoản từng khách sạn, mình không giữ tiền.

@@ -15,3 +15,18 @@ export type GuestHold = z.infer<typeof guestHoldSchema>;
 
 export const guestConfirmSchema = z.strictObject({ nickname: guestNickname });
 export type GuestConfirm = z.infer<typeof guestConfirmSchema>;
+
+// Tìm phòng: cùng khung giờ như lúc giữ chỗ, để số phòng còn khớp với lần giữ ngay sau đó.
+const windowFields = {
+  stayType: z.enum(STAY_TYPES),
+  startsAt: instant,
+  endsAt: instant,
+};
+export const offersQuerySchema = z.strictObject(windowFields);
+export type OffersQuery = z.infer<typeof offersQuerySchema>;
+
+export const hotelSearchSchema = z.strictObject({
+  areaId: idSchema,
+  ...windowFields,
+});
+export type HotelSearch = z.infer<typeof hotelSearchSchema>;

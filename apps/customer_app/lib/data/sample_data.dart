@@ -13,7 +13,7 @@ const sampleAreas = <Area>[
 
 class TierSpec {
   const TierSpec({
-    required this.tier,
+    required this.roomType,
     required this.description,
     required this.amenities,
     required this.rooms,
@@ -23,7 +23,7 @@ class TierSpec {
     required this.day,
   });
 
-  final RoomTier tier;
+  final RoomType roomType;
   final String description;
   final List<Amenity> amenities;
   final int rooms;
@@ -35,7 +35,7 @@ class TierSpec {
 
 const tierSpecs = <TierSpec>[
   TierSpec(
-    tier: RoomTier.standard,
+    roomType: RoomType(id: 'standard', name: 'Standard'),
     description: 'Phòng gọn, đủ tiện nghi cơ bản.',
     amenities: [Amenity.aircon, Amenity.wifi, Amenity.tv, Amenity.hotWater],
     rooms: 4,
@@ -45,7 +45,7 @@ const tierSpecs = <TierSpec>[
     day: 380000,
   ),
   TierSpec(
-    tier: RoomTier.deluxe,
+    roomType: RoomType(id: 'deluxe', name: 'Deluxe'),
     description: 'Rộng hơn, giường lớn, cách âm tốt.',
     amenities: [
       Amenity.aircon,
@@ -62,7 +62,7 @@ const tierSpecs = <TierSpec>[
     day: 520000,
   ),
   TierSpec(
-    tier: RoomTier.luxury,
+    roomType: RoomType(id: 'luxury', name: 'Luxury'),
     description: 'Phòng lớn nhất, bồn tắm, yên tĩnh.',
     amenities: [
       Amenity.aircon,
@@ -96,8 +96,8 @@ class SampleHotel {
   final double priceFactor;
 }
 
-const _all = {StayType.hourly, StayType.night, StayType.day};
-const _noDay = {StayType.hourly, StayType.night};
+const _all = {StayType.hour, StayType.night, StayType.day};
+const _noDay = {StayType.hour, StayType.night};
 
 const sampleHotels = <SampleHotel>[
   SampleHotel(

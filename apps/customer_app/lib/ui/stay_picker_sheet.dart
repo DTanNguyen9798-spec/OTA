@@ -50,7 +50,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
 
   List<DateTime> get _dates => [
     // Sau nửa đêm: đêm đang diễn ra vẫn đặt được.
-    if (_type != StayType.hourly && _dateUsable(_yesterday, _type)) _yesterday,
+    if (_type != StayType.hour && _dateUsable(_yesterday, _type)) _yesterday,
     for (var i = 0; i < widget.rules.bookableDays; i++)
       DateTime(_today.year, _today.month, _today.day + i),
   ];
@@ -60,18 +60,14 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     super.initState();
     final w = widget.initial;
     _type = w.type;
-    _date = w.type == StayType.hourly
-        ? dateOnly(w.start)
-        : nightDateOf(w.start);
+    _date = w.type == StayType.hour ? dateOnly(w.start) : nightDateOf(w.start);
     _startMinute = w.start.hour * 60 + w.start.minute;
-    _hours = w.type == StayType.hourly
-        ? min(w.hours, widget.rules.maxHours)
-        : 2;
+    _hours = w.type == StayType.hour ? min(w.hours, widget.rules.maxHours) : 2;
   }
 
   /// Ngày còn chọn được cho loại ở hiện tại.
   bool _dateUsable(DateTime date, StayType type) => switch (type) {
-    StayType.hourly => hourlyStartMinutes(date, widget.now).isNotEmpty,
+    StayType.hour => hourlyStartMinutes(date, widget.now).isNotEmpty,
     StayType.night => isBookableWindow(
       nightWindow(date, now: widget.now),
       widget.now,
@@ -89,7 +85,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
       _type = type;
       // Đổi sang qua đêm lúc 1 giờ sáng thì chọn đêm đang diễn ra.
       if (!_dateUsable(_date, type) ||
-          (type != StayType.hourly && _date == _today)) {
+          (type != StayType.hour && _date == _today)) {
         _date = _dates.firstWhere(
           (d) => _dateUsable(d, type),
           orElse: () => _dates.last,
@@ -108,7 +104,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
 
   /// Giữ giờ vào cũ nếu còn hợp lệ, không thì lấy giờ sớm nhất còn lại.
   void _fixStart() {
-    if (_type != StayType.hourly) return;
+    if (_type != StayType.hour) return;
     final starts = hourlyStartMinutes(_date, widget.now);
     if (starts.isNotEmpty && !starts.contains(_startMinute)) {
       _startMinute = starts.first;
@@ -116,7 +112,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
   }
 
   StayWindow get _window => switch (_type) {
-    StayType.hourly => hourlyWindow(
+    StayType.hour => hourlyWindow(
       date: _date,
       startMinute: _startMinute,
       hours: _hours,
@@ -180,7 +176,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                         ),
                     ],
                   ),
-                  if (_type == StayType.hourly) ...[
+                  if (_type == StayType.hour) ...[
                     const SizedBox(height: 20),
                     Text('Giờ vào', style: t.textTheme.titleSmall),
                     const SizedBox(height: 4),

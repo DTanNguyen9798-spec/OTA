@@ -1,5 +1,7 @@
 import 'package:customer_app/app.dart';
 import 'package:customer_app/data/fake_booking_repository.dart';
+import 'package:customer_app/data/sample_data.dart';
+import 'package:customer_app/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -77,3 +79,10 @@ Future<void> goBack(WidgetTester tester) async {
   await tester.tap(find.byType(BackButton));
   await settle(tester);
 }
+
+Hotel hotel(String id) =>
+    sampleHotels.firstWhere((s) => s.hotel.id == id).hotel;
+
+final standard = tierSpecs[0].roomType;
+final deluxe = tierSpecs[1].roomType;
+final luxury = tierSpecs[2].roomType;

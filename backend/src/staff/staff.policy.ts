@@ -41,6 +41,16 @@ export class StaffPolicy {
     return has(user, 'owner');
   }
 
+  /** Xem quy tắc nhận khách đặt trên app, để trả lời khách. */
+  viewBookingRules(user: StaffUser | null) {
+    return user !== null;
+  }
+
+  /** Sửa quy tắc nhận khách đặt trên app. Nơi gọi phải ghi nhật ký. */
+  manageBookingRules(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /** Vào được phần quản lý tài khoản. Từng tài khoản còn phải qua `manageRole`. */
   manageStaff(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

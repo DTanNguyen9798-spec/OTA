@@ -189,6 +189,22 @@ export class BookingService {
         }
         // Luôn khoá booking trước, lượt ở sau: cùng thứ tự với xác nhận và huỷ.
         await this.lockBooking(tx, hotelId, found[0].bookingId);
+        await tx.query('SELECT 1 FROM booking_rooms WHERE id = $1 FOR UPDATE', [
+          bookingRoomId,
+        ]);
+        // Rồi tới các hạng liên quan (phòng cũ, phòng mới, hạng đã bán) theo thứ tự id.
+        // Nhờ vậy các lần chuyển phòng đụng nhau thì xếp hàng chờ, không deadlock.
+        await tx.query(
+          `SELECT 1 FROM room_types WHERE id IN (
+             SELECT br.room_type_id FROM booking_rooms br WHERE br.id = $1
+             UNION
+             SELECT r.room_type_id FROM rooms r
+             WHERE r.id = $2
+                OR r.id = (SELECT br.room_id FROM booking_rooms br WHERE br.id = $1)
+           )
+           ORDER BY id FOR NO KEY UPDATE`,
+          [bookingRoomId, newRoomId],
+        );
 
         const { rows: closed } = await tx.query<{ overdue: boolean }>(
           `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = now()

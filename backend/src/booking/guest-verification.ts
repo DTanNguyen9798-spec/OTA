@@ -7,7 +7,15 @@ import { ForbiddenException } from '@nestjs/common';
  * chặn vẫn nhận `403 booking_restricted` y như trước, không đọc header nào thêm.
  *
  * Hiện chỉ có nhà cung cấp giả `fake`: không gửi OTP, không thu tiền, chỉ để thử luồng
- * ở máy dev. `fake` bị từ chối khi NODE_ENV=production (backend không khởi động).
+ * ở máy dev. `fake` chỉ nhận khi NODE_ENV là `development` hoặc `test`; khác hoặc thiếu
+ * thì backend không khởi động.
+ *
+ * Trước khi cắm nhà cung cấp thật, PHẢI làm:
+ * 1. Tách bước kiểm bằng chứng khỏi bước tiêu bằng chứng: tiêu (đánh dấu đã dùng, gắn
+ *    với đơn giữ chỗ) ghi trong CÙNG transaction tạo chỗ giữ, idempotent (gửi lại cùng
+ *    bằng chứng cho đúng chỗ đó không tiêu hai lần, không dùng lại cho chỗ khác).
+ * 2. Không gọi mạng chậm khi đang giữ khoá (`hold` gọi `verify` trong transaction có
+ *    advisory lock theo máy): xác thực với bên ngoài trước, ở đây chỉ tra kết quả.
  */
 export const VERIFICATION_MODES = ['off', 'deposit', 'otp'] as const;
 export type VerificationMode = (typeof VERIFICATION_MODES)[number];
@@ -78,10 +86,12 @@ export function readGuestVerification(
       `GUEST_VERIFICATION_PROVIDER chỉ nhận ${VERIFICATION_PROVIDERS.join(', ')}`,
     );
   }
-  if (name === 'fake' && env.NODE_ENV === 'production') {
+  const nodeEnv = env.NODE_ENV?.trim();
+  if (name === 'fake' && nodeEnv !== 'development' && nodeEnv !== 'test') {
     // fake nhận bằng chứng giả: ở bản thật thì ai cũng qua được, như không chặn.
+    // Chỉ cho khi NODE_ENV ghi rõ development/test; thiếu NODE_ENV cũng từ chối.
     throw new Error(
-      'GUEST_VERIFICATION_PROVIDER=fake không dùng được khi NODE_ENV=production',
+      'GUEST_VERIFICATION_PROVIDER=fake chỉ dùng được khi NODE_ENV=development hoặc test',
     );
   }
   const provider = new FakeVerificationProvider();

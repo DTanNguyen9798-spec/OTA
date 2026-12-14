@@ -21,54 +21,54 @@ describe('cọc/OTP cho máy bị chặn', () => {
     ).toEqual({ mode: 'off' });
   });
 
-  it('bật OTP hoặc cọc với nhà cung cấp giả', () => {
-    expect(
-      readGuestVerification({
-        GUEST_VERIFICATION_MODE: 'otp',
-        GUEST_VERIFICATION_PROVIDER: 'fake',
-      }).mode,
-    ).toBe('otp');
-    expect(
-      readGuestVerification({
-        GUEST_VERIFICATION_MODE: 'deposit',
-        GUEST_VERIFICATION_PROVIDER: 'fake',
-        GUEST_DEPOSIT_VND: '50000',
-      }),
-    ).toMatchObject({ mode: 'deposit', amountVnd: 50000 });
-  });
-
-  it('fake bị từ chối khi NODE_ENV=production', () => {
-    for (const mode of ['otp', 'deposit']) {
-      expect(() =>
+  it('bật OTP hoặc cọc với nhà cung cấp giả ở development/test', () => {
+    for (const NODE_ENV of ['development', 'test']) {
+      expect(
         readGuestVerification({
-          GUEST_VERIFICATION_MODE: mode,
+          GUEST_VERIFICATION_MODE: 'otp',
+          GUEST_VERIFICATION_PROVIDER: 'fake',
+          NODE_ENV,
+        }).mode,
+      ).toBe('otp');
+      expect(
+        readGuestVerification({
+          GUEST_VERIFICATION_MODE: 'deposit',
           GUEST_VERIFICATION_PROVIDER: 'fake',
           GUEST_DEPOSIT_VND: '50000',
-          NODE_ENV: 'production',
+          NODE_ENV,
         }),
-      ).toThrow(/production/);
+      ).toMatchObject({ mode: 'deposit', amountVnd: 50000 });
+    }
+  });
+
+  it('fake bị từ chối khi NODE_ENV khác development/test hoặc thiếu', () => {
+    for (const NODE_ENV of [undefined, '', 'production', 'staging', 'Test']) {
+      for (const mode of ['otp', 'deposit']) {
+        expect(() =>
+          readGuestVerification({
+            GUEST_VERIFICATION_MODE: mode,
+            GUEST_VERIFICATION_PROVIDER: 'fake',
+            GUEST_DEPOSIT_VND: '50000',
+            NODE_ENV,
+          }),
+        ).toThrow(/NODE_ENV/);
+      }
     }
   });
 
   it('sai dạng thì báo lỗi, không tự đặt số tiền cọc', () => {
+    const fake = { GUEST_VERIFICATION_PROVIDER: 'fake', NODE_ENV: 'test' };
     for (const env of [
-      { GUEST_VERIFICATION_MODE: 'sms' },
-      { GUEST_VERIFICATION_MODE: 'otp' },
-      { GUEST_VERIFICATION_MODE: 'otp', GUEST_VERIFICATION_PROVIDER: 'momo' },
+      { GUEST_VERIFICATION_MODE: 'sms', NODE_ENV: 'test' },
+      { GUEST_VERIFICATION_MODE: 'otp', NODE_ENV: 'test' },
       {
-        GUEST_VERIFICATION_MODE: 'deposit',
-        GUEST_VERIFICATION_PROVIDER: 'fake',
+        GUEST_VERIFICATION_MODE: 'otp',
+        GUEST_VERIFICATION_PROVIDER: 'momo',
+        NODE_ENV: 'test',
       },
-      {
-        GUEST_VERIFICATION_MODE: 'deposit',
-        GUEST_VERIFICATION_PROVIDER: 'fake',
-        GUEST_DEPOSIT_VND: '0',
-      },
-      {
-        GUEST_VERIFICATION_MODE: 'deposit',
-        GUEST_VERIFICATION_PROVIDER: 'fake',
-        GUEST_DEPOSIT_VND: '1.5',
-      },
+      { GUEST_VERIFICATION_MODE: 'deposit', ...fake },
+      { GUEST_VERIFICATION_MODE: 'deposit', GUEST_DEPOSIT_VND: '0', ...fake },
+      { GUEST_VERIFICATION_MODE: 'deposit', GUEST_DEPOSIT_VND: '1.5', ...fake },
     ]) {
       expect(() => readGuestVerification(env)).toThrow();
     }

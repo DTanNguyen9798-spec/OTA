@@ -41,6 +41,17 @@ export class SessionService {
     return rows[0] ?? null;
   }
 
+  /** Lọc ra các phiên còn dùng được, cùng điều kiện với `findUser`. */
+  async findActiveIds(sessionIds: string[]): Promise<Set<string>> {
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT ss.id FROM staff_sessions ss JOIN staff s ON s.id = ss.staff_id
+       WHERE ss.id = ANY($1::uuid[]) AND ss.revoked_at IS NULL
+         AND ss.expires_at > now() AND s.is_active`,
+      [sessionIds],
+    );
+    return new Set(rows.map((row) => row.id));
+  }
+
   async revoke(tx: pg.ClientBase, sessionId: string): Promise<boolean> {
     const { rowCount } = await tx.query(
       `UPDATE staff_sessions SET revoked_at = now()

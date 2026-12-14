@@ -115,6 +115,23 @@ describe('khung giờ khách tự đặt', () => {
       );
     });
 
+    it('theo ngày: biên dayLastStartHour 14 và 35', () => {
+      const earliest = rules({ dayLastStartHour: 14 });
+      expect(check('day', '10T14:00', '11T12:00', '10T09:00', earliest)).toBe(
+        true,
+      );
+      expect(check('day', '10T14:30', '11T12:00', '10T09:00', earliest)).toBe(
+        false,
+      );
+      const latest = rules({ dayLastStartHour: 35 });
+      expect(check('day', '11T11:00', '11T12:00', '10T09:00', latest)).toBe(
+        true,
+      );
+      expect(check('day', '11T11:30', '11T12:00', '10T09:00', latest)).toBe(
+        false,
+      );
+    });
+
     it('qua đêm vẫn vào trễ nhất 03:00, không theo dayLastStartHour', () => {
       for (const dayLastStartHour of [22, 29]) {
         const custom = rules({ dayLastStartHour });

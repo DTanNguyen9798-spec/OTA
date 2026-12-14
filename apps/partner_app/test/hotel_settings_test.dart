@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -21,14 +22,23 @@ class FakeSettingsApi implements HotelSettingsApi {
   int maxContacts = 2;
   bool encryptionAvailable = true;
   ApiException? failContacts;
+  ApiException? failUpdate;
+  ApiException? failAdd;
+  Object? failRules;
+  Completer<BookingRules>? rulesGate;
   final List<String> calls = [];
 
   @override
-  Future<BookingRules> bookingRules() async => rules;
+  Future<BookingRules> bookingRules() async {
+    if (failRules != null) throw failRules!;
+    if (rulesGate != null) return rulesGate!.future;
+    return rules;
+  }
 
   @override
   Future<BookingRules> updateBookingRules(BookingRules next) async {
     calls.add('update');
+    if (failUpdate != null) throw failUpdate!;
     return rules = next;
   }
 
@@ -49,6 +59,14 @@ class FakeSettingsApi implements HotelSettingsApi {
     required String phone,
   }) async {
     calls.add('add');
+    if (failAdd != null) {
+      // Giả lập: máy chủ đã lưu nhưng phản hồi không về.
+      contacts = [
+        ...contacts,
+        const AlertContact(id: 'c9', label: 'Mới', last3: '321'),
+      ];
+      throw failAdd!;
+    }
     contacts = [
       ...contacts,
       AlertContact(
@@ -222,5 +240,65 @@ void main() {
       );
     await open(tester, canManage: true, fake: fake);
     expect(find.text('Tài khoản không có quyền làm việc này.'), findsOneWidget);
+  });
+
+  testWidgets('lưu bị máy chủ từ chối thì báo lỗi, giữ màn', (tester) async {
+    final fake = FakeSettingsApi()
+      ..failUpdate = const ApiException(
+        'Giá trị không hợp lệ.',
+        statusCode: 400,
+      );
+    await open(tester, canManage: true, fake: fake);
+    await tester.enterText(key('maxHours'), '6');
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(find.text('Giá trị không hợp lệ.'), findsOneWidget);
+    expect(find.text('Đã lưu quy tắc'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('đăng xuất khi màn đang mở: không vỡ khi phản hồi về muộn', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..rulesGate = Completer<BookingRules>();
+    await tester.pumpWidget(
+      MaterialApp(home: HotelSettingsScreen(api: fake, canManage: false)),
+    );
+    await tester.pump();
+    // Đăng xuất: màn bị gỡ khỏi cây trong lúc yêu cầu còn chờ.
+    await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
+    fake.rulesGate!.complete(fake.rules);
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng nhập'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dữ liệu sai kiểu thì báo lỗi dễ hiểu, không vỡ', (tester) async {
+    final fake = FakeSettingsApi()..failRules = TypeError();
+    await open(tester, canManage: true, fake: fake);
+    expect(
+      find.textContaining('Dữ liệu từ máy chủ không đúng'),
+      findsOneWidget,
+    );
+    expect(find.text('Thử lại'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('thêm số gặp lỗi mạng thì tải lại danh sách', (tester) async {
+    final fake = FakeSettingsApi()
+      ..failAdd = const ApiException('Không kết nối được máy chủ.');
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('addContact'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('contactLabel'), 'Mới');
+    await tester.enterText(key('contactPhone'), '0909888321');
+    await tester.pump();
+    await tester.tap(key('contactSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không kết nối được máy chủ.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'contacts').length, 2);
+    expect(find.text('…321'), findsOneWidget);
   });
 }

@@ -252,6 +252,15 @@ void main() {
       expect(validateNickname('a' * (nicknameMaxLength + 1)), isNotNull);
     });
 
+    test('đếm theo code point giống backend', () {
+      expect(validateNickname('😀' * 11), isNull); // 22 đơn vị UTF-16
+      expect(validateNickname('😀' * nicknameMaxLength), isNull);
+      expect(validateNickname('😀' * (nicknameMaxLength + 1)), isNotNull);
+      expect(validateNickname('😀'), isNotNull); // 1 code point, dưới tối thiểu
+      expect(validateNickname('👨‍👩‍👧' * 4), isNull); // 4 x 5 = 20
+      expect(validateNickname('👨‍👩‍👧' * 5), isNotNull);
+    });
+
     test('từ chối chuỗi giống số điện thoại, kể cả có ký tự ngăn', () {
       for (final s in [
         '0901234567',

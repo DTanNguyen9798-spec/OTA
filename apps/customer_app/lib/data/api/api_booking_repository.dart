@@ -1,0 +1,361 @@
+import 'dart:async';
+
+import '../../core/clock.dart';
+import '../../domain/exceptions.dart';
+import '../../domain/models.dart';
+import '../../domain/nickname.dart';
+import '../../domain/stay_window.dart';
+import '../booking_repository.dart';
+import 'api_client.dart';
+
+/// Bản nối backend (`/public/...`, xem "API cho khách" trong
+/// docs/nghiep-vu-khach-san.md).
+///
+/// Không ghi log. Mã máy chỉ đi trong header của [ApiClient], biệt danh chỉ đi
+/// trong thân lời gọi xác nhận; lỗi ném ra không kèm hai thứ này.
+class ApiBookingRepository implements BookingRepository {
+  ApiBookingRepository({required this.api, required this.clock});
+
+  final ApiClient api;
+  final Clock clock;
+  final _changes = StreamController<void>.broadcast();
+
+  /// Giữ chỗ đã gửi xác nhận mà chưa chắc là thất bại. Không bao giờ nhả những
+  /// chỗ này: đơn có thể đã thành mà phản hồi bị mất. Máy chủ cũng bỏ qua lệnh
+  /// nhả chỗ đã thành đơn; đây là lớp chặn thứ hai.
+  final Set<String> _confirming = {};
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  @override
+  Future<List<Area>> areas() async {
+    final body = await api.get('/public/areas');
+    return _parse(
+      () => [
+        for (final a in _list(body))
+          Area(id: _str(a, 'id'), name: _str(a, 'name')),
+      ],
+    );
+  }
+
+  /// Backend chưa có API quy tắc chung; quy tắc từng khách sạn đi kèm kết quả tìm.
+  /// Mức mặc định của app trùng `GUEST_RULES` của backend.
+  @override
+  Future<BookingRules> searchRules() async => const BookingRules();
+
+  @override
+  Future<List<HotelListing>> searchHotels({
+    required String areaId,
+    required StayWindow window,
+  }) async {
+    final body = await _catalog(
+      () => api.get(
+        '/public/hotels',
+        query: {'areaId': areaId, ..._windowQuery(window)},
+      ),
+    );
+    return _parse(() => [for (final h in _list(body)) _listing(h)]);
+  }
+
+  @override
+  Future<List<RoomOffer>> offers({
+    required String hotelId,
+    required StayWindow window,
+  }) async {
+    final body = await _catalog(
+      () => api.get(
+        '/public/hotels/${Uri.encodeComponent(hotelId)}/offers',
+        query: _windowQuery(window),
+      ),
+    );
+    return _parse(() => [for (final o in _list(body)) _offer(o)]);
+  }
+
+  @override
+  Future<Hold> createHold({
+    required Hotel hotel,
+    required RoomType roomType,
+    required StayWindow window,
+  }) async {
+    final Object? body;
+    try {
+      body = await api.post(
+        '/public/holds',
+        identify: true,
+        body: {
+          'hotelId': hotel.id,
+          'roomTypeId': roomType.id,
+          ..._windowQuery(window),
+        },
+      );
+    } on ServerException catch (e) {
+      throw _translate(e);
+    }
+    // Đếm ngược theo đồng hồ máy chủ: thời gian còn lại = expiresAt - serverTime,
+    // tính từ lúc nhận phản hồi. Giờ máy khách lệch cũng không sai.
+    final received = clock();
+    return _parse(() {
+      final map = _map(body);
+      final expiresAt = _time(map, 'expiresAt');
+      final serverTime = _time(map, 'serverTime');
+      final localExpiry = received.add(expiresAt.difference(serverTime));
+      return Hold(
+        id: _str(map, 'holdId'),
+        hotelName: hotel.name,
+        areaName: hotel.areaName,
+        roomType: roomType,
+        window: window,
+        price: _int(map, 'priceVnd'),
+        createdAt: localExpiry.subtract(holdDuration),
+        expiresAt: localExpiry,
+      );
+    });
+  }
+
+  @override
+  Future<void> releaseHold(String holdId) async {
+    if (_confirming.contains(holdId)) return;
+    try {
+      await api.delete('/public/holds/${_id(holdId)}', identify: true);
+    } on ServerException catch (e) {
+      // Không có (hoặc của máy khác) thì coi như đã nhả.
+      if (e.statusCode == 404) return;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Booking> confirmHold({
+    required String holdId,
+    required String nickname,
+  }) async {
+    final error = validateNickname(nickname);
+    if (error != null) throw InvalidNicknameException(error);
+    _confirming.add(holdId);
+    final Object? body;
+    try {
+      body = await api.post(
+        '/public/holds/${_id(holdId)}/confirm',
+        identify: true,
+        body: {'nickname': nickname.trim()},
+      );
+    } on ServerException catch (e) {
+      final translated = _translate(e, notFound: const HoldExpiredException());
+      if (translated is HoldExpiredException ||
+          translated is InvalidNicknameException) {
+        // Máy chủ trả lời chắc chắn là chưa thành đơn.
+        _confirming.remove(holdId);
+      } else {
+        _changes.add(null);
+      }
+      throw translated;
+    } on NetworkException {
+      // Không biết đơn đã thành hay chưa: báo danh sách tải lại, khách bấm lại
+      // xác nhận vẫn chỉ ra một đơn.
+      _changes.add(null);
+      rethrow;
+    }
+    final booking = _parse(() => _booking(body));
+    _changes.add(null);
+    return booking;
+  }
+
+  @override
+  Future<List<Booking>> bookings() async {
+    final body = await api.get('/public/bookings', identify: true);
+    return _parse(() => [for (final b in _list(body)) _booking(b)]);
+  }
+
+  @override
+  Future<Booking> cancelBooking(String bookingId) async {
+    final Object? body;
+    try {
+      body = await api.post(
+        '/public/bookings/${_id(bookingId)}/cancel',
+        identify: true,
+      );
+    } on ServerException catch (e) {
+      throw _translate(e, notFound: const BookingNotFoundException());
+    } on NetworkException {
+      _changes.add(null);
+      rethrow;
+    }
+    final booking = _parse(() => _booking(body));
+    _changes.add(null);
+    return booking;
+  }
+
+  Future<Object?> _catalog(Future<Object?> Function() call) async {
+    try {
+      return await call();
+    } on ServerException catch (e) {
+      throw _translate(e);
+    }
+  }
+
+  /// `errorCode` của backend sang lỗi của app. [notFound]: lỗi thay cho 404
+  /// không có mã (đơn hoặc giữ chỗ không có, hay thuộc máy khác).
+  static BookingException _translate(
+    ServerException e, {
+    BookingException? notFound,
+  }) {
+    switch (e.errorCode) {
+      case 'sold_out':
+        return const SoldOutException();
+      case 'invalid_window':
+        return const InvalidWindowException();
+      case 'hold_expired':
+        return const HoldExpiredException();
+      case 'invalid_nickname':
+        return InvalidNicknameException(e.message);
+      case 'not_cancellable':
+        return const BookingNotCancellableException();
+      case 'hotel_not_found':
+        return const HotelNotFoundException();
+    }
+    if (e.statusCode == 404 && notFound != null) return notFound;
+    return e;
+  }
+}
+
+// --- Gửi đi ---
+
+Map<String, String> _windowQuery(StayWindow w) => {
+  'stayType': w.type.name,
+  'startsAt': isoWithOffset(w.start),
+  'endsAt': isoWithOffset(w.end),
+};
+
+String _id(String id) => Uri.encodeComponent(id);
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+/// Giờ ISO 8601 kèm múi giờ của máy, ví dụ `2026-12-14T20:30:00+07:00`.
+/// Backend từ chối giờ không kèm múi giờ.
+String isoWithOffset(DateTime t) {
+  final l = t.toLocal();
+  final offset = l.timeZoneOffset;
+  final minutes = offset.inMinutes.abs();
+  final sign = offset.isNegative ? '-' : '+';
+  return '${l.year.toString().padLeft(4, '0')}-${_two(l.month)}-${_two(l.day)}'
+      'T${_two(l.hour)}:${_two(l.minute)}:${_two(l.second)}'
+      '$sign${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
+}
+
+// --- Đọc về ---
+
+/// Phản hồi sai dạng (backend đổi API mà app chưa cập nhật).
+const _badResponse = ServerException(
+  200,
+  'Không đọc được dữ liệu từ máy chủ. Hãy cập nhật app rồi thử lại.',
+);
+
+T _parse<T>(T Function() read) {
+  try {
+    return read();
+  } on FormatException {
+    throw _badResponse;
+  } on TypeError {
+    throw _badResponse;
+  }
+}
+
+List<Object?> _list(Object? body) => body as List<Object?>;
+
+Map<String, Object?> _map(Object? body) => body as Map<String, Object?>;
+
+String _str(Object? map, String key) => _map(map)[key] as String;
+
+int? _int(Object? map, String key) => (_map(map)[key] as num?)?.toInt();
+
+DateTime _time(Object? map, String key) =>
+    DateTime.parse(_str(map, key)).toLocal();
+
+StayType _stayType(Object? raw) => StayType.values.firstWhere(
+  (t) => t.name == raw,
+  orElse: () => throw FormatException('stayType $raw'),
+);
+
+HotelListing _listing(Object? raw) {
+  final h = _map(raw);
+  final rules = h['rules'] == null
+      ? const <String, Object?>{}
+      : _map(h['rules']);
+  const fallback = BookingRules();
+  return HotelListing(
+    hotel: Hotel(
+      id: _str(h, 'id'),
+      name: _str(h, 'name'),
+      areaId: _str(h, 'areaId'),
+      areaName: _str(h, 'areaName'),
+      stayTypes: {
+        for (final t in _list(h['stayTypes']))
+          // Loại ở app chưa biết thì bỏ qua, không làm hỏng cả danh sách.
+          ...StayType.values.where((s) => s.name == t),
+      },
+      rules: BookingRules(
+        maxHours: _int(rules, 'maxHours') ?? fallback.maxHours,
+        bookableDays: _int(rules, 'bookableDays') ?? fallback.bookableDays,
+        dayLastStartHour:
+            _int(rules, 'dayLastStartHour') ?? fallback.dayLastStartHour,
+      ),
+    ),
+    distanceKm: (h['distanceKm'] as num?)?.toDouble(),
+    fromPrice: _int(h, 'fromPriceVnd'),
+    roomsLeft: _int(h, 'roomsLeft') ?? 0,
+  );
+}
+
+RoomOffer _offer(Object? raw) {
+  final o = _map(raw);
+  return RoomOffer(
+    roomType: RoomType(id: _str(o, 'roomTypeId'), name: _str(o, 'name')),
+    description: (o['description'] as String?) ?? '',
+    amenities: [
+      for (final a in (o['amenities'] as List<Object?>?) ?? const [])
+        ...Amenity.values.where((x) => x.name == a),
+    ],
+    roomsLeft: _int(o, 'roomsLeft') ?? 0,
+    price: _int(o, 'priceVnd'),
+  );
+}
+
+BookingStatus _status(Object? raw) => switch (raw) {
+  'confirmed' => BookingStatus.confirmed,
+  'cancelled' => BookingStatus.cancelled,
+  // "Đơn của tôi" chỉ có đơn đã xác nhận; 'held'/'expired' là API sai.
+  _ => throw FormatException('status $raw'),
+};
+
+StayStatus _stayStatus(Object? raw) => switch (raw) {
+  'reserved' => StayStatus.reserved,
+  'checked_in' => StayStatus.checkedIn,
+  'checked_out' => StayStatus.checkedOut,
+  'cancelled' => StayStatus.cancelled,
+  'no_show' => StayStatus.noShow,
+  _ => throw FormatException('stayStatus $raw'),
+};
+
+Booking _booking(Object? raw) {
+  final b = _map(raw);
+  return Booking(
+    id: _str(b, 'id'),
+    code: _str(b, 'code'),
+    checkinCode: _str(b, 'checkinCode'),
+    hotelName: _str(b, 'hotelName'),
+    roomType: RoomType(
+      id: _str(b, 'roomTypeId'),
+      name: _str(b, 'roomTypeName'),
+    ),
+    window: StayWindow(
+      type: _stayType(b['stayType']),
+      start: _time(b, 'startsAt'),
+      end: _time(b, 'endsAt'),
+    ),
+    price: _int(b, 'priceVnd'),
+    nickname: b['nickname'] as String?,
+    status: _status(b['status']),
+    stayStatus: _stayStatus(b['stayStatus']),
+  );
+}

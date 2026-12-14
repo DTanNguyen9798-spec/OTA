@@ -61,6 +61,11 @@ class ApiClient {
     );
   }
 
+  Future<Object?> delete(String path, {bool identify = false}) async {
+    final headers = await _headers(identify);
+    return _send(() => _http.delete(_uri(path), headers: headers));
+  }
+
   Future<Map<String, String>> _headers(bool identify) async {
     if (!identify) return const {};
     final key = deviceKey;
@@ -68,7 +73,7 @@ class ApiClient {
     return {deviceKeyHeader: await key.value()};
   }
 
-  /// `GET /health`, API công khai duy nhất mà app Khách dùng được lúc này.
+  /// `GET /health`: máy chủ có đang chạy không.
   Future<bool> health() async {
     final body = await get('/health');
     return body is Map && body['status'] == 'ok';
@@ -105,9 +110,11 @@ class ApiClient {
     }
     // Lỗi 4xx khác của backend là câu tiếng Việt viết cho người dùng; 5xx thì không.
     final message = body is Map ? body['message'] : null;
+    final errorCode = body is Map ? body['errorCode'] : null;
     throw ServerException(
       status,
       status < 500 && message is String ? message : null,
+      errorCode is String ? errorCode : null,
     );
   }
 

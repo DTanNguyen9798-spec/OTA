@@ -37,10 +37,17 @@ class NetworkException extends BookingException {
     : super('Không kết nối được. Kiểm tra mạng rồi thử lại.');
 }
 
-/// Máy chủ trả lỗi. [statusCode] để lớp dữ liệu đổi sang lỗi cụ thể hơn.
+class HotelNotFoundException extends BookingException {
+  const HotelNotFoundException()
+    : super('Khách sạn này hiện không nhận đặt trên app.');
+}
+
+/// Máy chủ trả lỗi. [statusCode] và [errorCode] (mã ổn định của backend, ví dụ
+/// `sold_out`) để lớp dữ liệu đổi sang lỗi cụ thể hơn.
 class ServerException extends BookingException {
-  const ServerException(this.statusCode, [String? message])
+  const ServerException(this.statusCode, [String? message, this.errorCode])
     : super(message ?? 'Máy chủ đang lỗi, hãy thử lại sau.');
 
   final int statusCode;
+  final String? errorCode;
 }

@@ -13,21 +13,25 @@ Monorepo cho MVP. Kiến trúc: xem tài liệu "Kiến trúc hệ thống app �
 
 ## Chạy lần đầu
 
-1. Bật Docker Desktop, rồi chạy database:
+1. Bật Docker Desktop, rồi chạy database (lệnh `copy` tạo `infra/.env`; đặt mật khẩu trong đó trước khi chạy):
    ```powershell
-   cd infra; docker compose up -d
+   cd infra; copy .env.example .env; docker compose up -d
    ```
-2. Chạy backend:
+2. Chạy backend (mật khẩu trong `DATABASE_URL` của `backend/.env` phải khớp `infra/.env`):
    ```powershell
-   cd backend; copy .env.example .env; npm install; npm run start:dev
+   cd backend; copy .env.example .env; npm install; npm run db:migrate; npm run db:seed; npm run start:dev
    ```
    Kiểm tra: mở http://localhost:3000/health
-3. Tạo app Flutter (khi đã cài Flutter): xem `apps/README.md`.
+3. Tạo tài khoản chủ khách sạn để đăng nhập app Lễ tân (khách sạn mẫu có mã `MAU`):
+   ```powershell
+   cd backend; npm run staff:owner MAU <mã nhân viên> "<tên>"
+   ```
+4. Chạy app Flutter (khi đã cài Flutter): xem `apps/README.md` và `apps/partner_app/README.md`.
 
 ## Database trên máy (từ `infra/docker-compose.yml`)
 
 | Dịch vụ | Cổng | Ghi chú |
 |---|---|---|
 | PostgreSQL 16 + PostGIS | 5432 | db `ota`, user `ota` (mật khẩu trong `infra/.env`) |
-| MongoDB 7 | 27017 | Tuỳ chọn, có thể bỏ ở MVP |
-| Redis 7 | 6379 | Cache tồn phòng, khoá giữ chỗ |
+| MongoDB 7 | 27017 | Tuỳ chọn, có thể bỏ ở MVP; chỉ chạy khi thêm `--profile mongo` |
+| Redis 7 | 6379 | Backend chưa dùng; tồn phòng và giữ chỗ nằm trong PostgreSQL |

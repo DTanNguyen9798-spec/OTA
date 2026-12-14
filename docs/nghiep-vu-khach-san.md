@@ -21,7 +21,7 @@ Ký hiệu: **[Có]** = thấy trong dữ liệu/công thức. **[Suy ra]** = su
 
 - Giờ ra nhỏ hơn hoặc bằng giờ vào thì hiểu là hôm sau.
 - **Đã chốt 14/12/2026:** khách đặt "Qua đêm" trên app được tới 03:00 sáng của đêm đó. Đặt sau 22:00 thì giờ vào là bước 30 phút kế tiếp, vẫn trả phòng lúc 12:00.
-- **Đã chốt 14/12/2026:** ba quy tắc nhận khách do từng khách sạn cài. Mặc định: theo ngày vào trễ tới 03:00 sáng (trả phòng 12:00), theo giờ tối đa 8 giờ, đặt trước 3 ngày. Hiện chỉ có ở app Khách (dữ liệu mẫu); backend chưa lưu, chờ phân quyền.
+- **Đã chốt 14/12/2026:** ba quy tắc nhận khách do từng khách sạn cài. Mặc định: theo ngày vào trễ tới 03:00 sáng (trả phòng 12:00), theo giờ tối đa 8 giờ, đặt trước 3 ngày. Cài riêng theo khách sạn hiện chỉ có ở app Khách (dữ liệu mẫu); backend chưa lưu, API cho khách đang áp mức mặc định.
 - Phòng trống = sức chứa của hạng − **số phòng bận cao nhất tại một thời điểm** trong khung giờ. Cancelled và No-show không tính.
 - Booking nhiều phòng đang nằm trong ghi chú ("2 phòng standard + 1 phòng deluxe") hoặc ô phòng ("202,302"), rồi được dò bằng regex.
 - Có cảnh báo "Full Day": booking loại Day đã lấp hết hạng trong khi ngày đó vẫn có khách Hour/Night.
@@ -130,7 +130,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Biệt danh không được chứa số điện thoại, database từ chối.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
-- Trạng thái đã chốt chưa có đường sửa lại, chờ chốt ai được quyền sửa (câu 8).
+- Trạng thái đã chốt chưa có đường sửa lại (ai được quyền sửa đã chốt ở mục 11, chưa có API).
 
 **Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
 - Số đếm do trigger cập nhật cùng transaction với `booking_rooms`. Code **không tự cộng trừ** `booked`/`held`.
@@ -193,7 +193,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 5. Mã đóng: `4401` phải đăng nhập lại, `4403` không có quyền hoặc chưa đổi mật khẩu tạm. Mã khác thì tự nối lại.
 - Danh sách máy đang nối nằm trong bộ nhớ: backend chỉ được chạy **một tiến trình**. Muốn chạy nhiều thì phải phát tin qua Redis hoặc `LISTEN/NOTIFY` trước.
 
-**Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây (mới có giờ hẹn trong `booking_acks`, chưa có worker gửi); app Lễ tân chưa nối kênh báo đơn và nút nhận đơn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây (mới có giờ hẹn trong `booking_acks`, chưa có worker gửi). Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

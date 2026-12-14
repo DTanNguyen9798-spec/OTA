@@ -42,7 +42,7 @@ void main() {
     test('từ chối giờ lệch bước, quá số giờ hoặc đã qua', () {
       final now = DateTime(2026, 12, 14, 20, 10);
       final odd = StayWindow(
-        type: StayType.hourly,
+        type: StayType.hour,
         start: DateTime(2026, 12, 14, 20, 45),
         end: DateTime(2026, 12, 14, 22, 45),
       );
@@ -176,19 +176,13 @@ void main() {
 
   group('khung giờ mặc định', () {
     test('theo giờ: giờ vào sớm nhất, 2 giờ', () {
-      final w = defaultWindowFor(
-        StayType.hourly,
-        DateTime(2026, 12, 14, 20, 10),
-      );
+      final w = defaultWindowFor(StayType.hour, DateTime(2026, 12, 14, 20, 10));
       expect(w.start, DateTime(2026, 12, 14, 20, 30));
       expect(w.hours, 2);
     });
 
     test('sau 23:30 thì sang 00:00 ngày mai', () {
-      final w = defaultWindowFor(
-        StayType.hourly,
-        DateTime(2026, 12, 14, 23, 40),
-      );
+      final w = defaultWindowFor(StayType.hour, DateTime(2026, 12, 14, 23, 40));
       expect(w.start, DateTime(2026, 12, 15));
     });
 

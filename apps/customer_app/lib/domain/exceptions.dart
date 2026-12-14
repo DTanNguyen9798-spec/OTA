@@ -37,10 +37,31 @@ class NetworkException extends BookingException {
     : super('Không kết nối được. Kiểm tra mạng rồi thử lại.');
 }
 
-/// Máy chủ trả lỗi. [statusCode] để lớp dữ liệu đổi sang lỗi cụ thể hơn.
+class HotelNotFoundException extends BookingException {
+  const HotelNotFoundException()
+    : super('Khách sạn này hiện không nhận đặt trên app.');
+}
+
+/// Máy chủ trả lỗi. [statusCode] và [errorCode] (mã ổn định của backend, ví dụ
+/// `sold_out`) để lớp dữ liệu đổi sang lỗi cụ thể hơn.
 class ServerException extends BookingException {
-  const ServerException(this.statusCode, [String? message])
+  const ServerException(this.statusCode, [String? message, this.errorCode])
     : super(message ?? 'Máy chủ đang lỗi, hãy thử lại sau.');
 
   final int statusCode;
+  final String? errorCode;
 }
+
+/// Không đọc được mã ẩn danh của máy (Keystore/Keychain lỗi). Không kèm lỗi gốc.
+class DeviceKeyException extends BookingException {
+  const DeviceKeyException()
+    : super('Không đọc được mã của máy này. Hãy mở lại app rồi thử lại.');
+}
+
+/// Thao tác ghi (giữ chỗ, xác nhận, huỷ) không có câu trả lời chắc chắn: mất
+/// mạng, lỗi máy chủ (5xx), hoặc máy chủ báo thành công mà phản hồi đọc không
+/// được. Lỗi 4xx là máy chủ đã từ chối, biết chắc là chưa làm.
+bool outcomeUnknown(Object error) =>
+    error is NetworkException ||
+    (error is ServerException &&
+        (error.statusCode >= 500 || error.statusCode < 300));

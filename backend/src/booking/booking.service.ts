@@ -347,10 +347,7 @@ export class BookingService {
    * Khoá mọi hạng mà các booking này đang chiếm, theo thứ tự id. Trigger sửa tồn phòng theo
    * từng lượt ở, nên đụng nhiều lượt mà không khoá trước thì có thể chờ vòng với quầy.
    */
-  private async lockRoomTypes(
-    tx: pg.PoolClient,
-    bookingIds: string[],
-  ): Promise<void> {
+  async lockRoomTypes(tx: pg.PoolClient, bookingIds: string[]): Promise<void> {
     await tx.query(
       `SELECT 1 FROM room_types WHERE id IN (
          SELECT room_type_id FROM booking_rooms WHERE booking_id = ANY ($1)

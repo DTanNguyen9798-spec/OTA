@@ -158,11 +158,21 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - **Hết giờ đặt mới đến:** không nhận trên đơn cũ, chốt không đến rồi tạo lượt mới.
 - **Khách tại quầy** dùng kênh `walk_in`. Tạo booking và nhận phòng trong một transaction.
 - **Gia hạn** gửi giờ ra mới (`endsAt`), không gửi số giờ thêm. Áp dụng cho cả ba loại, kể cả khách đang quá giờ. Chưa tính phụ thu.
-- **Mã đơn của mình** (`bookings.code`): 6 ký tự ngẫu nhiên, không có 0 O 1 I L, duy nhất trong khách sạn. Không phải mã bí mật; mã check-in làm cùng app Khách.
+- **Mã đơn của mình** (`bookings.code`): 6 ký tự ngẫu nhiên, không có 0 O 1 I L, duy nhất trong khách sạn. Không phải mã bí mật; mã check-in là mã khác, xem API cho khách bên dưới.
 - **Mã đơn của kênh:** nhập lúc xác nhận, không bắt buộc, chỉ cho kênh có `channels.has_external_code` (G2J và EZ). Trùng thì báo lỗi, kể cả khi đơn cũ đã huỷ. Nhập thiếu thì chưa bổ sung được.
 - `unsettled=true` là booking còn lượt đã hết giờ mà chưa nhận hoặc chưa trả phòng.
 - Không có tìm theo biệt danh ở server, vì địa chỉ URL bị ghi vào log.
 - Thứ tự khoá: `bookings` → `booking_rooms` → `room_types` (theo id) → tồn phòng.
+
+**API cho khách** (app Khách, không đăng nhập; `backend/src/booking/guest.*`):
+- Định danh bằng header `x-device-key`: 32 byte ngẫu nhiên, base64url (chốt 14/12/2026). Máy chủ chỉ lưu bản băm; thiếu hoặc sai dạng trả 401, đơn của mã khác trả 404.
+- `POST /public/holds` `{ hotelId, roomTypeId, stayType, startsAt, endsAt }`, `DELETE /public/holds/:id`, `POST /public/holds/:id/confirm` `{ nickname }`, `GET /public/bookings`, `POST /public/bookings/:id/cancel`.
+- Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`.
+- Kênh luôn là `direct`. Khung giờ theo mức mặc định ở mục 1, chưa cài riêng được theo khách sạn. "Theo ngày" trên app chỉ một đêm.
+- Mỗi máy một chỗ đang giữ: giữ chỗ khác thì chỗ cũ được nhả. Giữ chỗ giới hạn 20 lần mỗi phút theo IP.
+- Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
+- **Mã check-in** 6 chữ số, duy nhất trong khách sạn, cấp cho đơn từ app; quầy thấy ở `checkinCode` trong `GET /bookings`.
+- Chưa có: tìm khách sạn, bảng giá (`priceVnd` luôn `null`), đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.
@@ -172,7 +182,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 5. Mã đóng: `4401` phải đăng nhập lại, `4403` không có quyền hoặc chưa đổi mật khẩu tạm. Mã khác thì tự nối lại.
 - Danh sách máy đang nối nằm trong bộ nhớ: backend chỉ được chạy **một tiến trình**. Muốn chạy nhiều thì phải phát tin qua Redis hoặc `LISTEN/NOTIFY` trước.
 
-**Chưa có:** sửa booking đã chốt, mã check-in; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây; app Lễ tân chưa nối kênh báo đơn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây; app Lễ tân chưa nối kênh báo đơn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

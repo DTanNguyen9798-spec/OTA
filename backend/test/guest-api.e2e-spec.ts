@@ -1,0 +1,427 @@
+import { randomBytes } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const NICKNAME = 'Gau Truc';
+const UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
+
+interface Hotel {
+  id: string;
+  standard: string;
+  deluxe: string;
+  rooms: string[];
+}
+interface Hold {
+  holdId: string;
+  expiresAt: string;
+  serverTime: string;
+  priceVnd: null;
+}
+interface Order {
+  id: string;
+  checkinCode: string;
+  status: string;
+  nickname: string;
+}
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let hotel: Hotel;
+
+let calls = 0;
+const newIp = () => `10.0.${Math.floor(++calls / 250)}.${calls % 250}`;
+const newDevice = () => randomBytes(32).toString('base64url');
+
+const HALF_HOUR = 30 * 60_000;
+// Bước 30 phút đầu tiên cách bây giờ ít nhất 1 giờ.
+const firstStart = Math.ceil(Date.now() / HALF_HOUR + 2) * HALF_HOUR;
+const time = (halfHours: number) =>
+  new Date(firstStart + halfHours * HALF_HOUR).toISOString();
+
+const body = (change: object = {}) => ({
+  hotelId: hotel.id,
+  roomTypeId: hotel.standard,
+  stayType: 'hour',
+  startsAt: time(0),
+  endsAt: time(4),
+  ...change,
+});
+
+const send = (
+  method: 'get' | 'post' | 'delete',
+  path: string,
+  device?: string,
+  payload?: object,
+  ip = newIp(),
+) => {
+  const call = request(app.getHttpServer())[method](path);
+  call.set('x-forwarded-for', ip);
+  if (device !== undefined) call.set('x-device-key', device);
+  return payload ? call.send(payload) : call;
+};
+const holdCall = (device: string, change?: object) =>
+  send('post', '/public/holds', device, body(change));
+const hold = async (device: string, change?: object) =>
+  ((await holdCall(device, change).expect(201)).body as Hold).holdId;
+const confirm = (device: string, id: string, nickname = NICKNAME) =>
+  send('post', `/public/holds/${id}/confirm`, device, { nickname });
+const cancel = (device: string, id: string) =>
+  send('post', `/public/bookings/${id}/cancel`, device);
+const release = (device: string, id: string) =>
+  send('delete', `/public/holds/${id}`, device);
+const orders = async (device: string) =>
+  (await send('get', '/public/bookings', device).expect(200)).body as Order[];
+const code = (response: request.Response) =>
+  (response.body as { errorCode?: string }).errorCode;
+
+async function rows<T extends pg.QueryResultRow>(sql: string) {
+  return (await pool.query<T>(sql)).rows;
+}
+const statuses = async () =>
+  (
+    await rows<{ status: string }>(
+      'SELECT status FROM bookings ORDER BY created_at',
+    )
+  ).map((r) => r.status);
+/** Số phòng đang bị giữ hoặc đã bán ở block đầu tiên. */
+const taken = async () =>
+  (
+    await pool.query<{ n: number }>(
+      `SELECT COALESCE(sum(held + booked), 0)::int AS n
+       FROM room_availability WHERE block_start = $1`,
+      [time(0)],
+    )
+  ).rows[0].n;
+const expire = (id: string) =>
+  pool.query(
+    `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+    [id],
+  );
+
+async function addHotel(): Promise<Hotel> {
+  const [{ id }] = await rows<{ id: string }>(
+    `INSERT INTO hotels (name) VALUES ('KSA') RETURNING id`,
+  );
+  const types = await pool.query<{ id: string }>(
+    `INSERT INTO room_types (hotel_id, code, name)
+     VALUES ($1, 'STANDARD', 'Standard'), ($1, 'DELUXE', 'Deluxe') RETURNING id`,
+    [id],
+  );
+  const [standard, deluxe] = types.rows.map((r) => r.id);
+  const rooms = await pool.query<{ id: string }>(
+    `INSERT INTO rooms (hotel_id, room_type_id, code)
+     VALUES ($1, $2, '102'), ($1, $2, '202'), ($1, $3, '101') RETURNING id`,
+    [id, standard, deluxe],
+  );
+  return { id, standard, deluxe, rooms: rooms.rows.map((r) => r.id) };
+}
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  const { AppModule } = await import('../src/app.module.js');
+  app = (
+    await Test.createTestingModule({ imports: [AppModule] }).compile()
+  ).createNestApplication<INestApplication<App>>();
+  // Giới hạn tần suất tính theo IP: mỗi lần gọi giả một IP, trừ test về giới hạn.
+  app.getHttpAdapter().getInstance().set('trust proxy', true);
+  await app.init();
+  hotel = await addHotel();
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+beforeEach(async () => {
+  await pool.query(`
+    ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
+    TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
+    ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;`);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('mã máy', () => {
+  const calls: [string, (device?: string) => request.Test][] = [
+    ['giữ chỗ', (d) => send('post', '/public/holds', d, body())],
+    ['nhả', (d) => send('delete', `/public/holds/${UNKNOWN}`, d)],
+    [
+      'xác nhận',
+      (d) =>
+        send('post', `/public/holds/${UNKNOWN}/confirm`, d, {
+          nickname: NICKNAME,
+        }),
+    ],
+    ['danh sách', (d) => send('get', '/public/bookings', d)],
+    ['huỷ', (d) => send('post', `/public/bookings/${UNKNOWN}/cancel`, d)],
+  ];
+
+  it.each(calls)('%s: thiếu hoặc sai dạng thì 401', async (_, call) => {
+    for (const device of [undefined, 'ngan', `${newDevice()}=`]) {
+      expect(code(await call(device).expect(401))).toBe('device_key_required');
+    }
+    expect(await statuses()).toEqual([]);
+  });
+
+  it('đơn của máy khác coi như không có', async () => {
+    const owner = newDevice();
+    const other = newDevice();
+    const id = await hold(owner);
+    await release(other, id).expect(404);
+    await confirm(other, id).expect(404);
+    await confirm(owner, id).expect(200);
+    await cancel(other, id).expect(404);
+    await confirm(other, id).expect(404);
+    expect(await orders(other)).toEqual([]);
+    expect(await statuses()).toEqual(['confirmed']);
+  });
+
+  it('chỉ lưu bản băm, không có mã gốc trong database, log hay câu trả lời', async () => {
+    const printed: unknown[] = [];
+    for (const stream of [process.stdout, process.stderr]) {
+      vi.spyOn(stream, 'write').mockImplementation((chunk) => {
+        printed.push(String(chunk));
+        return true;
+      });
+    }
+    const device = newDevice();
+    const id = await hold(device);
+    const confirmed = await confirm(device, id).expect(200);
+    const listed = await send('get', '/public/bookings', device).expect(200);
+    vi.restoreAllMocks();
+    const stored = JSON.stringify([
+      await rows('SELECT * FROM bookings'),
+      await rows('SELECT * FROM audit_log'),
+      await rows('SELECT * FROM outbox_events'),
+    ]);
+    for (const text of [
+      stored,
+      confirmed.text,
+      listed.text,
+      printed.join('\n'),
+    ]) {
+      expect(text).not.toContain(device);
+    }
+    const [{ length }] = await rows<{ length: number }>(
+      'SELECT octet_length(device_hash) AS length FROM bookings',
+    );
+    expect(length).toBe(32);
+  });
+});
+
+describe('giữ chỗ', () => {
+  it('giữ 10 phút bằng kênh direct, nhật ký không có người thao tác', async () => {
+    const response = await holdCall(newDevice()).expect(201);
+    const held = response.body as Hold;
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(held.priceVnd).toBeNull();
+    const minutes =
+      (Date.parse(held.expiresAt) - Date.parse(held.serverTime)) / 60_000;
+    expect(minutes).toBeGreaterThan(9.9);
+    expect(minutes).toBeLessThanOrEqual(10);
+    expect(await rows('SELECT channel_code, status FROM bookings')).toEqual([
+      { channel_code: 'direct', status: 'held' },
+    ]);
+    expect(
+      await rows('SELECT actor_id, action, details FROM audit_log'),
+    ).toEqual([
+      {
+        actor_id: null,
+        action: 'booking.held',
+        details: { by: 'guest', channel: 'direct', rooms: 1 },
+      },
+    ]);
+  });
+
+  it('nhiều máy giành 2 phòng thì đúng 2 máy được', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 12 }, () => holdCall(newDevice())),
+    );
+    expect(responses.filter((r) => r.status === 201)).toHaveLength(2);
+    const lost = responses.filter((r) => r.status === 409);
+    expect(lost).toHaveLength(10);
+    expect(lost.map(code)).toEqual(Array(10).fill('sold_out'));
+    expect(await taken()).toBe(2);
+    expect(await statuses()).toHaveLength(2);
+  });
+
+  it('một máy gửi lại cùng lúc nhiều lần vẫn chỉ giữ một chỗ', async () => {
+    const device = newDevice();
+    const ids = await Promise.all(
+      Array.from({ length: 6 }, () => hold(device)),
+    );
+    expect(new Set(ids).size).toBe(1);
+    expect(await taken()).toBe(1);
+  });
+
+  it('giữ chỗ khác thì chỗ cũ được nhả; chỗ mới thất bại thì chỗ cũ còn nguyên', async () => {
+    const device = newDevice();
+    const other = newDevice();
+    await hold(other, { roomTypeId: hotel.deluxe });
+    const first = await hold(device);
+    expect(
+      code(await holdCall(device, { roomTypeId: hotel.deluxe }).expect(409)),
+    ).toBe('sold_out');
+    expect(await taken()).toBe(2);
+    expect(await statuses()).toEqual(['held', 'held']);
+
+    const second = await hold(device, { endsAt: time(6) });
+    expect(second).not.toBe(first);
+    expect(await statuses()).toEqual(['held', 'expired', 'held']);
+    expect(await taken()).toBe(2);
+    expect(await orders(device)).toEqual([]);
+  });
+
+  it('chỗ hết hạn được nhả cho người sau', async () => {
+    const id = await hold(newDevice(), { roomTypeId: hotel.deluxe });
+    await expire(id);
+    await hold(newDevice(), { roomTypeId: hotel.deluxe });
+    expect(await statuses()).toEqual(['expired', 'held']);
+  });
+
+  it('dữ liệu sai thì 400 và không lưu gì', async () => {
+    const device = newDevice();
+    const window = (change: object) => holdCall(device, change).expect(400);
+    for (const change of [
+      { startsAt: time(-6), endsAt: time(-2) },
+      { endsAt: time(40) },
+      { startsAt: time(480), endsAt: time(484) },
+      { stayType: 'night' },
+    ]) {
+      expect(code(await window(change))).toBe('invalid_window');
+    }
+    for (const change of [
+      { channelCode: 'zalo' },
+      { guestNickname: 'x' },
+      { priceVnd: 1 },
+      { startsAt: '2027-01-10T14:00:00' },
+      { hotelId: UNKNOWN },
+      { roomTypeId: UNKNOWN },
+    ]) {
+      await window(change);
+    }
+    expect(await statuses()).toEqual([]);
+  });
+
+  it('quá 20 lần một phút từ một IP thì 429', async () => {
+    const device = newDevice();
+    const from = (ip: string, who: string) =>
+      send('post', '/public/holds', who, body(), ip);
+    for (let i = 0; i < 20; i += 1) {
+      await from('192.0.2.1', device).expect(201);
+    }
+    await from('192.0.2.1', newDevice()).expect(429);
+    await from('192.0.2.2', newDevice()).expect(201);
+  });
+});
+
+describe('nhả, xác nhận, huỷ, danh sách', () => {
+  it('nhả thì phòng trống lại, gọi lại được, không thành đơn đã huỷ', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    await release(device, id).expect(204);
+    await release(device, id).expect(204);
+    expect(await taken()).toBe(0);
+    expect(await orders(device)).toEqual([]);
+    expect(code(await confirm(device, id).expect(409))).toBe('hold_expired');
+    expect(code(await cancel(device, id).expect(409))).toBe('not_cancellable');
+  });
+
+  it('xác nhận, xem, huỷ; gọi lại vẫn một đơn và giữ biệt danh đầu', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    const first = await confirm(device, id).expect(200);
+    const order = first.body as Order;
+    expect(order).toEqual({
+      id,
+      code: expect.stringMatching(/^[A-HJKMNP-Z2-9]{6}$/),
+      checkinCode: expect.stringMatching(/^[0-9]{6}$/),
+      hotelId: hotel.id,
+      hotelName: 'KSA',
+      roomTypeId: hotel.standard,
+      roomTypeName: 'Standard',
+      stayType: 'hour',
+      startsAt: time(0),
+      endsAt: time(4),
+      priceVnd: null,
+      nickname: NICKNAME,
+      status: 'confirmed',
+      stayStatus: 'reserved',
+    });
+    const again = await confirm(device, id, 'Meo Con').expect(200);
+    expect(again.body).toEqual(order);
+    await release(device, id).expect(204);
+    expect(await orders(device)).toEqual([order]);
+
+    const cancelled = {
+      ...order,
+      status: 'cancelled',
+      stayStatus: 'cancelled',
+    };
+    for (let i = 0; i < 2; i += 1) {
+      expect((await cancel(device, id).expect(200)).body).toEqual(cancelled);
+    }
+    expect(await orders(device)).toEqual([cancelled]);
+    expect(await taken()).toBe(0);
+    expect(
+      (
+        await rows<{ action: string }>(
+          'SELECT action FROM audit_log ORDER BY id',
+        )
+      ).map((r) => r.action),
+    ).toEqual(['booking.held', 'booking.confirmed', 'booking.cancelled']);
+  });
+
+  it('quá 10 phút thì không xác nhận được', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    await expire(id);
+    expect(code(await confirm(device, id).expect(409))).toBe('hold_expired');
+  });
+
+  it('biệt danh rỗng hoặc chứa số điện thoại bị từ chối, chỗ vẫn giữ', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    await confirm(device, id, '  ').expect(400);
+    const response = await confirm(device, id, 'Goi 0900 000 000').expect(400);
+    expect(code(response)).toBe('invalid_nickname');
+    expect(response.text).not.toContain('0900');
+    expect(await statuses()).toEqual(['held']);
+  });
+
+  it('đã nhận phòng hoặc đã qua giờ ra thì không huỷ được', async () => {
+    const checkedIn = newDevice();
+    const first = await hold(checkedIn);
+    await confirm(checkedIn, first).expect(200);
+    await pool.query(
+      `UPDATE booking_rooms SET room_id = $2, status = 'checked_in', checked_in_at = starts_at
+       WHERE booking_id = $1`,
+      [first, hotel.rooms[0]],
+    );
+    expect(code(await cancel(checkedIn, first).expect(409))).toBe(
+      'not_cancellable',
+    );
+
+    const late = newDevice();
+    const second = await hold(late, { roomTypeId: hotel.deluxe });
+    await confirm(late, second).expect(200);
+    await pool.query(
+      `UPDATE booking_rooms SET starts_at = now() - interval '3 hours',
+         ends_at = now() - interval '1 hour' WHERE booking_id = $1`,
+      [second],
+    );
+    expect(code(await cancel(late, second).expect(409))).toBe(
+      'not_cancellable',
+    );
+  });
+});

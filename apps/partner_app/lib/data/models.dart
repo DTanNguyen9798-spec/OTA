@@ -131,6 +131,7 @@ class Booking {
     this.status = BookingStatus.confirmed,
     this.nickname,
     this.externalCode,
+    this.awaitingAck = false,
     this.checkinCode,
   });
 
@@ -146,6 +147,11 @@ class Booking {
       status: BookingStatus.values.byName(json['status'] as String),
       nickname: json['guestNickname'] as String?,
       externalCode: json['externalCode'] as String?,
+      // Đơn quầy tự tạo có `ack: null`, không cần ai bấm nhận.
+      awaitingAck: switch (json['ack']) {
+        {'status': 'waiting'} => true,
+        _ => false,
+      },
       checkinCode: json['checkinCode'] as String?,
       stays: [
         for (final s in stays)
@@ -164,6 +170,9 @@ class Booking {
 
   /// Mã đơn của kênh bán (G2J, EZCloud).
   final String? externalCode;
+
+  /// Máy chủ đang chờ một lễ tân nhận đơn này.
+  final bool awaitingAck;
 
   /// 6 số khách đọc khi nhận phòng. Chỉ đơn khách đặt trên app, từ lúc xác nhận.
   /// Đơn huỷ vẫn giữ mã cũ nhưng mã đó có thể đã cấp cho đơn khác.

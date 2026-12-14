@@ -175,10 +175,27 @@ void main() {
 
   test('đơn được báo đến nằm trong danh sách mới tới khi nhận', () async {
     final (store, api) = await load([]);
-    api.bookingList.add(booking('a', [stay('a1', at(0), at(60))]));
+    api.bookingList.add(
+      booking('a', [stay('a1', at(0), at(60))], awaitingAck: true),
+    );
 
     await store.announce('a');
     store.acknowledge(store.newBookings.single);
+
+    expect(store.newBookings, isEmpty);
+  });
+
+  test('máy chủ không chờ nhận thì không reo, kể cả khi được báo', () async {
+    final (store, api) = await load([]);
+    api.bookingList.add(
+      booking('a', [stay('a1', at(0), at(60))], awaitingAck: true),
+    );
+    await store.announce('a');
+    expect(store.newBookings, hasLength(1));
+
+    // Máy khác ở quầy đã nhận.
+    api.bookingList[0] = booking('a', [stay('a1', at(0), at(60))]);
+    await store.refresh();
 
     expect(store.newBookings, isEmpty);
   });

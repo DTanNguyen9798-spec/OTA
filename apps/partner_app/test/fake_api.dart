@@ -1,8 +1,12 @@
 /// DỮ LIỆU GIẢ cho test.
 library;
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_api.dart';
+import 'package:partner_app/data/front_desk_channel.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/data/session.dart';
 
@@ -37,6 +41,7 @@ Booking booking(
   List<Stay> stays, {
   BookingStatus status = BookingStatus.confirmed,
   String? nickname,
+  bool awaitingAck = false,
   String? checkinCode,
 }) => Booking(
   id: id,
@@ -46,6 +51,7 @@ Booking booking(
   stays: stays,
   status: status,
   nickname: nickname,
+  awaitingAck: awaitingAck,
   checkinCode: checkinCode,
 );
 
@@ -175,4 +181,49 @@ class MemoryStorage implements SessionStorage {
 
   @override
   Future<void> delete() async => value = null;
+}
+
+/// Kết nối giả: test đóng vai máy chủ.
+class FakeLink implements FrontDeskLink {
+  final _incoming = StreamController<Object?>();
+  final sent = <String>[];
+  bool closedByApp = false;
+
+  @override
+  int? closeCode;
+
+  @override
+  String? closeReason;
+
+  @override
+  Stream<Object?> get messages => _incoming.stream;
+
+  @override
+  void send(String text) => sent.add(text);
+
+  @override
+  void close() => closedByApp = true;
+
+  void push(String event, [Map<String, Object?> data = const {}]) =>
+      _incoming.add(jsonEncode({'event': event, 'data': data}));
+
+  void order(
+    String event,
+    String eventId, {
+    String bookingId = 'b1',
+    int age = 0,
+  }) => push(event, {
+    'eventId': eventId,
+    'bookingId': bookingId,
+    'createdAt': '2026-12-14T03:00:00.000Z',
+    'ageSeconds': age,
+  });
+
+  void raw(Object? message) => _incoming.add(message);
+
+  void serverClose(int code, [String reason = '']) {
+    closeCode = code;
+    closeReason = reason;
+    _incoming.close();
+  }
 }

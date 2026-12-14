@@ -86,8 +86,9 @@ class FrontDeskStore extends ChangeNotifier {
     _ => 'Dữ liệu máy chủ gửi về không đọc được. Hãy cập nhật app.',
   };
 
-  /// Chỗ gắn thông báo đơn mới (WebSocket `/front-desk`, FCM).
-  /// Backend chưa đẩy sự kiện và chưa lưu "đã nhận đơn".
+  /// Chỗ gắn thông báo đơn mới (WebSocket `/front-desk`, sau này là FCM).
+  /// Chỉ reo khi máy chủ cũng đang chờ nhận đơn đó, nên đơn quầy tự tạo và đơn
+  /// máy khác đã xử lý không reo.
   Future<void> announce(String bookingId) {
     _unacknowledged.add(bookingId);
     return refresh();
@@ -98,7 +99,8 @@ class FrontDeskStore extends ChangeNotifier {
       _bookings.where(isNew).toList()
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
-  bool isNew(Booking booking) => _unacknowledged.contains(booking.id);
+  bool isNew(Booking booking) =>
+      booking.awaitingAck && _unacknowledged.contains(booking.id);
 
   /// Chỉ tắt chuông trên máy này.
   void acknowledge(Booking booking) {

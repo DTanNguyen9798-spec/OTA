@@ -7,6 +7,7 @@ import 'alarm/alarm.dart';
 import 'config.dart';
 import 'data/api_client.dart';
 import 'data/front_desk_api.dart';
+import 'data/front_desk_channel.dart';
 import 'data/front_desk_store.dart';
 import 'data/session.dart';
 import 'ui/home_shell.dart';
@@ -22,7 +23,14 @@ void main() {
     release: kReleaseMode,
     page: Uri.base,
   );
-  if (baseUrl == null) {
+  final frontDeskUrl = baseUrl == null
+      ? null
+      : resolveFrontDeskUrl(
+          frontDeskUrlSetting,
+          api: baseUrl,
+          release: kReleaseMode,
+        );
+  if (baseUrl == null || frontDeskUrl == null) {
     runApp(const MissingConfigApp());
     return;
   }
@@ -33,6 +41,13 @@ void main() {
     PartnerApp(
       auth: auth,
       createDesk: () => FrontDeskStore(HttpFrontDeskApi(client)),
+      createChannel: (desk) => FrontDeskChannel(
+        url: frontDeskUrl,
+        token: () => client.token,
+        onNewOrder: desk.announce,
+        onChange: desk.refresh,
+        onSessionEnded: auth.expireSession,
+      ),
     ),
   );
 }
@@ -64,6 +79,7 @@ class PartnerApp extends StatefulWidget {
     super.key,
     required this.auth,
     required this.createDesk,
+    this.createChannel,
     this.ring = playAlarm,
   });
 
@@ -73,6 +89,9 @@ class PartnerApp extends StatefulWidget {
   final FrontDeskStore Function() createDesk;
   final void Function() ring;
 
+  /// Kênh báo đơn của phiên đăng nhập, sống cùng kho dữ liệu.
+  final FrontDeskChannel Function(FrontDeskStore desk)? createChannel;
+
   @override
   State<PartnerApp> createState() => _PartnerAppState();
 }
@@ -80,6 +99,7 @@ class PartnerApp extends StatefulWidget {
 class _PartnerAppState extends State<PartnerApp> {
   final _navigator = GlobalKey<NavigatorState>();
   FrontDeskStore? _desk;
+  FrontDeskChannel? _channel;
 
   @override
   void initState() {
@@ -91,6 +111,7 @@ class _PartnerAppState extends State<PartnerApp> {
   @override
   void dispose() {
     widget.auth.removeListener(_onAuthChanged);
+    _channel?.dispose();
     _desk?.dispose();
     super.dispose();
   }
@@ -108,9 +129,12 @@ class _PartnerAppState extends State<PartnerApp> {
     if (signedIn && _desk == null) {
       _desk = widget.createDesk();
       unawaited(_desk!.refresh());
+      _channel = widget.createChannel?.call(_desk!)?..start();
     } else if (!signedIn && _desk != null) {
       final old = _desk!;
       _desk = null;
+      _channel?.dispose();
+      _channel = null;
       // Bỏ sau khi màn hình cũ đã gỡ khỏi cây.
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     }

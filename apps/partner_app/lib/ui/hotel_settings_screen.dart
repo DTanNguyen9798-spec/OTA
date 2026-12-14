@@ -49,12 +49,18 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     super.dispose();
   }
 
+  static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
+
   Future<void> _load() async {
     setState(() => _error = null);
     try {
       _showRules(await widget.api.bookingRules());
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } on TypeError {
+      if (mounted) setState(() => _error = _badData);
+    } on FormatException {
+      if (mounted) setState(() => _error = _badData);
     }
     if (widget.canManage) await _loadContacts();
   }
@@ -70,6 +76,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _contactsError = e.message);
+    } on TypeError {
+      if (mounted) setState(() => _contactsError = _badData);
+    } on FormatException {
+      if (mounted) setState(() => _contactsError = _badData);
     }
   }
 
@@ -87,11 +97,17 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   /// Thanh tiến trình chỉ chạy lúc chờ máy chủ, tắt trước khi hiện lỗi.
   Future<bool> _run(Future<void> Function() action) async {
     String? failure;
+    _networkFailure = false;
     setState(() => _busy = true);
     try {
       await action();
     } on ApiException catch (e) {
       failure = e.message;
+      _networkFailure = e.isNetwork;
+    } on TypeError {
+      failure = _badData;
+    } on FormatException {
+      failure = _badData;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -99,6 +115,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (mounted) await _fail(failure);
     return false;
   }
+
+  /// Lần `_run` gần nhất lỗi do mạng (chưa biết máy chủ đã lưu chưa).
+  bool _networkFailure = false;
 
   Future<void> _fail(String message) =>
       runDeskAction(context, () async => throw FrontDeskException(message));
@@ -150,7 +169,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     final ok = await _run(
       () => widget.api.addAlertContact(label: input.label, phone: input.phone),
     );
-    if (ok) await _loadContacts();
+    // Lỗi mạng thì chưa biết máy chủ đã lưu chưa, tải lại để thấy đúng.
+    if (ok || _networkFailure) await _loadContacts();
   }
 
   Future<void> _removeContact(AlertContact contact) async {

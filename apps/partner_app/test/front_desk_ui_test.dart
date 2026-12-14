@@ -77,7 +77,6 @@ void main() {
         createChannel: (desk) => FrontDeskChannel(
           url: Uri.parse('wss://api.example/front-desk'),
           token: () => auth.api.token,
-          onNewOrder: desk.announce,
           onChange: desk.refresh,
           onSessionEnded: auth.expireSession,
           connect: (_) {
@@ -179,26 +178,42 @@ void main() {
     expect(find.text('Khách sạn chưa có phòng nào'), findsOneWidget);
   });
 
-  testWidgets('chuông kêu tới khi nhận đơn', (tester) async {
-    await open(
-      tester,
-      fake: FakeApi(
-        bookings: [
-          booking('a', [stay('a1', at(30), at(150))], awaitingAck: true),
-        ],
-      ),
-    );
-    await tester.pump(const Duration(seconds: 4));
-    expect(rings, 0);
+  FakeApi waitingOrder() => FakeApi(
+    bookings: [
+      booking('a', [stay('a1', at(30), at(150))], waitingSince: at(-2)),
+    ],
+  );
 
-    await store.announce('a');
+  testWidgets('đơn chờ từ trước khi mở app vẫn reo tới khi nhận', (
+    tester,
+  ) async {
+    await open(tester, fake: waitingOrder());
     await tester.pump(const Duration(seconds: 7));
     expect(rings, greaterThanOrEqualTo(2));
+    // Tính từ `waitingSince`, không phải giờ tạo đơn.
+    expect(find.text('Đã chờ 02:00'), findsOneWidget);
 
     await tap(tester, key('acknowledge'));
+    expect(api.calls, ['acknowledge a']);
+    expect(key('acknowledge'), findsNothing);
     final before = rings;
     await tester.pump(const Duration(seconds: 7));
     expect(rings, before);
+  });
+
+  testWidgets('nhận đơn đã huỷ: hiện lời báo rồi tải lại', (tester) async {
+    await open(tester, fake: waitingOrder());
+    api.actionFailure = const ApiException(
+      'Booking đã huỷ hoặc hết hạn giữ chỗ',
+      statusCode: 409,
+    );
+    api.bookingList.clear();
+
+    await tap(tester, key('acknowledge'));
+
+    expect(find.text('Booking đã huỷ hoặc hết hạn giữ chỗ'), findsOneWidget);
+    await tap(tester, find.text('Đã hiểu'));
+    expect(key('acknowledge'), findsNothing);
   });
 
   testWidgets('đăng xuất về màn đăng nhập, đóng mọi hộp thoại', (tester) async {
@@ -219,7 +234,7 @@ void main() {
     expect(links.single.sent.single, contains('"token":"T"'));
 
     api.bookingList.add(
-      booking('b', [stay('b1', at(30), at(90))], awaitingAck: true),
+      booking('b', [stay('b1', at(30), at(90))], waitingSince: now),
     );
     links.single.order('booking.confirmed', '1', bookingId: 'b');
     await tester.pump();

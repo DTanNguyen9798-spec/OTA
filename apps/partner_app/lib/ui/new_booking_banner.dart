@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/front_desk_store.dart';
 import 'booking_detail.dart';
 import 'booking_list.dart';
+import 'desk_action.dart';
 import 'format.dart';
 
 /// Quá mốc này backend gửi thêm SMS/Zalo, nên banner đổi sang màu báo động.
@@ -23,7 +24,9 @@ class NewBookingBanner extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final booking = pending.first;
     final stay = booking.stays.first;
-    final waited = store.now.difference(booking.createdAt);
+    // Giờ máy này chậm hơn máy chủ thì không đếm số âm.
+    final since = store.now.difference(booking.waitingSince!);
+    final waited = since.isNegative ? Duration.zero : since;
     final late = waited >= escalationAfter;
     final background = late ? scheme.error : scheme.tertiaryContainer;
     final foreground = late ? scheme.onError : scheme.onTertiaryContainer;
@@ -67,7 +70,12 @@ class NewBookingBanner extends StatelessWidget {
                   foregroundColor: background,
                   minimumSize: const Size(112, 52),
                 ),
-                onPressed: () => store.acknowledge(booking),
+                onPressed: store.busy
+                    ? null
+                    : () => runDeskAction(
+                        context,
+                        () => store.acknowledge(booking),
+                      ),
                 child: const Text('Nhận đơn'),
               ),
             ],

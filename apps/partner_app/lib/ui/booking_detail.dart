@@ -86,7 +86,12 @@ class _BookingDetail extends StatelessWidget {
             children: [
               if (store.isNew(booking))
                 FilledButton(
-                  onPressed: () => store.acknowledge(booking),
+                  onPressed: store.busy
+                      ? null
+                      : () => runDeskAction(
+                          context,
+                          () => store.acknowledge(booking),
+                        ),
                   child: const Text('Nhận đơn'),
                 ),
               if (store.canConfirm(booking))

@@ -38,9 +38,6 @@ class WebSocketLink implements FrontDeskLink {
   void close() => _channel.sink.close().ignore();
 }
 
-/// Đơn xác nhận đã lâu hơn mức này (outbox gửi bù) thì chỉ cập nhật, không reo.
-const freshOrderAge = Duration(minutes: 2);
-
 const _closeUnauthenticated = 4401;
 const _closeForbidden = 4403;
 const _connectTimeout = Duration(seconds: 10);
@@ -49,13 +46,12 @@ const _rememberedEvents = 500;
 
 /// Kênh báo đơn `/front-desk` (docs/nghiep-vu-khach-san.md, mục 8).
 ///
-/// Chỉ là tiếng gõ cửa: dữ liệu vẫn đọc qua REST, và app vẫn tự tải lại định
-/// kỳ phòng khi kênh đứt. Không ghi log: tin đăng nhập chứa token.
+/// Chỉ là tiếng gõ cửa: dữ liệu vẫn đọc qua REST (kể cả đơn nào phải reo), và
+/// app vẫn tự tải lại định kỳ phòng khi kênh đứt. Không ghi log: tin đăng nhập chứa token.
 class FrontDeskChannel {
   FrontDeskChannel({
     required this.url,
     required this.token,
-    required this.onNewOrder,
     required this.onChange,
     required this.onSessionEnded,
     this.connect = WebSocketLink.new,
@@ -63,9 +59,6 @@ class FrontDeskChannel {
 
   final Uri url;
   final String? Function() token;
-
-  /// Đơn vừa được xác nhận.
-  final void Function(String bookingId) onNewOrder;
 
   /// Danh sách có thể đã đổi.
   final void Function() onChange;
@@ -183,15 +176,6 @@ class FrontDeskChannel {
       if (!_seen.add(eventId)) return;
       if (_seen.length > _rememberedEvents) _seen.remove(_seen.first);
     }
-    final bookingId = data['bookingId'];
-    final age = data['ageSeconds'];
-    if (event == 'booking.confirmed' &&
-        bookingId is String &&
-        age is int &&
-        age <= freshOrderAge.inSeconds) {
-      onNewOrder(bookingId);
-    } else {
-      onChange();
-    }
+    onChange();
   }
 }

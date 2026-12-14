@@ -139,30 +139,51 @@ void main() {
     expect(api.calls, ['checkIn a1 r102']);
   });
 
-  test('đơn được báo đến nằm trong danh sách mới tới khi nhận', () async {
-    final (store, api) = await load([]);
-    api.bookingList.add(
-      booking('a', [stay('a1', at(0), at(60))], awaitingAck: true),
-    );
+  Booking waiting(String id, {int since = 0, int startsAt = 0}) => booking(id, [
+    stay('${id}1', at(startsAt), at(startsAt + 60)),
+  ], waitingSince: at(since));
 
-    await store.announce('a');
-    store.acknowledge(store.newBookings.single);
+  test(
+    'đơn đang chờ nhận reo ngay lần tải đầu, chờ lâu nhất đứng đầu',
+    () async {
+      final (store, _) = await load([
+        waiting('moi', since: -1),
+        waiting('cu', since: -5, startsAt: 120),
+        booking('quay', [stay('q1', at(0), at(60))]),
+      ]);
+
+      expect(store.newBookings.map((b) => b.id), ['cu', 'moi']);
+    },
+  );
+
+  test('máy khác đã nhận thì tải lại là hết reo', () async {
+    final (store, api) = await load([waiting('a')]);
+
+    api.stopWaiting('a');
+    await store.refresh();
 
     expect(store.newBookings, isEmpty);
   });
 
-  test('máy chủ không chờ nhận thì không reo, kể cả khi được báo', () async {
-    final (store, api) = await load([]);
-    api.bookingList.add(
-      booking('a', [stay('a1', at(0), at(60))], awaitingAck: true),
-    );
-    await store.announce('a');
-    expect(store.newBookings, hasLength(1));
+  test('nhận đơn: gửi lên máy chủ, tải lại hỏng cũng không reo tiếp', () async {
+    final (store, api) = await load([waiting('a')]);
+    api.loadFailure = const ApiException('Mất mạng');
 
-    // Máy khác ở quầy đã nhận.
-    api.bookingList[0] = booking('a', [stay('a1', at(0), at(60))]);
-    await store.refresh();
+    await store.acknowledge(store.newBookings.single);
 
+    expect(api.calls, ['acknowledge a']);
     expect(store.newBookings, isEmpty);
+  });
+
+  test('nhận đơn không gửi được thì vẫn reo', () async {
+    final (store, api) = await load([waiting('a')]);
+    api.actionFailure = const ApiException('Không kết nối được');
+
+    await expectLater(
+      store.acknowledge(store.newBookings.single),
+      throwsA(isA<FrontDeskException>()),
+    );
+
+    expect(store.newBookings, hasLength(1));
   });
 }

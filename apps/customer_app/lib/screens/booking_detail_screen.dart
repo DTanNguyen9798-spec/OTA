@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../domain/exceptions.dart';
 import '../domain/models.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
@@ -62,11 +61,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       });
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã huỷ đơn.')));
-    } on BookingException catch (e) {
+    } catch (e) {
       if (!mounted) return;
       setState(() => _cancelling = false);
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+          .showSnackBar(SnackBar(content: Text(errorMessage(e))));
     }
   }
 

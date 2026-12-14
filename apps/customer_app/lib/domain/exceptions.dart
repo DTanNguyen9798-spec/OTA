@@ -31,3 +31,16 @@ class BookingNotFoundException extends BookingException {
 class BookingNotCancellableException extends BookingException {
   const BookingNotCancellableException() : super('Đơn này không còn huỷ được.');
 }
+
+class NetworkException extends BookingException {
+  const NetworkException()
+    : super('Không kết nối được. Kiểm tra mạng rồi thử lại.');
+}
+
+/// Máy chủ trả lỗi. [statusCode] để lớp dữ liệu đổi sang lỗi cụ thể hơn.
+class ServerException extends BookingException {
+  const ServerException(this.statusCode, [String? message])
+    : super(message ?? 'Máy chủ đang lỗi, hãy thử lại sau.');
+
+  final int statusCode;
+}

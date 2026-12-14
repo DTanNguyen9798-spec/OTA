@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/exceptions.dart';
 import '../domain/models.dart';
 import 'format.dart';
 
@@ -305,6 +306,42 @@ class ChoiceRow extends StatelessWidget {
             Expanded(child: tiles[i]),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Câu báo cho người dùng từ một lỗi bất kỳ. Không hiện chi tiết kỹ thuật.
+String errorMessage(Object? error) =>
+    error is BookingException ? error.message : 'Có lỗi xảy ra, hãy thử lại.';
+
+/// Không tải được dữ liệu: nói lý do và cho thử lại.
+class ErrorState extends StatelessWidget {
+  const ErrorState({super.key, required this.error, required this.onRetry});
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off, size: 40, color: c.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text(
+              errorMessage(error),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 15),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton(onPressed: onRetry, child: const Text('Thử lại')),
+          ],
+        ),
       ),
     );
   }

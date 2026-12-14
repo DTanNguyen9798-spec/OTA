@@ -1,0 +1,79 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:customer_app/data/api/api_client.dart';
+import 'package:customer_app/data/api/api_config.dart';
+import 'package:customer_app/domain/exceptions.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+ApiClient client(
+  Future<http.Response> Function(http.Request) handler, {
+  String base = 'http://may-chu.test/api/',
+  Duration timeout = const Duration(seconds: 1),
+}) => ApiClient(
+  baseUrl: Uri.parse(base),
+  client: MockClient(handler),
+  timeout: timeout,
+);
+
+http.Response json(Object body, int status) =>
+    http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+
+void main() {
+  test('địa chỉ API: trống là chưa cấu hình, sai thì báo ngay', () {
+    expect(apiBaseUrl(''), isNull);
+    expect(apiBaseUrl('http://10.0.2.2:3000')!.port, 3000);
+    expect(() => apiBaseUrl('10.0.2.2:3000'), throwsFormatException);
+    expect(() => apiBaseUrl('/api'), throwsFormatException);
+  });
+
+  test('nối đường dẫn sau địa chỉ gốc và đọc /health', () async {
+    late Uri called;
+    final api = client((r) async {
+      called = r.url;
+      return json({'status': 'ok'}, 200);
+    });
+    expect(await api.health(), isTrue);
+    expect(called.toString(), 'http://may-chu.test/api/health');
+  });
+
+  test('lỗi 4xx giữ câu báo của backend, 5xx thì không', () async {
+    Future<ServerException> errorFor(int status) async {
+      try {
+        await client((_) async => json({'message': 'Đã hết phòng'}, status))
+            .post('/x');
+      } on ServerException catch (e) {
+        return e;
+      }
+      throw StateError('phải ném ServerException');
+    }
+
+    final conflict = await errorFor(409);
+    expect(conflict.statusCode, 409);
+    expect(conflict.message, 'Đã hết phòng');
+    expect((await errorFor(500)).message, isNot('Đã hết phòng'));
+  });
+
+  test('mất mạng và quá thời gian chờ đều là lỗi mạng', () async {
+    await expectLater(
+      client((r) async => throw http.ClientException('x', r.url)).get('/x'),
+      throwsA(isA<NetworkException>()),
+    );
+    await expectLater(
+      client(
+        (_) => Completer<http.Response>().future,
+        timeout: const Duration(milliseconds: 10),
+      ).get('/x'),
+      throwsA(isA<NetworkException>()),
+    );
+  });
+
+  test('phản hồi không phải JSON không làm app vỡ', () async {
+    await expectLater(
+      client((_) async => http.Response('<html>', 502)).get('/x'),
+      throwsA(isA<ServerException>()),
+    );
+  });
+}

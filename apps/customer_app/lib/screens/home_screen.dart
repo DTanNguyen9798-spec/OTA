@@ -24,6 +24,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<List<HotelListing>>? _listings;
   BookingRules _rules = const BookingRules();
   bool _started = false;
+  Object? _areasError;
+  bool _areasLoaded = false;
 
   @override
   void didChangeDependencies() {
@@ -32,24 +34,41 @@ class _HomeScreenState extends State<HomeScreen> {
     _started = true;
     final s = AppScope.of(context);
     _window = defaultWindowFor(StayType.hourly, s.clock());
-    s.repository.searchRules().then((rules) {
+    _loadAreas();
+  }
+
+  /// Khu vực và quy tắc đặt: cần có trước khi tìm được.
+  Future<void> _loadAreas() async {
+    final repo = AppScope.of(context).repository;
+    // Không lấy được quy tắc thì dùng mặc định; lúc giữ chỗ máy chủ vẫn kiểm.
+    repo.searchRules().then((rules) {
       if (mounted) setState(() => _rules = rules);
-    });
-    s.repository.areas().then((areas) {
+    }).ignore();
+    try {
+      final areas = await repo.areas();
       if (!mounted) return;
       setState(() {
         _areas = areas;
-        _area = areas.first;
+        _areasLoaded = true;
+        _area = areas.firstOrNull;
         _reload();
       });
-    });
+    } catch (e) {
+      if (mounted) setState(() => _areasError = e);
+    }
+  }
+
+  void _retryAreas() {
+    setState(() => _areasError = null);
+    _loadAreas();
   }
 
   void _reload() {
     final area = _area;
     if (area == null) return;
-    _listings = AppScope.of(context).repository
-        .searchHotels(areaId: area.id, window: _window);
+    _listings = AppScope.of(
+      context,
+    ).repository.searchHotels(areaId: area.id, window: _window)..ignore();
   }
 
   void _setWindow(StayWindow w) {
@@ -176,46 +195,56 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: _pickWindow,
         ),
         const SizedBox(height: 20),
-        FutureBuilder<List<HotelListing>>(
-          future: _listings,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            final list = snap.data ?? const <HotelListing>[];
-            if (list.isEmpty) {
-              return const SizedBox(
-                height: 220,
-                child: EmptyState(
-                  icon: Icons.search_off,
-                  message:
-                      'Chưa có khách sạn nhận khung giờ này trong khu vực.',
-                ),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${list.length} khách sạn · sắp theo khoảng cách',
-                  style: TextStyle(color: c.onSurfaceVariant),
-                ),
-                const SizedBox(height: 10),
-                for (final l in list) ...[
-                  _HotelCard(
-                    listing: l,
-                    window: _window,
-                    onTap: () => _openHotel(l),
+        if (_areasError != null)
+          ErrorState(error: _areasError, onRetry: _retryAreas)
+        else
+          FutureBuilder<List<HotelListing>>(
+            future: _listings,
+            builder: (context, snap) {
+              final noAreas = _areasLoaded && _areas.isEmpty;
+              if (!noAreas && snap.connectionState != ConnectionState.done) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snap.hasError) {
+                return ErrorState(
+                  error: snap.error,
+                  onRetry: () => setState(_reload),
+                );
+              }
+              final list = snap.data ?? const <HotelListing>[];
+              if (list.isEmpty) {
+                return const SizedBox(
+                  height: 220,
+                  child: EmptyState(
+                    icon: Icons.search_off,
+                    message:
+                        'Chưa có khách sạn nhận khung giờ này trong khu vực.',
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${list.length} khách sạn · sắp theo khoảng cách',
+                    style: TextStyle(color: c.onSurfaceVariant),
                   ),
                   const SizedBox(height: 10),
+                  for (final l in list) ...[
+                    _HotelCard(
+                      listing: l,
+                      window: _window,
+                      onTap: () => _openHotel(l),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                 ],
-              ],
-            );
-          },
-        ),
+              );
+            },
+          ),
         const SizedBox(height: 8),
         Text(
           'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',

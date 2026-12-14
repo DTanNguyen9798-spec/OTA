@@ -41,8 +41,9 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
   }
 
   void _load() {
-    _offers = AppScope.of(context).repository
-        .offers(hotelId: _hotel.id, window: _window);
+    _offers = AppScope.of(
+      context,
+    ).repository.offers(hotelId: _hotel.id, window: _window)..ignore();
   }
 
   void _toast(String message) {
@@ -75,7 +76,11 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
         tier: offer.tier,
         window: _window,
       );
-      if (!mounted) return;
+      if (!mounted) {
+        // Khách đã rời màn trong lúc chờ: trả phòng lại ngay.
+        s.repository.releaseHold(hold.id).ignore();
+        return;
+      }
       setState(() => _busy = null);
       await Navigator.of(
         context,
@@ -92,6 +97,10 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
       if (!mounted) return;
       setState(() => _busy = null);
       _toast('${e.message} Hãy chọn lại khung giờ.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = null);
+      _toast(errorMessage(e));
     }
   }
 
@@ -176,7 +185,19 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
+              if (snap.hasError) {
+                return ErrorState(
+                  error: snap.error,
+                  onRetry: () => setState(_load),
+                );
+              }
               final offers = snap.data ?? const <RoomOffer>[];
+              if (offers.isEmpty) {
+                return const EmptyState(
+                  icon: Icons.king_bed_outlined,
+                  message: 'Chưa có hạng phòng cho khung giờ này.',
+                );
+              }
               return Column(
                 children: [
                   for (final o in offers) ...[

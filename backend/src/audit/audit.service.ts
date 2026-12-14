@@ -12,7 +12,11 @@ export type AuditAction =
   | 'staff.created'
   | 'staff.updated'
   | 'staff.password_reset'
-  | 'staff.sessions_revoked';
+  | 'staff.sessions_revoked'
+  | 'booking.held'
+  | 'booking.confirmed'
+  | 'booking.cancelled'
+  | 'booking.guest_moved';
 
 export interface AuditEntry {
   hotelId: string;

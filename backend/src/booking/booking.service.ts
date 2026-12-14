@@ -5,12 +5,25 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
+import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 
 export const HOLD_MINUTES = 10;
 
-export type StayType = 'hour' | 'night' | 'day';
+export const STAY_TYPES = ['hour', 'night', 'day'] as const;
+export type StayType = (typeof STAY_TYPES)[number];
 export type BookingStatus = 'held' | 'confirmed' | 'cancelled' | 'expired';
+
+/** Người thao tác, lấy từ phiên đăng nhập. Nhật ký ghi theo người này. */
+export interface BookingActor {
+  hotelId: string;
+  staffId: string;
+}
+
+export interface BookingState {
+  bookingId: string;
+  status: BookingStatus;
+}
 
 export interface RoomRequest {
   roomTypeId: string;
@@ -20,7 +33,6 @@ export interface RoomRequest {
 }
 
 export interface HoldRequest {
-  hotelId: string;
   channelCode: string;
   guestNickname?: string;
   rooms: RoomRequest[];
@@ -54,11 +66,14 @@ const FOREIGN_KEY_VIOLATION = '23503';
 
 /**
  * Số phòng trống do trigger trong PostgreSQL giữ đúng; service không tự cộng trừ.
- * Chưa có controller: chờ phân quyền nhân viên trước khi mở ra HTTP.
+ * Mỗi thao tác ghi nhật ký trong cùng transaction; nhật ký không có biệt danh khách.
  */
 @Injectable()
 export class BookingService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   /** Số phòng còn bán được của từng hạng trong SUỐT khoảng giờ. */
   async findAvailability(
@@ -89,6 +104,7 @@ export class BookingService {
 
   /** Giữ chỗ 10 phút. Không đủ phòng cho bất kỳ dòng nào thì không giữ dòng nào. */
   async hold(
+    actor: BookingActor,
     request: HoldRequest,
   ): Promise<{ bookingId: string; holdExpiresAt: Date }> {
     if (request.rooms.length === 0) {
@@ -97,7 +113,7 @@ export class BookingService {
     for (const room of request.rooms) {
       this.checkPeriod(room.startsAt, room.endsAt);
     }
-    await this.releaseExpiredHolds(request.hotelId);
+    await this.releaseExpiredHolds(actor.hotelId);
 
     // Thứ tự cố định giúp các đơn nhiều phòng không khoá chéo nhau.
     const rooms = request.rooms.toSorted(
@@ -116,7 +132,7 @@ export class BookingService {
            VALUES ($1, $2, $3, 'held', now() + make_interval(mins => $4))
            RETURNING id AS "bookingId", hold_expires_at AS "holdExpiresAt"`,
           [
-            request.hotelId,
+            actor.hotelId,
             request.channelCode,
             request.guestNickname ?? null,
             HOLD_MINUTES,
@@ -128,7 +144,7 @@ export class BookingService {
                (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
              VALUES ($1, $2, $3, $4, $5, $6)`,
             [
-              request.hotelId,
+              actor.hotelId,
               rows[0].bookingId,
               room.roomTypeId,
               room.stayType,
@@ -137,34 +153,58 @@ export class BookingService {
             ],
           );
         }
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.held',
+          target: { type: 'booking', id: rows[0].bookingId },
+          details: { channel: request.channelCode, rooms: rooms.length },
+        });
         return rows[0];
       }),
     );
   }
 
   /** Gọi lại nhiều lần vẫn an toàn: booking đã xác nhận thì coi như thành công. */
-  async confirm(hotelId: string, bookingId: string): Promise<void> {
-    await this.translateErrors(() =>
+  async confirm(actor: BookingActor, bookingId: string): Promise<BookingState> {
+    return this.translateErrors(() =>
       this.db.transaction(async (tx) => {
-        const booking = await this.lockBooking(tx, hotelId, bookingId);
-        if (booking.status === 'confirmed') return;
+        const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
+        if (booking.status === 'confirmed') {
+          return { bookingId, status: booking.status };
+        }
         if (booking.status !== 'held' || booking.overdue) {
           throw new ConflictException('Đã hết thời gian giữ chỗ');
         }
         await this.setStatus(tx, bookingId, 'confirmed');
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.confirmed',
+          target: { type: 'booking', id: bookingId },
+        });
+        return { bookingId, status: 'confirmed' };
       }),
     );
   }
 
-  /** Huỷ và nhả mọi phòng. Gọi lại nhiều lần vẫn an toàn. */
-  async cancel(hotelId: string, bookingId: string): Promise<void> {
-    await this.translateErrors(() =>
+  /** Huỷ và nhả mọi phòng. Gọi lại thì không đổi gì, trả về trạng thái đang có. */
+  async cancel(actor: BookingActor, bookingId: string): Promise<BookingState> {
+    return this.translateErrors(() =>
       this.db.transaction(async (tx) => {
-        const booking = await this.lockBooking(tx, hotelId, bookingId);
+        const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
         if (booking.status === 'cancelled' || booking.status === 'expired') {
-          return;
+          return { bookingId, status: booking.status };
         }
         await this.setStatus(tx, bookingId, 'cancelled');
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.cancelled',
+          target: { type: 'booking', id: bookingId },
+          details: { fromStatus: booking.status },
+        });
+        return { bookingId, status: 'cancelled' };
       }),
     );
   }
@@ -174,7 +214,7 @@ export class BookingService {
    * giờ ra đã hẹn. Phòng mới không trống thì khách vẫn ở nguyên phòng cũ.
    */
   async moveGuest(
-    hotelId: string,
+    actor: BookingActor,
     bookingRoomId: string,
     newRoomId: string,
   ): Promise<{ bookingRoomId: string }> {
@@ -182,18 +222,22 @@ export class BookingService {
       this.db.transaction(async (tx) => {
         const { rows: found } = await tx.query<{ bookingId: string }>(
           `SELECT booking_id AS "bookingId" FROM booking_rooms WHERE id = $1 AND hotel_id = $2`,
-          [bookingRoomId, hotelId],
+          [bookingRoomId, actor.hotelId],
         );
         if (found.length === 0) {
           throw new NotFoundException('Không tìm thấy lượt ở');
         }
         // Luôn khoá booking trước, lượt ở sau: cùng thứ tự với xác nhận và huỷ.
-        await this.lockBooking(tx, hotelId, found[0].bookingId);
+        const { bookingId } = found[0];
+        await this.lockBooking(tx, actor.hotelId, bookingId);
 
-        const { rows: closed } = await tx.query<{ overdue: boolean }>(
+        const { rows: closed } = await tx.query<{
+          overdue: boolean;
+          roomId: string;
+        }>(
           `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = now()
            WHERE id = $1 AND status = 'checked_in' AND room_id <> $2
-           RETURNING ends_at <= now() AS overdue`,
+           RETURNING ends_at <= now() AS overdue, room_id AS "roomId"`,
           [bookingRoomId, newRoomId],
         );
         if (closed.length === 0) {
@@ -219,6 +263,18 @@ export class BookingService {
           `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = now() WHERE id = $1`,
           [opened[0].bookingRoomId],
         );
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.guest_moved',
+          target: { type: 'booking', id: bookingId },
+          details: {
+            fromBookingRoomId: bookingRoomId,
+            toBookingRoomId: opened[0].bookingRoomId,
+            fromRoomId: closed[0].roomId,
+            toRoomId: newRoomId,
+          },
+        });
         return opened[0];
       }),
     );

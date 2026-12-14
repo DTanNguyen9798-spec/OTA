@@ -12,6 +12,14 @@ import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const HOTEL = '00000000-0000-4000-8000-00000000000a';
 const OTHER_HOTEL = '00000000-0000-4000-8000-00000000000b';
+const ACTOR = {
+  hotelId: HOTEL,
+  staffId: '00000000-0000-4000-8000-0000000000a1',
+};
+const OTHER_ACTOR = {
+  hotelId: OTHER_HOTEL,
+  staffId: '00000000-0000-4000-8000-0000000000b1',
+};
 
 let database: TestDatabase;
 let pool: pg.Pool;
@@ -28,7 +36,6 @@ const request = (
   to: string,
   roomTypeIds: string[] = [standard],
 ) => ({
-  hotelId: HOTEL,
   channelCode: 'direct',
   rooms: roomTypeIds.map((roomTypeId) => ({
     roomTypeId,
@@ -38,7 +45,7 @@ const request = (
   })),
 });
 const hold = async (from: string, to: string, types?: string[]) =>
-  (await bookings.hold(request(from, to, types))).bookingId;
+  (await bookings.hold(ACTOR, request(from, to, types))).bookingId;
 
 async function free(from: string, to: string): Promise<Record<string, number>> {
   const result = await bookings.findAvailability(HOTEL, at(from), at(to));
@@ -102,6 +109,11 @@ beforeEach(async () => {
   await pool.query(
     `INSERT INTO hotels (id, name) VALUES ($1, 'A'), ($2, 'B')`,
     [HOTEL, OTHER_HOTEL],
+  );
+  await pool.query(
+    `INSERT INTO staff (id, hotel_id, code, display_name, role, password_hash)
+     VALUES ($1, $2, 'LT', 'LT', 'receptionist', 'x'), ($3, $4, 'LT', 'LT', 'receptionist', 'x')`,
+    [ACTOR.staffId, HOTEL, OTHER_ACTOR.staffId, OTHER_HOTEL],
   );
   const { rows: types } = await pool.query<{ id: string; code: string }>(
     `INSERT INTO room_types (hotel_id, code, name, sort_order)
@@ -196,14 +208,15 @@ describe('chống bán vượt số phòng của hạng', () => {
 describe('giữ chỗ 10 phút', () => {
   it('xác nhận chuyển từ giữ sang bán, gọi lại lần hai vẫn được', async () => {
     const { bookingId, holdExpiresAt } = await bookings.hold(
+      ACTOR,
       request('14:00', '16:00'),
     );
     const minutes = (holdExpiresAt.getTime() - Date.now()) / 60_000;
     expect(minutes).toBeGreaterThan(9.5);
     expect(minutes).toBeLessThan(10.5);
 
-    await bookings.confirm(HOTEL, bookingId);
-    await bookings.confirm(HOTEL, bookingId);
+    await bookings.confirm(ACTOR, bookingId);
+    await bookings.confirm(ACTOR, bookingId);
     const { rows } = await pool.query(
       'SELECT DISTINCT held, booked FROM room_availability',
     );
@@ -213,11 +226,11 @@ describe('giữ chỗ 10 phút', () => {
   it('quá hạn thì phòng bán lại được ngay và không xác nhận được nữa', async () => {
     const late = await hold('14:00', '16:00', [deluxe]);
     await overdue(late);
-    await expect(bookings.confirm(HOTEL, late)).rejects.toThrow(
+    await expect(bookings.confirm(ACTOR, late)).rejects.toThrow(
       ConflictException,
     );
     await hold('14:00', '16:00', [deluxe]);
-    await expect(bookings.confirm(HOTEL, late)).rejects.toThrow(
+    await expect(bookings.confirm(ACTOR, late)).rejects.toThrow(
       ConflictException,
     );
   });
@@ -225,8 +238,8 @@ describe('giữ chỗ 10 phút', () => {
   it('xác nhận và huỷ cùng lúc thì kết thúc ở một trạng thái rõ ràng', async () => {
     const id = await hold('14:00', '16:00');
     await Promise.allSettled([
-      bookings.confirm(HOTEL, id),
-      bookings.cancel(HOTEL, id),
+      bookings.confirm(ACTOR, id),
+      bookings.cancel(ACTOR, id),
     ]);
     const { rows } = await pool.query(
       'SELECT status FROM bookings WHERE id = $1',
@@ -238,10 +251,10 @@ describe('giữ chỗ 10 phút', () => {
 
   it('không đụng được booking của khách sạn khác', async () => {
     const id = await hold('14:00', '16:00');
-    await expect(bookings.confirm(OTHER_HOTEL, id)).rejects.toThrow(
+    await expect(bookings.confirm(OTHER_ACTOR, id)).rejects.toThrow(
       NotFoundException,
     );
-    await expect(bookings.cancel(OTHER_HOTEL, id)).rejects.toThrow(
+    await expect(bookings.cancel(OTHER_ACTOR, id)).rejects.toThrow(
       NotFoundException,
     );
   });
@@ -264,13 +277,13 @@ describe('gán phòng, trả phòng và đổi phòng', () => {
 
   it('trả sớm thì nhả các block còn lại', async () => {
     const id = await hold('14:00', '18:00', [deluxe]);
-    await bookings.confirm(HOTEL, id);
+    await bookings.confirm(ACTOR, id);
     await assign(id, '101');
     await pool.query(
       `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = $2 WHERE booking_id = $1`,
       [id, at('14:00')],
     );
-    await expect(bookings.cancel(HOTEL, id)).rejects.toThrow(ConflictException);
+    await expect(bookings.cancel(ACTOR, id)).rejects.toThrow(ConflictException);
     await pool.query(
       `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = $2 WHERE booking_id = $1`,
       [id, at('15:00')],
@@ -492,7 +505,7 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
       ]),
     ).rejects.toMatchObject({ constraint: 'booking_rooms_fixed_room' });
 
-    const moved = await bookings.moveGuest(HOTEL, id, rooms['202']);
+    const moved = await bookings.moveGuest(ACTOR, id, rooms['202']);
     const { rows } = await pool.query(
       `SELECT room_id, status, moved_from_id FROM booking_rooms WHERE id IN ($1, $2)
        ORDER BY moved_from_id NULLS FIRST`,
@@ -511,11 +524,11 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
       await stay('202', minutesFromNow(-60), minutesFromNow(60)),
       minutesFromNow(-60),
     );
-    await expect(bookings.moveGuest(HOTEL, id, rooms['202'])).rejects.toThrow(
+    await expect(bookings.moveGuest(ACTOR, id, rooms['202'])).rejects.toThrow(
       ConflictException,
     );
     await expect(
-      bookings.moveGuest(OTHER_HOTEL, id, rooms['202']),
+      bookings.moveGuest(OTHER_ACTOR, id, rooms['202']),
     ).rejects.toThrow(NotFoundException);
     const { rows } = await pool.query(
       'SELECT status FROM booking_rooms WHERE id = $1',
@@ -535,12 +548,12 @@ describe('dữ liệu nhập sai', () => {
     await expect(hold('14:00', '16:00', [OTHER_HOTEL])).rejects.toThrow(bad);
     const typo = request('14:00', '16:00');
     typo.rooms[0].endsAt = new Date('2127-01-10T16:00:00+07:00');
-    await expect(bookings.hold(typo)).rejects.toThrow(bad);
+    await expect(bookings.hold(ACTOR, typo)).rejects.toThrow(bad);
   });
 
   it('không cho số điện thoại vào biệt danh', async () => {
     const withNickname = (guestNickname: string) =>
-      bookings.hold({ ...request('14:00', '16:00'), guestNickname });
+      bookings.hold(ACTOR, { ...request('14:00', '16:00'), guestNickname });
     for (const phone of [
       '0900 000 000',
       '0900  000  000',
@@ -556,7 +569,7 @@ describe('dữ liệu nhập sai', () => {
     }
     // Ngày sinh không phải số điện thoại.
     await bookings.cancel(
-      HOTEL,
+      ACTOR,
       (await withNickname('Meo 01/01/1998')).bookingId,
     );
     // Lỗi trả về cũng không được mang theo số vừa gõ.
@@ -569,7 +582,7 @@ describe('dữ liệu nhập sai', () => {
       '0900',
     );
     const id = (
-      await bookings.hold({
+      await bookings.hold(ACTOR, {
         ...request('14:00', '16:00'),
         guestNickname: 'gau.truc1998',
       })

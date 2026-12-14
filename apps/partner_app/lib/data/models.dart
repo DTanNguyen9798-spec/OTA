@@ -121,7 +121,6 @@ class Stay {
 
 /// Khách sạn chỉ thấy mã đơn, mã check-in và biệt danh.
 /// Không thêm họ tên, điện thoại hay giấy tờ vào đây.
-/// Mã check-in: backend chưa có.
 class Booking {
   const Booking({
     required this.id,
@@ -133,6 +132,7 @@ class Booking {
     this.nickname,
     this.externalCode,
     this.waitingSince,
+    this.checkinCode,
   });
 
   factory Booking.fromJson(Map<String, Object?> json) {
@@ -154,6 +154,7 @@ class Booking {
         ),
         _ => null,
       },
+      checkinCode: json['checkinCode'] as String?,
       stays: [
         for (final s in stays)
           if (!movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
@@ -176,6 +177,10 @@ class Booking {
   final DateTime? waitingSince;
 
   bool get awaitingAck => waitingSince != null;
+
+  /// 6 số khách đọc khi nhận phòng. Chỉ đơn khách đặt trên app, từ lúc xác nhận.
+  /// Đơn huỷ vẫn giữ mã cũ nhưng mã đó có thể đã cấp cho đơn khác.
+  final String? checkinCode;
 
   String get guestLabel => nickname ?? 'Khách ẩn danh';
   DateTime get firstStart =>

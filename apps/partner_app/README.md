@@ -1,6 +1,6 @@
 # App lễ tân (`partner_app`)
 
-Màn hình quầy: đăng nhập nhân viên, sơ đồ phòng, danh sách đơn, check-in/check-out, khách vãng lai, thêm giờ, chuyển phòng, xác nhận/huỷ đơn. Dữ liệu lấy từ backend. Đơn mới được báo qua WebSocket `/front-desk`; app vẫn tự tải lại mỗi 20 giây phòng khi kênh đứt.
+Màn hình quầy: đăng nhập nhân viên, sơ đồ phòng, danh sách đơn, check-in/check-out, khách vãng lai, thêm giờ, chuyển phòng, xác nhận/huỷ đơn. Dữ liệu lấy từ backend. Đơn mới được báo qua WebSocket `/front-desk`; app vẫn tự tải lại mỗi 20 giây phòng khi kênh đứt. Chuông reo cho mọi đơn máy chủ đang chờ nhận (`ack.status = waiting`), kể cả đơn tới lúc mất mạng, và tắt ở mọi máy khi một người bấm "Nhận đơn".
 
 ## Chạy thử
 
@@ -38,8 +38,5 @@ flutter test
 
 ## Chưa có
 
-- **Nút "Nhận đơn"** mới tắt chuông trên máy này, chưa gọi `POST /bookings/:id/acknowledge`. Chuông chỉ reo cho đơn máy chủ đang chờ nhận (`ack.status = waiting`); hiện chưa API nào trên `main` tạo loại đơn này.
-- Đơn tới đúng lúc mất kết nối chỉ hiện trong danh sách, không reo (cần `GET /bookings?awaitingAck=true`).
 - Báo đơn khi app đã đóng (FCM).
-- **Mã check-in:** backend chưa cấp nên app chưa hiện.
 - Đơn đã xong chỉ giữ trong 24 giờ gần nhất.

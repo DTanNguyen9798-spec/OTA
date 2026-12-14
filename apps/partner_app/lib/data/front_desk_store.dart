@@ -30,6 +30,7 @@ class FrontDeskStore extends ChangeNotifier {
   /// Máy chủ đã trả 200 cho "Nhận đơn". Tải lại có hỏng cũng không reo tiếp.
   final Set<String> _acknowledged = {};
   int _refreshSequence = 0;
+  int _appliedSequence = 0;
   bool _disposed = false;
   bool _busy = false;
   DateTime? _loadedAt;
@@ -62,14 +63,17 @@ class FrontDeskStore extends ChangeNotifier {
           now.add(const Duration(days: 360)),
         ),
       ).wait;
-      // Lần tải cũ về muộn không được đè lên lần mới.
-      if (_disposed || sequence != _refreshSequence) return;
+      // Lần tải cũ về muộn không được đè lên lần mới. Nhưng không bỏ lần này chỉ vì
+      // đã có lần sau đang chạy: tin dồn dập trên mạng chậm thì sẽ không bao giờ hiện.
+      if (_disposed || sequence < _appliedSequence) return;
+      _appliedSequence = sequence;
       _rooms = rooms;
       _bookings = bookings.where((b) => b.stays.isNotEmpty).toList();
       _loadedAt = now;
       _loadError = null;
     } catch (error) {
-      if (_disposed || sequence != _refreshSequence) return;
+      if (_disposed || sequence < _appliedSequence) return;
+      _appliedSequence = sequence;
       _loadError = _describe(error);
     }
     notifyListeners();

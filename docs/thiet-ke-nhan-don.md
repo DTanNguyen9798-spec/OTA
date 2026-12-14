@@ -1,6 +1,6 @@
 # Thiết kế: lễ tân "đã nhận đơn" và báo lại sau 60 giây
 
-Trạng thái: **bản đề xuất ngày 14/12/2026; PR 1 và PR 2 ở mục 7 đã xong, PR 3–5 chưa làm.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
+Trạng thái: **bản đề xuất ngày 14/12/2026; PR 1–3 ở mục 7 đã làm (PR 3 theo đề xuất Q5, Q8), PR 4–5 chưa làm.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
 Viết dựa trên `main` sau PR 14, cộng PR 13 (WebSocket) và PR 15 (hạn chờ database), cả hai nay đã vào `main`.
 Ký hiệu **[Q5]…[Q11]** trỏ tới câu hỏi ở mục 8. Chỗ nào có ký hiệu thì thiết kế đang viết theo phương án đề xuất, chưa phải quyết định.
 
@@ -53,7 +53,10 @@ Một cột và bốn bảng. Tên theo app Lễ tân, nơi đã dùng `acknowle
 
 Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS NULL`.
 
-**`alert_contacts`**: số nhận tin của khách sạn gồm `label` ("Quầy", "Quản lý"), số điện thoại **mã hoá cấp trường**, 3 số cuối để hiển thị, `is_active`. Xoá là xoá luôn số đã mã hoá, giữ dòng để đối chiếu chi phí. Backend chưa có phần mã hoá cấp trường, phải làm trước (mục 7, PR 3).
+**`alert_contacts`**: số nhận tin của khách sạn gồm `label` ("Quầy", "Quản lý"), số điện thoại **mã hoá cấp trường**, 3 số cuối để hiển thị, `is_active`. Xoá là xoá luôn số đã mã hoá, giữ dòng để đối chiếu chi phí. Đã làm ở PR 3:
+- Mã hoá: `src/crypto/field-crypto.ts`, AES-256-GCM, bản mã `v<phiên bản>.<base64url>` gắn với khách sạn và id dòng (AAD). Khoá trong `FIELD_ENCRYPTION_KEYS` (`1:<base64 32 byte>,2:...`), số lớn nhất dùng để mã hoá, các khoá còn lại chỉ để giải mã. Thiếu hoặc sai khoá: chỉ không thêm số được (`503`), máy chủ vẫn chạy, xem và xoá vẫn được.
+- Chỉ nhận số di động Việt Nam, lưu dạng `+84…`. Tối đa 2 số đang dùng mỗi khách sạn (Q8), kiểm tra khi khoá dòng `hotels`. Chưa chống trùng số (bản mã ngẫu nhiên, không so được).
+- Nhãn không được chứa số điện thoại (cùng luật với biệt danh). Số đã xoá không bật lại được, muốn dùng lại thì thêm mới.
 
 **`hotel_alert_settings`**: mỗi khách sạn một dòng gồm `enabled_at` (NULL = tắt, mặc định tắt) và `daily_limit`.
 
@@ -80,7 +83,7 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 | `POST /bookings/:id/acknowledge` | Quyền `operateBookings`, không có body. Trả `{ bookingId, acknowledgedAt, acknowledgedBy }`, bấm lại trả kết quả cũ. `404` nếu khác khách sạn; `409` nếu đơn đã huỷ, hết hạn hoặc không thuộc loại cần nhận |
 | `GET /bookings`, `GET /bookings/:id` | Thêm `ack: null` hoặc `{ status, waitingSince, acknowledgedAt, acknowledgedBy }` |
 | `GET /bookings?awaitingAck=true` | Đơn đang chờ nhận. App gọi sau mỗi lần nhận `ready`, để đơn tới lúc mất mạng vẫn reo |
-| `GET`, `POST`, `DELETE /alert-contacts` | Chủ và quản lý **[Q5]**. Chỉ trả 3 số cuối |
+| `GET`, `POST`, `DELETE /alert-contacts` | Chủ và quản lý **[Q5]**. Chỉ trả 3 số cuối. `GET` trả `{ contacts, maxContacts, encryptionAvailable }`; `POST { label, phone }` trả `201`, `409` khi đủ 2 số, `503` khi chưa có khoá; `DELETE /:id` trả `204`, xoá lại vẫn `204`, khác khách sạn `404` |
 
 - Nhật ký: `booking.acknowledged` (số giây đã chờ, cách nhận), `alert_contact.created`, `alert_contact.removed` (không ghi số).
 - **`booking.acknowledged`** đi qua `outbox_events` và WebSocket sẵn có, chỉ chứa ID như các sự kiện khác. App bỏ qua loại sự kiện không biết.
@@ -204,7 +207,7 @@ Số PR trong bảng là thứ tự của thiết kế; số GitHub ghi trong ng
 |---|---|---|---|
 | 1 (**đã xong**, GitHub #18) | `needs_ack`, `booking_acks`, trigger, `POST /acknowledge`, trường `ack`, sự kiện, test 1–3, 11 | PR 13, PR 15 (Q1–Q4 đã chốt) | Opus |
 | 2 (**đã xong**, GitHub #22; kênh WebSocket ở #21) | App Lễ tân: nối nút "Nhận đơn", tắt chuông máy khác, tải lại đơn đang chờ | PR 1 | Sonnet |
-| 3 | Mã hoá cấp trường, `alert_contacts`, API quản lý số nhận tin | Q5 | Opus |
+| 3 (**đã làm**, chờ chốt Q5) | Mã hoá cấp trường, `alert_contacts`, API quản lý số nhận tin | Q5 | Opus |
 | 4 | `EscalationWorker`, `alert_messages`, hạn mức, `fake`; mặc định tắt. Test 4–10 | PR 1, PR 3, Q6–Q8 | Opus |
 | 5 | Cắm nhà cung cấp thật, bật thử ở một khách sạn | PR 4, Q9, Q10 | Opus |
 

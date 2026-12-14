@@ -9,9 +9,9 @@ import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
+  invalidWindow,
   NO_CHECKIN_CODE,
   translateErrors,
-  UNKNOWN_REFERENCE,
 } from './booking.errors.js';
 import {
   BookingService,
@@ -21,6 +21,7 @@ import {
   type StayType,
 } from './booking.service.js';
 import type { GuestHold } from './guest.schemas.js';
+import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { isGuestWindow } from './guest-window.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
@@ -124,21 +125,20 @@ export class GuestBookingService {
    * nên chỗ mới thất bại thì chỗ cũ vẫn còn.
    */
   async hold(device: Buffer, request: GuestHold): Promise<GuestHoldView> {
-    const hotels = await this.db.query<{ timezone: string; now: Date }>(
-      'SELECT timezone, now() AS now FROM hotels WHERE id = $1',
+    const hotels = await this.db.query<{
+      timezone: string;
+      now: Date;
+      eligible: boolean;
+    }>(
+      `SELECT h.timezone, now() AS now, (${ELIGIBLE_HOTEL}) AS eligible
+       FROM hotels h WHERE h.id = $1`,
       [request.hotelId],
     );
-    if (hotels.length === 0) {
-      throw new BadRequestException(UNKNOWN_REFERENCE);
-    }
+    if (hotels.length === 0) throw hotelNotFound();
     const { stayType, startsAt, endsAt } = request;
-    const { timezone, now } = hotels[0];
+    const { timezone, now, eligible } = hotels[0];
     if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone)) {
-      throw new BadRequestException({
-        statusCode: 400,
-        message: 'Khung giờ này không đặt được trên app',
-        errorCode: 'invalid_window',
-      });
+      throw invalidWindow();
     }
     await this.bookings.releaseExpiredHolds(request.hotelId);
 
@@ -168,6 +168,9 @@ export class GuestBookingService {
         );
         const same = held.find((booking) => booking.same);
         if (same) return this.holdView(tx, same.id, same.expiresAt);
+        // Kiểm sau khi tìm chỗ cũ: app gửi lại đúng chỗ đang giữ thì vẫn nhận lại chỗ đó,
+        // dù khách sạn vừa thôi nhận đặt. Chỗ mới thì không, và chỗ cũ vẫn còn nguyên.
+        if (!eligible) throw hotelNotFound();
 
         if (held.length > 0) {
           const ids = held.map((booking) => booking.id);

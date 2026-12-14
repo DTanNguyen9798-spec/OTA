@@ -17,20 +17,31 @@ function readInt(
   name: string,
   fallback: number,
   min: number,
+  max = Number.MAX_SAFE_INTEGER,
 ): number {
   const raw = env[name]?.trim();
   if (!raw) return fallback;
-  if (!/^\d+$/.test(raw) || Number(raw) < min) {
-    throw new Error(`${name} phải là số nguyên từ ${min} trở lên`);
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || value < min || value > max) {
+    throw new Error(`${name} phải là số nguyên từ ${min} đến ${max}`);
   }
-  return Number(raw);
+  return value;
 }
+
+/** Trần số ngày: 10 năm, đủ xa mà không tràn phép trừ ngày trong SQL. */
+export const MAX_NO_SHOW_DAYS = 3650;
 
 /** Sai dạng thì báo lỗi lúc khởi động, không lặng lẽ dùng số mặc định. */
 export function readNoShowLimit(env: NodeJS.ProcessEnv): NoShowLimit {
   return {
     count: readInt(env, 'GUEST_NO_SHOW_LIMIT', DEFAULT_NO_SHOW_LIMIT.count, 0),
-    days: readInt(env, 'GUEST_NO_SHOW_DAYS', DEFAULT_NO_SHOW_LIMIT.days, 1),
+    days: readInt(
+      env,
+      'GUEST_NO_SHOW_DAYS',
+      DEFAULT_NO_SHOW_LIMIT.days,
+      1,
+      MAX_NO_SHOW_DAYS,
+    ),
   };
 }
 

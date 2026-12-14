@@ -134,6 +134,9 @@ beforeAll(async () => {
   database = await createTestDatabase();
   pool = database.pool;
   process.env.DATABASE_URL = database.url;
+  // Đặt rõ ngưỡng chặn không đến, không dựa vào mặc định (đọc lúc tạo app).
+  process.env.GUEST_NO_SHOW_LIMIT = '2';
+  process.env.GUEST_NO_SHOW_DAYS = '90';
   const { AppModule } = await import('../src/app.module.js');
   app = (
     await Test.createTestingModule({ imports: [AppModule] }).compile()
@@ -147,6 +150,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await database?.drop();
+  delete process.env.GUEST_NO_SHOW_LIMIT;
+  delete process.env.GUEST_NO_SHOW_DAYS;
 });
 
 beforeEach(async () => {

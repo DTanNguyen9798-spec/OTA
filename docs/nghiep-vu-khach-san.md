@@ -179,7 +179,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - `POST /public/holds` `{ hotelId, roomTypeId, stayType, startsAt, endsAt }`, `DELETE /public/holds/:id`, `POST /public/holds/:id/confirm` `{ nickname }`, `GET /public/bookings`, `POST /public/bookings/:id/cancel`.
 - Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`, `booking_restricted`.
 - **Chặn đặt ảo** (chủ dự án: làm theo mô hình app hiện tại, ưu tiên G2J; Go2Joy khoá tài khoản và có trả trước, mình chưa có thanh toán nên chỉ làm phần khoá): mã máy bị quầy chốt không đến từ **N** đơn trong **D** ngày thì `POST /public/holds` trả `403` (`booking_restricted`), câu báo lịch sự, không nói lý do hay số lần. Code: `backend/src/booking/guest-no-show.ts`.
-  - Mặc định N = 2, D = 90: **số tự chọn, chủ dự án chưa chốt con số**. Chỉnh bằng `GUEST_NO_SHOW_LIMIT` (N, `0` là tắt) và `GUEST_NO_SHOW_DAYS` (D); sai dạng thì backend không khởi động.
+  - Mặc định N = 2, D = 90: **số tự chọn, chủ dự án chưa chốt con số**. Chỉnh bằng `GUEST_NO_SHOW_LIMIT` (N, `0` là tắt) và `GUEST_NO_SHOW_DAYS` (D, từ 1 đến 3650); sai dạng thì backend không khởi động.
   - Đếm đơn từ app của mã máy ở mọi khách sạn, theo giờ hẹn của lượt bị chốt `no_show`. Không tính đơn đã huỷ, đơn nhân viên nhập hay kênh khác. Chốt không đến rồi khách vẫn tới nhận phòng thì không tính. Hết D ngày thì tự mở lại; chưa có cách mở tay ngoài SQL.
   - Chỉ chặn giữ chỗ mới: chỗ đang giữ gửi lại vẫn nhận lại được, xác nhận được; đơn đã có vẫn xem, huỷ được.
   - Chỉ hạn chế một phần: xoá app hoặc xoá dữ liệu app là thành máy mới, không còn lịch sử.

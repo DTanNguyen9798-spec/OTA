@@ -25,4 +25,11 @@ describe('ngưỡng chặn không đến', () => {
       expect(() => readNoShowLimit(env)).toThrow();
     }
   });
+
+  it('số ngày tối đa 3650', () => {
+    expect(readNoShowLimit({ GUEST_NO_SHOW_DAYS: '3650' }).days).toBe(3650);
+    for (const days of ['3651', '99999999999999999999']) {
+      expect(() => readNoShowLimit({ GUEST_NO_SHOW_DAYS: days })).toThrow();
+    }
+  });
 });

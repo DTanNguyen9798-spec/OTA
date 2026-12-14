@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_channel.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/data/session.dart';
@@ -18,6 +19,7 @@ void main() {
   late FrontDeskStore store;
   late AuthController auth;
   late int rings;
+  late List<FakeLink> links;
 
   DateTime at(int minutes) => now.add(Duration(minutes: minutes));
   Finder key(String value) => find.byKey(ValueKey(value));
@@ -67,10 +69,23 @@ void main() {
     );
     await auth.restore();
     rings = 0;
+    links = [];
     await tester.pumpWidget(
       PartnerApp(
         auth: auth,
         createDesk: () => store = FrontDeskStore(api, clock: () => now),
+        createChannel: (desk) => FrontDeskChannel(
+          url: Uri.parse('wss://api.example/front-desk'),
+          token: () => auth.api.token,
+          onNewOrder: desk.announce,
+          onChange: desk.refresh,
+          onSessionEnded: auth.expireSession,
+          connect: (_) {
+            final link = FakeLink();
+            links.add(link);
+            return link;
+          },
+        ),
         ring: () => rings++,
       ),
     );
@@ -165,7 +180,14 @@ void main() {
   });
 
   testWidgets('chuông kêu tới khi nhận đơn', (tester) async {
-    await open(tester);
+    await open(
+      tester,
+      fake: FakeApi(
+        bookings: [
+          booking('a', [stay('a1', at(30), at(150))], awaitingAck: true),
+        ],
+      ),
+    );
     await tester.pump(const Duration(seconds: 4));
     expect(rings, 0);
 
@@ -188,5 +210,37 @@ void main() {
 
     expect(key('login'), findsOneWidget);
     expect(key('walk-in'), findsNothing);
+  });
+
+  testWidgets('kênh báo đơn: đơn mới thì reo, đăng xuất thì đóng', (
+    tester,
+  ) async {
+    await open(tester, fake: FakeApi(bookings: []));
+    expect(links.single.sent.single, contains('"token":"T"'));
+
+    api.bookingList.add(
+      booking('b', [stay('b1', at(30), at(90))], awaitingAck: true),
+    );
+    links.single.order('booking.confirmed', '1', bookingId: 'b');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('Đơn mới MA-b'), findsOneWidget);
+    expect(rings, greaterThan(0));
+
+    await auth.logout();
+    await tester.pumpAndSettle();
+    expect(links.single.closedByApp, isTrue);
+  });
+
+  testWidgets('kênh báo hết phiên thì về màn đăng nhập', (tester) async {
+    await open(tester);
+
+    links.single.serverClose(4401, 'session_ended');
+    await tester.pumpAndSettle();
+
+    expect(key('login'), findsOneWidget);
+    expect(find.text(sessionExpiredNotice), findsOneWidget);
+    await tester.pump(const Duration(minutes: 1));
+    expect(links, hasLength(1));
   });
 }

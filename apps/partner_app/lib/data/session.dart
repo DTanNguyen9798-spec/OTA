@@ -146,6 +146,9 @@ class AuthController extends ChangeNotifier {
     await _signOut(null);
   }
 
+  /// Kênh báo đơn bị máy chủ đóng vì phiên không còn.
+  Future<void> expireSession() => _signOut(sessionExpiredNotice);
+
   void _enter(Staff staff) {
     _staff = staff;
     _set(

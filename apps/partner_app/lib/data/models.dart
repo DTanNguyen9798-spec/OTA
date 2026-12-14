@@ -132,6 +132,7 @@ class Booking {
     this.status = BookingStatus.confirmed,
     this.nickname,
     this.externalCode,
+    this.awaitingAck = false,
   });
 
   factory Booking.fromJson(Map<String, Object?> json) {
@@ -146,6 +147,11 @@ class Booking {
       status: BookingStatus.values.byName(json['status'] as String),
       nickname: json['guestNickname'] as String?,
       externalCode: json['externalCode'] as String?,
+      // Đơn quầy tự tạo có `ack: null`, không cần ai bấm nhận.
+      awaitingAck: switch (json['ack']) {
+        {'status': 'waiting'} => true,
+        _ => false,
+      },
       stays: [
         for (final s in stays)
           if (!movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
@@ -163,6 +169,9 @@ class Booking {
 
   /// Mã đơn của kênh bán (G2J, EZCloud).
   final String? externalCode;
+
+  /// Máy chủ đang chờ một lễ tân nhận đơn này.
+  final bool awaitingAck;
 
   String get guestLabel => nickname ?? 'Khách ẩn danh';
   DateTime get firstStart =>

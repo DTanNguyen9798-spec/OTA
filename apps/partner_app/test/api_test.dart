@@ -249,4 +249,43 @@ void main() {
       expect(resolve('http://x.example'), isNotNull);
     });
   });
+
+  group('địa chỉ kênh báo đơn', () {
+    String? resolve(String setting, String api, {bool release = false}) =>
+        resolveFrontDeskUrl(
+          setting,
+          api: Uri.parse(api),
+          release: release,
+        )?.toString();
+
+    test('suy ra từ địa chỉ API', () {
+      expect(
+        resolve('', 'https://x.example/api/'),
+        'wss://x.example/api/front-desk',
+      );
+      expect(
+        resolve('', 'http://10.0.2.2:3000/'),
+        'ws://10.0.2.2:3000/front-desk',
+      );
+    });
+
+    test('khai riêng thì dùng đúng, bản phát hành bắt buộc wss', () {
+      const api = 'https://x.example/';
+      expect(
+        resolve('ws://localhost:3000/front-desk', api),
+        'ws://localhost:3000/front-desk',
+      );
+      expect(resolve('https://x.example/front-desk', api), isNull);
+      expect(resolve('ws://x.example/front-desk', api, release: true), isNull);
+    });
+  });
+
+  test('chỉ đơn đang chờ nhận mới có awaitingAck', () {
+    bool waiting(Object? ack) =>
+        Booking.fromJson({...bookingJson('a'), 'ack': ack}).awaitingAck;
+
+    expect(waiting({'status': 'waiting'}), isTrue);
+    expect(waiting({'status': 'acknowledged'}), isFalse);
+    expect(waiting(null), isFalse);
+  });
 }

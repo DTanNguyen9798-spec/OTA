@@ -11,7 +11,8 @@ import 'format.dart';
 import 'new_booking_banner.dart';
 import 'room_board.dart';
 
-/// Nhịp tự tải lại khi chưa có WebSocket.
+/// Nhịp tự tải lại, dự phòng khi kênh báo đơn đứt. Nhận phòng, trả phòng,
+/// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
 const refreshEvery = Duration(seconds: 20);
 
 class HomeShell extends StatefulWidget {

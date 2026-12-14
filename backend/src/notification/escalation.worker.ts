@@ -90,9 +90,20 @@ export class EscalationWorker implements OnModuleDestroy {
   async runOnce(): Promise<EscalationRound> {
     // Kiểm tra trước: không có nhà cung cấp thì không lập tin nào.
     this.requireProvider();
-    const lost = await this.markLost();
-    const planned = await this.planDue();
-    const sent = await this.sendDue();
+    // Bước này lỗi thì các bước sau vẫn chạy: tin đã lập vẫn được gửi.
+    const errors: unknown[] = [];
+    const step = async (work: () => Promise<number>) => {
+      try {
+        return await work();
+      } catch (error) {
+        errors.push(error);
+        return 0;
+      }
+    };
+    const lost = await step(() => this.markLost());
+    const planned = await step(() => this.planDue());
+    const sent = await step(() => this.sendDue());
+    if (errors.length) throw errors[0];
     return { lost, planned, sent };
   }
 
@@ -142,7 +153,14 @@ export class EscalationWorker implements OnModuleDestroy {
     );
     let planned = 0;
     for (const { bookingId } of due) {
-      planned += await this.db.transaction((tx) => this.plan(tx, bookingId));
+      // Một đơn lỗi không chặn các đơn khác. Đơn đó chưa có escalated_at nên vòng sau xét lại.
+      try {
+        planned += await this.db.transaction((tx) => this.plan(tx, bookingId));
+      } catch (error) {
+        this.logger.error(
+          `Lap tin cho don ${bookingId} loi: ${errorCode(error)}`,
+        );
+      }
     }
     return planned;
   }
@@ -194,13 +212,29 @@ export class EscalationWorker implements OnModuleDestroy {
        ORDER BY available_at, id LIMIT $1`,
       [this.config.batchSize],
     );
-    const results = await Promise.allSettled(
-      due.map((message) => this.sendOne(provider, message)),
+    // Gửi song song có giới hạn: nhà cung cấp chậm không làm cạn pool database.
+    let next = 0;
+    let sent = 0;
+    const errors: unknown[] = [];
+    const lane = async () => {
+      while (next < due.length) {
+        const message = due[next++];
+        try {
+          if (await this.sendOne(provider, message)) sent++;
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+    };
+    await Promise.all(
+      Array.from(
+        { length: Math.min(this.config.sendConcurrency, due.length) },
+        lane,
+      ),
     );
-    // Lỗi ở đây là lỗi database. Tin đang `sending` thì vòng sau tự thành `unknown`.
-    const failed = results.find((r) => r.status === 'rejected');
-    if (failed) throw failed.reason;
-    return results.filter((r) => r.status === 'fulfilled' && r.value).length;
+    // Lỗi ở đây là lỗi database khi ghi kết quả. Tin còn `sending` thì sau đó thành `unknown`.
+    if (errors.length) throw errors[0];
+    return sent;
   }
 
   /** Trả true nếu đã gọi nhà cung cấp. */
@@ -208,10 +242,27 @@ export class EscalationWorker implements OnModuleDestroy {
     provider: AlertProvider,
     message: { id: string; bookingId: string },
   ): Promise<boolean> {
-    const job = await this.db.transaction((tx) =>
-      this.prepare(tx, provider, message.id, message.bookingId),
-    );
+    // Đang tắt máy chủ: để nguyên `pending`, tiến trình sau gửi.
+    if (this.stopping.signal.aborted) return false;
+    let job: SendJob | null;
+    try {
+      job = await this.db.transaction((tx) =>
+        this.prepare(tx, provider, message.id, message.bookingId),
+      );
+    } catch (error) {
+      await this.prepareFailed(message.id, error);
+      return false;
+    }
     if (!job) return false;
+    if (this.stopping.signal.aborted) {
+      // Chưa gọi nhà cung cấp nên chắc chắn chưa gửi.
+      await this.finish(job, {
+        outcome: 'rejected',
+        code: 'shutdown',
+        retryable: true,
+      });
+      return false;
+    }
 
     let to: string;
     try {
@@ -237,6 +288,34 @@ export class EscalationWorker implements OnModuleDestroy {
     });
     await this.finish(job, result);
     return true;
+  }
+
+  /**
+   * Bước chuẩn bị lỗi (chưa gọi nhà cung cấp, nên chắc chắn chưa gửi): lùi giờ thử lại để
+   * tin lỗi cố định không chiếm chỗ của tin khác mỗi vòng, quá số lần thì `failed`.
+   */
+  private async prepareFailed(id: string, error: unknown): Promise<void> {
+    this.logger.error(`Chuan bi tin #${id} loi: ${errorCode(error)}`);
+    try {
+      const rows = await this.db.query<{ status: string }>(
+        `UPDATE alert_messages SET prepare_failures = prepare_failures + 1,
+           status = CASE WHEN prepare_failures + 1 >= $2 THEN 'failed' ELSE status END,
+           error_code = CASE WHEN prepare_failures + 1 >= $2 THEN 'prepare_failed'
+             ELSE error_code END,
+           finished_at = CASE WHEN prepare_failures + 1 >= $2 THEN clock_timestamp() END,
+           available_at = now() + make_interval(secs => $3)
+         WHERE id = $1 AND status = 'pending' RETURNING status`,
+        [id, this.config.maxPrepareFailures, this.config.retryDelaySeconds],
+      );
+      if (rows[0]?.status === 'failed') {
+        this.logger.warn(`Tin #${id} failed: chuan bi loi qua nhieu lan`);
+      }
+    } catch (again) {
+      // Database hỏng hẳn: để nguyên, vòng sau thử lại.
+      this.logger.error(
+        `Khong ghi duoc loi cua tin #${id}: ${errorCode(again)}`,
+      );
+    }
   }
 
   /** Kiểm tra lại đơn còn chờ và hạn mức, rồi chuyển `pending` -> `sending`. */
@@ -344,7 +423,14 @@ export class EscalationWorker implements OnModuleDestroy {
     provider: AlertProvider,
     message: AlertMessage,
   ): Promise<SendResult> {
-    const signal = AbortSignal.timeout(this.config.sendTimeoutMs);
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(this.config.sendTimeoutMs),
+      this.stopping.signal,
+    ]);
+    // Đã huỷ trước khi gọi thì chắc chắn chưa gửi.
+    if (signal.aborted) {
+      return { outcome: 'rejected', code: 'aborted', retryable: true };
+    }
     // Nhà cung cấp có thể lờ signal đi, nên vẫn phải tự dừng chờ.
     const timedOut = new Promise<never>((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason as Error), {

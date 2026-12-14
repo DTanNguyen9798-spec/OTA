@@ -1,9 +1,8 @@
 import { Logger } from '@nestjs/common';
-import {
-  type AlertMessage,
-  type AlertProvider,
-  renderBookingWaiting,
-  type SendResult,
+import type {
+  AlertMessage,
+  AlertProvider,
+  SendResult,
 } from './alert-provider.js';
 
 const KEEP = 100;
@@ -29,11 +28,18 @@ export class FakeAlertProvider implements AlertProvider {
       });
 
   send(message: AlertMessage, signal: AbortSignal): Promise<SendResult> {
+    // Đã huỷ thì không gửi, như nhà cung cấp thật phải làm.
+    if (signal.aborted) {
+      return Promise.resolve({
+        outcome: 'rejected',
+        code: 'aborted',
+        retryable: true,
+      });
+    }
     this.sent.push(message);
     if (this.sent.length > KEEP) this.sent.shift();
-    this.logger.log(
-      `Tin gia #${message.messageId}: ${renderBookingWaiting(message.params)}`,
-    );
+    // Chỉ ghi ID tin: không số, không nội dung.
+    this.logger.log(`Tin gia #${message.messageId}`);
     return this.respond(message, signal);
   }
 }

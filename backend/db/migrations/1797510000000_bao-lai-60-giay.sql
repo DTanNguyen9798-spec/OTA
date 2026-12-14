@@ -25,6 +25,8 @@ CREATE TABLE alert_messages (
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'sending', 'accepted', 'failed', 'unknown', 'skipped')),
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  -- Số lần bước chuẩn bị (trước khi gọi nhà cung cấp) lỗi. Quá ngưỡng thì failed.
+  prepare_failures integer NOT NULL DEFAULT 0 CHECK (prepare_failures >= 0),
   available_at timestamptz NOT NULL DEFAULT now(),
   -- Lần gọi nhà cung cấp gần nhất. Dùng để phát hiện worker chết và đếm hạn mức ngày.
   sending_at timestamptz,
@@ -39,6 +41,8 @@ CREATE TABLE alert_messages (
   FOREIGN KEY (contact_id, hotel_id) REFERENCES alert_contacts (id, hotel_id),
   CONSTRAINT alert_messages_sent_fields CHECK (
     status IN ('pending', 'skipped') OR (sending_at IS NOT NULL AND attempts > 0)
+    -- Chuẩn bị lỗi quá nhiều lần: chưa từng gọi nhà cung cấp.
+    OR (status = 'failed' AND error_code = 'prepare_failed')
   ),
   CONSTRAINT alert_messages_finished_fields CHECK (
     (status IN ('pending', 'sending')) = (finished_at IS NULL)
@@ -55,7 +59,7 @@ CREATE INDEX alert_messages_quota_idx ON alert_messages (hotel_id, sending_at)
 CREATE FUNCTION alert_messages_check_transition() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.status NOT IN ('pending', 'sending')
-     OR (OLD.status = 'pending' AND NEW.status NOT IN ('sending', 'skipped')) THEN
+     OR (OLD.status = 'pending' AND NEW.status NOT IN ('sending', 'skipped', 'failed')) THEN
     RAISE EXCEPTION 'Tin bao lai khong duoc chuyen tu % sang %', OLD.status, NEW.status
       USING ERRCODE = 'check_violation', CONSTRAINT = 'alert_messages_status_transition';
   END IF;

@@ -27,6 +27,10 @@ export interface AlertConfig {
    * `sendTimeoutMs`, nếu không tin đang gửi bình thường bị tính là mất. */
   lostAfterSeconds: number;
   batchSize: number;
+  /** Số tin gửi song song tối đa trong một tiến trình. */
+  sendConcurrency: number;
+  /** Bước chuẩn bị một tin lỗi chừng này lần thì `failed` (chưa gửi). */
+  maxPrepareFailures: number;
 }
 
 export const DEFAULT_ALERT_CONFIG: AlertConfig = {
@@ -39,6 +43,8 @@ export const DEFAULT_ALERT_CONFIG: AlertConfig = {
   retryDelaySeconds: 5,
   lostAfterSeconds: 30,
   batchSize: 20,
+  sendConcurrency: 4,
+  maxPrepareFailures: 5,
 };
 
 export function readAlertConfig(env: NodeJS.ProcessEnv = process.env): {
@@ -50,7 +56,12 @@ export function readAlertConfig(env: NodeJS.ProcessEnv = process.env): {
 
   const provider = env.ALERT_PROVIDER?.trim();
   if (provider) {
-    if ((ALERT_PROVIDERS as readonly string[]).includes(provider)) {
+    if (provider === 'fake' && env.NODE_ENV === 'production') {
+      // fake nuốt tin: ở bản thật thì quầy tưởng có báo lại mà không ai nhận được.
+      problems.push(
+        'ALERT_PROVIDER=fake khong dung khi NODE_ENV=production: tat bao lai',
+      );
+    } else if ((ALERT_PROVIDERS as readonly string[]).includes(provider)) {
       config.provider = provider as AlertProviderName;
     } else {
       // Không đoán: tên lạ thì tắt hẳn, không gửi nhầm qua đâu cả.

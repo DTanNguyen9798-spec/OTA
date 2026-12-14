@@ -28,6 +28,15 @@ describe('readAlertConfig', () => {
     });
   });
 
+  it('fake bi tu choi khi NODE_ENV=production', () => {
+    const { config, problems } = readAlertConfig({
+      ALERT_PROVIDER: 'fake',
+      NODE_ENV: 'production',
+    });
+    expect(config.provider).toBe('none');
+    expect(problems).toHaveLength(1);
+  });
+
   it('ten nha cung cap la thi tat han, so sai thi dung mac dinh', () => {
     const { config, problems } = readAlertConfig({
       ALERT_PROVIDER: 'esms',

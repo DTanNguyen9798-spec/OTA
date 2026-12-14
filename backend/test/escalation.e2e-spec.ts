@@ -619,6 +619,136 @@ describe('test 8: han muc ngay', () => {
   });
 });
 
+describe('loi co dinh khong chan ca worker', () => {
+  /** Trigger chỉ sống trong một test: làm một đơn hay một tin luôn lỗi. */
+  async function withFault<T>(
+    table: string,
+    condition: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    await pool.query(`
+      CREATE FUNCTION test_fault() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF ${condition} THEN RAISE EXCEPTION 'loi gia'; END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER test_fault BEFORE UPDATE ON ${table}
+        FOR EACH ROW EXECUTE FUNCTION test_fault();`);
+    try {
+      return await work();
+    } finally {
+      await pool.query(`DROP TRIGGER test_fault ON ${table};
+        DROP FUNCTION test_fault();`);
+    }
+  }
+
+  it('mot don lap tin loi: don khac van lap va gui', async () => {
+    const worker = await buildWorker(provider);
+    await enable(a);
+    const broken = await guestOrder(a);
+    const good = await guestOrder(a);
+    await makeDue();
+    const round = await withFault(
+      'booking_acks',
+      `NEW.booking_id = '${broken}' AND NEW.escalated_at IS NOT NULL`,
+      () => worker.runOnce(),
+    );
+    expect(round).toMatchObject({ planned: 2, sent: 2 });
+    expect(await statuses(good)).toEqual(['accepted', 'accepted']);
+    expect(await messages(broken)).toEqual([]);
+    // Hết lỗi thì vòng sau xét lại đơn đó.
+    expect(await worker.runOnce()).toMatchObject({ planned: 2, sent: 2 });
+  });
+
+  it('mot tin chuan bi loi: tin khac van gui, tin loi lui gio roi failed', async () => {
+    const worker = await buildWorker(provider);
+    await enable(a);
+    const bookingId = await guestOrder(a);
+    await makeDue();
+    await withFault(
+      'alert_messages',
+      `NEW.status = 'sending' AND NEW.contact_id = '${a.contacts[0]}'`,
+      async () => {
+        for (let i = 0; i < 8; i++) await worker.runOnce();
+      },
+    );
+    expect(provider.sent.map((m) => m.to)).toEqual([PHONES[1]]);
+    const { rows } = await pool.query(
+      `SELECT contact_id, status, error_code, prepare_failures, attempts
+       FROM alert_messages WHERE booking_id = $1`,
+      [bookingId],
+    );
+    const broken = rows.find((r) => r.contact_id === a.contacts[0]);
+    expect(broken).toMatchObject({
+      status: 'failed',
+      error_code: 'prepare_failed',
+      prepare_failures: DEFAULT_ALERT_CONFIG.maxPrepareFailures,
+      attempts: 0,
+    });
+  });
+
+  it('lap tin loi ca buoc: van gui tin da lap', async () => {
+    const worker = await buildWorker(provider);
+    await enable(a);
+    const bookingId = await guestOrder(a);
+    await makeDue();
+    await worker.planDue();
+    vi.spyOn(worker, 'planDue').mockRejectedValue(new Error('hong'));
+    await expect(worker.runOnce()).rejects.toThrow('hong');
+    expect(await statuses(bookingId)).toEqual(['accepted', 'accepted']);
+  });
+});
+
+describe('gioi han va tat may', () => {
+  it('gui song song toi da 4 tin', async () => {
+    const worker = await buildWorker(provider, { batchSize: 50 });
+    await enable(a, 1000);
+    for (let i = 0; i < 10; i++) await guestOrder(a);
+    await makeDue();
+    let running = 0;
+    let peak = 0;
+    provider.respond = async () => {
+      peak = Math.max(peak, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      running--;
+      return { outcome: 'accepted' };
+    };
+    expect(await worker.runOnce()).toMatchObject({ planned: 20, sent: 20 });
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(DEFAULT_ALERT_CONFIG.sendConcurrency);
+  });
+
+  it('dang tat may chu thi khong gui, tin giu pending', async () => {
+    const worker = await buildWorker(provider);
+    await enable(a);
+    const bookingId = await guestOrder(a);
+    await makeDue();
+    await worker.planDue();
+    await worker.onModuleDestroy();
+    expect(await worker.sendDue()).toBe(0);
+    expect(await statuses(bookingId)).toEqual(['pending', 'pending']);
+    expect(provider.sent).toEqual([]);
+  });
+
+  it('fake khong gui khi signal da huy', async () => {
+    const result = await provider.send(
+      {
+        messageId: randomUUID(),
+        to: PHONES[0],
+        template: 'booking_waiting',
+        params: {
+          hotelCode: 'KSA',
+          bookingCode: 'K7M2QX',
+          waitingSince: '14:05',
+        },
+      },
+      AbortSignal.abort(),
+    );
+    expect(result).toMatchObject({ outcome: 'rejected', retryable: true });
+    expect(provider.sent).toEqual([]);
+  });
+});
+
 describe('test 9: bat tinh nang khi dang co don cu', () => {
   it('khong gui cho don cu, gui cho don moi', async () => {
     const worker = await buildWorker(provider);

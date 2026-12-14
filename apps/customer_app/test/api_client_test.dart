@@ -29,6 +29,15 @@ void main() {
     expect(() => apiBaseUrl('/api'), throwsFormatException);
   });
 
+  test('bản release bắt buộc API_BASE_URL https', () {
+    expect(() => apiBaseUrl('', true), throwsFormatException);
+    expect(
+      () => apiBaseUrl('http://may-chu.test', true),
+      throwsFormatException,
+    );
+    expect(apiBaseUrl('https://may-chu.test', true)!.host, 'may-chu.test');
+  });
+
   test('nối đường dẫn sau địa chỉ gốc và đọc /health', () async {
     late Uri called;
     final api = client((r) async {

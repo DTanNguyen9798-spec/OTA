@@ -70,7 +70,14 @@ class ApiClient {
     if (!identify) return const {};
     final key = deviceKey;
     if (key == null) throw StateError('ApiClient chưa có mã máy');
-    return {deviceKeyHeader: await key.value()};
+    final String value;
+    try {
+      value = await key.value();
+    } on Object {
+      // Lỗi gốc của kho bí mật có thể chứa chi tiết của máy: không giữ lại.
+      throw const DeviceKeyException();
+    }
+    return {deviceKeyHeader: value};
   }
 
   /// `GET /health`: máy chủ có đang chạy không.

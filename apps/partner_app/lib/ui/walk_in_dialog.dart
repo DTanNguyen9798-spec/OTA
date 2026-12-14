@@ -100,6 +100,7 @@ class _WalkInDialogState extends State<_WalkInDialog> {
                 maxLength: 30,
                 decoration: const InputDecoration(
                   labelText: 'Biệt danh (không bắt buộc)',
+                  helperText: 'Không ghi họ tên, số điện thoại',
                   border: OutlineInputBorder(),
                 ),
               ),

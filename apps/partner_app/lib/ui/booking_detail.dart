@@ -158,7 +158,8 @@ class _StaySection extends StatelessWidget {
                   title: 'Thêm 1 giờ cho phòng ${stay.roomCode}?',
                   body:
                       'Giờ ra mới: '
-                      '${formatMoment(stay.endsAt.add(const Duration(hours: 1)), store.now)}.',
+                      '${formatMoment(stay.endsAt.add(const Duration(hours: 1)), store.now)}.'
+                      '${stay.endsAt.add(const Duration(hours: 1)).isAfter(store.now) ? '' : ' Giờ này đã qua, phòng vẫn tính là quá giờ.'}',
                   action: 'Thêm giờ',
                   run: () => store.extend(stay),
                 ),

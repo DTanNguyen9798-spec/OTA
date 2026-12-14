@@ -79,7 +79,12 @@ class FrontDeskStore extends ChangeNotifier {
 
   bool _isAvailable(Room room, Stay stay, {required bool forCheckIn}) {
     final moving = stay.status == StayStatus.checkedIn;
-    if ((forCheckIn || moving) && currentStay(room) != null) return false;
+    final current = currentStay(room);
+    if ((forCheckIn || moving) && current != null) return false;
+    // Khách quá giờ chưa biết lúc nào ra, chưa xếp ai vào phòng đó.
+    if (current != null && current != stay && current.isOverdue(now)) {
+      return false;
+    }
     // Đến sớm thì chiếm phòng từ lúc đến. Chuyển phòng thì tính từ bây giờ.
     // Khoảng giờ dạng [vào, ra).
     final from = moving || (forCheckIn && now.isBefore(stay.startsAt))
@@ -130,7 +135,10 @@ class FrontDeskStore extends ChangeNotifier {
   }
 
   void checkIn(Stay stay, Room room) {
-    _require(canCheckIn(stay), 'Lượt này không thể nhận phòng');
+    _require(
+      canCheckIn(stay),
+      'Đã hết giờ đặt hoặc lượt đã xử lý, hãy tạo lượt mới',
+    );
     _require(
       _isAvailable(room, stay, forCheckIn: true),
       'Phòng ${room.code} đang bận hoặc vướng khách sau',
@@ -175,7 +183,7 @@ class FrontDeskStore extends ChangeNotifier {
     final name = nickname.trim();
     // Khách sạn chỉ được thấy biệt danh, không để lọt số điện thoại.
     _require(
-      !RegExp(r'\d([ .-]?\d){7,}').hasMatch(name),
+      name.replaceAll(RegExp(r'\D'), '').length < 8,
       'Chỉ ghi biệt danh, không ghi số điện thoại',
     );
     final stay = Stay(
@@ -187,6 +195,26 @@ class FrontDeskStore extends ChangeNotifier {
     _require(
       _isAvailable(room, stay, forCheckIn: true),
       'Phòng ${room.code} đang bận hoặc vướng khách sau',
+    );
+    // Đơn đã bán theo hạng mà chưa xếp phòng vẫn cần có phòng để vào.
+    final unassigned = _bookings
+        .expand((b) => b.stays)
+        .where(
+          (s) =>
+              s.roomCode == null &&
+              s.status == StayStatus.reserved &&
+              s.type == room.type &&
+              s.startsAt.isBefore(stay.endsAt) &&
+              s.endsAt.isAfter(stay.startsAt),
+        )
+        .length;
+    final free = roomsFor(
+      stay,
+      forCheckIn: true,
+    ).where((r) => r.type == room.type).length;
+    _require(
+      free > unassigned,
+      'Phòng ${room.type.label} còn lại đang giữ cho đơn chưa xếp phòng',
     );
     final (code, checkInCode) = nextCodes();
     final booking = Booking(
@@ -240,7 +268,9 @@ class FrontDeskStore extends ChangeNotifier {
 
   /// Khách đến muộn vẫn nhận được phòng sau khi đã ghi "không đến".
   bool canCheckIn(Stay stay) =>
-      stay.status == StayStatus.reserved || stay.status == StayStatus.noShow;
+      (stay.status == StayStatus.reserved ||
+          stay.status == StayStatus.noShow) &&
+      stay.endsAt.isAfter(now);
 
   bool canMarkNoShow(Stay stay) =>
       stay.status == StayStatus.reserved && now.isAfter(stay.startsAt);

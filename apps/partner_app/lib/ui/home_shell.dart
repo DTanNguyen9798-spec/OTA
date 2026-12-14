@@ -23,6 +23,7 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   late final Timer _ticker;
   int _pendingSeconds = 0;
+  int _lastPending = 0;
 
   @override
   void initState() {
@@ -30,11 +31,11 @@ class _HomeShellState extends State<HomeShell> {
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // Chuông kêu lại mỗi 3 giây tới khi mọi đơn được nhận.
-      if (widget.store.newBookings.isEmpty) {
-        _pendingSeconds = 0;
-      } else if (_pendingSeconds++ % 3 == 0) {
-        widget.ring();
-      }
+      // Có thêm đơn thì kêu ngay, không chờ hết nhịp.
+      final pending = widget.store.newBookings.length;
+      if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
+      _lastPending = pending;
+      if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
       setState(() {});
     });
   }
@@ -52,7 +53,7 @@ class _HomeShellState extends State<HomeShell> {
     final store = widget.store;
     final wide = MediaQuery.sizeOf(context).width >= 720;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: const Text('Lễ tân'),
         actions: [
@@ -69,6 +70,11 @@ class _HomeShellState extends State<HomeShell> {
         listenable: store,
         builder: (context, _) => Column(
           children: [
+            if (!alarmReady)
+              const ListTile(
+                leading: Icon(Icons.notifications_off),
+                title: Text('Chuông đang tắt. Chạm vào màn hình để bật.'),
+              ),
             NewBookingBanner(store: store),
             Expanded(
               child: Row(
@@ -122,5 +128,7 @@ class _HomeShellState extends State<HomeShell> {
               ],
             ),
     );
+    // Trình duyệt chỉ cho bật tiếng ngay trong lúc người dùng chạm.
+    return Listener(onPointerUp: (_) => unlockAlarm(), child: scaffold);
   }
 }

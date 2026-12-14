@@ -4,6 +4,7 @@ import 'dart:js_interop';
 extension type _AudioContext._(JSObject _) implements JSObject {
   external factory _AudioContext();
   external double get currentTime;
+  external String get state;
   external JSObject get destination;
   external _Oscillator createOscillator();
   external JSPromise<JSAny?> resume();
@@ -22,9 +23,15 @@ extension type _Param._(JSObject _) implements JSObject {
 
 _AudioContext? _context;
 
-/// Hai tiếng bíp. Trình duyệt chỉ cho phát sau khi người dùng đã bấm vào trang.
+bool get alarmReady => _context?.state == 'running';
+
+/// Gọi trong lúc người dùng chạm: trình duyệt chỉ cho bật tiếng khi đó.
+void unlockAlarm() => (_context ??= _AudioContext()).resume();
+
+/// Hai tiếng bíp.
 void playAlarm() {
-  final context = _context ??= _AudioContext();
+  final context = _context;
+  if (context == null) return;
   context.resume();
   final now = context.currentTime;
   for (final (delay, hz) in [(0.0, 880.0), (0.25, 1175.0)]) {

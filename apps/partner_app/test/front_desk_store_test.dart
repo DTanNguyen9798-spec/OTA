@@ -174,4 +174,36 @@ void main() {
     expect(store.stateOf(r102), RoomState.free);
     expect(store.stateOf(r101), RoomState.overdue);
   });
+
+  test('khách đến sau giờ ra không nhận phòng được bằng lượt cũ', () {
+    final s = stay(0, 60, room: '102');
+    final store = storeWith([s]);
+
+    now = at(70);
+    expect(store.canCheckIn(s), isFalse);
+    expect(() => store.checkIn(s, r102), refused);
+  });
+
+  test('không xếp ai vào phòng có khách đang quá giờ', () {
+    final first = stay(0, 60);
+    final later = stay(120, 180);
+    final store = storeWith([first, later])..checkIn(first, r102);
+
+    now = at(70);
+    expect(() => store.assignRoom(later, r102), refused);
+  });
+
+  test('vãng lai không lấy phòng giữ cho đơn chưa xếp; số có khoảng trống', () {
+    final store = storeWith([stay(30, 90), stay(30, 90)]);
+
+    expect(() => store.walkIn(r102, stayType: StayType.hour), refused);
+    expect(
+      () => store.walkIn(
+        r101,
+        stayType: StayType.hour,
+        nickname: '0901  234/567',
+      ),
+      refused,
+    );
+  });
 }

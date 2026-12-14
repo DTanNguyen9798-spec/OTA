@@ -84,20 +84,24 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 
   /// Chạy thao tác, báo lỗi bằng hộp thoại như các thao tác quầy.
+  /// Thanh tiến trình chỉ chạy lúc chờ máy chủ, tắt trước khi hiện lỗi.
   Future<bool> _run(Future<void> Function() action) async {
+    String? failure;
     setState(() => _busy = true);
     try {
-      return await runDeskAction(context, () async {
-        try {
-          await action();
-        } on ApiException catch (e) {
-          throw FrontDeskException(e.message);
-        }
-      });
+      await action();
+    } on ApiException catch (e) {
+      failure = e.message;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (failure == null) return true;
+    if (mounted) await _fail(failure);
+    return false;
   }
+
+  Future<void> _fail(String message) =>
+      runDeskAction(context, () async => throw FrontDeskException(message));
 
   Future<void> _saveRules() async {
     final maxHours = int.tryParse(_maxHours.text.trim());
@@ -120,7 +124,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       problem = 'Giờ vào trễ nhất từ 14 (14:00) đến 35 (11:00 sáng hôm sau)';
     }
     if (problem != null) {
-      await _run(() async => throw ApiException(problem!));
+      await _fail(problem);
       return;
     }
     final rules = BookingRules(
@@ -132,9 +136,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       () async => _showRules(await widget.api.updateBookingRules(rules)),
     );
     if (ok && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã lưu quy tắc')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã lưu quy tắc')));
     }
   }
 
@@ -154,7 +157,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     final ok = await confirmAction(
       context,
       title: 'Xoá số nhận tin?',
-      body: '${contact.label} (…${contact.last3}) sẽ không nhận tin báo đơn nữa.',
+      body:
+          '${contact.label} (…${contact.last3}) sẽ không nhận tin báo đơn nữa.',
       action: 'Xoá',
     );
     if (!ok || !mounted) return;

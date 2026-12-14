@@ -1,0 +1,311 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/models.dart';
+import 'format.dart';
+
+String amenityLabel(Amenity a) => switch (a) {
+  Amenity.aircon => 'Máy lạnh',
+  Amenity.wifi => 'Wi-Fi',
+  Amenity.tv => 'TV',
+  Amenity.hotWater => 'Nước nóng',
+  Amenity.fridge => 'Tủ lạnh',
+  Amenity.soundproof => 'Cách âm',
+  Amenity.bathtub => 'Bồn tắm',
+  Amenity.parking => 'Chỗ để xe',
+};
+
+IconData amenityIcon(Amenity a) => switch (a) {
+  Amenity.aircon => Icons.ac_unit,
+  Amenity.wifi => Icons.wifi,
+  Amenity.tv => Icons.tv,
+  Amenity.hotWater => Icons.hot_tub_outlined,
+  Amenity.fridge => Icons.kitchen_outlined,
+  Amenity.soundproof => Icons.volume_off_outlined,
+  Amenity.bathtub => Icons.bathtub_outlined,
+  Amenity.parking => Icons.local_parking,
+};
+
+/// Nhãn nhỏ bo tròn, tự xuống dòng khi chật.
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key, this.icon, this.tone = PillTone.neutral});
+
+  final String text;
+  final IconData? icon;
+  final PillTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final (bg, fg) = switch (tone) {
+      PillTone.neutral => (c.primaryContainer, c.onPrimaryContainer),
+      PillTone.accent => (c.tertiaryContainer, c.onTertiaryContainer),
+      PillTone.muted => (
+        c.outlineVariant.withValues(alpha: 0.5),
+        c.onSurfaceVariant,
+      ),
+      PillTone.danger => (c.errorContainer, c.onErrorContainer),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum PillTone { neutral, accent, muted, danger }
+
+/// Giá kèm nhãn "giá mẫu". Quy tắc giá thật chưa chốt.
+class SamplePrice extends StatelessWidget {
+  const SamplePrice({
+    super.key,
+    required this.price,
+    this.prefix,
+    this.suffix,
+    this.large = false,
+  });
+
+  final int price;
+  final String? prefix;
+  final String? suffix;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final c = t.colorScheme;
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (prefix != null)
+            TextSpan(
+              text: '$prefix ',
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+            ),
+          TextSpan(
+            text: formatPrice(price),
+            style: TextStyle(
+              color: c.tertiary,
+              fontSize: large ? 22 : 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (suffix != null)
+            TextSpan(
+              text: ' $suffix',
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+            ),
+          TextSpan(
+            text: ' · giá mẫu',
+            style: TextStyle(
+              color: c.onSurfaceVariant,
+              fontSize: 12,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ô vuông chữ cái đầu của khách sạn, thay cho ảnh.
+class Monogram extends StatelessWidget {
+  const Monogram(this.name, {super.key, this.size = 52});
+
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.3),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.primaryContainer, c.tertiaryContainer],
+        ),
+      ),
+      child: Text(
+        String.fromCharCode(name.runes.first),
+        style: TextStyle(
+          fontSize: size * 0.42,
+          fontWeight: FontWeight.w800,
+          color: c.onPrimaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+/// Hàng "nhãn: giá trị" tự xuống dòng ở cỡ chữ lớn.
+class InfoRow extends StatelessWidget {
+  const InfoRow(this.label, this.value, {super.key});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(label, style: TextStyle(color: c.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 6,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.message});
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 40, color: c.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 15),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ô chọn lớn, chữ tự xuống dòng; dùng cho loại ở và tab đơn.
+class ChoiceTile extends StatelessWidget {
+  const ChoiceTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? c.primaryContainer : c.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? c.primary : c.outlineVariant,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: selected ? c.onPrimaryContainer : c.onSurface,
+                ),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: c.onSurfaceVariant),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hàng các [ChoiceTile] cao bằng nhau, chia đều bề ngang.
+class ChoiceRow extends StatelessWidget {
+  const ChoiceRow({super.key, required this.tiles});
+
+  final List<ChoiceTile> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: tiles[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}

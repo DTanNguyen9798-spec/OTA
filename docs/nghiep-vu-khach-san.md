@@ -182,6 +182,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Mỗi máy một chỗ đang giữ: giữ chỗ khác thì chỗ cũ được nhả. Giữ chỗ giới hạn 20 lần mỗi phút theo IP.
 - Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
 - **Mã check-in** 6 chữ số, cấp cho đơn từ app **lúc xác nhận** (giữ chỗ chưa có mã); quầy thấy ở `checkinCode` trong `GET /bookings`. Duy nhất trong các đơn `confirmed` của khách sạn: đơn huỷ vẫn hiện mã cũ nhưng mã có thể cấp lại, nên tìm theo mã phải bỏ qua đơn đã huỷ. Đơn đã trả phòng hoặc không đến vẫn giữ mã. Thử 20 lượt không ra mã trống thì trả `503` (`checkin_code_unavailable`), chỗ vẫn giữ, gọi lại được.
+- Đơn khách đang giữ chỗ trên app thì chỉ khách xác nhận được: quầy gọi `POST /bookings/:id/confirm` nhận `409` (chủ dự án chốt 14/12/2026). Quầy vẫn huỷ được.
 - Chưa có: tìm khách sạn, bảng giá (`priceVnd` luôn `null`), đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.

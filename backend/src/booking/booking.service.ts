@@ -40,6 +40,8 @@ interface LockedBooking {
   externalCode: string | null;
   /** Kênh của booking có cấp mã đơn hay không. */
   hasExternalCode: boolean;
+  /** Khách tự đặt trên app. */
+  fromApp: boolean;
 }
 
 export interface RoomRequest {
@@ -190,6 +192,12 @@ export class BookingService {
         }
         if (booking.status !== 'held' || booking.overdue) {
           throw new ConflictException('Đã hết thời gian giữ chỗ');
+        }
+        // Khách chưa quyết định đặt: xác nhận hộ thì phòng bị chiếm dù khách bỏ ngang.
+        if (booking.fromApp) {
+          throw new ConflictException(
+            'Khách đang giữ chỗ trên app, chỉ khách xác nhận được đơn này',
+          );
         }
         if (externalCode !== undefined && !booking.hasExternalCode) {
           throw new BadRequestException('Kênh này không có mã đơn');
@@ -375,6 +383,7 @@ export class BookingService {
     const { rows } = await tx.query<LockedBooking>(
       `SELECT b.status, b.external_code AS "externalCode",
          c.has_external_code AS "hasExternalCode",
+         b.device_hash IS NOT NULL AS "fromApp",
          COALESCE(b.hold_expires_at <= clock_timestamp(), false) AS overdue
        FROM bookings b JOIN channels c ON c.code = b.channel_code
        WHERE b.id = $1 AND b.hotel_id = $2 FOR UPDATE OF b`,

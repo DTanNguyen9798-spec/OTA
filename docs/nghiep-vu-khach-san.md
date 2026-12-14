@@ -40,11 +40,11 @@ Nguồn: Zalo, G2J, EZ Agoda, EZ Booking, EZ Trip, EZ Tiket, Facebook, Other, KY
 ### Luồng booking từ kênh về (chủ khách sạn mô tả, 14/12/2026)
 Hiện lễ tân nhập tay booking từ mọi kênh vì chưa kéo tự động được, nên hay sai và sót. Luồng mong muốn:
 1. Booking từ kênh tự về, hiện thành **bảng kê booking mới**.
-2. Người có quyền **duyệt tay** là **admin** (chốt 15/12/2026), có nút duyệt nhanh tất cả. Nên có phân quyền riêng cho việc này (mục 11).
+2. Người có quyền **duyệt tay** là **admin** (chốt 15/12/2026), có nút duyệt nhanh tất cả. Nên có phân quyền cho việc này (mục 11).
 3. Booking đã duyệt chuyển sang **chờ khách nhận phòng**.
-4. Bấm **check-in** thì booking mới tính là thành công; lúc đó tiền (đã có từ trước và đã qua duyệt) mới vào đối soát, người ở vào khai lưu trú, khoản thu vào xuất hoá đơn.
+4. Bấm **check-in** thì booking mới tính là thành công; lúc đó tiền mới vào đối soát (trừ khoản chờ duyệt theo mục 3), người ở vào khai lưu trú, khoản thu vào xuất hoá đơn.
 
-Các kênh báo booking qua **email và app đối tác**; chưa biết kênh nào dùng cách nào (mục 10, câu 9). Bốn kênh `EZ` đều đi qua EZCloud. Chốt 15/12/2026: hiện **EZCloud và G2J là hai kênh chính**; Zalo, Facebook, KYNP và kênh khác có nhưng ít khách. Thiết kế phải cho **bổ sung kênh đầu mối mới** về sau.
+Các kênh báo booking qua **email và app đối tác**; chưa biết kênh nào dùng cách nào (mục 10, câu 9). Bốn kênh `EZ` đều đi qua EZCloud. Chốt 15/12/2026: hiện **EZCloud và G2J là hai kênh chính**, nên hiện chỉ có hai đầu mối cần nối: EZCloud và G2J; Zalo, Facebook, KYNP và kênh khác có nhưng ít khách. Thiết kế phải cho **bổ sung kênh đầu mối mới** về sau.
 [Đề xuất] Làm kênh email trước: khách sạn chuyển tiếp email xác nhận về hộp thư của hệ thống, hệ thống tách thành booking chờ duyệt. Kênh chỉ có app thì lễ tân vẫn nhập tay cho đến khi có cách khác.
 
 **Trạng thái đang bị dùng chồng nghĩa [Có]:** booking G2J khách huỷ nhưng không được hoàn tiền vẫn ghi `Checked in` kèm cờ riêng, vì khách sạn vẫn có doanh thu.
@@ -101,7 +101,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 **Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` ghi khách sạn chỉ thấy mã đơn, mã check-in và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
 [Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
-**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách (nền tảng). Mỗi nút độc lập với nút kia. **Chưa chốt:** khi hai nút khác nhau thì đơn đặt qua app Khách hiển thị thế nào (app đang hứa với khách là ẩn danh).
+**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chưa chốt:** khi hai nút khác nhau thì đơn đặt qua app Khách hiển thị thế nào (app đang hứa với khách là ẩn danh).
 
 ## 6. Nhân sự và việc khác [Có]
 - Chấm công theo ngày trong tháng, có lưu bảng công cũ.
@@ -263,7 +263,6 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 | Quyền | Chủ | Quản lý | Lễ tân | Kế toán |
 |---|---|---|---|---|
 | Duyệt tiền chuyển khoản | ✓ | ✓ | | ✓ |
-| Duyệt tay booking từ kênh (chốt 15/12/2026: admin) | | | | |
 | Sửa booking đã chốt (phải ghi lý do, có nhật ký) | ✓ | ✓ | ✓ | |
 | Xem giấy tờ khách đang ở | ✓ | ✓ | ✓ | |
 | Xem giấy tờ khách cũ | ✓ | ✓ | | |
@@ -271,7 +270,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 | Quản lý tài khoản vai trò khác | ✓ | | | |
 | Xem nhật ký thao tác | ✓ | | | |
 
-- Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần phân quyền riêng. Hàng duyệt booking ở bảng trên để trống vì chưa chốt admin ứng với vai trò nào. Hàng "Duyệt tiền chuyển khoản" là bảng chốt 14/12/2026, đang mâu thuẫn với "admin duyệt" cho tới khi chốt vai trò admin.
+- Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. Chưa chốt admin ứng với vai trò nào trong bảng trên. Hàng "Duyệt tiền chuyển khoản" là bảng chốt 14/12/2026, đang mâu thuẫn với "admin duyệt" cho tới khi chốt vai trò admin.
 - Mỗi nhân viên thuộc một khách sạn và có một vai trò. Đăng nhập bằng mã khách sạn + mã nhân viên + mật khẩu (tối thiểu 8 ký tự).
 - Phiên dài 12 giờ. Sai mật khẩu 5 lần thì tạm khoá 15 phút.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.

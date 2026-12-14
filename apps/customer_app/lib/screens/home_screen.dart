@@ -229,7 +229,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${list.length} khách sạn · sắp theo khoảng cách',
+                    list.any((l) => l.distanceKm != null)
+                        ? '${list.length} khách sạn · sắp theo khoảng cách'
+                        : '${list.length} khách sạn · còn phòng xếp trước',
                     style: TextStyle(color: c.onSurfaceVariant),
                   ),
                   const SizedBox(height: 10),

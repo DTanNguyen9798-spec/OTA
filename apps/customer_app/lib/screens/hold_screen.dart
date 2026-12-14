@@ -27,6 +27,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   bool _expired = false;
   bool _submitting = false;
   bool _finished = false;
+
+  /// Lần xác nhận trước không có phản hồi rõ (mất mạng, lỗi máy chủ): đơn có
+  /// thể đã thành.
+  bool _unsure = false;
   late AppServices _services;
   bool _started = false;
 
@@ -106,6 +110,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     } on HoldExpiredException {
       if (!mounted) return;
       setState(() {
+        _unsure = false;
         _submitting = false;
         _markExpired();
       });
@@ -117,7 +122,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     } catch (e) {
       // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
       if (!mounted) return;
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _unsure = true;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -159,7 +167,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           if (_expired)
-            _ExpiredCard(onRetry: () => Navigator.of(context).pop())
+            _ExpiredCard(
+              unsure: _unsure,
+              onRetry: () => Navigator.of(context).pop(),
+            )
           else
             Card(
               color: urgent ? c.tertiaryContainer : c.primaryContainer,
@@ -287,7 +298,9 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
 }
 
 class _ExpiredCard extends StatelessWidget {
-  const _ExpiredCard({required this.onRetry});
+  const _ExpiredCard({required this.unsure, required this.onRetry});
+
+  final bool unsure;
 
   final VoidCallback onRetry;
 
@@ -313,8 +326,11 @@ class _ExpiredCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Phòng đã được trả lại, đơn chưa được xác nhận. '
-              'Bạn có thể chọn lại khung giờ hoặc hạng phòng.',
+              unsure
+                  ? 'Lần xác nhận trước chưa có phản hồi nên đơn có thể đã '
+                        'thành. Hãy xem "Đơn của tôi" trước khi đặt lại.'
+                  : 'Phòng đã được trả lại, đơn chưa được xác nhận. '
+                        'Bạn có thể chọn lại khung giờ hoặc hạng phòng.',
               textAlign: TextAlign.center,
               style: TextStyle(color: c.onErrorContainer),
             ),

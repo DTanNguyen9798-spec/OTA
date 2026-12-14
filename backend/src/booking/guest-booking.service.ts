@@ -9,6 +9,7 @@ import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
+  invalidWindow,
   NO_CHECKIN_CODE,
   translateErrors,
   UNKNOWN_REFERENCE,
@@ -134,11 +135,7 @@ export class GuestBookingService {
     const { stayType, startsAt, endsAt } = request;
     const { timezone, now } = hotels[0];
     if (!isGuestWindow(stayType, startsAt, endsAt, now, timezone)) {
-      throw new BadRequestException({
-        statusCode: 400,
-        message: 'Khung giờ này không đặt được trên app',
-        errorCode: 'invalid_window',
-      });
+      throw invalidWindow();
     }
     await this.bookings.releaseExpiredHolds(request.hotelId);
 

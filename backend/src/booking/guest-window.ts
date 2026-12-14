@@ -16,6 +16,13 @@ const LAST_ENTRY_HOUR = 27;
 /** Bù độ trễ mạng và đồng hồ máy khách lệch: chọn 14:00 rồi gửi lúc 14:00:05 vẫn được. */
 const LATE_GRACE_MS = 5 * 60_000;
 
+/** Quy tắc gửi cho app, cùng tên với `BookingRules` của app Khách. */
+export const GUEST_RULES = {
+  maxHours: MAX_HOURS,
+  bookableDays: BOOKABLE_DAYS,
+  dayLastStartHour: LAST_ENTRY_HOUR,
+} as const;
+
 const HALF_HOUR_MS = 30 * 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;

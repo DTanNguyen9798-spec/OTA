@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../domain/exceptions.dart';
 import '../domain/models.dart';
 import '../domain/stay_window.dart';
 import '../ui/app_scope.dart';
@@ -66,9 +67,19 @@ class _HomeScreenState extends State<HomeScreen> {
   void _reload() {
     final area = _area;
     if (area == null) return;
+    _freshenWindow();
     _listings = AppScope.of(
       context,
     ).repository.searchHotels(areaId: area.id, window: _window)..ignore();
+  }
+
+  /// App mở lâu thì giờ vào đã chọn trôi qua, máy chủ từ chối: lấy khung sớm
+  /// nhất cùng loại ở.
+  void _freshenWindow() {
+    final now = AppScope.of(context).clock();
+    if (!isBookableWindow(_window, now, rules: _rules)) {
+      _window = defaultWindowFor(_window.type, now, rules: _rules);
+    }
   }
 
   void _setWindow(StayWindow w) {
@@ -122,7 +133,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _pickWindow() async {
-    final now = AppScope.of(context).clock();
+    final services = AppScope.of(context);
+    // Quy tắc rộng hơn mặc định chỉ biết sau khi đã tải danh sách khách sạn.
+    try {
+      _rules = await services.repository.searchRules();
+    } on BookingException {
+      // Giữ quy tắc đang có.
+    }
+    if (!mounted) return;
+    _freshenWindow();
+    final now = services.clock();
     final w = await showStayPicker(
       context,
       initial: _window,
@@ -133,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openHotel(HotelListing listing) async {
+    setState(_freshenWindow);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => HotelDetailScreen(listing: listing, window: _window),

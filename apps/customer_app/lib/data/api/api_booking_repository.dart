@@ -203,6 +203,8 @@ class ApiBookingRepository implements BookingRepository {
         _changes.add(null);
         rethrow;
       }
+      // Bị từ chối nghĩa là đơn ở máy chủ đã khác bản đang hiện.
+      _changes.add(null);
       if (e is ServerException) {
         throw _translate(e, notFound: const BookingNotFoundException());
       }

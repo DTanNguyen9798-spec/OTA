@@ -29,6 +29,15 @@ void main() {
     expect(() => apiBaseUrl('/api'), throwsFormatException);
   });
 
+  test('bản release bắt buộc API_BASE_URL https', () {
+    expect(() => apiBaseUrl('', true), throwsFormatException);
+    expect(
+      () => apiBaseUrl('http://may-chu.test', true),
+      throwsFormatException,
+    );
+    expect(apiBaseUrl('https://may-chu.test', true)!.host, 'may-chu.test');
+  });
+
   test('nối đường dẫn sau địa chỉ gốc và đọc /health', () async {
     late Uri called;
     final api = client((r) async {
@@ -53,6 +62,15 @@ void main() {
     final conflict = await errorFor(409);
     expect(conflict.statusCode, 409);
     expect(conflict.message, 'Đã hết phòng');
+    expect(conflict.errorCode, isNull);
+    await expectLater(
+      client(
+        (_) async => json({'message': 'Hết', 'errorCode': 'sold_out'}, 409),
+      ).post('/x'),
+      throwsA(
+        isA<ServerException>().having((e) => e.errorCode, 'code', 'sold_out'),
+      ),
+    );
     expect((await errorFor(500)).message, isNot('Đã hết phòng'));
     // Câu của bộ giới hạn tần suất là tiếng Anh, app tự viết câu khác.
     expect((await errorFor(429)).message, contains('quá nhanh'));

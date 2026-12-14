@@ -30,6 +30,14 @@ const FOREIGN_KEY_VIOLATION = '23503';
 export const UNKNOWN_REFERENCE =
   'Khách sạn, kênh, hạng phòng hoặc phòng không tồn tại';
 
+/** Khung giờ khách không tự đặt được (guest-window.ts). `errorCode` không đổi. */
+export const invalidWindow = () =>
+  new BadRequestException({
+    statusCode: 400,
+    message: 'Khung giờ này không đặt được trên app',
+    errorCode: 'invalid_window',
+  });
+
 export async function translateErrors<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();

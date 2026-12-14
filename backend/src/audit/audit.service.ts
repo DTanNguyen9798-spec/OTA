@@ -13,6 +13,7 @@ export type AuditAction =
   | 'staff.updated'
   | 'staff.password_reset'
   | 'staff.sessions_revoked'
+  | 'hotel.booking_rules_updated'
   | 'booking.held'
   | 'booking.confirmed'
   | 'booking.cancelled'

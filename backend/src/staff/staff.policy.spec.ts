@@ -15,6 +15,9 @@ const TABLE = {
   manageStaff: ['owner', 'manager'],
   // Q5 chưa chốt, đang theo đề xuất trong docs/thiet-ke-nhan-don.md.
   manageAlertContacts: ['owner', 'manager'],
+  // Không có trong bảng chốt: tự chọn khi làm quy tắc nhận khách (mục 1).
+  viewBookingRules: ['owner', 'manager', 'receptionist', 'accountant'],
+  manageBookingRules: ['owner', 'manager'],
 } as const;
 
 describe('StaffPolicy', () => {

@@ -27,6 +27,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   bool _expired = false;
   bool _submitting = false;
   bool _finished = false;
+
+  /// Lần xác nhận trước không có phản hồi rõ (mất mạng, lỗi máy chủ): đơn có
+  /// thể đã thành.
+  bool _unsure = false;
   late AppServices _services;
   bool _started = false;
 
@@ -106,22 +110,30 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     } on HoldExpiredException {
       if (!mounted) return;
       setState(() {
+        _unsure = false;
         _submitting = false;
         _markExpired();
       });
     } on InvalidNicknameException catch (e) {
       if (!mounted) return;
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _unsure = false;
+      });
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
       if (!mounted) return;
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _unsure = outcomeUnknown(e);
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e is NetworkException
+            e is BookingException &&
+                    (e is NetworkException || !outcomeUnknown(e))
                 ? 'Chưa xác nhận được. ${e.message}'
                 : 'Chưa xác nhận được, hãy thử lại',
           ),
@@ -159,7 +171,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           if (_expired)
-            _ExpiredCard(onRetry: () => Navigator.of(context).pop())
+            _ExpiredCard(
+              unsure: _unsure,
+              onRetry: () => Navigator.of(context).pop(),
+            )
           else
             Card(
               color: urgent ? c.tertiaryContainer : c.primaryContainer,
@@ -230,7 +245,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 8),
                   InfoRow('Khu vực', hold.areaName),
-                  InfoRow('Hạng phòng', hold.tier.label),
+                  InfoRow('Hạng phòng', hold.roomType.name),
                   InfoRow('Khung giờ', formatWindow(hold.window, now)),
                   const SizedBox(height: 6),
                   SamplePrice(
@@ -287,7 +302,9 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
 }
 
 class _ExpiredCard extends StatelessWidget {
-  const _ExpiredCard({required this.onRetry});
+  const _ExpiredCard({required this.unsure, required this.onRetry});
+
+  final bool unsure;
 
   final VoidCallback onRetry;
 
@@ -313,8 +330,11 @@ class _ExpiredCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Phòng đã được trả lại, đơn chưa được xác nhận. '
-              'Bạn có thể chọn lại khung giờ hoặc hạng phòng.',
+              unsure
+                  ? 'Lần xác nhận trước chưa có phản hồi nên đơn có thể đã '
+                        'thành. Hãy xem "Đơn của tôi" trước khi đặt lại.'
+                  : 'Phòng đã được trả lại, đơn chưa được xác nhận. '
+                        'Bạn có thể chọn lại khung giờ hoặc hạng phòng.',
               textAlign: TextAlign.center,
               style: TextStyle(color: c.onErrorContainer),
             ),

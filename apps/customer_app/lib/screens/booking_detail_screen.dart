@@ -75,7 +75,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final t = Theme.of(context);
     final c = t.colorScheme;
     final b = _booking;
-    final cancelled = b.status == BookingStatus.cancelled;
+    final cancelled = b.isCancelled;
     final bucket = b.bucket(now);
 
     return Scaffold(
@@ -168,6 +168,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(color: c.onSurfaceVariant),
           ),
+          if (widget.justBooked && !cancelled) ...[
+            const SizedBox(height: 8),
+            Text(
+              deviceOnlyNotice,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -188,7 +196,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                         ),
                       ),
                       Pill(
-                        b.isInProgress(now) ? 'Đang ở' : bucket.label,
+                        b.label(now),
                         tone: switch (bucket) {
                           BookingBucket.upcoming => PillTone.neutral,
                           BookingBucket.done => PillTone.muted,
@@ -198,10 +206,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  InfoRow('Khu vực', b.areaName),
-                  InfoRow('Hạng phòng', b.tier.label),
+                  if (b.areaName case final area?) InfoRow('Khu vực', area),
+                  InfoRow('Hạng phòng', b.roomType.name),
                   InfoRow('Khung giờ', formatWindow(b.window, now)),
-                  InfoRow('Biệt danh', b.nickname),
+                  if (b.nickname case final name?) InfoRow('Biệt danh', name),
                   const SizedBox(height: 6),
                   SamplePrice(
                     price: b.price,

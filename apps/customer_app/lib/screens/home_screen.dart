@@ -33,7 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_started) return;
     _started = true;
     final s = AppScope.of(context);
-    _window = defaultWindowFor(StayType.hourly, s.clock());
+    _window = defaultWindowFor(StayType.hour, s.clock());
     _loadAreas();
   }
 
@@ -229,7 +229,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${list.length} khách sạn · sắp theo khoảng cách',
+                    list.any((l) => l.distanceKm != null)
+                        ? '${list.length} khách sạn · sắp theo khoảng cách'
+                        : '${list.length} khách sạn · còn phòng xếp trước',
                     style: TextStyle(color: c.onSurfaceVariant),
                   ),
                   const SizedBox(height: 10),
@@ -246,10 +248,11 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
         const SizedBox(height: 8),
-        Text(
-          'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',
-          style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
-        ),
+        if (services.repository.isSample)
+          Text(
+            'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',
+            style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+          ),
       ],
     );
   }
@@ -350,7 +353,10 @@ class _HotelCard extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${listing.hotel.areaName} · cách ${formatDistance(listing.distanceKm)}',
+                            formatPlace(
+                              listing.hotel.areaName,
+                              listing.distanceKm,
+                            ),
                             style: TextStyle(color: c.onSurfaceVariant),
                           ),
                         ],

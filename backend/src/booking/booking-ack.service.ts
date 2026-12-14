@@ -82,7 +82,7 @@ export class BookingAckService {
     tx: pg.PoolClient,
     actor: BookingActor,
     bookingId: string,
-    via: 'button' | 'room_assigned' | 'checked_in',
+    via: 'button' | 'room_assigned' | 'checked_in' | 'no_show',
   ): Promise<void> {
     const { rows } = await tx.query<{ waitedSeconds: number }>(
       `UPDATE booking_acks

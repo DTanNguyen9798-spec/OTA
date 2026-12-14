@@ -202,6 +202,7 @@ export class FrontDeskService {
       if (stay.now < stay.startsAt) {
         throw new ConflictException('Chưa tới giờ khách hẹn');
       }
+      await this.acks.markAcknowledged(tx, actor, stay.bookingId, 'no_show');
       await tx.query(
         `UPDATE booking_rooms SET status = 'no_show' WHERE id = $1`,
         [bookingRoomId],

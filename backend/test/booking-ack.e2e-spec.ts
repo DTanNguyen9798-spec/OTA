@@ -406,7 +406,7 @@ describe('bấm nhận đơn', () => {
   });
 });
 
-describe('xếp phòng, nhận phòng tự tính là đã nhận', () => {
+describe('xếp phòng, nhận phòng, chốt không đến tự tính là đã nhận', () => {
   it.each([
     ['assign', 'room_assigned'],
     ['check-in', 'checked_in'],
@@ -425,6 +425,34 @@ describe('xếp phòng, nhận phòng tự tính là đã nhận', () => {
       {
         actor_id: a.staff.QL,
         details: { waitedSeconds: expect.any(Number), via },
+      },
+    ]);
+  });
+
+  it('chốt không đến', async () => {
+    const { bookingId, stayId } = await guestOrder(a);
+    const path = `/booking-rooms/${stayId}/no-show`;
+    // Chưa tới giờ hẹn: không chốt được thì đơn vẫn chờ nhận.
+    await pool.query(
+      `UPDATE booking_rooms SET starts_at = now() + interval '10 minutes' WHERE id = $1`,
+      [stayId],
+    );
+    await post(a.tokens.QL, path).expect(409);
+    expect(await waiting(a)).toEqual([bookingId]);
+
+    await pool.query(
+      `UPDATE booking_rooms SET starts_at = now() - interval '5 minutes' WHERE id = $1`,
+      [stayId],
+    );
+    await post(a.tokens.QL, path).expect(200);
+    await post(a.tokens.LT, path).expect(200);
+    expect(await waiting(a)).toEqual([]);
+    expect((await view(a, bookingId)).ack?.acknowledgedBy?.id).toBe(a.staff.QL);
+    expect(await events(bookingId)).toEqual(['confirmed', 'acknowledged']);
+    expect(await ackLog(bookingId)).toEqual([
+      {
+        actor_id: a.staff.QL,
+        details: { waitedSeconds: expect.any(Number), via: 'no_show' },
       },
     ]);
   });

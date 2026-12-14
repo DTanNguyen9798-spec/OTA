@@ -169,10 +169,10 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Chỉ đơn có `bookings.needs_ack = true` mới chờ nhận. Code tạo đơn thay khách phải đặt cờ này ngay khi `INSERT`; **không nhận từ client**. Đơn nhân viên nhập và khách tại quầy để `false`. Hiện chưa có API nào đặt `true`.
 - Bảng `booking_acks`: `waiting` → `acknowledged` hoặc `closed` (huỷ khi chưa ai nhận), không quay lại. Trigger mở dòng chờ lúc đơn `confirmed`, hẹn 60 giây (`escalate_at`), và đóng khi huỷ. Code không tự mở hay đóng.
 - `POST /bookings/:id/acknowledge`, quyền `operateBookings`, không có body. Trả `bookingId`, `acknowledgedAt`, `acknowledgedBy` (`id`, `displayName` của nhân viên). Người bấm sau vẫn được `200` kèm người đã nhận trước. `409` nếu đơn chưa xác nhận, đã huỷ, hết hạn hoặc không cần nhận.
-- Xếp phòng hoặc nhận phòng thành công thì tự tính là đã nhận. Chốt không đến thì chưa tính.
+- Xếp phòng, nhận phòng hoặc chốt không đến thành công thì tự tính là đã nhận.
 - Danh sách và chi tiết booking có `ack`: `null` (không cần nhận hoặc chưa xác nhận), hoặc `status`, `waitingSince`, `acknowledgedAt`, `acknowledgedBy`. App chỉ reo khi `ack.status = 'waiting'`.
 - `GET /bookings?awaitingAck=true` là đơn đang chờ nhận, không cần `from`, `to`.
-- Nhật ký `booking.acknowledged` ghi số giây đã chờ và cách nhận (`button`, `room_assigned`, `checked_in`).
+- Nhật ký `booking.acknowledged` ghi số giây đã chờ và cách nhận (`button`, `room_assigned`, `checked_in`, `no_show`).
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.

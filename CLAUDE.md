@@ -10,9 +10,13 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - `admin_web/` web quản trị (chờ chốt H1).
 - `infra/` Docker Compose: PostgreSQL 16 + PostGIS, Redis 7, MongoDB (tuỳ chọn, `--profile mongo`).
 
+- `docs/nghiep-vu-khach-san.md` quy tắc vận hành thật của khách sạn (phòng, tiền, đối soát, lưu trú, hoá đơn). **Đọc trước khi làm module quản trị khách sạn.**
+
 ## Lệnh thường dùng (PowerShell, Windows)
 - Database: `cd infra; docker compose up -d`
 - Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`)
+- Schema: migration SQL ở `backend/db/migrations/`. `npm run db:migrate`, `npm run db:rollback`, `npm run db:seed` (18 phòng mẫu). Không sửa migration đã vào `main`, thêm file mới.
+- Test database: `cd backend; npm run test:e2e` (cần Docker đang chạy, tự tạo và xoá database tạm).
 - Test: `cd backend; npm test`. Build: `npm run build`. Lint: `npm run lint`.
 - Mật khẩu dev nằm trong `infra/.env` và `backend/.env` (đã gitignore). Không đọc, không in, không commit.
 
@@ -31,7 +35,10 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - **Opus 5.5** cho: Booking & Inventory (chống đặt trùng, giữ chỗ), thanh toán/hoàn tiền/đối soát, bảo mật và riêng tư (mã hoá, ẩn danh, phân quyền), thiết kế kiến trúc mới, lỗi khó Sonnet đã thử 2 lần, review code trước khi merge vào `main`.
 - **Haiku 5.5** cho việc cơ học: đổi tên, sửa định dạng, dịch chuỗi giao diện, README, tìm hàm/chuỗi, sinh dữ liệu mẫu. Không dùng Haiku cho logic đặt phòng, thanh toán, bảo mật.
 - **Fable 5.2:** gần như không dùng ở MVP; chỉ khi Opus đã thử mà không ra lời giải.
-- Claude **chỉ nhắc đổi model** khi: việc thuộc nhóm Opus mà phiên đang dùng Sonnet/Haiku; việc cơ học, nhiều file mà phiên đang dùng Opus; việc thiết kế lớn mà đang ở Sonnet. Ngoài ra không nhắc.
+- Claude **phải đề xuất model** ở hai thời điểm, mỗi lần một dòng gồm tên model, lý do ngắn và lệnh `/model ...`:
+  - **Kết thúc một việc:** nêu model cho việc tiếp theo, và có nên mở phiên mới không. Nếu giữ nguyên model thì nói "giữ nguyên".
+  - **Trước khi bắt đầu việc mới** mà model hiện tại không hợp: việc nhóm Opus đang chạy ở Sonnet/Haiku thì **dừng, chờ đổi**; việc rẻ hơn mà đang ở Opus thì nhắc rồi vẫn làm nếu người dùng bảo làm tiếp.
+  - Giữa chừng một việc thì không nhắc.
 - Không tự đổi model được. Người dùng tự đổi bằng `/model` hoặc ô chọn model trong app.
 - Hỏi rõ file/mục tiêu thay vì để Claude quét cả dự án. Không đọc `node_modules`, `build`, `.dart_tool`, file lock (đã chặn trong `.claude/settings.json`).
 - Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào việc.

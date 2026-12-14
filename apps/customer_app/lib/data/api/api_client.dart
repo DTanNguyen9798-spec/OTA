@@ -96,7 +96,14 @@ class ApiClient {
     }
     final status = response.statusCode;
     if (status >= 200 && status < 300) return body;
-    // Lỗi 4xx của backend là câu tiếng Việt viết cho người dùng; 5xx thì không.
+    // Giới hạn tần suất do thư viện chặn, câu báo là tiếng Anh.
+    if (status == 429) {
+      throw const ServerException(
+        429,
+        'Bạn thao tác quá nhanh, đợi một phút rồi thử lại.',
+      );
+    }
+    // Lỗi 4xx khác của backend là câu tiếng Việt viết cho người dùng; 5xx thì không.
     final message = body is Map ? body['message'] : null;
     throw ServerException(
       status,

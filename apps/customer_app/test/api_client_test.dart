@@ -54,6 +54,8 @@ void main() {
     expect(conflict.statusCode, 409);
     expect(conflict.message, 'Đã hết phòng');
     expect((await errorFor(500)).message, isNot('Đã hết phòng'));
+    // Câu của bộ giới hạn tần suất là tiếng Anh, app tự viết câu khác.
+    expect((await errorFor(429)).message, contains('quá nhanh'));
   });
 
   test('mất mạng và quá thời gian chờ đều là lỗi mạng', () async {

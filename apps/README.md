@@ -1,6 +1,6 @@
 # Ứng dụng di động (Flutter)
 
-Đã tạo `customer_app` và `partner_app`. `partner_app` đã nối backend; `customer_app` còn chạy bằng dữ liệu mẫu (`FakeBookingRepository`), lớp gọi API trong `lib/data/api/` chưa được dùng. Lệnh tạo dùng để tham khảo, không cần chạy lại:
+Đã tạo `customer_app` và `partner_app`. `partner_app` đã nối backend; `customer_app` nối backend khi có `API_BASE_URL` (lớp gọi API trong `lib/data/api/`), không có thì chạy bằng dữ liệu mẫu (`FakeBookingRepository`). Lệnh tạo dùng để tham khảo, không cần chạy lại:
 
 ```powershell
 flutter create --org vn.ota --project-name customer_app --platforms android,ios customer_app

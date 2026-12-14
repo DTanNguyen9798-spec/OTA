@@ -143,7 +143,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **Outbox:** mỗi lần booking được tạo hoặc đổi trạng thái, trigger ghi một dòng vào `outbox_events` trong cùng transaction. Code **không tự ghi** bảng này.
 - Sự kiện chỉ chứa ID, không có biệt danh. Gửi xong thì xoá dòng.
 - Module thông báo gọi `OutboxWorker.start(handler)`. Chưa gọi thì sự kiện nằm chờ trong bảng, nên lần bật đầu tiên handler phải bỏ qua sự kiện cũ (xem `createdAt`).
-- Một sự kiện có thể gửi hơn một lần, handler phải chịu được. Gửi lỗi thì thử lại mãi, cách nhau tối đa 60 giây.
+- Một sự kiện có thể gửi hơn một lần, handler phải chịu được. Gửi lỗi thì thử lại mãi, cách nhau tối đa 5 giây.
 - Chưa có sự kiện cho nhận phòng, trả phòng, chuyển phòng.
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):

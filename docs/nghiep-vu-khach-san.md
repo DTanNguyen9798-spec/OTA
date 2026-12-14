@@ -183,7 +183,18 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
 - **Mã check-in** 6 chữ số, cấp cho đơn từ app **lúc xác nhận** (giữ chỗ chưa có mã); quầy thấy ở `checkinCode` trong `GET /bookings`. Duy nhất trong các đơn `confirmed` của khách sạn: đơn huỷ vẫn hiện mã cũ nhưng mã có thể cấp lại, nên tìm theo mã phải bỏ qua đơn đã huỷ. Đơn đã trả phòng hoặc không đến vẫn giữ mã. Thử 20 lượt không ra mã trống thì trả `503` (`checkin_code_unavailable`), chỗ vẫn giữ, gọi lại được.
 - Đơn khách đang giữ chỗ trên app thì chỉ khách xác nhận được: quầy gọi `POST /bookings/:id/confirm` nhận `409` (chủ dự án chốt 14/12/2026). Quầy vẫn huỷ được.
-- Chưa có: tìm khách sạn, bảng giá (`priceVnd` luôn `null`), đặt cọc.
+- **Tìm phòng** (chỉ đọc, không cần `x-device-key`; `backend/src/booking/guest-catalog.*`):
+  - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
+  - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
+  - `GET /public/hotels/:id/offers?stayType&startsAt&endsAt` → `[{ roomTypeId, name, description, amenities, roomsLeft, priceVnd }]`, gồm cả hạng đã hết. Khách sạn không có hoặc không nhận đặt: `404` (`hotel_not_found`).
+  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm`, `fromPriceVnd`, `priceVnd` luôn `null` (chưa có toạ độ, chưa có bảng giá); `description` là `""`, `amenities` là `[]`. `rules` là mức mặc định ở mục 1, `stayTypes` luôn đủ ba loại.
+  - Khung giờ kiểm như lúc giữ chỗ, theo múi giờ khách sạn; sai thì `400` (`invalid_window`). Với danh sách: chỉ báo lỗi khi khung giờ sai với mọi khách sạn trong khu vực.
+  - **Khách sạn nhận đặt** = đã gán khu vực (`hotels.area_id`, NULL là chưa lên app), đã có mã khách sạn, có ít nhất một phòng đang hoạt động và một nhân viên đang làm có quyền nhận đơn (chủ, quản lý, lễ tân). Hạng không còn phòng hoạt động nào thì không hiện.
+  - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
+  - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
+  - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
+  - Khu vực nằm ở bảng `areas`, chưa có API quản trị: thêm và gán bằng SQL. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
+- Chưa có: bảng giá (`priceVnd` luôn `null`), toạ độ khách sạn, mô tả và tiện ích của hạng, quy tắc nhận khách riêng từng khách sạn, đặt cọc. Giữ chỗ (`POST /public/holds`) chưa kiểm khách sạn có nhận đặt hay không.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.

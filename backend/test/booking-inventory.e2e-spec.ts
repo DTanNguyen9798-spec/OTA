@@ -401,6 +401,39 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
     await checkIn(late, at('15:00'));
   });
 
+  it('quá giờ ra thì phải gia hạn mới nhận phòng được', async () => {
+    const id = await stay('102', '14:00', '16:00');
+    for (const time of ['16:00', '16:30']) {
+      await expect(checkIn(id, at(time))).rejects.toMatchObject({
+        constraint: 'booking_rooms_check_in_before_end',
+      });
+    }
+    await pool.query('UPDATE booking_rooms SET ends_at = $2 WHERE id = $1', [
+      id,
+      at('18:00'),
+    ]);
+    await checkIn(id, at('16:30'));
+    expect((await free('16:30', '18:00')).STANDARD).toBe(1);
+  });
+
+  it('gõ nhầm ngày nhận phòng thì bị từ chối, không tạo tồn phòng rác', async () => {
+    const id = await stay('102', '14:00', '16:00');
+    for (const time of ['2007-01-10 14:00+07', '-infinity']) {
+      await expect(
+        pool.query(
+          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = $2 WHERE id = $1`,
+          [id, time],
+        ),
+      ).rejects.toMatchObject({
+        constraint: 'booking_rooms_check_in_not_too_early',
+      });
+    }
+    const { rows } = await pool.query(
+      'SELECT count(*)::int AS n FROM room_availability',
+    );
+    expect(rows[0].n).toBe(4);
+  });
+
   it('ngừng được phòng ngay sau khi khách trả, dù hạng đang đầy', async () => {
     await stay('202', minutesFromNow(-60), minutesFromNow(-1));
     const id = await stay('102', minutesFromNow(-60), minutesFromNow(60));
@@ -511,6 +544,26 @@ describe('dữ liệu nhập sai', () => {
     await expect(withNickname('Khach, 0900 000 000')).rejects.toThrow(
       BadRequestException,
     );
-    await withNickname('gau.truc1998');
+    // Lỗi trả về cũng không được mang theo số vừa gõ.
+    const error = await withNickname('Khach 0900 000 000').catch(
+      (e: unknown) => e,
+    );
+    const { cause } = error as Error;
+    expect(cause).toBeInstanceOf(pg.DatabaseError);
+    expect(JSON.stringify(cause) + (cause as Error).message).not.toContain(
+      '0900',
+    );
+    const id = (
+      await bookings.hold({
+        ...request('14:00', '16:00'),
+        guestNickname: 'gau.truc1998',
+      })
+    ).bookingId;
+    await expect(
+      pool.query('UPDATE bookings SET guest_nickname = $2 WHERE id = $1', [
+        id,
+        '0900000000',
+      ]),
+    ).rejects.toMatchObject({ constraint: 'bookings_nickname_no_phone' });
   });
 });

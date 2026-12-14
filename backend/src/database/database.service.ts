@@ -4,6 +4,12 @@ import pg from 'pg';
 const RETRYABLE = new Set(['40001', '40P01']); // serialization failure, deadlock
 const MAX_ATTEMPTS = 3;
 
+/** `detail` của PostgreSQL chứa nguyên dòng dữ liệu (có biệt danh khách): không để lọt ra log. */
+function withoutRowData(error: unknown): unknown {
+  if (error instanceof pg.DatabaseError) error.detail = undefined;
+  return error;
+}
+
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
   // Pool chỉ kết nối khi có truy vấn đầu tiên.
@@ -25,8 +31,12 @@ export class DatabaseService implements OnApplicationShutdown {
     sql: string,
     params: unknown[] = [],
   ): Promise<T[]> {
-    const { rows } = await this.pool.query<T>(sql, params);
-    return rows;
+    try {
+      const { rows } = await this.pool.query<T>(sql, params);
+      return rows;
+    } catch (error) {
+      throw withoutRowData(error);
+    }
   }
 
   /** `work` có thể chạy lại khi gặp deadlock, nên không gọi dịch vụ ngoài bên trong. */
@@ -51,7 +61,7 @@ export class DatabaseService implements OnApplicationShutdown {
         });
         const retryable =
           error instanceof pg.DatabaseError && RETRYABLE.has(error.code ?? '');
-        if (!retryable || attempt === MAX_ATTEMPTS) throw error;
+        if (!retryable || attempt === MAX_ATTEMPTS) throw withoutRowData(error);
       } finally {
         client.off('error', onError);
         client.release(broken);

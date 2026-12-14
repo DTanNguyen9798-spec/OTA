@@ -68,9 +68,8 @@ CREATE TABLE bookings (
   channel_code text NOT NULL REFERENCES channels (code),
   -- Mã đơn do kênh cấp. Nick Zalo/Facebook để ở guest_nickname, không để ở đây.
   external_code text CHECK (btrim(external_code) <> ''),
-  -- Chặn dán số điện thoại vào biệt danh.
-  guest_nickname text
-    CONSTRAINT bookings_nickname_no_phone CHECK (guest_nickname !~ '([0-9][ .-]?){9,}'),
+  -- Trigger bookings_nickname_no_phone chặn dán số điện thoại vào đây.
+  guest_nickname text,
   status text NOT NULL DEFAULT 'confirmed'
     CHECK (status IN ('held', 'confirmed', 'cancelled', 'expired')),
   hold_expires_at timestamptz,
@@ -122,6 +121,12 @@ CREATE TABLE booking_rooms (
   CONSTRAINT booking_rooms_max_length CHECK (
     isfinite(starts_at) AND isfinite(ends_at) AND ends_at <= starts_at + interval '366 days'
   ),
+  -- Nhận phòng sau giờ ra thì khoảng chiếm phòng sẽ rỗng: phải dời ends_at trước.
+  CONSTRAINT booking_rooms_check_in_before_end CHECK (checked_in_at < ends_at),
+  -- Chặn gõ nhầm ngày. 1 ngày là trần kỹ thuật, không phải quy định của khách sạn.
+  CONSTRAINT booking_rooms_check_in_not_too_early CHECK (
+    checked_in_at >= starts_at - interval '1 day'
+  ),
   CHECK (checked_out_at >= checked_in_at),
   CONSTRAINT booking_rooms_stay_fields CHECK (
     CASE status
@@ -167,6 +172,20 @@ CREATE TRIGGER bookings_updated_at BEFORE UPDATE ON bookings
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER booking_rooms_updated_at BEFORE UPDATE ON booking_rooms
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Chặn số điện thoại trong biệt danh. Dùng trigger thay cho CHECK vì khi CHECK từ chối,
+-- PostgreSQL ghi nguyên cả dòng, gồm chính số điện thoại đó, vào log và vào lỗi trả về.
+CREATE FUNCTION bookings_check_nickname() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.guest_nickname ~ '([0-9][ .-]?){9,}' THEN
+    RAISE EXCEPTION 'booking: biet danh khong duoc chua so dien thoai'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'bookings_nickname_no_phone';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER bookings_nickname_no_phone BEFORE INSERT OR UPDATE OF guest_nickname ON bookings
+  FOR EACH ROW EXECUTE FUNCTION bookings_check_nickname();
 
 -- Booking: held -> confirmed | cancelled | expired; confirmed -> cancelled.
 CREATE FUNCTION bookings_check_transition() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -283,4 +302,5 @@ DROP TABLE hotels;
 DROP FUNCTION booking_rooms_guard();
 DROP FUNCTION bookings_release_rooms();
 DROP FUNCTION bookings_check_transition();
+DROP FUNCTION bookings_check_nickname();
 DROP FUNCTION set_updated_at();

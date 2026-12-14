@@ -41,10 +41,14 @@ const CONFLICTS: Record<string, string> = {
   booking_rooms_no_overlap: 'Phòng đã có khách trong khung giờ này',
   booking_rooms_one_guest_in_room: 'Phòng đang có khách chưa trả',
   booking_rooms_room_active: 'Phòng đang ngừng hoạt động',
+  booking_rooms_check_in_before_end:
+    'Đã quá giờ ra, hãy gia hạn trước khi nhận phòng',
 };
 const BAD_REQUESTS: Record<string, string> = {
   bookings_nickname_no_phone: 'Biệt danh không được chứa số điện thoại',
   booking_rooms_max_length: 'Thời gian ở quá dài, hãy kiểm tra lại ngày',
+  booking_rooms_check_in_not_too_early:
+    'Giờ nhận phòng quá sớm so với giờ đặt, hãy kiểm tra lại ngày',
 };
 const FOREIGN_KEY_VIOLATION = '23503';
 

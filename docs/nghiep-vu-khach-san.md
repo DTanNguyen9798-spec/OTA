@@ -126,6 +126,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn đang để 0, chờ chốt.
 - Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
 - Biệt danh không được chứa số điện thoại, database từ chối.
+- Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
 - Trạng thái đã chốt chưa có đường sửa lại, chờ chốt ai được quyền sửa (câu 8).
 

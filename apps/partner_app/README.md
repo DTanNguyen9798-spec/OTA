@@ -41,5 +41,4 @@ flutter test
 - **Nút "Nhận đơn"** mới tắt chuông trên máy này, chưa gọi `POST /bookings/:id/acknowledge`. Chuông chỉ reo cho đơn máy chủ đang chờ nhận (`ack.status = waiting`); hiện chưa API nào trên `main` tạo loại đơn này.
 - Đơn tới đúng lúc mất kết nối chỉ hiện trong danh sách, không reo (cần `GET /bookings?awaitingAck=true`).
 - Báo đơn khi app đã đóng (FCM).
-- **Mã check-in:** backend chưa cấp nên app chưa hiện.
 - Đơn đã xong chỉ giữ trong 24 giờ gần nhất.

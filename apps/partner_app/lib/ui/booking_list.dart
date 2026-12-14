@@ -36,10 +36,16 @@ class _BookingListState extends State<BookingList> {
   BookingFilter _filter = BookingFilter.arriving;
   String _query = '';
 
+  static final _spaces = RegExp(r'\s');
+
   bool _matches(Booking booking, String query) =>
       booking.code.toLowerCase().contains(query) ||
       (booking.externalCode?.toLowerCase().contains(query) ?? false) ||
-      booking.guestLabel.toLowerCase().contains(query);
+      booking.guestLabel.toLowerCase().contains(query) ||
+      // App Khách hiện mã tách nhóm "123 456". Mã của đơn huỷ có thể đã cấp lại.
+      (booking.status != BookingStatus.cancelled &&
+          (booking.checkinCode?.contains(query.replaceAll(_spaces, '')) ??
+              false));
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +71,7 @@ class _BookingListState extends State<BookingList> {
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'Mã đơn hoặc biệt danh',
+              hintText: 'Mã đơn, mã check-in hoặc biệt danh',
               border: OutlineInputBorder(),
               isDense: true,
             ),

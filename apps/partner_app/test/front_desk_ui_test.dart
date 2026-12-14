@@ -140,6 +140,36 @@ void main() {
     expect(find.text('Đang ở'), findsWidgets);
   });
 
+  testWidgets('tìm theo mã check-in, bỏ qua đơn đã huỷ', (tester) async {
+    await open(
+      tester,
+      fake: FakeApi(
+        bookings: [
+          booking('moi', [stay('m1', at(30), at(90))], checkinCode: '012345'),
+          booking(
+            'huy',
+            [stay('h1', at(30), at(90), status: StayStatus.cancelled)],
+            status: BookingStatus.cancelled,
+            checkinCode: '012345',
+          ),
+          // Mới giữ chỗ: chưa có mã.
+          booking('giu', [
+            stay('g1', at(30), at(90)),
+          ], status: BookingStatus.held),
+        ],
+      ),
+    );
+    await tap(tester, find.text('Đơn'));
+    await tester.enterText(find.byType(TextField), '012 345');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('MA-moi'), findsOneWidget);
+    expect(find.textContaining('MA-huy'), findsNothing);
+    expect(find.textContaining('MA-giu'), findsNothing);
+    await tap(tester, find.textContaining('MA-moi'));
+    expect(find.text('Mã check-in: 012345'), findsOneWidget);
+  });
+
   testWidgets('xác nhận đơn đang giữ chỗ', (tester) async {
     await open(
       tester,

@@ -78,6 +78,12 @@ class _BookingDetail extends StatelessWidget {
           Text('${booking.code} · ${booking.channel}'),
           if (booking.externalCode != null)
             Text('Mã của kênh: ${booking.externalCode}'),
+          if (booking.checkinCode != null &&
+              booking.status != BookingStatus.cancelled)
+            Text(
+              'Mã check-in: ${booking.checkinCode}',
+              style: text.titleMedium,
+            ),
           if (statusText != null) Text(statusText, style: text.titleSmall),
           const SizedBox(height: 12),
           Wrap(

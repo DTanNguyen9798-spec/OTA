@@ -21,5 +21,6 @@ import { StaffService } from './staff.service.js';
     StaffService,
     StaffSessionAuth,
   ],
+  exports: [SessionService],
 })
 export class StaffModule {}

@@ -142,7 +142,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 
 **Outbox:** mỗi lần booking được tạo hoặc đổi trạng thái, trigger ghi một dòng vào `outbox_events` trong cùng transaction. Code **không tự ghi** bảng này.
 - Sự kiện chỉ chứa ID, không có biệt danh. Gửi xong thì xoá dòng.
-- Module thông báo gọi `OutboxWorker.start(handler)`. Chưa gọi thì sự kiện nằm chờ trong bảng, nên lần bật đầu tiên handler phải bỏ qua sự kiện cũ (xem `createdAt`).
+- `NotificationModule` rút sự kiện và báo cho quầy. Chỉ `ServerModule` (máy chủ) được nạp module này; lệnh chạy tay dùng `AppModule` để không rút mất sự kiện đơn.
 - Một sự kiện có thể gửi hơn một lần, handler phải chịu được. Gửi lỗi thì thử lại mãi, cách nhau tối đa 5 giây.
 - Chưa có sự kiện cho nhận phòng, trả phòng, chuyển phòng.
 
@@ -164,7 +164,15 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Không có tìm theo biệt danh ở server, vì địa chỉ URL bị ghi vào log.
 - Thứ tự khoá: `bookings` → `booking_rooms` → `room_types` (theo id) → tồn phòng.
 
-**Chưa có:** sửa booking đã chốt, mã check-in; thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
+1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.
+2. Máy chủ trả `ready` (`heartbeatSeconds`). App **tải lại danh sách booking sau mỗi lần nhận `ready`**, vì tin gửi lúc mất kết nối không được gửi lại.
+3. Đơn tới: `booking.held`, `booking.confirmed`, `booking.cancelled`, `booking.expired`, với `eventId`, `bookingId`, `createdAt`, `ageSeconds`. Trùng `eventId` thì bỏ qua. `ageSeconds` lớn thì chỉ cập nhật màn hình, không reo. Thao tác của chính quầy cũng có tin.
+4. Cứ 25 giây có `heartbeat`. Quá 2 nhịp không thấy thì app tự nối lại.
+5. Mã đóng: `4401` phải đăng nhập lại, `4403` không có quyền hoặc chưa đổi mật khẩu tạm. Mã khác thì tự nối lại.
+- Danh sách máy đang nối nằm trong bộ nhớ: backend chỉ được chạy **một tiến trình**. Muốn chạy nhiều thì phải phát tin qua Redis hoặc `LISTEN/NOTIFY` trước.
+
+**Chưa có:** sửa booking đã chốt, mã check-in; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây; app Lễ tân chưa nối kênh báo đơn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

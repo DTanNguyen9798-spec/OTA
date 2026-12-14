@@ -177,7 +177,8 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **API cho khách** (app Khách, không đăng nhập; `backend/src/booking/guest.*`):
 - Định danh bằng header `x-device-key`: 32 byte ngẫu nhiên, base64url (chốt 14/12/2026). Máy chủ chỉ lưu bản băm; thiếu hoặc sai dạng trả 401, đơn của mã khác trả 404.
 - `POST /public/holds` `{ hotelId, roomTypeId, stayType, startsAt, endsAt }`, `DELETE /public/holds/:id`, `POST /public/holds/:id/confirm` `{ nickname }`, `GET /public/bookings`, `POST /public/bookings/:id/cancel`.
-- Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`.
+- Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`.
+- Giữ chỗ mới chỉ nhận ở khách sạn nhận đặt (cùng điều kiện với tìm phòng, `backend/src/booking/guest-hotel.ts`); không có hoặc không nhận đặt đều trả `404` (`hotel_not_found`). Chỗ đang giữ và đơn đã có không bị ảnh hưởng khi khách sạn thôi nhận đặt: gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó; nhả, xác nhận, huỷ vẫn được.
 - Kênh luôn là `direct`. Khung giờ theo mức mặc định ở mục 1, chưa cài riêng được theo khách sạn. "Theo ngày" trên app chỉ một đêm.
 - Mỗi máy một chỗ đang giữ: giữ chỗ khác thì chỗ cũ được nhả. Giữ chỗ giới hạn 20 lần mỗi phút theo IP.
 - Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
@@ -194,7 +195,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`, chưa có API quản trị: thêm và gán bằng SQL. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
-- Chưa có: bảng giá (`priceVnd` luôn `null`), toạ độ khách sạn, mô tả và tiện ích của hạng, quy tắc nhận khách riêng từng khách sạn, đặt cọc. Giữ chỗ (`POST /public/holds`) chưa kiểm khách sạn có nhận đặt hay không.
+- Chưa có: bảng giá (`priceVnd` luôn `null`), toạ độ khách sạn, mô tả và tiện ích của hạng, quy tắc nhận khách riêng từng khách sạn, đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.

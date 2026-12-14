@@ -517,6 +517,54 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
     ]);
   });
 
+  /** Thêm phòng xen kẽ hai hạng: số chẵn Standard, số lẻ Deluxe. */
+  async function addRooms(prefix: string, count: number): Promise<string[]> {
+    const codes = Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+    for (const [i, code] of codes.entries()) {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, $3) RETURNING id`,
+        [HOTEL, i % 2 ? deluxe : standard, code],
+      );
+      rooms[code] = rows[0].id;
+    }
+    return codes;
+  }
+  /** Khách đang ở, còn `left` phút nữa tới giờ ra. */
+  async function guestsIn(codes: string[], left: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (const code of codes) {
+      const id = await stay(code, minutesFromNow(-60), minutesFromNow(left));
+      await checkIn(id, minutesFromNow(-60));
+      ids.push(id);
+    }
+    return ids;
+  }
+
+  // Deadlock làm mỗi vòng mất hàng chục giây và trả lỗi 40P01 thay cho ConflictException.
+  it.each([1, 120])(
+    '10 khách cùng chuyển vào một phòng (còn %i phút) thì đúng một khách được, không deadlock',
+    async (left) => {
+      const guests = await guestsIn(await addRooms('G', 10), left);
+      const results = await Promise.allSettled(
+        guests.map((id) => bookings.moveGuest(ACTOR, id, rooms['102'])),
+      );
+      const failed = results.filter((r) => r.status === 'rejected');
+      expect(failed).toHaveLength(9);
+      for (const f of failed)
+        expect(f.reason).toBeInstanceOf(ConflictException);
+    },
+  );
+
+  it('10 khách đổi chéo hạng, mỗi người một phòng trống, thì đều chuyển được', async () => {
+    const from = await addRooms('G', 10);
+    const to = await addRooms('T', 11);
+    const guests = await guestsIn(from, 120);
+    // Lệch một phòng: khách Standard sang Deluxe và ngược lại.
+    await Promise.all(
+      guests.map((id, i) => bookings.moveGuest(ACTOR, id, rooms[to[i + 1]])),
+    );
+  });
+
   it('phòng mới đang có khách thì giữ nguyên khách ở phòng cũ', async () => {
     const id = await stay('102', minutesFromNow(-60), minutesFromNow(60));
     await checkIn(id, minutesFromNow(-60));

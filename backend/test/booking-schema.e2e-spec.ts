@@ -127,12 +127,33 @@ describe('chống trùng phòng', () => {
     const bookings = await Promise.all(
       Array.from({ length: 20 }, () => newBooking()),
     );
-    const results = await Promise.allSettled(
-      bookings.map((bookingId) =>
-        reserve(room101, '20:00', '22:00', { bookingId }),
-      ),
-    );
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    // Cùng chèn thẳng vào một phòng thì các lệnh chờ vòng lẫn nhau. PostgreSQL gỡ từng
+    // deadlock một, mỗi lần sau deadlock_timeout (mặc định 1 giây), cộng dồn tới hơn 10 giây.
+    // Chỉ rút ngắn thời gian đó; không khoá phòng trước, để ràng buộc vẫn bị thử thật.
+    const racing = new pg.Pool({
+      connectionString: database.url,
+      max: bookings.length,
+      options: '-c deadlock_timeout=10ms',
+    });
+    try {
+      // Mở sẵn đủ kết nối để các lệnh chèn thật sự chạy cùng lúc.
+      const clients = await Promise.all(bookings.map(() => racing.connect()));
+      const results = await Promise.allSettled(
+        bookings.map((bookingId, i) =>
+          reserve(room101, '20:00', '22:00', { bookingId, db: clients[i] }),
+        ),
+      );
+      for (const client of clients) client.release();
+
+      const failed = results.filter((r) => r.status === 'rejected');
+      expect(failed).toHaveLength(bookings.length - 1);
+      for (const { reason } of failed) {
+        // 40P01: bị huỷ để gỡ deadlock, cũng là không giữ được phòng.
+        expect(['23P01', '40P01']).toContain((reason as pg.DatabaseError).code);
+      }
+    } finally {
+      await racing.end();
+    }
     const { rows } = await pool.query(
       'SELECT count(*)::int AS n FROM booking_rooms',
     );

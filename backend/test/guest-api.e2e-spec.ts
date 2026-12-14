@@ -603,6 +603,25 @@ describe('quầy nhận đơn của khách', () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it('quầy không xác nhận hộ chỗ khách đang giữ; khách vẫn xác nhận được', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    const deskConfirm = () =>
+      send('post', `/bookings/${id}/confirm`).set(
+        'Authorization',
+        `Bearer ${staffToken}`,
+      );
+    const refused = await deskConfirm().expect(409);
+    expect((refused.body as { message: string }).message).toContain('trên app');
+    expect(await statuses()).toEqual(['held']);
+
+    const order = (await confirm(device, id).expect(200)).body as Order;
+    expect(order.nickname).toBe(NICKNAME);
+    // Khách đã xác nhận thì quầy bấm lại vẫn coi như thành công, không đổi gì.
+    await deskConfirm().expect(200);
+    expect(await orders(device)).toEqual([order]);
+  });
+
   it('khách không tự đặt được cờ cần nhận đơn', async () => {
     const device = newDevice();
     await holdCall(device, { needsAck: false }).expect(400);

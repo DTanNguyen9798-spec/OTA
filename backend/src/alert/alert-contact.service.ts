@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -10,9 +11,7 @@ import { FieldCrypto } from '../crypto/field-crypto.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { CreateAlertContact } from './alert-contact.schemas.js';
-
-/** Số nhận tin đang dùng tối đa mỗi khách sạn (Q8: điện thoại quầy và một quản lý). */
-export const MAX_ALERT_CONTACTS = 2;
+import { ALERT_CONFIG, type AlertConfig } from './alert.config.js';
 
 /** Ngữ cảnh (AAD) của bản mã: chép bản mã sang dòng hay khách sạn khác thì không giải mã được. */
 export const alertContactContext = (hotelId: string, contactId: string) =>
@@ -41,6 +40,8 @@ export class AlertContactService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly crypto: FieldCrypto,
+    /** `maxContacts`: số đang dùng tối đa mỗi khách sạn (Q8: quầy và một quản lý). */
+    @Inject(ALERT_CONFIG) private readonly config: AlertConfig,
   ) {}
 
   async list(actor: StaffUser): Promise<AlertContactList> {
@@ -51,7 +52,7 @@ export class AlertContactService {
     );
     return {
       contacts,
-      maxContacts: MAX_ALERT_CONTACTS,
+      maxContacts: this.config.maxContacts,
       encryptionAvailable: this.crypto.available,
     };
   }
@@ -83,10 +84,11 @@ export class AlertContactService {
         `SELECT count(*)::int AS n FROM alert_contacts WHERE hotel_id = $1 AND is_active`,
         [actor.hotelId],
       );
-      if (counted[0].n >= MAX_ALERT_CONTACTS) {
+      const max = this.config.maxContacts;
+      if (counted[0].n >= max) {
         throw new ConflictException({
           statusCode: 409,
-          message: `Mỗi khách sạn tối đa ${MAX_ALERT_CONTACTS} số nhận tin, hãy xoá bớt trước`,
+          message: `Mỗi khách sạn tối đa ${max} số nhận tin, hãy xoá bớt trước`,
           errorCode: 'alert_contact_limit',
         });
       }

@@ -153,6 +153,8 @@ void main() {
     await settle(tester);
     expect(find.widgetWithText(OutlinedButton, 'Huỷ đơn'), findsNothing);
     expect(find.byKey(const Key('booking-gone-notice')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('tải lại gặp lỗi mạng thì nút Huỷ vẫn còn', (tester) async {
@@ -175,6 +177,8 @@ void main() {
     await settle(tester);
     expect(find.widgetWithText(OutlinedButton, 'Huỷ đơn'), findsOneWidget);
     expect(find.byKey(const Key('booking-gone-notice')), findsNothing);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Không tìm thấy đơn.'), findsOneWidget);
   });
 
   testWidgets('đóng ô chọn giờ không chọn: danh sách theo khung giờ mới', (

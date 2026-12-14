@@ -15,14 +15,17 @@ describe('vietnamMobileSchema', () => {
     expect(vietnamMobileSchema.parse(input)).toBe(expected);
   });
 
-  it.each(['02838123456', '090123456', '09012345678', '+1 415 555 0100', 'abc'])(
-    'tu choi %s, loi khong nhac lai so',
-    (input) => {
-      const result = vietnamMobileSchema.safeParse(input);
-      expect(result.success).toBe(false);
-      expect(JSON.stringify(result.error)).not.toContain(input);
-    },
-  );
+  it.each([
+    '02838123456',
+    '090123456',
+    '09012345678',
+    '+1 415 555 0100',
+    'abc',
+  ])('tu choi %s, loi khong nhac lai so', (input) => {
+    const result = vietnamMobileSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error)).not.toContain(input);
+  });
 });
 
 describe('createAlertContactSchema', () => {

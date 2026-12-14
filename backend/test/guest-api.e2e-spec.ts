@@ -427,6 +427,114 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
   });
 });
 
+describe('mã check-in', () => {
+  // Thay bộ sinh mã để ép trùng; mã thật ngẫu nhiên nên không ép được.
+  const generate = (sql: string) =>
+    pool.query(
+      `CREATE OR REPLACE FUNCTION new_checkin_code() RETURNS text LANGUAGE sql VOLATILE AS $$ ${sql} $$`,
+    );
+  const codes = async () =>
+    (
+      await rows<{ code: string | null }>(
+        'SELECT checkin_code AS code FROM bookings ORDER BY created_at',
+      )
+    ).map((r) => r.code);
+  let original: string;
+
+  beforeAll(async () => {
+    [{ original }] = await rows<{ original: string }>(
+      `SELECT pg_get_functiondef('new_checkin_code'::regproc) AS original`,
+    );
+  });
+  afterEach(async () => {
+    await pool.query(original);
+  });
+
+  it('giữ chỗ, nhả và hết hạn không tốn mã; xác nhận mới có mã', async () => {
+    const device = newDevice();
+    await release(device, await hold(device)).expect(204);
+    await hold(device);
+    const id = await hold(device, { roomTypeId: hotel.deluxe });
+    expect(await codes()).toEqual([null, null, null]);
+    const order = (await confirm(device, id).expect(200)).body as Order;
+    expect(order.checkinCode).toMatch(/^[0-9]{6}$/);
+    expect(await codes()).toEqual([null, null, order.checkinCode]);
+  });
+
+  it('nhiều máy xác nhận cùng lúc không trùng mã', async () => {
+    // 8 đơn rút từ 20 mã: gần như chắc chắn có lúc rút trùng.
+    await generate(`SELECT lpad(floor(random() * 20)::text, 6, '0')`);
+    const held = await Promise.all(
+      Array.from({ length: 8 }, async (_, i) => {
+        const device = newDevice();
+        const slot = Math.floor(i / 2) * 4;
+        return {
+          device,
+          id: await hold(device, {
+            startsAt: time(slot),
+            endsAt: time(slot + 2),
+          }),
+        };
+      }),
+    );
+    const confirmed = await Promise.all(
+      held.map(({ device, id }) => confirm(device, id).expect(200)),
+    );
+    expect(
+      new Set(confirmed.map((r) => (r.body as Order).checkinCode)).size,
+    ).toBe(8);
+  });
+
+  it('hết lượt thử thì 503, chỗ vẫn giữ và xác nhận lại được', async () => {
+    await generate(`SELECT '000001'`);
+    const first = newDevice();
+    await confirm(first, await hold(first)).expect(200);
+
+    const second = newDevice();
+    const id = await hold(second);
+    const response = await confirm(second, id).expect(503);
+    expect(code(response)).toBe('checkin_code_unavailable');
+    expect(await statuses()).toEqual(['confirmed', 'held']);
+
+    await pool.query(original);
+    await confirm(second, id).expect(200);
+  });
+
+  it('mã đang được đơn khác xác nhận dở thì không chờ', async () => {
+    await generate(`SELECT '000001'`);
+    const [first, second] = [newDevice(), newDevice()];
+    const [a, b] = [
+      await hold(first),
+      await hold(second, { roomTypeId: hotel.deluxe }),
+    ];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE bookings SET status = 'confirmed' WHERE id = $1`,
+        [a],
+      );
+      await confirm(second, b).expect(503);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    await confirm(second, b).expect(200);
+  });
+
+  it('đơn huỷ trả lại mã nhưng khách vẫn xem được mã cũ', async () => {
+    await generate(`SELECT '000001'`);
+    const [first, second] = [newDevice(), newDevice()];
+    const id = await hold(first);
+    await confirm(first, id).expect(200);
+    await cancel(first, id).expect(200);
+    await confirm(second, await hold(second)).expect(200);
+    for (const device of [first, second]) {
+      expect(await orders(device)).toMatchObject([{ checkinCode: '000001' }]);
+    }
+  });
+});
+
 describe('quầy nhận đơn của khách', () => {
   let staffToken: string;
 

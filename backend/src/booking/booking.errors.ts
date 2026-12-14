@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import pg from 'pg';
 
 // Ràng buộc trong database -> thông báo cho người dùng.
@@ -19,6 +23,7 @@ const BAD_REQUESTS: Record<string, string> = {
   booking_rooms_check_in_not_too_early:
     'Giờ nhận phòng quá sớm so với giờ đặt, hãy kiểm tra lại ngày',
 };
+export const NO_CHECKIN_CODE = 'bookings_checkin_code_available';
 const FOREIGN_KEY_VIOLATION = '23503';
 
 /** Không nói rõ là của khách sạn khác hay không tồn tại. */
@@ -36,6 +41,12 @@ export async function translateErrors<T>(work: () => Promise<T>): Promise<T> {
     }
     if (BAD_REQUESTS[constraint]) {
       throw new BadRequestException(BAD_REQUESTS[constraint], { cause: error });
+    }
+    if (constraint === NO_CHECKIN_CODE) {
+      throw new ServiceUnavailableException(
+        'Chưa cấp được mã check-in, hãy thử lại',
+        { cause: error },
+      );
     }
     if (error.code === FOREIGN_KEY_VIOLATION) {
       throw new BadRequestException(UNKNOWN_REFERENCE, { cause: error });

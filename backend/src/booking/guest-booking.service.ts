@@ -3,11 +3,16 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
-import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
+import {
+  NO_CHECKIN_CODE,
+  translateErrors,
+  UNKNOWN_REFERENCE,
+} from './booking.errors.js';
 import {
   BookingService,
   type BookingStatus,
@@ -79,6 +84,14 @@ async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
           statusCode: 409,
           message: 'Hạng phòng đã hết trong khung giờ này',
           errorCode: 'sold_out',
+        });
+      }
+      if (cause.constraint === NO_CHECKIN_CODE) {
+        // Chỗ vẫn đang giữ, app gọi xác nhận lại được.
+        throw new ServiceUnavailableException({
+          statusCode: 503,
+          message: 'Chưa cấp được mã check-in, hãy thử lại',
+          errorCode: 'checkin_code_unavailable',
         });
       }
       if (cause.constraint === 'bookings_nickname_no_phone') {

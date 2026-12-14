@@ -426,7 +426,6 @@ describe('xếp và nhận phòng', () => {
   });
 
   it('nhiều người cùng đưa khách vào một phòng thì đúng một người được', async () => {
-    // Mỗi khách một hạng khác nhau để các lần khoá hạng đan chéo nhau.
     const stays = [
       await booked(a, -5, 60),
       await booked(a, -5, 60),
@@ -456,21 +455,111 @@ describe('xếp và nhận phòng', () => {
     ).toHaveLength(1);
   });
 
-  it('trả phòng và nhận khách sau cùng lúc không bị báo trùng phòng oan', async () => {
-    for (let round = 0; round < 5; round++) {
-      const previous = await checkedIn(a, '102', -60, 30);
-      const next = await booked(a, -5, 60);
-      const [, arrived] = await Promise.all([
-        act(a, previous.stayId, 'check-out').expect(200),
-        act(a, next.stayId, 'check-in', { roomId: a.rooms['102'] }),
+  it('nhận phòng chéo hạng cùng lúc thì không deadlock', async () => {
+    // Khách STANDARD vào phòng DELUXE và ngược lại: hai bên cần cùng hai hạng.
+    // Thêm một phòng DELUXE để cả hai khách đều còn chỗ.
+    await pool.query(
+      `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '901')`,
+      [a.id, a.types.DELUXE],
+    );
+    for (let round = 0; round < 10; round++) {
+      const one = await booked(a, -5, 60);
+      const two = await booked(a, -5, 60, { type: 'DELUXE' });
+      const started = Date.now();
+      await Promise.all([
+        act(a, one.stayId, 'check-in', { roomId: a.rooms['101'] }).expect(200),
+        act(a, two.stayId, 'check-in', { roomId: a.rooms['102'] }).expect(200),
       ]);
-      // Chạy trước thì phòng còn khách, chạy sau thì phải được.
-      expect([200, 409]).toContain(arrived.status);
-      await act(a, next.stayId, 'check-in', {
-        roomId: a.rooms['102'],
-      }).expect(200);
-      await act(a, next.stayId, 'check-out').expect(200);
+      expect(Date.now() - started).toBeLessThan(1000);
+      for (const { stayId } of [one, two]) {
+        await act(a, stayId, 'check-out').expect(200);
+      }
     }
+    await pool.query(`DELETE FROM rooms WHERE hotel_id = $1 AND code = '901'`, [
+      a.id,
+    ]);
+  });
+});
+
+describe('xếp hàng chờ khoá', () => {
+  /** Giữ khoá mọi hạng của khách sạn A, để các request xếp hàng đúng thứ tự gửi. */
+  async function queued(...calls: (() => request.Test)[]) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'SELECT 1 FROM room_types WHERE hotel_id = $1 ORDER BY id FOR UPDATE',
+        [a.id],
+      );
+      const running: Promise<request.Response>[] = [];
+      for (const call of calls) {
+        running.push(Promise.resolve(call()));
+        await vi.waitFor(
+          async () => {
+            const { rowCount } = await pool.query(
+              `SELECT 1 FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            expect(rowCount).toBe(running.length);
+          },
+          { timeout: 5000 },
+        );
+      }
+      await client.query('COMMIT');
+      return (await Promise.all(running)).map((r) => r.status);
+    } finally {
+      client.release();
+    }
+  }
+
+  it('khách trước trả xong thì khách sau đang chờ nhận được, không bị báo trùng oan', async () => {
+    const previous = await checkedIn(a, '102', -60, 30);
+    const next = await booked(a, -5, 60);
+    expect(
+      await queued(
+        () => act(a, previous.stayId, 'check-out'),
+        () => act(a, next.stayId, 'check-in', { roomId: a.rooms['102'] }),
+      ),
+    ).toEqual([200, 200]);
+  });
+
+  it('khách trước trả xong thì khách đang chờ chuyển phòng cũng sang được', async () => {
+    const previous = await checkedIn(a, '102', -60, 30);
+    const moving = await checkedIn(a, '202');
+    expect(
+      await queued(
+        () => act(a, previous.stayId, 'check-out'),
+        () => act(a, moving.stayId, 'move', { roomId: a.rooms['102'] }),
+      ),
+    ).toEqual([200, 200]);
+  });
+
+  it('chuyển phòng gửi lên khi đang nhận phòng thì không lỗi 500', async () => {
+    const { stayId } = await booked(a, -5, 60);
+    expect(
+      await queued(
+        () => act(a, stayId, 'check-in', { roomId: a.rooms['102'] }),
+        () => act(a, stayId, 'move', { roomId: a.rooms['202'] }),
+      ),
+    ).toEqual([200, 200]);
+  });
+
+  it('xác nhận, huỷ và nhả giữ chỗ quá hạn đều khoá hạng trước khi sửa tồn phòng', async () => {
+    const confirming = await hold(a, 60, 120);
+    expect(
+      await queued(() => post(a.tokens.LT, `/bookings/${confirming}/confirm`)),
+    ).toEqual([200]);
+    expect(
+      await queued(() => post(a.tokens.LT, `/bookings/${confirming}/cancel`)),
+    ).toEqual([200]);
+    const expired = await hold(a, 60, 120);
+    await pool.query(
+      `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+      [expired],
+    );
+    expect(
+      await queued(() => get(a.tokens.LT, `/bookings/${expired}`)),
+    ).toEqual([200]);
   });
 });
 

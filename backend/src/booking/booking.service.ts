@@ -194,6 +194,7 @@ export class BookingService {
         if (externalCode !== undefined && !booking.hasExternalCode) {
           throw new BadRequestException('Kênh này không có mã đơn');
         }
+        await this.lockRoomTypes(tx, [bookingId]);
         await tx.query(
           `UPDATE bookings SET status = 'confirmed', external_code = $2 WHERE id = $1`,
           [bookingId, externalCode ?? null],
@@ -218,6 +219,7 @@ export class BookingService {
         if (booking.status === 'cancelled' || booking.status === 'expired') {
           return { bookingId, status: booking.status };
         }
+        await this.lockRoomTypes(tx, [bookingId]);
         await this.setStatus(tx, bookingId, 'cancelled');
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
@@ -269,13 +271,15 @@ export class BookingService {
           [bookingRoomId, newRoomId],
         );
 
+        // Lấy giờ sau khi đã có khoá: now() là lúc mở transaction, có thể sớm hơn lúc khách
+        // trước trả phòng mới, khi đó phòng đã trống vẫn bị báo trùng.
         const { rows: closed } = await tx.query<{
           overdue: boolean;
           roomId: string;
         }>(
-          `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = now()
+          `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = clock_timestamp()
            WHERE id = $1 AND status = 'checked_in' AND room_id <> $2
-           RETURNING ends_at <= now() AS overdue, room_id AS "roomId"`,
+           RETURNING ends_at <= checked_out_at AS overdue, room_id AS "roomId"`,
           [bookingRoomId, newRoomId],
         );
         if (closed.length === 0) {
@@ -292,13 +296,13 @@ export class BookingService {
         const { rows: opened } = await tx.query<{ bookingRoomId: string }>(
           `INSERT INTO booking_rooms
              (hotel_id, booking_id, room_type_id, room_id, moved_from_id, stay_type, starts_at, ends_at)
-           SELECT hotel_id, booking_id, room_type_id, $2, id, stay_type, now(), ends_at
+           SELECT hotel_id, booking_id, room_type_id, $2, id, stay_type, checked_out_at, ends_at
            FROM booking_rooms WHERE id = $1
            RETURNING id AS "bookingRoomId"`,
           [bookingRoomId, newRoomId],
         );
         await tx.query(
-          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = now() WHERE id = $1`,
+          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
           [opened[0].bookingRoomId],
         );
         await this.audit.record(tx, {
@@ -320,19 +324,43 @@ export class BookingService {
 
   /** Nhả các giữ chỗ quá 10 phút. Trả về số booking đã nhả. */
   async releaseExpiredHolds(hotelId: string): Promise<number> {
-    // SKIP LOCKED: booking đang được xác nhận ở nơi khác thì bỏ qua, không chờ.
-    const { rowCount } = await this.db.transaction((tx) =>
-      tx.query(
-        `UPDATE bookings SET status = 'expired'
-       WHERE id IN (
-         SELECT id FROM bookings
+    return this.db.transaction(async (tx) => {
+      // SKIP LOCKED: booking đang được xác nhận ở nơi khác thì bỏ qua, không chờ.
+      const { rows } = await tx.query<{ id: string }>(
+        `SELECT id FROM bookings
          WHERE hotel_id = $1 AND status = 'held' AND hold_expires_at <= now()
-         FOR UPDATE SKIP LOCKED
-       )`,
+         FOR UPDATE SKIP LOCKED`,
         [hotelId],
-      ),
+      );
+      if (rows.length === 0) return 0;
+      const ids = rows.map((row) => row.id);
+      await this.lockRoomTypes(tx, ids);
+      await tx.query(
+        `UPDATE bookings SET status = 'expired' WHERE id = ANY ($1)`,
+        [ids],
+      );
+      return ids.length;
+    });
+  }
+
+  /**
+   * Khoá mọi hạng mà các booking này đang chiếm, theo thứ tự id. Trigger sửa tồn phòng theo
+   * từng lượt ở, nên đụng nhiều lượt mà không khoá trước thì có thể chờ vòng với quầy.
+   */
+  private async lockRoomTypes(
+    tx: pg.PoolClient,
+    bookingIds: string[],
+  ): Promise<void> {
+    await tx.query(
+      `SELECT 1 FROM room_types WHERE id IN (
+         SELECT room_type_id FROM booking_rooms WHERE booking_id = ANY ($1)
+         UNION
+         SELECT r.room_type_id FROM booking_rooms br JOIN rooms r ON r.id = br.room_id
+         WHERE br.booking_id = ANY ($1)
+       )
+       ORDER BY id FOR NO KEY UPDATE`,
+      [bookingIds],
     );
-    return rowCount ?? 0;
   }
 
   private checkPeriod(startsAt: Date, endsAt: Date): void {

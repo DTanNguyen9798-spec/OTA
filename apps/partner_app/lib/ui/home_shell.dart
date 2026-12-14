@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
+import '../data/hotel_settings_api.dart';
 import '../data/session.dart';
 import 'booking_detail.dart';
 import 'booking_list.dart';
 import 'format.dart';
+import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
 import 'room_board.dart';
 
@@ -21,11 +23,15 @@ class HomeShell extends StatefulWidget {
     required this.store,
     required this.auth,
     this.ring = playAlarm,
+    this.settingsApi,
   });
 
   final FrontDeskStore store;
   final AuthController auth;
   final void Function() ring;
+
+  /// Mặc định gọi máy chủ bằng [AuthController.api]; test truyền bản giả.
+  final HotelSettingsApi? settingsApi;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -65,6 +71,15 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _select(int index) => setState(() => _tab = index);
+
+  void _openSettings() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => HotelSettingsScreen(
+        api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
+        canManage: widget.auth.staff?.canManageHotel ?? false,
+      ),
+    ),
+  );
 
   Future<void> _logout() async {
     final ok = await confirmAction(
@@ -116,6 +131,12 @@ class _HomeShellState extends State<HomeShell> {
             tooltip: 'Tải lại',
             onPressed: store.refresh,
             icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            key: const ValueKey('hotelSettings'),
+            tooltip: 'Cài đặt khách sạn',
+            onPressed: _openSettings,
+            icon: const Icon(Icons.tune),
           ),
           IconButton(
             key: const ValueKey('logout'),

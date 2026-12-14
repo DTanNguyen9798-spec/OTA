@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
@@ -694,5 +694,118 @@ describe('khách sạn không nhận đặt trên app', () => {
     expect(await statuses()).toEqual(['expired', 'confirmed']);
     await cancel(other, otherId).expect(200);
     expect(await statuses()).toEqual(['expired', 'cancelled']);
+  });
+});
+
+describe('chặn máy hay không đến', () => {
+  let other: Hotel;
+
+  beforeAll(async () => {
+    const [{ id }] = await rows<{ id: string }>(
+      `INSERT INTO hotels (name, code, area_id)
+       SELECT 'KSB', 'KSB', area_id FROM hotels WHERE code = 'KSA'
+       RETURNING id`,
+    );
+    await pool.query(
+      `INSERT INTO staff (hotel_id, code, display_name, role, password_hash)
+       VALUES ($1, 'CHU', 'Chu', 'owner', 'khong-dung')`,
+      [id],
+    );
+    const [{ id: standard }] = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO room_types (hotel_id, code, name)
+         VALUES ($1, 'STANDARD', 'Standard') RETURNING id`,
+        [id],
+      )
+    ).rows;
+    const room = await pool.query<{ id: string }>(
+      `INSERT INTO rooms (hotel_id, room_type_id, code)
+       VALUES ($1, $2, '301') RETURNING id`,
+      [id, standard],
+    );
+    other = { id, standard, deluxe: standard, rooms: [room.rows[0].id] };
+  });
+
+  const hash = (device: string) => createHash('sha256').update(device).digest();
+  /**
+   * Đơn từ app của `device` bị quầy chốt không đến, giờ hẹn cách đây `ago`. Đặt bằng máy
+   * khác rồi đổi mã máy, để chỗ đang giữ của `device` (nếu có) không bị nhả.
+   */
+  const noShow = async (
+    device: string,
+    { ago = '1 day', change = {} }: { ago?: string; change?: object } = {},
+  ) => {
+    const helper = newDevice();
+    const id = await hold(helper, change);
+    await confirm(helper, id).expect(200);
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'no_show',
+         starts_at = now() - $2::interval, ends_at = now() - $2::interval + interval '2 hours'
+       WHERE booking_id = $1`,
+      [id, ago],
+    );
+    await pool.query('UPDATE bookings SET device_hash = $2 WHERE id = $1', [
+      id,
+      hash(device),
+    ]);
+    return id;
+  };
+  const refused = async (device: string, change?: object) => {
+    const response = await holdCall(device, change).expect(403);
+    expect(code(response)).toBe('booking_restricted');
+    // Không nói lý do hay số lần.
+    const { message } = response.body as { message: string };
+    expect(message).not.toMatch(/không đến|no.?show|\d/i);
+    expect(response.text).not.toMatch(/no.?show/i);
+  };
+
+  it('không đến 1 lần vẫn giữ được; 2 lần thì chặn giữ chỗ mới, máy khác không sao', async () => {
+    const device = newDevice();
+    await noShow(device);
+    const id = await hold(device);
+    await release(device, id).expect(204);
+
+    await noShow(device, {
+      change: { hotelId: other.id, roomTypeId: other.standard },
+    });
+    const before = await statuses();
+    await refused(device);
+    await refused(device, { roomTypeId: hotel.deluxe });
+    expect(await statuses()).toEqual(before);
+    await hold(newDevice());
+  });
+
+  it('không tính đơn huỷ, đơn quá 90 ngày, lượt đã nhận phòng sau khi chốt', async () => {
+    const device = newDevice();
+    await noShow(device);
+    const cancelled = await noShow(device);
+    await pool.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [
+      cancelled,
+    ]);
+    await noShow(device, { ago: '91 days' });
+    const arrived = await noShow(device);
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', room_id = $2,
+         checked_in_at = starts_at WHERE booking_id = $1`,
+      [arrived, hotel.rooms[0]],
+    );
+    await hold(device);
+  });
+
+  it('chỗ đang giữ và đơn đã có không bị ảnh hưởng', async () => {
+    const device = newDevice();
+    const booked = await hold(device, { roomTypeId: hotel.deluxe });
+    await confirm(device, booked).expect(200);
+    const id = await hold(device);
+    await noShow(device, { change: { startsAt: time(8), endsAt: time(10) } });
+    await noShow(device, { change: { startsAt: time(8), endsAt: time(10) } });
+
+    // Gửi lại đúng chỗ đang giữ: nhận lại chỗ cũ. Chỗ khác: từ chối, chỗ cũ còn nguyên.
+    expect(((await holdCall(device).expect(201)).body as Hold).holdId).toBe(id);
+    await refused(device, { endsAt: time(2) });
+    expect((await orders(device)).map((order) => order.id)).toContain(booked);
+    await confirm(device, id).expect(200);
+    await cancel(device, booked).expect(200);
+    await cancel(device, id).expect(200);
   });
 });

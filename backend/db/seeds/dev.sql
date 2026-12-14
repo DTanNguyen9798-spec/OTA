@@ -36,9 +36,11 @@ VALUES
   ('00000000-0000-4000-8000-0000000000a3', 'Bình Thạnh', 3),
   ('00000000-0000-4000-8000-0000000000a4', 'Phú Nhuận', 4),
   ('00000000-0000-4000-8000-0000000000a5', 'Tân Bình', 5)
-ON CONFLICT (id) DO NOTHING;
+-- Không ghi đích xung đột: trùng id hay trùng tên (khu vực đã tạo tay) đều bỏ qua.
+ON CONFLICT DO NOTHING;
 -- Khách sạn mẫu lên app ở Quận 1. Vẫn chỉ hiện khi đã có nhân viên nhận đơn (npm run staff:owner).
-UPDATE hotels SET area_id = '00000000-0000-4000-8000-0000000000a1'
+-- Lấy id theo tên: Quận 1 có thể đã có sẵn với id khác.
+UPDATE hotels SET area_id = (SELECT id FROM areas WHERE name = 'Quận 1')
 WHERE id = '00000000-0000-4000-8000-000000000001' AND area_id IS NULL;
 
 COMMIT;

@@ -1,16 +1,31 @@
 # customer_app (Ngơi)
 
-App Khách: tìm và đặt phòng theo giờ. Bản này dùng dữ liệu mẫu, chưa gọi mạng: backend chưa có API cho khách.
+App Khách: tìm và đặt phòng theo giờ. Có `API_BASE_URL` thì gọi backend (`/public/...`), không có thì chạy bằng dữ liệu mẫu trong bộ nhớ.
 
 ## Cấu trúc
 - `lib/domain/`: model, quy tắc khung giờ (`stay_window.dart`), kiểm biệt danh, lỗi.
 - `lib/data/`: `BookingRepository` (interface) và `FakeBookingRepository` (bản giả trong bộ nhớ).
-  Sau này nối API chỉ cần thêm bản cài đặt mới và đổi chỗ khởi tạo trong `main.dart`.
-- `lib/data/api/`: `ApiClient` (HTTP/JSON, đổi lỗi sang lỗi của app) và địa chỉ máy chủ.
-  Đã viết sẵn cho bản nối API, **chưa được app dùng**.
-  Khách được định danh bằng mã ẩn danh theo máy (`device_key.dart`), không tài khoản.
+- `lib/data/api/`: `ApiBookingRepository` (bản nối backend), `ApiClient` (HTTP/JSON, đổi lỗi sang lỗi của app)
+  và địa chỉ máy chủ. `main.dart` chọn bản nối API khi có `API_BASE_URL`.
 - `lib/core/clock.dart`: đồng hồ đưa từ ngoài vào, test điều khiển được thời gian.
 - `lib/screens/`, `lib/ui/`: màn hình, theme, widget dùng chung.
+
+## Nối backend
+API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
+- **Khách không có tài khoản.** Đơn gắn với mã ẩn danh theo máy (`device_key.dart`, 32 byte ngẫu nhiên trong
+  Keystore/Keychain, gửi ở header `x-device-key`). Đổi máy hoặc xoá app là mất "Đơn của tôi"; app nói rõ điều này
+  ở màn "Đơn của tôi" và ngay sau khi đặt. Chưa có cách khôi phục.
+- Không log gì. Mã máy chỉ nằm trong header, biệt danh chỉ nằm trong thân lời gọi xác nhận; lỗi ném ra không kèm hai thứ này.
+- Hạng phòng là `RoomType` (`roomTypeId` + tên do khách sạn đặt). `stayType` là `hour`/`night`/`day`.
+- Giờ gửi đi là ISO 8601 kèm múi giờ của máy (`isoWithOffset`), giờ nhận về đổi sang giờ máy.
+- Giá, khoảng cách có thể `null` (backend chưa có bảng giá, toạ độ): app hiện "Chưa có giá" và bỏ khoảng cách, không đoán.
+- Đếm ngược giữ chỗ tính theo `expiresAt - serverTime` từ lúc nhận phản hồi, nên giờ máy lệch không sai.
+- `errorCode` của backend đổi sang lỗi của app (`sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`,
+  `not_cancellable`, `hotel_not_found`).
+- Xác nhận gọi lại được (backend trả đơn đã có). Đã gửi xác nhận mà không có phản hồi rõ thì app **không bao giờ
+  nhả chỗ đó**, báo "Đơn của tôi" tải lại, và nếu giữ chỗ hết giờ thì nhắc khách xem "Đơn của tôi" trước khi đặt lại.
+- Đơn có trạng thái đơn (`confirmed`/`cancelled`) và lượt ở (`reserved`, `checked_in`, `checked_out`, `cancelled`,
+  `no_show`). Huỷ được khi chưa nhận phòng và chưa qua giờ ra, như backend.
 
 ## Địa chỉ API
 Truyền qua `--dart-define`, không ghi cứng trong code:
@@ -26,4 +41,11 @@ dart format lib test
 flutter analyze
 flutter test
 ```
-Test dùng màn hình 360 px, chữ 1.3 lần để bắt lỗi tràn chữ.
+Test dùng màn hình 360 px, chữ 1.3 lần để bắt lỗi tràn chữ. `api_booking_repository_test.dart` thử bản nối API
+bằng máy chủ giả (`MockClient` của gói `http`), không cần backend.
+
+## Còn thiếu
+- Chưa chạy với backend thật, chưa chạy trên máy ảo hay máy thật.
+- App coi múi giờ của máy là múi giờ khách sạn (TP.HCM). Máy để múi giờ khác thì giờ hiện ra lệch so với khách sạn.
+- Backend chưa có API quy tắc chung: ô chọn giờ ở màn tìm dùng mức mặc định (trùng `GUEST_RULES` của backend).
+- Đơn từ backend không có khu vực, nên chi tiết đơn không hiện dòng "Khu vực".

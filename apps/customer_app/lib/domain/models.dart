@@ -35,6 +35,7 @@ class Hotel {
     required this.areaId,
     required this.areaName,
     required this.stayTypes,
+    this.rules = const BookingRules(),
   });
 
   final String id;
@@ -44,6 +45,7 @@ class Hotel {
 
   /// Các loại ở khách sạn này nhận.
   final Set<StayType> stayTypes;
+  final BookingRules rules;
 }
 
 /// Một dòng trong danh sách tìm kiếm, tính cho một khung giờ cụ thể.

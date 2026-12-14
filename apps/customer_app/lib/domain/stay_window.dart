@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// Loại ở: theo giờ, qua đêm, theo ngày.
 enum StayType {
   hourly('Theo giờ', 'Chọn giờ vào'),
@@ -13,7 +15,6 @@ enum StayType {
 /// Bước chọn giờ vào (phút).
 const int stepMinutes = 30;
 const int minHours = 1;
-const int maxHours = 8;
 const int nightStartHour = 22;
 const int dayStartHour = 14;
 const int checkoutHour = 12;
@@ -21,8 +22,34 @@ const int checkoutHour = 12;
 /// Khách vào trễ nhất lúc mấy giờ sáng mà vẫn đặt được "Qua đêm" của đêm đó.
 const int nightLastStartHour = 3;
 
-/// Số ngày có thể đặt trước, tính cả hôm nay.
-const int bookableDays = 3;
+/// Quy tắc nhận khách do từng khách sạn cài. Mặc định dùng khi khách sạn chưa cài.
+class BookingRules {
+  const BookingRules({
+    this.maxHours = 8,
+    this.bookableDays = 3,
+    this.dayLastStartHour = 27,
+  });
+
+  /// Theo giờ: số giờ tối đa một lượt.
+  final int maxHours;
+
+  /// Số ngày đặt trước được, tính cả hôm nay.
+  final int bookableDays;
+
+  /// "Theo ngày": giờ vào trễ nhất, đếm từ 00:00 của ngày đặt.
+  /// 22 là 22:00 cùng ngày, 27 là 03:00 sáng hôm sau.
+  final int dayLastStartHour;
+
+  /// Mức rộng nhất của nhiều khách sạn, dùng khi khách chưa chọn khách sạn.
+  static BookingRules widest(Iterable<BookingRules> all) => all.fold(
+    const BookingRules(),
+    (a, b) => BookingRules(
+      maxHours: max(a.maxHours, b.maxHours),
+      bookableDays: max(a.bookableDays, b.bookableDays),
+      dayLastStartHour: max(a.dayLastStartHour, b.dayLastStartHour),
+    ),
+  );
+}
 
 /// Thời gian giữ chỗ.
 const Duration holdDuration = Duration(minutes: 10);
@@ -72,28 +99,34 @@ StayWindow hourlyWindow({
   );
 }
 
-/// Qua đêm: 22:00 hôm [date] đến 12:00 hôm sau.
-///
-/// Có [now] và đêm đó đang diễn ra thì giờ vào là bước 30 phút kế tiếp,
-/// để khách đến lúc 23:10 hay 1 giờ sáng vẫn đặt được đêm nay.
-StayWindow nightWindow(DateTime date, {DateTime? now}) {
-  var start = DateTime(date.year, date.month, date.day, nightStartHour);
-  final last = _lastNightStart(date);
+/// Giờ vào cố định [hour] của [date]; nếu khung đó đang diễn ra (chưa quá [last])
+/// thì là bước 30 phút kế tiếp.
+DateTime _entryTime(DateTime date, int hour, DateTime last, DateTime? now) {
+  var start = DateTime(date.year, date.month, date.day, hour);
   if (now != null && now.isAfter(start) && !now.isAfter(last)) {
     start = DateTime(now.year, now.month, now.day, now.hour);
     while (start.isBefore(now)) {
       start = start.add(const Duration(minutes: stepMinutes));
     }
   }
-  return StayWindow(
-    type: StayType.night,
-    start: start,
-    end: DateTime(date.year, date.month, date.day + 1, checkoutHour),
-  );
+  return start;
 }
+
+/// Qua đêm: 22:00 hôm [date] đến 12:00 hôm sau.
+///
+/// Có [now] và đêm đó đang diễn ra thì giờ vào là bước 30 phút kế tiếp,
+/// để khách đến lúc 23:10 hay 1 giờ sáng vẫn đặt được đêm nay.
+StayWindow nightWindow(DateTime date, {DateTime? now}) => StayWindow(
+  type: StayType.night,
+  start: _entryTime(date, nightStartHour, _lastNightStart(date), now),
+  end: DateTime(date.year, date.month, date.day + 1, checkoutHour),
+);
 
 DateTime _lastNightStart(DateTime date) =>
     DateTime(date.year, date.month, date.day + 1, nightLastStartHour);
+
+DateTime _lastDayStart(DateTime date, BookingRules rules) =>
+    DateTime(date.year, date.month, date.day, rules.dayLastStartHour);
 
 /// Ngày bắt đầu của đêm: vào lúc 1 giờ sáng vẫn thuộc đêm hôm trước.
 DateTime nightDateOf(DateTime start) => DateTime(
@@ -102,10 +135,14 @@ DateTime nightDateOf(DateTime start) => DateTime(
   start.day - (start.hour < checkoutHour ? 1 : 0),
 );
 
-/// Theo ngày: 14:00 hôm [date] đến 12:00 hôm sau.
-StayWindow dayWindow(DateTime date) => StayWindow(
+/// Theo ngày: 14:00 hôm [date] đến 12:00 hôm sau. Vào trễ thì như "Qua đêm".
+StayWindow dayWindow(
+  DateTime date, {
+  DateTime? now,
+  BookingRules rules = const BookingRules(),
+}) => StayWindow(
   type: StayType.day,
-  start: DateTime(date.year, date.month, date.day, dayStartHour),
+  start: _entryTime(date, dayStartHour, _lastDayStart(date, rules), now),
   end: DateTime(date.year, date.month, date.day + 1, checkoutHour),
 );
 
@@ -123,16 +160,20 @@ bool _onStep(DateTime t) =>
     t.minute % stepMinutes == 0 && t.second == 0 && t.millisecond == 0;
 
 /// Khung giờ hợp lệ: đúng quy tắc từng loại, chưa qua giờ vào, trong thời hạn đặt trước.
-bool isBookableWindow(StayWindow w, DateTime now) {
+bool isBookableWindow(
+  StayWindow w,
+  DateTime now, {
+  BookingRules rules = const BookingRules(),
+}) {
   if (w.start.isBefore(now)) return false;
-  final lastDay = dateOnly(now).add(const Duration(days: bookableDays));
+  final lastDay = DateTime(now.year, now.month, now.day + rules.bookableDays);
   if (!w.start.isBefore(lastDay)) return false;
   switch (w.type) {
     case StayType.hourly:
       final h = w.hours;
       return _onStep(w.start) &&
           h >= minHours &&
-          h <= maxHours &&
+          h <= rules.maxHours &&
           w.duration == Duration(hours: h);
     case StayType.night:
       final night = nightWindow(nightDateOf(w.start));
@@ -141,15 +182,24 @@ bool isBookableWindow(StayWindow w, DateTime now) {
           !w.start.isAfter(_lastNightStart(nightDateOf(w.start))) &&
           w.end == night.end;
     case StayType.day:
-      return w == dayWindow(w.start);
+      final date = nightDateOf(w.start);
+      final day = dayWindow(date);
+      return _onStep(w.start) &&
+          !w.start.isBefore(day.start) &&
+          !w.start.isAfter(_lastDayStart(date, rules)) &&
+          w.end == day.end;
   }
 }
 
 /// Khung giờ mặc định cho [type]: sớm nhất còn hợp lệ (theo giờ: 2 giờ).
-StayWindow defaultWindowFor(StayType type, DateTime now) {
+StayWindow defaultWindowFor(
+  StayType type,
+  DateTime now, {
+  BookingRules rules = const BookingRules(),
+}) {
   final today = dateOnly(now);
   // Sau nửa đêm, đêm hôm qua vẫn còn đặt được.
-  for (var i = type == StayType.night ? -1 : 0; i < bookableDays; i++) {
+  for (var i = type == StayType.hourly ? 0 : -1; i < rules.bookableDays; i++) {
     final date = DateTime(today.year, today.month, today.day + i);
     switch (type) {
       case StayType.hourly:
@@ -159,10 +209,10 @@ StayWindow defaultWindowFor(StayType type, DateTime now) {
         }
       case StayType.night:
         final w = nightWindow(date, now: now);
-        if (isBookableWindow(w, now)) return w;
+        if (isBookableWindow(w, now, rules: rules)) return w;
       case StayType.day:
-        final w = dayWindow(date);
-        if (isBookableWindow(w, now)) return w;
+        final w = dayWindow(date, now: now, rules: rules);
+        if (isBookableWindow(w, now, rules: rules)) return w;
     }
   }
   // Không thể xảy ra: ngày mai luôn còn khung hợp lệ.

@@ -21,6 +21,7 @@ Ký hiệu: **[Có]** = thấy trong dữ liệu/công thức. **[Suy ra]** = su
 
 - Giờ ra nhỏ hơn hoặc bằng giờ vào thì hiểu là hôm sau.
 - **Đã chốt 14/12/2026:** khách đặt "Qua đêm" trên app được tới 03:00 sáng của đêm đó. Đặt sau 22:00 thì giờ vào là bước 30 phút kế tiếp, vẫn trả phòng lúc 12:00.
+- **Đã chốt 14/12/2026:** ba quy tắc nhận khách do từng khách sạn cài. Mặc định: theo ngày vào trễ tới 03:00 sáng (trả phòng 12:00), theo giờ tối đa 8 giờ, đặt trước 3 ngày. Hiện chỉ có ở app Khách (dữ liệu mẫu); backend chưa lưu, chờ phân quyền.
 - Phòng trống = sức chứa của hạng − **số phòng bận cao nhất tại một thời điểm** trong khung giờ. Cancelled và No-show không tính.
 - Booking nhiều phòng đang nằm trong ghi chú ("2 phòng standard + 1 phòng deluxe") hoặc ô phòng ("202,302"), rồi được dò bằng regex.
 - Có cảnh báo "Full Day": booking loại Day đã lấp hết hạng trong khi ngày đó vẫn có khách Hour/Night.

@@ -107,6 +107,7 @@ const sampleHotels = <SampleHotel>[
       areaId: 'q1',
       areaName: 'Quận 1',
       stayTypes: _all,
+      rules: BookingRules(maxHours: 12, bookableDays: 7),
     ),
     distances: [0.6, 2.4, 3.1, 3.8, 6.2],
     priceFactor: 1.3,
@@ -129,6 +130,8 @@ const sampleHotels = <SampleHotel>[
       areaId: 'q3',
       areaName: 'Quận 3',
       stayTypes: _all,
+      // Theo ngày chỉ nhận khách vào tới 22:00.
+      rules: BookingRules(dayLastStartHour: 22),
     ),
     distances: [2.2, 0.5, 3.6, 1.8, 4.1],
     priceFactor: 1.0,

@@ -53,7 +53,12 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
 
   Future<void> _changeWindow() async {
     final now = AppScope.of(context).clock();
-    final w = await showStayPicker(context, initial: _window, now: now);
+    final w = await showStayPicker(
+      context,
+      initial: _window,
+      now: now,
+      rules: _hotel.rules,
+    );
     if (w == null || !mounted) return;
     setState(() {
       _window = w;

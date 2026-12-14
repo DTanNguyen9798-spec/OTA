@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/stay_window.dart';
@@ -9,20 +11,27 @@ Future<StayWindow?> showStayPicker(
   BuildContext context, {
   required StayWindow initial,
   required DateTime now,
+  required BookingRules rules,
 }) {
   return showModalBottomSheet<StayWindow>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => StayPickerSheet(initial: initial, now: now),
+    builder: (_) => StayPickerSheet(initial: initial, now: now, rules: rules),
   );
 }
 
 class StayPickerSheet extends StatefulWidget {
-  const StayPickerSheet({super.key, required this.initial, required this.now});
+  const StayPickerSheet({
+    super.key,
+    required this.initial,
+    required this.now,
+    required this.rules,
+  });
 
   final StayWindow initial;
   final DateTime now;
+  final BookingRules rules;
 
   @override
   State<StayPickerSheet> createState() => _StayPickerSheetState();
@@ -41,8 +50,8 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
 
   List<DateTime> get _dates => [
     // Sau nửa đêm: đêm đang diễn ra vẫn đặt được.
-    if (_type == StayType.night && _dateUsable(_yesterday, _type)) _yesterday,
-    for (var i = 0; i < bookableDays; i++)
+    if (_type != StayType.hourly && _dateUsable(_yesterday, _type)) _yesterday,
+    for (var i = 0; i < widget.rules.bookableDays; i++)
       DateTime(_today.year, _today.month, _today.day + i),
   ];
 
@@ -51,9 +60,13 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     super.initState();
     final w = widget.initial;
     _type = w.type;
-    _date = w.type == StayType.night ? nightDateOf(w.start) : dateOnly(w.start);
+    _date = w.type == StayType.hourly
+        ? dateOnly(w.start)
+        : nightDateOf(w.start);
     _startMinute = w.start.hour * 60 + w.start.minute;
-    _hours = w.type == StayType.hourly ? w.hours : 2;
+    _hours = w.type == StayType.hourly
+        ? min(w.hours, widget.rules.maxHours)
+        : 2;
   }
 
   /// Ngày còn chọn được cho loại ở hiện tại.
@@ -62,8 +75,13 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     StayType.night => isBookableWindow(
       nightWindow(date, now: widget.now),
       widget.now,
+      rules: widget.rules,
     ),
-    StayType.day => isBookableWindow(dayWindow(date), widget.now),
+    StayType.day => isBookableWindow(
+      dayWindow(date, now: widget.now, rules: widget.rules),
+      widget.now,
+      rules: widget.rules,
+    ),
   };
 
   void _selectType(StayType type) {
@@ -71,7 +89,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
       _type = type;
       // Đổi sang qua đêm lúc 1 giờ sáng thì chọn đêm đang diễn ra.
       if (!_dateUsable(_date, type) ||
-          (type == StayType.night && _date == _today)) {
+          (type != StayType.hourly && _date == _today)) {
         _date = _dates.firstWhere(
           (d) => _dateUsable(d, type),
           orElse: () => _dates.last,
@@ -104,7 +122,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
       hours: _hours,
     ),
     StayType.night => nightWindow(_date, now: widget.now),
-    StayType.day => dayWindow(_date),
+    StayType.day => dayWindow(_date, now: widget.now, rules: widget.rules),
   };
 
   @override
@@ -112,7 +130,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     final t = Theme.of(context);
     final c = t.colorScheme;
     final window = _window;
-    final valid = isBookableWindow(window, widget.now);
+    final valid = isBookableWindow(window, widget.now, rules: widget.rules);
     final starts = hourlyStartMinutes(_date, widget.now);
 
     return ConstrainedBox(
@@ -197,7 +215,7 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (var h = minHours; h <= maxHours; h++)
+                        for (var h = minHours; h <= widget.rules.maxHours; h++)
                           ChoiceChip(
                             label: Text('$h giờ'),
                             selected: h == _hours,

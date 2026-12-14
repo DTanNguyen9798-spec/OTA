@@ -269,7 +269,8 @@ void main() {
     // Theo ngày: Thanh Vân không nhận.
     await tapText(tester, 'Theo ngày');
     expect(find.text('Thanh Vân'), findsNothing);
-    expect(find.textContaining('14:00 → 12:00 hôm sau'), findsOneWidget);
+    // Đã qua 14:00 thì vào ở bước 30 phút kế tiếp.
+    expect(find.textContaining('20:30 → 12:00 hôm sau'), findsOneWidget);
 
     // Qua đêm 22:00 hôm nay còn kịp lúc 20:10.
     await tapText(tester, 'Qua đêm');

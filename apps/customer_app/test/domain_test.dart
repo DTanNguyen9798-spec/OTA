@@ -49,7 +49,11 @@ void main() {
       expect(isBookableWindow(odd, now), isFalse);
       expect(
         isBookableWindow(
-          hourlyWindow(date: today, startMinute: 21 * 60, hours: maxHours + 1),
+          hourlyWindow(
+            date: today,
+            startMinute: 21 * 60,
+            hours: const BookingRules().maxHours + 1,
+          ),
           now,
         ),
         isFalse,
@@ -103,7 +107,7 @@ void main() {
       );
     });
 
-    test('không đặt xa quá $bookableDays ngày', () {
+    test('không đặt xa quá ${const BookingRules().bookableDays} ngày', () {
       final now = DateTime(2026, 12, 14, 9);
       expect(
         isBookableWindow(nightWindow(DateTime(2026, 12, 16)), now),
@@ -122,6 +126,51 @@ void main() {
         end: DateTime(2026, 12, 15, 12),
       );
       expect(isBookableWindow(fake, DateTime(2026, 12, 14, 9)), isFalse);
+    });
+  });
+
+  group('quy tắc theo khách sạn', () {
+    test('theo ngày vào trễ được tới 03:00, trả phòng 12:00', () {
+      for (final (now, start) in [
+        (DateTime(2026, 12, 14, 9), DateTime(2026, 12, 14, 14)),
+        (DateTime(2026, 12, 14, 20, 10), DateTime(2026, 12, 14, 20, 30)),
+        (DateTime(2026, 12, 15, 1, 10), DateTime(2026, 12, 15, 1, 30)),
+      ]) {
+        final w = defaultWindowFor(StayType.day, now);
+        expect(w.start, start, reason: '$now');
+        expect(isBookableWindow(w, now), isTrue, reason: '$now');
+      }
+    });
+
+    test('khách sạn đóng nhận theo ngày lúc 22:00', () {
+      const rules = BookingRules(dayLastStartHour: 22);
+      final now = DateTime(2026, 12, 14, 22, 10);
+      expect(
+        defaultWindowFor(StayType.day, now, rules: rules).start,
+        DateTime(2026, 12, 15, 14),
+      );
+      expect(
+        isBookableWindow(
+          defaultWindowFor(StayType.day, now),
+          now,
+          rules: rules,
+        ),
+        isFalse,
+      );
+    });
+
+    test('số giờ và số ngày đặt trước theo khách sạn', () {
+      const rules = BookingRules(maxHours: 12, bookableDays: 7);
+      final now = DateTime(2026, 12, 14, 9);
+      final long = hourlyWindow(
+        date: DateTime(2026, 12, 20),
+        startMinute: 600,
+        hours: 12,
+      );
+      expect(isBookableWindow(long, now), isFalse);
+      expect(isBookableWindow(long, now, rules: rules), isTrue);
+      final widest = BookingRules.widest([const BookingRules(), rules]);
+      expect((widest.maxHours, widest.bookableDays), (12, 7));
     });
   });
 

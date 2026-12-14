@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
+import 'desk_action.dart';
 import 'format.dart';
 import 'room_picker.dart';
 
@@ -129,12 +130,12 @@ class _StaySection extends StatelessWidget {
           children: [
             if (store.canCheckIn(stay))
               FilledButton(
-                onPressed: () => _pickRoom(context, forCheckIn: true),
+                onPressed: () => _pickRoom(context, PickPurpose.checkIn),
                 child: const Text('Check-in'),
               ),
             if (stay.status == StayStatus.reserved)
               OutlinedButton(
-                onPressed: () => _pickRoom(context, forCheckIn: false),
+                onPressed: () => _pickRoom(context, PickPurpose.assign),
                 child: Text(stay.roomCode == null ? 'Xếp phòng' : 'Đổi phòng'),
               ),
             if (store.canMarkNoShow(stay))
@@ -149,6 +150,24 @@ class _StaySection extends StatelessWidget {
                   run: () => store.markNoShow(stay),
                 ),
                 child: const Text('Không đến'),
+              ),
+            if (store.canExtend(stay))
+              OutlinedButton(
+                onPressed: () => _confirm(
+                  context,
+                  title: 'Thêm 1 giờ cho phòng ${stay.roomCode}?',
+                  body:
+                      'Giờ ra mới: '
+                      '${formatMoment(stay.endsAt.add(const Duration(hours: 1)), store.now)}.',
+                  action: 'Thêm giờ',
+                  run: () => store.extend(stay),
+                ),
+                child: const Text('Thêm 1 giờ'),
+              ),
+            if (stay.status == StayStatus.checkedIn)
+              OutlinedButton(
+                onPressed: () => _pickRoom(context, PickPurpose.move),
+                child: const Text('Chuyển phòng'),
               ),
             if (stay.status == StayStatus.checkedIn)
               FilledButton(
@@ -167,21 +186,22 @@ class _StaySection extends StatelessWidget {
     );
   }
 
-  Future<void> _pickRoom(
-    BuildContext context, {
-    required bool forCheckIn,
-  }) async {
+  Future<void> _pickRoom(BuildContext context, PickPurpose purpose) async {
     final room = await showDialog<Room>(
       context: context,
-      builder: (_) =>
-          RoomPicker(store: store, stay: stay, forCheckIn: forCheckIn),
+      builder: (_) => RoomPicker(store: store, stay: stay, purpose: purpose),
     );
     if (room == null || !context.mounted) return;
-    _run(
-      context,
-      () =>
-          forCheckIn ? store.checkIn(stay, room) : store.assignRoom(stay, room),
-    );
+    runDeskAction(context, () {
+      switch (purpose) {
+        case PickPurpose.checkIn:
+          store.checkIn(stay, room);
+        case PickPurpose.assign:
+          store.assignRoom(stay, room);
+        case PickPurpose.move:
+          store.moveRoom(stay, room);
+      }
+    });
   }
 
   Future<void> _confirm(
@@ -210,27 +230,6 @@ class _StaySection extends StatelessWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    _run(context, run);
-  }
-
-  /// Báo lỗi bằng hộp thoại, vì SnackBar sẽ nằm khuất sau chi tiết đơn.
-  void _run(BuildContext context, VoidCallback action) {
-    try {
-      action();
-    } on FrontDeskException catch (error) {
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Chưa thực hiện được'),
-          content: Text(error.message),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Đã hiểu'),
-            ),
-          ],
-        ),
-      );
-    }
+    runDeskAction(context, run);
   }
 }

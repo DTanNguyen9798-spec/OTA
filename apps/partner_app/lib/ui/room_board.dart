@@ -5,6 +5,7 @@ import '../data/models.dart';
 import 'booking_detail.dart';
 import 'format.dart';
 import 'theme.dart';
+import 'walk_in_dialog.dart';
 
 class RoomBoard extends StatelessWidget {
   const RoomBoard({super.key, required this.store});
@@ -104,9 +105,10 @@ class _RoomTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('room-${room.code}'),
-        onTap: stay == null
-            ? null
-            : () => showBookingDetail(context, store, store.bookingOf(stay)),
+        // Phòng trống thì nhận khách vãng lai, phòng có khách thì xem đơn.
+        onTap: state == RoomState.free
+            ? () => showWalkInDialog(context, store, room)
+            : () => showBookingDetail(context, store, store.bookingOf(stay!)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 92),
           child: Padding(

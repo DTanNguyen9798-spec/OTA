@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../alarm/alarm.dart';
 import '../data/demo_data.dart';
 import '../data/front_desk_store.dart';
 import 'booking_list.dart';
@@ -9,9 +10,10 @@ import 'new_booking_banner.dart';
 import 'room_board.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.store});
+  const HomeShell({super.key, required this.store, this.ring = playAlarm});
 
   final FrontDeskStore store;
+  final void Function() ring;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -20,15 +22,21 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   late final Timer _ticker;
+  int _pendingSeconds = 0;
 
   @override
   void initState() {
     super.initState();
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
-    _ticker = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => setState(() {}),
-    );
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      // Chuông kêu lại mỗi 3 giây tới khi mọi đơn được nhận.
+      if (widget.store.newBookings.isEmpty) {
+        _pendingSeconds = 0;
+      } else if (_pendingSeconds++ % 3 == 0) {
+        widget.ring();
+      }
+      setState(() {});
+    });
   }
 
   @override

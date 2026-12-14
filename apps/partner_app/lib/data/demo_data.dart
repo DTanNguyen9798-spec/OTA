@@ -116,10 +116,11 @@ List<Booking> demoBookings(DateTime now) {
 /// Đơn mới giả, thay cho WebSocket/FCM.
 Booking demoIncomingBooking(FrontDeskStore store) {
   final number = 1040 + store.bookings.length;
+  final (code, checkInCode) = store.nextCodes();
   final start = store.now.add(const Duration(minutes: 30));
   return Booking(
-    code: 'OTA-$number',
-    checkInCode: '${(number * 7919) % 9000 + 1000}',
+    code: code,
+    checkInCode: checkInCode,
     channel: 'Đặt trực tiếp',
     nickname: number.isEven ? 'Bơ' : null,
     receivedAt: store.now,

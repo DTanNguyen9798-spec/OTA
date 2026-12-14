@@ -4,7 +4,7 @@
     {
       "name": "partner-app",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\partner_app && flutter run -d web-server --web-port 8123 --no-web-resources-cdn"],
+      "runtimeArgs": ["/c", "cd apps\\partner_app && flutter run -d web-server --web-port 8123"],
       "port": 8123
     }
   ]

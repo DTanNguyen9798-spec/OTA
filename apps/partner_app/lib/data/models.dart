@@ -47,7 +47,9 @@ class Stay {
   final RoomType type;
   final StayType stayType;
   final DateTime startsAt;
-  final DateTime endsAt;
+
+  /// Đổi được khi khách ở thêm giờ.
+  DateTime endsAt;
   String? roomCode;
   StayStatus status;
   DateTime? checkedInAt;

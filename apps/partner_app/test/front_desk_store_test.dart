@@ -115,4 +115,63 @@ void main() {
     expect(booking.acknowledgedAt, noon);
     expect(store.newBookings, isEmpty);
   });
+
+  test(
+    'khách vãng lai vào ngay, từ chối số điện thoại và phòng vướng khách',
+    () {
+      final store = storeWith([stay(60, 120, room: '102')]);
+
+      expect(
+        () => store.walkIn(r102, stayType: StayType.hour, hours: 2),
+        refused,
+      );
+      expect(
+        () => store.walkIn(
+          r202,
+          stayType: StayType.hour,
+          nickname: 'An 0901 234 567',
+        ),
+        refused,
+      );
+      expect(store.bookings, hasLength(1));
+
+      final booking = store.walkIn(r102, stayType: StayType.hour, hours: 1);
+      expect(booking.isNew, isFalse);
+      expect(store.stateOf(r102), RoomState.occupied);
+    },
+  );
+
+  test('giờ ra mặc định của qua đêm và theo ngày là 12:00', () {
+    final store = storeWith([]);
+    now = DateTime(2026, 12, 12, 23);
+    expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
+    now = DateTime(2026, 12, 13, 2);
+    expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
+    now = DateTime(2026, 12, 13, 11);
+    expect(store.walkInEnd(StayType.day), DateTime(2026, 12, 14, 12));
+  });
+
+  test('thêm giờ bị chặn khi vướng khách sau', () {
+    final s = stay(0, 60);
+    final store = storeWith([s, stay(180, 240, room: '102')])..checkIn(s, r102);
+
+    store.extend(s);
+    store.extend(s);
+    expect(s.endsAt, at(180));
+    expect(() => store.extend(s), refused);
+  });
+
+  test('chuyển phòng: nhả phòng cũ, không vào phòng đang có khách', () {
+    final first = stay(0, 120);
+    final second = stay(0, 120);
+    final store = storeWith([first, second])
+      ..checkIn(first, r102)
+      ..checkIn(second, r202);
+
+    expect(() => store.moveRoom(first, r202), refused);
+    now = at(130);
+    store.moveRoom(first, r101);
+    expect(store.stateOf(r102), RoomState.free);
+    expect(store.stateOf(r101), RoomState.overdue);
+  });
 }

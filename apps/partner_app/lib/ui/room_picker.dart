@@ -3,18 +3,28 @@ import 'package:material_ui/material_ui.dart';
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
 
+enum PickPurpose {
+  checkIn('Check-in vào phòng nào?', 'Check-in'),
+  assign('Xếp phòng', 'Xếp phòng'),
+  move('Chuyển sang phòng nào?', 'Chuyển');
+
+  const PickPurpose(this.title, this.action);
+  final String title;
+  final String action;
+}
+
 /// Hộp chọn phòng, trả về [Room] đã chọn.
 class RoomPicker extends StatefulWidget {
   const RoomPicker({
     super.key,
     required this.store,
     required this.stay,
-    required this.forCheckIn,
+    required this.purpose,
   });
 
   final FrontDeskStore store;
   final Stay stay;
-  final bool forCheckIn;
+  final PickPurpose purpose;
 
   @override
   State<RoomPicker> createState() => _RoomPickerState();
@@ -23,7 +33,7 @@ class RoomPicker extends StatefulWidget {
 class _RoomPickerState extends State<RoomPicker> {
   late final List<Room> _rooms = widget.store.roomsFor(
     widget.stay,
-    forCheckIn: widget.forCheckIn,
+    forCheckIn: widget.purpose != PickPurpose.assign,
   );
 
   /// Phòng đã xếp từ trước, nếu giờ vẫn vào được. Không tự chọn hộ phòng khác.
@@ -38,10 +48,10 @@ class _RoomPickerState extends State<RoomPicker> {
     final assignedCode = widget.stay.roomCode;
     final sameType = _rooms.where((r) => r.type == type).toList();
     final otherType = _rooms.where((r) => r.type != type).toList();
-    final action = widget.forCheckIn ? 'Check-in' : 'Xếp phòng';
+    final action = widget.purpose.action;
 
     return AlertDialog(
-      title: Text(widget.forCheckIn ? 'Check-in vào phòng nào?' : 'Xếp phòng'),
+      title: Text(widget.purpose.title),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
@@ -50,7 +60,9 @@ class _RoomPickerState extends State<RoomPicker> {
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
-              if (assignedCode != null && _assigned == null)
+              if (widget.purpose != PickPurpose.move &&
+                  assignedCode != null &&
+                  _assigned == null)
                 Text('Phòng $assignedCode đã xếp hiện chưa vào được.'),
               Text('Hạng ${type.label}'),
               if (sameType.isEmpty)

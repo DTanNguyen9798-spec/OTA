@@ -98,7 +98,7 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 
 **Bước A, lập tin.** Tìm dòng tới hạn (không khoá), rồi xử lý từng đơn trong một transaction ngắn:
 1. Khoá `bookings` bằng `FOR UPDATE SKIP LOCKED`. Không lấy được thì để vòng sau.
-2. Khoá `booking_acks`, kiểm tra lại: còn `waiting`, chưa `escalated_at`, đơn còn hiệu lực, khách sạn đã bật và đơn mở sau `enabled_at`.
+2. Khoá `booking_acks`, kiểm tra lại: còn `waiting`, chưa `escalated_at`, đơn còn hiệu lực và chưa quá giờ ra **[Q6]**, khách sạn đã bật và đơn mở sau `enabled_at`.
 3. Thêm một dòng `pending` cho mỗi số đang dùng (`ON CONFLICT DO NOTHING`), đặt `escalated_at`.
 
 **Bước B, gửi.** Với từng tin `pending` tới giờ:
@@ -187,7 +187,7 @@ E2e với PostgreSQL thật và `FakeAlertProvider`. Không chờ 60 giây thậ
 3. Chưa tới 60 giây, đã nhận, đã huỷ, đã hết hạn, đơn quầy tự tạo: không gửi.
 4. Nhận sau khi lập tin nhưng trước khi gửi: `skipped`.
 5. Hai worker chạy song song trên nhiều đơn: mỗi số nhận đúng một tin cho mỗi đơn.
-6. Worker chết trước và sau khi gọi nhà cung cấp: trước thì gửi tiếp hoặc `unknown`, sau thì không gửi lại.
+6. Worker chết khi tin còn `pending`: worker khác gửi tiếp. Chết sau khi đã sang `sending`: thành `unknown`, không gửi lại.
 7. Hết giờ chờ: `unknown`, không gọi lần hai. Từ chối tạm thời: thử lại đúng số lần.
 8. Hai worker tranh tin cuối cùng của hạn mức: chỉ một tin đi.
 9. Bật tính năng khi đang có đơn cũ: không gửi cho đơn cũ.

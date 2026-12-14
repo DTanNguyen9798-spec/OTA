@@ -31,6 +31,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 
 ## Làm việc với Claude (tiết kiệm quota)
 - Mỗi module/việc một phiên; xong thì `/clear` hoặc mở phiên mới.
+- **Tối ưu token là ưu tiên.** Khi một việc đã xong hẳn (không còn gì dở, code đã commit và đẩy), Claude phải nhắc người dùng gõ `/clear`. Trước khi nhắc, ghi việc tiếp theo vào bộ nhớ dự án để phiên sau đọc lại được.
 - Mặc định **Sonnet 5.5**.
 - **Opus 5.5** cho: Booking & Inventory (chống đặt trùng, giữ chỗ), thanh toán/hoàn tiền/đối soát, bảo mật và riêng tư (mã hoá, ẩn danh, phân quyền), thiết kế kiến trúc mới, lỗi khó Sonnet đã thử 2 lần, review code trước khi merge vào `main`.
 - **Haiku 5.5** cho việc cơ học: đổi tên, sửa định dạng, dịch chuỗi giao diện, README, tìm hàm/chuỗi, sinh dữ liệu mẫu. Không dùng Haiku cho logic đặt phòng, thanh toán, bảo mật.

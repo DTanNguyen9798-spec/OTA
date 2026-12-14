@@ -61,7 +61,8 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   void _markExpired() {
     _expired = true;
     _ticker?.cancel();
-    _services.repository.releaseHold(widget.hold.id);
+    // Không trả được thì máy chủ tự nhả khi hết hạn.
+    _services.repository.releaseHold(widget.hold.id).ignore();
   }
 
   @override
@@ -76,7 +77,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     _nickname.dispose();
     if (!_finished && !_expired && !_submitting) {
       // Rời màn hình mà chưa xác nhận thì trả phòng lại.
-      _services.repository.releaseHold(widget.hold.id);
+      _services.repository.releaseHold(widget.hold.id).ignore();
     }
     super.dispose();
   }
@@ -113,12 +114,18 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (_) {
+    } catch (e) {
       // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chưa xác nhận được, hãy thử lại')),
+        SnackBar(
+          content: Text(
+            e is NetworkException
+                ? 'Chưa xác nhận được. ${e.message}'
+                : 'Chưa xác nhận được, hãy thử lại',
+          ),
+        ),
       );
     }
   }

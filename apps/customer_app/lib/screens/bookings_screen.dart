@@ -19,6 +19,7 @@ class BookingsScreen extends StatefulWidget {
 class _BookingsScreenState extends State<BookingsScreen> {
   BookingBucket _bucket = BookingBucket.upcoming;
   List<Booking>? _bookings;
+  Object? _error;
   StreamSubscription<void>? _sub;
   bool _started = false;
 
@@ -33,8 +34,22 @@ class _BookingsScreenState extends State<BookingsScreen> {
   }
 
   Future<void> _load() async {
-    final list = await AppScope.of(context).repository.bookings();
-    if (mounted) setState(() => _bookings = list);
+    try {
+      final list = await AppScope.of(context).repository.bookings();
+      if (!mounted) return;
+      setState(() {
+        _bookings = list;
+        _error = null;
+      });
+    } catch (e) {
+      // Đã có danh sách cũ thì vẫn hiện: khách cần mã đơn khi mạng chập chờn.
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  void _retry() {
+    setState(() => _error = null);
+    _load();
   }
 
   @override
@@ -85,8 +100,20 @@ class _BookingsScreenState extends State<BookingsScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        if (all != null && _error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Row(
+              children: [
+                const Expanded(child: Text('Chưa cập nhật được danh sách.')),
+                TextButton(onPressed: _retry, child: const Text('Thử lại')),
+              ],
+            ),
+          ),
         Expanded(
-          child: all == null
+          child: all == null && _error != null
+              ? ErrorState(error: _error, onRetry: _retry)
+              : all == null
               ? const Center(child: CircularProgressIndicator())
               : shown.isEmpty
               ? EmptyState(

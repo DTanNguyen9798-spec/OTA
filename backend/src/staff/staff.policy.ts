@@ -32,6 +32,11 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /** Số nhận tin nhắn dự phòng khi đơn chưa ai nhận (Q5, theo đề xuất). */
+  manageAlertContacts(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   viewAuditLog(user: StaffUser | null) {
     return has(user, 'owner');
   }

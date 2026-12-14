@@ -25,4 +25,22 @@ void main() {
     expect(_type('', family * 5), family * 4);
     expect(_type('', 'ab${family * 4}'), 'ab${family * 3}');
   });
+
+  test('cắt thì giữ vị trí con trỏ, kẹp trong phần còn lại', () {
+    TextSelection cut(int offset) => const NicknameLengthFormatter()
+        .formatEditUpdate(
+          _value('abc'),
+          TextEditingValue(
+            text: 'a' * (nicknameMaxLength + 5),
+            selection: TextSelection.collapsed(offset: offset),
+          ),
+        )
+        .selection;
+
+    expect(cut(3), const TextSelection.collapsed(offset: 3));
+    expect(
+      cut(nicknameMaxLength + 5),
+      const TextSelection.collapsed(offset: nicknameMaxLength),
+    );
+  });
 }

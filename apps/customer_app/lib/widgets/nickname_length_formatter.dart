@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -31,7 +33,11 @@ class NicknameLengthFormatter extends TextInputFormatter {
     final text = kept.toString();
     return TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+      // Giữ con trỏ/vùng chọn đang có, chỉ kéo về trong phần còn lại.
+      selection: newValue.selection.copyWith(
+        baseOffset: min(newValue.selection.baseOffset, text.length),
+        extentOffset: min(newValue.selection.extentOffset, text.length),
+      ),
     );
   }
 }

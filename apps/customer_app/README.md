@@ -17,13 +17,21 @@ API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
   ở màn "Đơn của tôi" và ngay sau khi đặt. Chưa có cách khôi phục.
 - Không log gì. Mã máy chỉ nằm trong header, biệt danh chỉ nằm trong thân lời gọi xác nhận; lỗi ném ra không kèm hai thứ này.
 - Hạng phòng là `RoomType` (`roomTypeId` + tên do khách sạn đặt). `stayType` là `hour`/`night`/`day`.
-- Giờ gửi đi là ISO 8601 kèm múi giờ của máy (`isoWithOffset`), giờ nhận về đổi sang giờ máy.
+- **Giờ theo khách sạn (+07:00), không theo múi giờ của máy** (`lib/core/hotel_time.dart`): đồng hồ, khung giờ và chữ hiện ra
+  đều là giờ treo tường của khách sạn; gửi đi kèm `+07:00` (`hotelIso`), nhận về đổi sang giờ khách sạn.
 - Giá, khoảng cách có thể `null` (backend chưa có bảng giá, toạ độ): app hiện "Chưa có giá" và bỏ khoảng cách, không đoán.
+- Chữ "giá mẫu", "dữ liệu mẫu" chỉ hiện khi chạy bản giả (`BookingRepository.isSample`).
 - Đếm ngược giữ chỗ tính theo `expiresAt - serverTime` từ lúc nhận phản hồi, nên giờ máy lệch không sai.
 - `errorCode` của backend đổi sang lỗi của app (`sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`,
   `not_cancellable`, `hotel_not_found`).
-- Xác nhận gọi lại được (backend trả đơn đã có). Đã gửi xác nhận mà không có phản hồi rõ thì app **không bao giờ
-  nhả chỗ đó**, báo "Đơn của tôi" tải lại, và nếu giữ chỗ hết giờ thì nhắc khách xem "Đơn của tôi" trước khi đặt lại.
+- Xác nhận gọi lại được (backend trả đơn đã có). Đã gửi xác nhận mà không có phản hồi rõ (mất mạng, 5xx, hoặc 2xx mà
+  đọc không được; `outcomeUnknown`) thì app **không bao giờ nhả chỗ đó**, báo "Đơn của tôi" tải lại, và nếu giữ chỗ hết giờ thì nhắc khách xem "Đơn của tôi" trước khi đặt lại.
+  Lỗi 4xx (400, 401, 409, 422, 429...) là máy chủ đã từ chối: biết chắc chưa thành đơn. Kể cả khi phản hồi
+  đọc không được, xác nhận và huỷ vẫn báo "Đơn của tôi" tải lại.
+- Biệt danh: chặn ký tự điều khiển và chuỗi giống số điện thoại ngay trên máy, trước khi gửi.
+- Kho mã máy lỗi thành `DeviceKeyException`, không kèm lỗi gốc. Đơn sai dạng trong "Đơn của tôi" bị bỏ qua,
+  các đơn khác vẫn hiện.
+- Ô chọn giờ ở màn tìm dùng mức rộng nhất của các khách sạn đã tải (`BookingRules.widest`), không thấp hơn mặc định.
 - Đơn có trạng thái đơn (`confirmed`/`cancelled`) và lượt ở (`reserved`, `checked_in`, `checked_out`, `cancelled`,
   `no_show`). Huỷ được khi chưa nhận phòng và chưa qua giờ ra, như backend.
 
@@ -33,6 +41,7 @@ Truyền qua `--dart-define`, không ghi cứng trong code:
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000
 ```
 `10.0.2.2` là máy dev nhìn từ máy ảo Android. Chỉ bản debug cho gọi http không mã hoá.
+**Bản release bắt buộc có `API_BASE_URL` và phải là https** (mã máy đi trong header); thiếu hoặc http thì app dừng ngay lúc mở.
 
 ## Chạy và kiểm tra
 ```
@@ -46,6 +55,6 @@ bằng máy chủ giả (`MockClient` của gói `http`), không cần backend.
 
 ## Còn thiếu
 - Chưa chạy với backend thật, chưa chạy trên máy ảo hay máy thật.
-- App coi múi giờ của máy là múi giờ khách sạn (TP.HCM). Máy để múi giờ khác thì giờ hiện ra lệch so với khách sạn.
-- Backend chưa có API quy tắc chung: ô chọn giờ ở màn tìm dùng mức mặc định (trùng `GUEST_RULES` của backend).
+- Múi giờ khách sạn cố định +07:00 (mọi khách sạn ở TP.HCM). Backend chưa trả múi giờ từng khách sạn.
+- Backend chưa có API quy tắc chung: trước lần tìm đầu, ô chọn giờ dùng mức mặc định (trùng `GUEST_RULES`).
 - Đơn từ backend không có khu vực, nên chi tiết đơn không hiện dòng "Khu vực".

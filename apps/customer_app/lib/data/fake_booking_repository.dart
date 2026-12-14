@@ -101,6 +101,12 @@ class FakeBookingRepository implements BookingRepository {
   }
 
   @override
+  Future<BookingRules> searchRules() async {
+    await _wait();
+    return BookingRules.widest(sampleHotels.map((s) => s.hotel.rules));
+  }
+
+  @override
   Future<List<HotelListing>> searchHotels({
     required String areaId,
     required StayWindow window,
@@ -111,6 +117,15 @@ class FakeBookingRepository implements BookingRepository {
     final listings = <HotelListing>[];
     for (final s in sampleHotels) {
       if (!s.hotel.stayTypes.contains(window.type)) continue;
+      // Giờ vào vừa trôi qua thì vẫn hiện, lúc giữ chỗ mới từ chối.
+      final at = clock();
+      if (!isBookableWindow(
+        window,
+        window.start.isBefore(at) ? window.start : at,
+        rules: s.hotel.rules,
+      )) {
+        continue;
+      }
       final offers = _offers(s, window);
       final open = offers.where((o) => o.roomsLeft > 0).toList();
       listings.add(
@@ -150,9 +165,9 @@ class FakeBookingRepository implements BookingRepository {
     // Từ đây không có await: kiểm tra còn phòng và ghi giữ chỗ là một bước
     // liền, tương ứng một transaction ở backend thật.
     final now = clock();
-    if (!isBookableWindow(window, now)) throw const InvalidWindowException();
     final s = _sample(hotelId);
-    if (!s.hotel.stayTypes.contains(window.type)) {
+    if (!s.hotel.stayTypes.contains(window.type) ||
+        !isBookableWindow(window, now, rules: s.hotel.rules)) {
       throw const InvalidWindowException();
     }
     final spec = _spec(tier);

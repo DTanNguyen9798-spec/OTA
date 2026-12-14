@@ -22,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Area? _area;
   List<Area> _areas = const [];
   Future<List<HotelListing>>? _listings;
+  BookingRules _rules = const BookingRules();
   bool _started = false;
 
   @override
@@ -31,6 +32,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _started = true;
     final s = AppScope.of(context);
     _window = defaultWindowFor(StayType.hourly, s.clock());
+    s.repository.searchRules().then((rules) {
+      if (mounted) setState(() => _rules = rules);
+    });
     s.repository.areas().then((areas) {
       if (!mounted) return;
       setState(() {
@@ -100,7 +104,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _pickWindow() async {
     final now = AppScope.of(context).clock();
-    final w = await showStayPicker(context, initial: _window, now: now);
+    final w = await showStayPicker(
+      context,
+      initial: _window,
+      now: now,
+      rules: _rules,
+    );
     if (w != null) _setWindow(w);
   }
 
@@ -154,7 +163,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: type.label,
                 subtitle: type.hint,
                 selected: _window.type == type,
-                onTap: () => _setWindow(defaultWindowFor(type, now)),
+                onTap: () =>
+                    _setWindow(defaultWindowFor(type, now, rules: _rules)),
               ),
           ],
         ),
@@ -181,7 +191,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 220,
                 child: EmptyState(
                   icon: Icons.search_off,
-                  message: 'Chưa có khách sạn nhận loại ở này trong khu vực.',
+                  message:
+                      'Chưa có khách sạn nhận khung giờ này trong khu vực.',
                 ),
               );
             }

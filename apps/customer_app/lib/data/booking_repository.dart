@@ -7,6 +7,9 @@ abstract class BookingRepository {
   /// Khu vực mẫu để khách chọn tay (không dùng vị trí thật).
   Future<List<Area>> areas();
 
+  /// Mức rộng nhất trong các khách sạn, cho ô chọn giờ ở màn tìm.
+  Future<BookingRules> searchRules();
+
   /// Khách sạn nhận loại ở của [window], sắp theo khoảng cách tới [areaId].
   Future<List<HotelListing>> searchHotels({
     required String areaId,

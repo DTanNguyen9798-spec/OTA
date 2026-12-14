@@ -226,7 +226,12 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 5. Mã đóng: `4401` phải đăng nhập lại, `4403` không có quyền hoặc chưa đổi mật khẩu tạm. Mã khác thì tự nối lại.
 - Danh sách máy đang nối nằm trong bộ nhớ: backend chỉ được chạy **một tiến trình**. Muốn chạy nhiều thì phải phát tin qua Redis hoặc `LISTEN/NOTIFY` trước.
 
-**Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây (mới có giờ hẹn trong `booking_acks`, chưa có worker gửi). Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Báo lại sau 60 giây (đã có khung, mặc định tắt):** `backend/src/notification/escalation.worker.ts` và module `backend/src/alert/` lập và gửi tin nhắn cho đơn chưa được nhận sau 60 giây. `ALERT_PROVIDER=none` (mặc định) thì worker không chạy; mới có nhà cung cấp giả `fake` cho dev/test.
+- `GET/POST /alert-contacts`, `DELETE /alert-contacts/:id` (chủ hoặc quản lý): số nhận tin của khách sạn, lưu mã hoá, không API nào trả số đầy đủ, chỉ hiện 3 số cuối. Số lưu ở bảng `alert_contacts`.
+- Bảng `hotel_alert_settings`: bật báo lại riêng từng khách sạn (`enabled_at`, mặc định tắt) và hạn mức tin mỗi ngày (`daily_limit`). Chưa có API sửa, bật bằng tay ở database.
+- App Lễ tân: màn "Cài đặt khách sạn" (`apps/partner_app/lib/ui/hotel_settings_screen.dart`) có phần thêm và xoá số nhận tin.
+
+**Chưa có:** sửa booking đã chốt; nhà cung cấp tin nhắn thật (FCM, SMS/Zalo) cho báo lại sau 60 giây. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm (chủ dự án chốt 14/12/2026: quản trị khách sạn trước, app Khách sau)
 Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng cho tồn phòng, lưu trú, hoá đơn, đối soát) là thứ dùng được ngay và bán được, còn nghi ngờ lợi ích của app đặt phòng riêng (hoa hồng G2J chỉ khoảng 10–15 triệu/tháng).

@@ -730,6 +730,64 @@ describe('gioi han va tat may', () => {
     expect(provider.sent).toEqual([]);
   });
 
+  it('tat may sau khi da sang sending, truoc khi goi: ve pending nguyen ven', async () => {
+    // maxRetries 0: nếu bị tính là một lần thử thì tin đã thành failed.
+    const worker = await buildWorker(provider, { maxRetries: 0 });
+    await enable(a);
+    const bookingId = await guestOrder(a);
+    await makeDue();
+    await worker.planDue();
+    const internals = worker as unknown as {
+      prepare: (...args: unknown[]) => Promise<unknown>;
+      stopping: AbortController;
+    };
+    const prepare = internals.prepare.bind(worker);
+    vi.spyOn(internals, 'prepare').mockImplementation(async (...args) => {
+      const job = await prepare(...args);
+      internals.stopping.abort();
+      return job;
+    });
+    expect(await worker.sendDue()).toBe(0);
+    expect(provider.sent).toEqual([]);
+    const { rows } = await pool.query<{
+      status: string;
+      attempts: number;
+      due: boolean;
+    }>(
+      `SELECT status, attempts, available_at <= now() AS due
+       FROM alert_messages WHERE booking_id = $1`,
+      [bookingId],
+    );
+    expect(rows).toEqual([
+      { status: 'pending', attempts: 0, due: true },
+      { status: 'pending', attempts: 0, due: true },
+    ]);
+    // Tiến trình khác gửi tiếp ngay.
+    const next = await buildWorker(provider, { maxRetries: 0 });
+    expect(await next.sendDue()).toBe(2);
+    expect(await statuses(bookingId)).toEqual(['accepted', 'accepted']);
+  });
+
+  it('tat may khi dang goi: van cho ket qua, khong thanh unknown', async () => {
+    const worker = await buildWorker(provider, { sendTimeoutMs: 2_000 });
+    await enable(a);
+    const bookingId = await guestOrder(a);
+    await makeDue();
+    await worker.planDue();
+    provider.respond = async (_message, signal) => {
+      void worker.onModuleDestroy();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(signal.aborted).toBe(false);
+      return { outcome: 'accepted' };
+    };
+    await worker.sendDue();
+    // Tin đầu đang gọi lúc tắt máy vẫn accepted; tin sau chưa bắt đầu thì còn pending.
+    expect((await statuses(bookingId)).filter((s) => s === 'unknown')).toEqual(
+      [],
+    );
+    expect(await statuses(bookingId)).toContain('accepted');
+  });
+
   it('fake khong gui khi signal da huy', async () => {
     const result = await provider.send(
       {

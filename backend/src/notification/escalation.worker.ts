@@ -255,12 +255,13 @@ export class EscalationWorker implements OnModuleDestroy {
     }
     if (!job) return false;
     if (this.stopping.signal.aborted) {
-      // Chưa gọi nhà cung cấp nên chắc chắn chưa gửi.
-      await this.finish(job, {
-        outcome: 'rejected',
-        code: 'shutdown',
-        retryable: true,
-      });
+      // Chưa gọi nhà cung cấp nên chắc chắn chưa gửi: trả nguyên về `pending`, không tính là
+      // một lần thử, không lùi giờ, để tiến trình sau gửi ngay.
+      await this.db.query(
+        `UPDATE alert_messages SET status = 'pending', attempts = attempts - 1
+         WHERE id = $1 AND status = 'sending' AND attempts = $2`,
+        [job.id, job.attempts],
+      );
       return false;
     }
 
@@ -423,14 +424,9 @@ export class EscalationWorker implements OnModuleDestroy {
     provider: AlertProvider,
     message: AlertMessage,
   ): Promise<SendResult> {
-    const signal = AbortSignal.any([
-      AbortSignal.timeout(this.config.sendTimeoutMs),
-      this.stopping.signal,
-    ]);
-    // Đã huỷ trước khi gọi thì chắc chắn chưa gửi.
-    if (signal.aborted) {
-      return { outcome: 'rejected', code: 'aborted', retryable: true };
-    }
+    // Chỉ hạn chờ: tắt máy giữa lúc đang gọi thì vẫn chờ kết quả (onModuleDestroy chờ vòng
+    // chạy xong), không cắt ngang để biến tin đáng lẽ `accepted` thành `unknown`.
+    const signal = AbortSignal.timeout(this.config.sendTimeoutMs);
     // Nhà cung cấp có thể lờ signal đi, nên vẫn phải tự dừng chờ.
     const timedOut = new Promise<never>((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason as Error), {

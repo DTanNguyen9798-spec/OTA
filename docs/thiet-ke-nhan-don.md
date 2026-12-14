@@ -1,8 +1,8 @@
 # Thiết kế: lễ tân "đã nhận đơn" và báo lại sau 60 giây
 
-Trạng thái: **bản đề xuất ngày 14/12/2026, chưa duyệt, chưa có code hay migration.**
+Trạng thái: **bản đề xuất ngày 14/12/2026, chưa có code hay migration.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
 Dựa trên `main` sau PR 14, cộng PR 13 (WebSocket) và PR 15 (hạn chờ database) đang mở.
-Ký hiệu **[Q1]…[Q11]** trỏ tới câu hỏi ở mục 8. Chỗ nào có ký hiệu thì thiết kế đang viết theo phương án đề xuất, chưa phải quyết định.
+Ký hiệu **[Q5]…[Q11]** trỏ tới câu hỏi ở mục 8. Chỗ nào có ký hiệu thì thiết kế đang viết theo phương án đề xuất, chưa phải quyết định.
 
 ## 1. "Đã nhận đơn" là gì
 
@@ -18,20 +18,20 @@ Nghĩa: *một nhân viên đã thấy đơn này*. Nó không nói gì về ph�
 
 **Đơn nào cần nhận:** chỉ đơn không do nhân viên của khách sạn tạo. Đơn nhân viên tự nhập (kể cả khách tại quầy) thì người nhập đã biết, báo lại chỉ tốn tiền. Hiện mọi đơn đều do nhân viên tạo, nên phần này chỉ có tác dụng khi app Khách tạo được đơn qua backend. Không suy ra từ kênh được, vì nhân viên cũng chọn được kênh `direct`; cần cờ riêng (mục 2).
 
-**Bắt đầu tính 60 giây:** lúc đơn chuyển sang `confirmed` **[Q1]**.
+**Bắt đầu tính 60 giây:** lúc đơn chuyển sang `confirmed`.
 
-**Ai được bấm:** người có quyền `operateBookings` (chủ, quản lý, lễ tân), trùng với người được nối kênh WebSocket. Kế toán không được **[Q2]**.
+**Ai được bấm:** người có quyền `operateBookings` (chủ, quản lý, lễ tân), trùng với người được nối kênh WebSocket. Kế toán không được.
 
 **Các tình huống:**
 
 | Tình huống | Kết quả |
 |---|---|
 | Hai lễ tân bấm cùng lúc | Người tới trước được ghi nhận. Người sau vẫn nhận `200` kèm tên người đã nhận, không báo lỗi. Một dòng nhật ký, một sự kiện |
-| Lễ tân xếp phòng hoặc cho nhận phòng khi chưa bấm | Tự tính là đã nhận, ghi trong cùng transaction **[Q3]** |
+| Lễ tân xếp phòng hoặc cho nhận phòng khi chưa bấm | Tự tính là đã nhận, ghi trong cùng transaction |
 | Đơn bị huỷ hoặc hết hạn khi đang chờ | Chuyển `closed`, dừng hẹn giờ. Bấm nhận thì trả `409` |
 | Huỷ và nhận cùng lúc | Xếp hàng theo khoá dòng `bookings`. Nhận trước thì vẫn huỷ được sau đó; huỷ trước thì nhận trả `409` |
 | Chuông ở các máy khác | Tắt khi có sự kiện `booking.acknowledged` |
-| Không ai nhận dù đã nhắn tin | Đơn vẫn có hiệu lực, không tự huỷ **[Q4]** |
+| Không ai nhận dù đã nhắn tin | Đơn vẫn có hiệu lực, không tự huỷ |
 
 Không có "bỏ nhận".
 
@@ -202,7 +202,7 @@ Làm sau khi PR 13 và 15 đã vào `main`.
 
 | PR | Nội dung | Phụ thuộc | Model |
 |---|---|---|---|
-| 1 | `needs_ack`, `booking_acks`, trigger, `POST /acknowledge`, trường `ack`, sự kiện, test 1–3, 11 | Q1–Q4 | Opus |
+| 1 | `needs_ack`, `booking_acks`, trigger, `POST /acknowledge`, trường `ack`, sự kiện, test 1–3, 11 | PR 13, PR 15 (Q1–Q4 đã chốt) | Opus |
 | 2 | App Lễ tân: nối nút "Nhận đơn", tắt chuông máy khác, tải lại đơn đang chờ | PR 1 | Sonnet |
 | 3 | Mã hoá cấp trường, `alert_contacts`, API quản lý số nhận tin | Q5 | Opus |
 | 4 | `EscalationWorker`, `alert_messages`, hạn mức, `fake`; mặc định tắt. Test 4–10 | PR 1, PR 3, Q6–Q8 | Opus |
@@ -213,12 +213,12 @@ Làm sau khi PR 13 và 15 đã vào `main`.
 
 ## 8. Câu hỏi cho chủ dự án
 
-| # | Câu hỏi | Đề xuất |
+| # | Câu hỏi | Đề xuất hoặc quyết định |
 |---|---|---|
-| Q1 | 60 giây tính từ lúc khách giữ chỗ hay lúc đơn được xác nhận? | **Lúc xác nhận.** Giữ chỗ có thể bỏ giữa chừng trong 10 phút, báo lúc đó dễ tốn tin vô ích |
-| Q2 | Ai được bấm "Nhận đơn"? | **Chủ, quản lý, lễ tân.** Giống quyền thao tác booking đã chốt |
-| Q3 | Lễ tân xếp phòng hoặc cho khách nhận phòng mà chưa bấm, có tính là đã nhận không? | **Có**, vì họ đang xử lý đơn đó |
-| Q4 | Nhắn tin rồi vẫn không ai nhận thì sao? Khách có thấy "khách sạn đã nhận đơn" không? | **Đơn vẫn có hiệu lực, không tự huỷ, không nhắn thêm.** Ở bản đầu chưa hiện cho khách, để khách không lo khi quầy bận |
+| Q1 | 60 giây tính từ lúc khách giữ chỗ hay lúc đơn được xác nhận? | **Đã chốt 14/12/2026.** **Lúc xác nhận.** Giữ chỗ có thể bỏ giữa chừng trong 10 phút, báo lúc đó dễ tốn tin vô ích |
+| Q2 | Ai được bấm "Nhận đơn"? | **Đã chốt 14/12/2026.** **Chủ, quản lý, lễ tân.** Giống quyền thao tác booking đã chốt |
+| Q3 | Lễ tân xếp phòng hoặc cho khách nhận phòng mà chưa bấm, có tính là đã nhận không? | **Đã chốt 14/12/2026.** **Có**, vì họ đang xử lý đơn đó |
+| Q4 | Nhắn tin rồi vẫn không ai nhận thì sao? Khách có thấy "khách sạn đã nhận đơn" không? | **Đã chốt 14/12/2026.** **Đơn vẫn có hiệu lực, không tự huỷ, không nhắn thêm.** Ở bản đầu chưa hiện cho khách, để khách không lo khi quầy bận |
 | Q5 | Ai được thêm, xoá số nhận tin? | **Chủ và quản lý**, có ghi nhật ký |
 | Q6 | Hệ thống ngừng lâu rồi chạy lại, có nhắn cho đơn cũ chưa nhận không? | **Có, nếu chưa quá giờ ra của đơn.** Vẫn theo hạn mức ngày |
 | Q7 | Nội dung tin như mục 5 được không? Có muốn bỏ mã khách sạn không? | **Dùng mẫu ở mục 5.** Giữ mã khách sạn để chủ có nhiều khách sạn biết đơn ở đâu |

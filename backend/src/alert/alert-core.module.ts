@@ -1,7 +1,11 @@
 import { Logger, Module } from '@nestjs/common';
 import { CryptoModule } from '../crypto/crypto.module.js';
 import { ALERT_PROVIDER, type AlertProvider } from './alert-provider.js';
-import { ALERT_CONFIG, type AlertConfig, readAlertConfig } from './alert.config.js';
+import {
+  ALERT_CONFIG,
+  type AlertConfig,
+  readAlertConfig,
+} from './alert.config.js';
 import { FakeAlertProvider } from './fake-alert.provider.js';
 
 /** Cấu hình và nhà cung cấp tin nhắn, dùng chung cho API số nhận tin và worker báo lại. */

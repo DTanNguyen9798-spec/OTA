@@ -88,11 +88,17 @@ export class EscalationWorker implements OnModuleDestroy {
 
   /** Một vòng: dọn tin treo, lập tin cho đơn tới hạn, gửi tin tới giờ. */
   async runOnce(): Promise<EscalationRound> {
-    if (!this.provider) throw new Error('Chua cau hinh ALERT_PROVIDER');
+    // Kiểm tra trước: không có nhà cung cấp thì không lập tin nào.
+    this.requireProvider();
     const lost = await this.markLost();
     const planned = await this.planDue();
-    const sent = await this.sendDue(this.provider);
+    const sent = await this.sendDue();
     return { lost, planned, sent };
+  }
+
+  private requireProvider(): AlertProvider {
+    if (!this.provider) throw new Error('Chua cau hinh ALERT_PROVIDER');
+    return this.provider;
   }
 
   private async run(): Promise<void> {
@@ -108,7 +114,7 @@ export class EscalationWorker implements OnModuleDestroy {
   }
 
   /** Worker chết giữa lúc gọi nhà cung cấp: không biết tin đã đi chưa, nên không gửi lại. */
-  private async markLost(): Promise<number> {
+  async markLost(): Promise<number> {
     const rows = await this.db.query<{ id: string }>(
       `UPDATE alert_messages
        SET status = 'unknown', error_code = 'worker_lost', finished_at = clock_timestamp()
@@ -124,7 +130,9 @@ export class EscalationWorker implements OnModuleDestroy {
 
   // ---------------------------------------------------------------- Bước A, lập tin
 
-  private async planDue(): Promise<number> {
+  /** Bước A. Tách riêng để test dừng được giữa hai bước. */
+  async planDue(): Promise<number> {
+    this.requireProvider();
     // Không khoá: chỉ để biết đơn nào cần xét, kiểm tra lại sau khi khoá.
     const due = await this.db.query<{ bookingId: string }>(
       `SELECT booking_id AS "bookingId" FROM booking_acks
@@ -177,7 +185,9 @@ export class EscalationWorker implements OnModuleDestroy {
 
   // ---------------------------------------------------------------- Bước B, gửi
 
-  private async sendDue(provider: AlertProvider): Promise<number> {
+  /** Bước B. Trả số lần đã gọi nhà cung cấp. */
+  async sendDue(): Promise<number> {
+    const provider = this.requireProvider();
     const due = await this.db.query<{ id: string; bookingId: string }>(
       `SELECT id, booking_id AS "bookingId" FROM alert_messages
        WHERE status = 'pending' AND available_at <= now()
@@ -308,21 +318,25 @@ export class EscalationWorker implements OnModuleDestroy {
     tx: pg.PoolClient,
     hotelId: string,
   ): Promise<boolean> {
-    const { rows } = await tx.query<{ limit: number; used: number }>(
-      `WITH s AS (
-         SELECT coalesce(s.daily_limit, $2) AS "limit", h.timezone
-         FROM hotel_alert_settings s JOIN hotels h ON h.id = s.hotel_id
-         WHERE s.hotel_id = $1 FOR UPDATE OF s
-       )
-       SELECT s."limit", (
-         SELECT count(*)::int FROM alert_messages m
-         WHERE m.hotel_id = $1 AND m.status IN ('sending', 'accepted', 'unknown')
-           AND m.sending_at >= date_trunc('day', now() AT TIME ZONE s.timezone)
-             AT TIME ZONE s.timezone
-       ) AS used FROM s`,
+    const { rows: settings } = await tx.query<{
+      limit: number;
+      timezone: string;
+    }>(
+      `SELECT coalesce(s.daily_limit, $2) AS "limit", h.timezone
+       FROM hotel_alert_settings s JOIN hotels h ON h.id = s.hotel_id
+       WHERE s.hotel_id = $1 FOR UPDATE OF s`,
       [hotelId, this.config.dailyLimit],
     );
-    return !!rows[0] && rows[0].used < rows[0].limit;
+    if (!settings[0]) return false;
+    // Phải là câu lệnh riêng, SAU khi đã khoá: câu lệnh mới mới thấy tin worker khác vừa
+    // chuyển sang `sending`. Đếm chung một câu với khoá thì vẫn dùng ảnh chụp cũ.
+    const { rows } = await tx.query<{ used: number }>(
+      `SELECT count(*)::int AS used FROM alert_messages
+       WHERE hotel_id = $1 AND status IN ('sending', 'accepted', 'unknown')
+         AND sending_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`,
+      [hotelId, settings[0].timezone],
+    );
+    return rows[0].used < settings[0].limit;
   }
 
   /** Gọi nhà cung cấp ngoài transaction, có hạn chờ. Ném lỗi hay hết giờ đều là `unknown`. */
@@ -446,19 +460,27 @@ function validResult(result: unknown): SendResult {
     };
   }
   if (r?.outcome === 'rejected' && typeof r.retryable === 'boolean') {
-    return { outcome: 'rejected', code: String(r.code), retryable: r.retryable };
+    return {
+      outcome: 'rejected',
+      code: String(r.code),
+      retryable: r.retryable,
+    };
   }
-  if (r?.outcome === 'unknown') return { outcome: 'unknown', code: String(r.code) };
+  if (r?.outcome === 'unknown')
+    return { outcome: 'unknown', code: String(r.code) };
   return { outcome: 'unknown', code: 'bad_result' };
 }
 
-/** Mã lỗi của nhà cung cấp chỉ giữ ký tự an toàn, không để lọt nội dung lạ vào database. */
+/**
+ * Mã lỗi của nhà cung cấp đi vào database và log, nên chỉ nhận mã ngắn đúng dạng và không
+ * có dãy số dài: phản hồi gốc có thể nhắc lại số điện thoại hay nội dung tin.
+ */
 function cleanCode(code: string): string {
-  const cleaned = code
-    .toLowerCase()
-    .replace(/[^a-z0-9_.:-]+/g, '_')
-    .slice(0, 64);
-  return cleaned || 'khong_ro';
+  const lower = code.trim().toLowerCase();
+  if (!/^[a-z0-9_.:-]{1,40}$/.test(lower) || /[0-9]{6,}/.test(lower)) {
+    return 'unrecognized';
+  }
+  return lower;
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

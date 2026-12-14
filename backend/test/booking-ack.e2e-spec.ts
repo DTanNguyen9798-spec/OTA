@@ -195,6 +195,10 @@ describe('đơn nào chờ nhận', () => {
     await acknowledge(a.tokens.LT, bookingId).expect(409);
 
     // Đơn giữ chỗ từ lâu thì 60 giây vẫn tính từ lúc xác nhận.
+    await pool.query(
+      `UPDATE bookings SET created_at = now() - interval '5 minutes' WHERE id = $1`,
+      [bookingId],
+    );
     const before = Date.now();
     await post(a.tokens.LT, `/bookings/${bookingId}/confirm`).expect(200);
     const { rows } = await pool.query<{ seconds: number; since: Date }>(
@@ -485,24 +489,77 @@ describe('xếp phòng, nhận phòng, chốt không đến tự tính là đã 
     expect(await ackLog(second.bookingId)).toEqual([]);
   });
 
-  it('bấm nhận, nhận phòng và huỷ cùng lúc thì không deadlock', async () => {
-    for (let round = 0; round < ROUNDS; round++) {
-      const { bookingId, stayId } = await guestOrder(a);
-      const started = Date.now();
-      const responses = await Promise.all([
-        acknowledge(a.tokens.LT, bookingId),
+  // Giữ khoá đơn để các request xếp hàng đúng thứ tự, nhờ vậy thứ tự nào cũng được thử.
+  it.each([
+    ['nhận, huỷ, nhận phòng', 'ack cancel checkIn', [200, 200, 409], 'button'],
+    ['nhận, nhận phòng, huỷ', 'ack checkIn cancel', [200, 200, 409], 'button'],
+    [
+      'nhận phòng, nhận, huỷ',
+      'checkIn ack cancel',
+      [200, 200, 409],
+      'checked_in',
+    ],
+    [
+      'nhận phòng, huỷ, nhận',
+      'checkIn cancel ack',
+      [200, 409, 200],
+      'checked_in',
+    ],
+    ['huỷ, nhận, nhận phòng', 'cancel ack checkIn', [200, 409, 409], null],
+    ['huỷ, nhận phòng, nhận', 'cancel checkIn ack', [200, 409, 409], null],
+  ])('xếp hàng chờ khoá theo thứ tự %s', async (_, order, expected, via) => {
+    const { bookingId, stayId } = await guestOrder(a);
+    const calls: Record<string, () => request.Test> = {
+      ack: () => acknowledge(a.tokens.LT, bookingId),
+      cancel: () => cancel(a.tokens.CHU, bookingId),
+      checkIn: () =>
         post(a.tokens.QL, `/booking-rooms/${stayId}/check-in`, {
           roomId: a.rooms[0],
         }),
-        cancel(a.tokens.CHU, bookingId),
+    };
+    const running: Promise<request.Response>[] = [];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT 1 FROM bookings WHERE id = $1 FOR UPDATE', [
+        bookingId,
       ]);
-      expect(Date.now() - started).toBeLessThan(1000);
-      expect(responses.map((r) => r.status).filter((s) => s >= 500)).toEqual(
-        [],
-      );
-      expect((await ackLog(bookingId)).length).toBeLessThanOrEqual(1);
-      await post(a.tokens.LT, `/booking-rooms/${stayId}/check-out`);
+      for (const name of order.split(' ')) {
+        running.push(Promise.resolve(calls[name]()));
+        await vi.waitFor(
+          async () => {
+            const { rowCount } = await pool.query(
+              `SELECT 1 FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            expect(rowCount).toBe(running.length);
+          },
+          { timeout: 5000 },
+        );
+      }
+    } finally {
+      await client.query('COMMIT');
+      client.release();
     }
+    const started = Date.now();
+    const statuses = (await Promise.all(running)).map((res) => res.status);
+    // Deadlock làm PostgreSQL chờ ít nhất 1 giây rồi mới gỡ.
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(statuses).toEqual(expected);
+
+    const cancelled = expected[order.split(' ').indexOf('cancel')] === 200;
+    expect(await view(a, bookingId)).toMatchObject({
+      status: cancelled ? 'cancelled' : 'confirmed',
+      ack: { status: via ? 'acknowledged' : 'closed' },
+    });
+    expect(await events(bookingId)).toEqual([
+      'confirmed',
+      ...(via ? ['acknowledged'] : []),
+      ...(cancelled ? ['cancelled'] : []),
+    ]);
+    expect((await ackLog(bookingId)).map((row) => row.details.via)).toEqual(
+      via ? [via] : [],
+    );
   });
 });
 

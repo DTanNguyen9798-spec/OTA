@@ -1,6 +1,6 @@
 # Thiết kế: lễ tân "đã nhận đơn" và báo lại sau 60 giây
 
-Trạng thái: **bản đề xuất ngày 14/12/2026; PR 1–3 ở mục 7 đã làm (PR 3 theo đề xuất Q5, Q8), PR 4–5 chưa làm.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
+Trạng thái: **bản đề xuất ngày 14/12/2026; PR 1–4 ở mục 7 đã làm (PR 3 theo đề xuất Q5, Q8; PR 4 theo đề xuất Q6–Q8), PR 5 chưa làm.** Chủ dự án đã duyệt Q1–Q4 (14/12/2026); Q5–Q11 còn chờ.
 Viết dựa trên `main` sau PR 14, cộng PR 13 (WebSocket) và PR 15 (hạn chờ database), cả hai nay đã vào `main`.
 Ký hiệu **[Q5]…[Q11]** trỏ tới câu hỏi ở mục 8. Chỗ nào có ký hiệu thì thiết kế đang viết theo phương án đề xuất, chưa phải quyết định.
 
@@ -58,7 +58,10 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 - Chỉ nhận số di động Việt Nam, lưu dạng `+84…`. Tối đa 2 số đang dùng mỗi khách sạn (Q8), kiểm tra khi khoá dòng `hotels`. Chưa chống trùng số (bản mã ngẫu nhiên, không so được).
 - Nhãn không được chứa số điện thoại (cùng luật với biệt danh). Số đã xoá không bật lại được, muốn dùng lại thì thêm mới.
 
-**`hotel_alert_settings`**: mỗi khách sạn một dòng gồm `enabled_at` (NULL = tắt, mặc định tắt) và `daily_limit`.
+**`hotel_alert_settings`**: mỗi khách sạn một dòng gồm `enabled_at` (NULL = tắt, mặc định tắt) và `daily_limit`. Đã làm ở PR 4:
+- Không có dòng cũng là tắt. Chưa có API bật/tắt: bật bằng tay ở database (`INSERT ... (hotel_id, enabled_at) VALUES (..., now())`).
+- `daily_limit` NULL thì theo `ALERT_DAILY_LIMIT` (mặc định 20). Ngày tính theo múi giờ khách sạn.
+- `booking_acks.escalated_at` nghĩa là worker **đã xét** đơn này, kể cả khi không lập tin nào (tính năng tắt, quá giờ ra, chưa có số). Bật tính năng hay thêm số sau đó không làm nhắn muộn cho đơn đã xét.
 
 **`alert_messages`**: mỗi đơn, mỗi số nhận một dòng. **`UNIQUE (booking_id, contact_id)`** là chốt chặn gửi trùng.
 
@@ -67,14 +70,16 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 | `id` uuid | Gửi kèm làm khoá chống trùng nếu nhà cung cấp hỗ trợ |
 | `status` | `pending`, `sending`, `accepted`, `failed`, `unknown`, `skipped` |
 | `attempts`, `available_at`, `sending_at` | Thử lại và phát hiện worker chết |
-| `provider`, `provider_message_id`, `error_code`, `cost_vnd` | Không lưu nội dung tin, số điện thoại hay phản hồi gốc |
+| `provider`, `provider_message_id`, `error_code`, `cost_vnd` | Không lưu nội dung tin, số điện thoại hay phản hồi gốc. Mã lỗi lạ hoặc có dãy số dài ghi thành `unrecognized` |
+
+Trigger chặn đi lùi: tin đã kết thúc (`accepted`, `failed`, `unknown`, `skipped`) không đổi được nữa; `pending` chỉ sang `sending` hoặc `skipped`. Lý do `skipped` nằm ở `error_code`: `acknowledged`, `closed`, `booking_inactive`, `stay_ended`, `disabled`, `contact_removed`, `daily_limit`, `hotel_code_missing`.
 
 **Trigger** (cùng kiểu với outbox, code không tự ghi):
 - `bookings` sang `confirmed` và `needs_ack`: mở dòng `waiting`.
 - `bookings` sang `cancelled` hoặc `expired`: dòng đang `waiting` thành `closed`.
 - `booking_acks` sang `acknowledged`: ghi `booking.acknowledged` vào `outbox_events`.
 
-**Thứ tự khoá:** `bookings` → `booking_acks` → `booking_rooms` → `room_types` → tồn phòng. Nhận đơn và worker **phải khoá `bookings` trước**, không được chỉ khoá `booking_acks`: ghi outbox cần khoá dòng `bookings` (khoá ngoại), nên làm ngược sẽ deadlock với huỷ đơn. Khoá trước cũng giữ đúng thứ tự sự kiện của outbox.
+**Thứ tự khoá:** `bookings` → `booking_acks` → `booking_rooms` → `room_types` → tồn phòng. Worker báo lại: `bookings` → `booking_acks` → `alert_messages` → `hotel_alert_settings`. Nhận đơn và worker **phải khoá `bookings` trước**, không được chỉ khoá `booking_acks`: ghi outbox cần khoá dòng `bookings` (khoá ngoại), nên làm ngược sẽ deadlock với huỷ đơn. Khoá trước cũng giữ đúng thứ tự sự kiện của outbox.
 
 ## 3. API và sự kiện
 
@@ -112,7 +117,7 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 | Kết quả gọi | Xử lý |
 |---|---|
 | Nhà cung cấp nhận | `accepted` |
-| Từ chối rõ ràng, tạm thời (chắc chắn chưa gửi) | Về `pending`, thử lại tối đa 3 lần, lần nào cũng kiểm tra lại đơn |
+| Từ chối rõ ràng, tạm thời (chắc chắn chưa gửi) | Về `pending`, thử lại tối đa 3 lần (tổng cộng 4 lần gọi, cách nhau 5 giây), lần nào cũng kiểm tra lại đơn và hạn mức |
 | Từ chối rõ ràng, vĩnh viễn (sai số, hết tiền) | `failed`, ghi log cảnh báo |
 | Hết giờ chờ, đứt mạng, hoặc `sending` quá 30 giây vì worker chết | `unknown`, **không tự gửi lại** |
 
@@ -171,14 +176,17 @@ export type SendResult =
 ```
 
 - Ném lỗi được tính là `unknown`.
-- Chọn bằng biến môi trường `ALERT_PROVIDER`, mặc định `none`: worker không chạy, đơn và nút nhận vẫn hoạt động. `fake` dùng cho dev và test, không gọi ra ngoài.
+- Chọn bằng biến môi trường `ALERT_PROVIDER`, mặc định `none`: worker không chạy, đơn và nút nhận vẫn hoạt động. `fake` dùng cho dev và test, không gọi ra ngoài. Tên lạ thì coi như `none` và ghi cảnh báo.
+- Số liệu chỉnh được: `ALERT_MAX_CONTACTS` (mặc định 2), `ALERT_DAILY_LIMIT` (mặc định 20, ghi đè từng khách sạn bằng `hotel_alert_settings.daily_limit`). Các hằng kỹ thuật (quét 5 giây, hạn chờ 5 giây, thử lại 3 lần, mất worker sau 30 giây, gửi song song tối đa 4 tin, chuẩn bị lỗi 5 lần thì `failed`) nằm trong `src/alert/alert.config.ts`. `fake` bị từ chối khi `NODE_ENV=production`.
+- Một đơn hay một tin lỗi cố định không chặn worker: lập tin lỗi thì bỏ qua đơn đó (vòng sau xét lại), bước gửi vẫn chạy; chuẩn bị tin lỗi thì lùi `available_at`, tăng `prepare_failures`, quá ngưỡng thì `failed` với `prepare_failed` (chưa gọi nhà cung cấp). Đang tắt máy chủ thì không bắt đầu gửi tin mới.
+- Code: `src/notification/escalation.worker.ts`, `src/alert/alert-provider.ts` (giao diện, mẫu tin), `src/alert/fake-alert.provider.ts`. Test: `test/escalation.e2e-spec.ts`.
 - Nếu dùng cả Zalo và SMS: chỉ chuyển sang kênh thứ hai khi kênh đầu `rejected`, trên cùng một dòng tin. `unknown` thì không chuyển, để tránh nhận hai tin.
 
 ### Kiểm soát chi phí
 
 - Chỉ nhắn cho đơn cần nhận và quá 60 giây chưa ai nhận. Mỗi đơn mỗi số tối đa một tin.
 - Giới hạn số người nhận mỗi khách sạn và số tin mỗi ngày **[Q8]**. Khoá dòng `hotel_alert_settings` khi đếm, nên nhiều worker không vượt hạn mức. `accepted`, `sending` và `unknown` đều tính vào hạn mức.
-- Chạm hạn mức thì ghi `skipped`, và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo.
+- Chạm hạn mức thì ghi `skipped`, và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo. **Chưa làm** phần báo cho quầy (PR 4 chỉ ghi `skipped` với `error_code = 'daily_limit'` và log cảnh báo); cần thêm cách cho app biết, ngoài thiết kế API hiện tại, chờ chủ dự án.
 - Đo từ `booking_acks`: tỷ lệ đơn nhận trong 60 giây và số tin mỗi ngày. Tỷ lệ thấp thì sửa chuông hoặc FCM trước, không tăng hạn mức.
 
 ### Test
@@ -208,7 +216,7 @@ Số PR trong bảng là thứ tự của thiết kế; số GitHub ghi trong ng
 | 1 (**đã xong**, GitHub #18) | `needs_ack`, `booking_acks`, trigger, `POST /acknowledge`, trường `ack`, sự kiện, test 1–3, 11 | PR 13, PR 15 (Q1–Q4 đã chốt) | Opus |
 | 2 (**đã xong**, GitHub #22; kênh WebSocket ở #21) | App Lễ tân: nối nút "Nhận đơn", tắt chuông máy khác, tải lại đơn đang chờ | PR 1 | Sonnet |
 | 3 (**đã làm**, chờ chốt Q5) | Mã hoá cấp trường, `alert_contacts`, API quản lý số nhận tin | Q5 | Opus |
-| 4 | `EscalationWorker`, `alert_messages`, hạn mức, `fake`; mặc định tắt. Test 4–10 | PR 1, PR 3, Q6–Q8 | Opus |
+| 4 (**đã làm**, chờ chốt Q6–Q8) | `EscalationWorker`, `alert_messages`, hạn mức, `fake`; mặc định tắt. Test 4–10 | PR 1, PR 3, Q6–Q8 | Opus |
 | 5 | Cắm nhà cung cấp thật, bật thử ở một khách sạn | PR 4, Q9, Q10 | Opus |
 
 - API đặt phòng của app Khách phải đặt `needs_ack = true`: **đã xong** (GitHub #19, `POST /public/holds`).

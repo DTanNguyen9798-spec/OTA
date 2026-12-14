@@ -137,6 +137,8 @@ beforeAll(async () => {
   // Đặt rõ ngưỡng chặn không đến, không dựa vào mặc định (đọc lúc tạo app).
   process.env.GUEST_NO_SHOW_LIMIT = '2';
   process.env.GUEST_NO_SHOW_DAYS = '90';
+  // Cọc/OTP tắt: máy bị chặn nhận 403 như cũ dù gửi header xác thực.
+  process.env.GUEST_VERIFICATION_MODE = 'off';
   const { AppModule } = await import('../src/app.module.js');
   app = (
     await Test.createTestingModule({ imports: [AppModule] }).compile()
@@ -152,6 +154,7 @@ afterAll(async () => {
   await database?.drop();
   delete process.env.GUEST_NO_SHOW_LIMIT;
   delete process.env.GUEST_NO_SHOW_DAYS;
+  delete process.env.GUEST_VERIFICATION_MODE;
 });
 
 beforeEach(async () => {
@@ -780,6 +783,17 @@ describe('chặn máy hay không đến', () => {
     await hold(newDevice());
   });
 
+  it('cọc/OTP đang tắt: gửi bằng chứng giả vẫn bị chặn như cũ', async () => {
+    const device = newDevice();
+    await noShow(device);
+    await noShow(device);
+    const response = await holdCall(device)
+      .set('x-guest-verification', 'fake-ok')
+      .expect(403);
+    expect(code(response)).toBe('booking_restricted');
+    expect(response.body).not.toHaveProperty('verification');
+  });
+
   it('không tính đơn huỷ, đơn quá 90 ngày, lượt đã nhận phòng sau khi chốt', async () => {
     const device = newDevice();
     await noShow(device);
@@ -812,5 +826,49 @@ describe('chặn máy hay không đến', () => {
     await confirm(device, id).expect(200);
     await cancel(device, booked).expect(200);
     await cancel(device, id).expect(200);
+  });
+
+  // Bật OTP với nhà cung cấp giả trên một app riêng (cấu hình đọc lúc tạo app).
+  describe('bật OTP với nhà cung cấp giả', () => {
+    let main: INestApplication<App>;
+    beforeAll(async () => {
+      main = app;
+      process.env.GUEST_VERIFICATION_MODE = 'otp';
+      process.env.GUEST_VERIFICATION_PROVIDER = 'fake';
+      try {
+        const { AppModule } = await import('../src/app.module.js');
+        app = (
+          await Test.createTestingModule({ imports: [AppModule] }).compile()
+        ).createNestApplication<INestApplication<App>>();
+        app.getHttpAdapter().getInstance().set('trust proxy', true);
+        await app.init();
+      } finally {
+        process.env.GUEST_VERIFICATION_MODE = 'off';
+        delete process.env.GUEST_VERIFICATION_PROVIDER;
+      }
+    }, 60_000);
+    afterAll(async () => {
+      if (app !== main) await app?.close();
+      app = main;
+    });
+
+    it('máy bị chặn: thiếu hoặc sai bằng chứng thì cần OTP, đúng thì giữ được', async () => {
+      const device = newDevice();
+      await noShow(device);
+      await noShow(device);
+      for (const proof of [undefined, 'sai']) {
+        const call = holdCall(device);
+        if (proof) call.set('x-guest-verification', proof);
+        const response = await call.expect(403);
+        expect(code(response)).toBe('verification_required');
+        expect(response.body).toMatchObject({ verification: { kind: 'otp' } });
+        expect(response.text).not.toMatch(/no.?show|không đến/i);
+      }
+      await holdCall(device).set('x-guest-verification', 'fake-ok').expect(201);
+    });
+
+    it('máy không bị chặn thì không cần OTP', async () => {
+      await hold(newDevice());
+    });
   });
 });

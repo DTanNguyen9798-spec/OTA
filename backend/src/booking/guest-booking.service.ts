@@ -32,6 +32,11 @@ import {
   type NoShowLimit,
   readNoShowLimit,
 } from './guest-no-show.js';
+import {
+  type GuestVerification,
+  readGuestVerification,
+  verificationRequired,
+} from './guest-verification.js';
 import { isGuestWindow } from './guest-window.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
@@ -124,6 +129,10 @@ async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
 @Injectable()
 export class GuestBookingService {
   private readonly noShowLimit: NoShowLimit = readNoShowLimit(process.env);
+  /** Mặc định `off`: máy bị chặn nhận 403 như trước. Xem `guest-verification.ts`. */
+  private readonly verification: GuestVerification = readGuestVerification(
+    process.env,
+  );
 
   constructor(
     private readonly db: DatabaseService,
@@ -134,9 +143,14 @@ export class GuestBookingService {
   /**
    * Giữ một phòng 10 phút. Mỗi máy chỉ có MỘT chỗ đang giữ: giữ y hệt thì trả lại chỗ
    * cũ (app gửi lại khi mất mạng), giữ chỗ khác thì nhả chỗ cũ trong cùng transaction,
-   * nên chỗ mới thất bại thì chỗ cũ vẫn còn.
+   * nên chỗ mới thất bại thì chỗ cũ vẫn còn. `proof`: bằng chứng cọc/OTP, chỉ dùng khi
+   * bật `GUEST_VERIFICATION_MODE` và máy đang bị chặn.
    */
-  async hold(device: Buffer, request: GuestHold): Promise<GuestHoldView> {
+  async hold(
+    device: Buffer,
+    request: GuestHold,
+    proof?: string,
+  ): Promise<GuestHoldView> {
     const hotels = await this.db.query<{
       timezone: string;
       now: Date;
@@ -192,7 +206,21 @@ export class GuestBookingService {
             [device, this.noShowLimit.days],
           );
           if (noShows[0].n >= this.noShowLimit.count) {
-            throw bookingRestricted();
+            const verification = this.verification;
+            if (verification.mode === 'off') throw bookingRestricted();
+            const verified =
+              proof !== undefined &&
+              (await verification.provider.verify({
+                mode: verification.mode,
+                device,
+                hotelId: request.hotelId,
+                amountVnd:
+                  verification.mode === 'deposit'
+                    ? verification.amountVnd
+                    : undefined,
+                proof,
+              }));
+            if (!verified) throw verificationRequired(verification);
           }
         }
 

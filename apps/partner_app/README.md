@@ -1,17 +1,24 @@
-# partner_app
+# App lễ tân (`partner_app`)
 
-A new Flutter project.
+Màn hình quầy: sơ đồ phòng, đơn mới kèm chuông, check-in/check-out, khách vãng lai, thêm giờ, chuyển phòng.
 
-## Getting Started
+**Đang chạy bằng dữ liệu giả** (`lib/data/demo_data.dart`), chưa nối API. Tắt app là mất dữ liệu.
 
-This project is a starting point for a Flutter application.
+## Chạy thử
 
-A few resources to get you started if this is your first Flutter project:
+```powershell
+flutter run -d chrome
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```powershell
+flutter test
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Cấu trúc
+
+| Thư mục | Nội dung |
+|---|---|
+| `lib/data/` | Mô hình và trạng thái quầy. `front_desk_store.dart` là chỗ sẽ gọi API |
+| `lib/ui/` | Các màn hình |
+| `lib/alarm/` | Chuông báo (web và điện thoại) |
+| `web/flutter_bootstrap.js` | Lấy CanvasKit từ máy chủ của app, không qua Google |

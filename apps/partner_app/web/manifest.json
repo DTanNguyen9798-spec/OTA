@@ -1,12 +1,12 @@
 {
-    "name": "partner_app",
-    "short_name": "partner_app",
+    "name": "Lễ tân",
+    "short_name": "Lễ tân",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#1F5E6B",
+    "theme_color": "#1F5E6B",
+    "description": "App lễ tân: nhận đơn và quản lý phòng",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

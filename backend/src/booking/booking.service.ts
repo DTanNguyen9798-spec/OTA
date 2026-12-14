@@ -7,12 +7,21 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { translateErrors } from './booking.errors.js';
 
 export const HOLD_MINUTES = 10;
 
 export const STAY_TYPES = ['hour', 'night', 'day'] as const;
 export type StayType = (typeof STAY_TYPES)[number];
-export type BookingStatus = 'held' | 'confirmed' | 'cancelled' | 'expired';
+export const BOOKING_STATUSES = [
+  'held',
+  'confirmed',
+  'cancelled',
+  'expired',
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+export type StayStatus =
+  'reserved' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
 
 /** Người thao tác, lấy từ phiên đăng nhập. Nhật ký ghi theo người này. */
 export interface BookingActor {
@@ -23,6 +32,14 @@ export interface BookingActor {
 export interface BookingState {
   bookingId: string;
   status: BookingStatus;
+}
+
+interface LockedBooking {
+  status: BookingStatus;
+  overdue: boolean;
+  externalCode: string | null;
+  /** Kênh của booking có cấp mã đơn hay không. */
+  hasExternalCode: boolean;
 }
 
 export interface RoomRequest {
@@ -44,25 +61,6 @@ export interface RoomTypeAvailability {
   name: string;
   available: number;
 }
-
-// Ràng buộc trong database -> thông báo cho người dùng.
-const CONFLICTS: Record<string, string> = {
-  room_availability_capacity: 'Hạng phòng đã hết trong khung giờ này',
-  bookings_cancel_after_check_in: 'Khách đã nhận phòng, không thể huỷ booking',
-  bookings_status_transition: 'Booking không còn ở trạng thái cho phép',
-  booking_rooms_no_overlap: 'Phòng đã có khách trong khung giờ này',
-  booking_rooms_one_guest_in_room: 'Phòng đang có khách chưa trả',
-  booking_rooms_room_active: 'Phòng đang ngừng hoạt động',
-  booking_rooms_check_in_before_end:
-    'Đã quá giờ ra, hãy gia hạn trước khi nhận phòng',
-};
-const BAD_REQUESTS: Record<string, string> = {
-  bookings_nickname_no_phone: 'Biệt danh không được chứa số điện thoại',
-  booking_rooms_max_length: 'Thời gian ở quá dài, hãy kiểm tra lại ngày',
-  booking_rooms_check_in_not_too_early:
-    'Giờ nhận phòng quá sớm so với giờ đặt, hãy kiểm tra lại ngày',
-};
-const FOREIGN_KEY_VIOLATION = '23503';
 
 /**
  * Số phòng trống do trigger trong PostgreSQL giữ đúng; service không tự cộng trừ.
@@ -106,7 +104,7 @@ export class BookingService {
   async hold(
     actor: BookingActor,
     request: HoldRequest,
-  ): Promise<{ bookingId: string; holdExpiresAt: Date }> {
+  ): Promise<{ bookingId: string; code: string; holdExpiresAt: Date }> {
     if (request.rooms.length === 0) {
       throw new BadRequestException('Booking phải có ít nhất một phòng');
     }
@@ -122,15 +120,16 @@ export class BookingService {
         a.startsAt.getTime() - b.startsAt.getTime(),
     );
 
-    return this.translateErrors(() =>
+    return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const { rows } = await tx.query<{
           bookingId: string;
+          code: string;
           holdExpiresAt: Date;
         }>(
           `INSERT INTO bookings (hotel_id, channel_code, guest_nickname, status, hold_expires_at)
            VALUES ($1, $2, $3, 'held', now() + make_interval(mins => $4))
-           RETURNING id AS "bookingId", hold_expires_at AS "holdExpiresAt"`,
+           RETURNING id AS "bookingId", code, hold_expires_at AS "holdExpiresAt"`,
           [
             actor.hotelId,
             request.channelCode,
@@ -165,23 +164,46 @@ export class BookingService {
     );
   }
 
-  /** Gọi lại nhiều lần vẫn an toàn: booking đã xác nhận thì coi như thành công. */
-  async confirm(actor: BookingActor, bookingId: string): Promise<BookingState> {
-    return this.translateErrors(() =>
+  /**
+   * Gọi lại nhiều lần vẫn an toàn: booking đã xác nhận thì coi như thành công.
+   * Mã đơn của kênh nhập ở bước này, không nhập lúc giữ chỗ: giữ chỗ hết hạn sẽ chiếm mất mã.
+   */
+  async confirm(
+    actor: BookingActor,
+    bookingId: string,
+    externalCode?: string,
+  ): Promise<BookingState> {
+    return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
         if (booking.status === 'confirmed') {
+          // Không lặng lẽ bỏ qua mã vừa gõ.
+          if (
+            externalCode !== undefined &&
+            externalCode !== booking.externalCode
+          ) {
+            throw new ConflictException(
+              'Booking đã xác nhận trước đó, mã đơn của kênh không được lưu',
+            );
+          }
           return { bookingId, status: booking.status };
         }
         if (booking.status !== 'held' || booking.overdue) {
           throw new ConflictException('Đã hết thời gian giữ chỗ');
         }
-        await this.setStatus(tx, bookingId, 'confirmed');
+        if (externalCode !== undefined && !booking.hasExternalCode) {
+          throw new BadRequestException('Kênh này không có mã đơn');
+        }
+        await tx.query(
+          `UPDATE bookings SET status = 'confirmed', external_code = $2 WHERE id = $1`,
+          [bookingId, externalCode ?? null],
+        );
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
           actorId: actor.staffId,
           action: 'booking.confirmed',
           target: { type: 'booking', id: bookingId },
+          details: externalCode === undefined ? {} : { hasExternalCode: true },
         });
         return { bookingId, status: 'confirmed' };
       }),
@@ -190,7 +212,7 @@ export class BookingService {
 
   /** Huỷ và nhả mọi phòng. Gọi lại thì không đổi gì, trả về trạng thái đang có. */
   async cancel(actor: BookingActor, bookingId: string): Promise<BookingState> {
-    return this.translateErrors(() =>
+    return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
         if (booking.status === 'cancelled' || booking.status === 'expired') {
@@ -218,7 +240,7 @@ export class BookingService {
     bookingRoomId: string,
     newRoomId: string,
   ): Promise<{ bookingRoomId: string }> {
-    return this.translateErrors(() =>
+    return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const { rows: found } = await tx.query<{ bookingId: string }>(
           `SELECT booking_id AS "bookingId" FROM booking_rooms WHERE id = $1 AND hotel_id = $2`,
@@ -308,13 +330,13 @@ export class BookingService {
     tx: pg.PoolClient,
     hotelId: string,
     bookingId: string,
-  ): Promise<{ status: BookingStatus; overdue: boolean }> {
-    const { rows } = await tx.query<{
-      status: BookingStatus;
-      overdue: boolean;
-    }>(
-      `SELECT status, COALESCE(hold_expires_at <= clock_timestamp(), false) AS overdue
-       FROM bookings WHERE id = $1 AND hotel_id = $2 FOR UPDATE`,
+  ): Promise<LockedBooking> {
+    const { rows } = await tx.query<LockedBooking>(
+      `SELECT b.status, b.external_code AS "externalCode",
+         c.has_external_code AS "hasExternalCode",
+         COALESCE(b.hold_expires_at <= clock_timestamp(), false) AS overdue
+       FROM bookings b JOIN channels c ON c.code = b.channel_code
+       WHERE b.id = $1 AND b.hotel_id = $2 FOR UPDATE OF b`,
       [bookingId, hotelId],
     );
     if (rows.length === 0)
@@ -331,29 +353,5 @@ export class BookingService {
       bookingId,
       status,
     ]);
-  }
-
-  private async translateErrors<T>(work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (error) {
-      if (!(error instanceof pg.DatabaseError)) throw error;
-      const constraint = error.constraint ?? '';
-      if (CONFLICTS[constraint]) {
-        throw new ConflictException(CONFLICTS[constraint], { cause: error });
-      }
-      if (BAD_REQUESTS[constraint]) {
-        throw new BadRequestException(BAD_REQUESTS[constraint], {
-          cause: error,
-        });
-      }
-      if (error.code === FOREIGN_KEY_VIOLATION) {
-        throw new BadRequestException(
-          'Khách sạn, kênh, hạng phòng hoặc phòng không tồn tại',
-          { cause: error },
-        );
-      }
-      throw error;
-    }
   }
 }

@@ -143,9 +143,22 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
 - Giờ gửi lên phải kèm múi giờ. Giữ chỗ, xác nhận, huỷ và chuyển phòng đều ghi nhật ký; bấm lại mà không đổi gì thì không ghi. Giữ chỗ tự hết hạn cũng không ghi.
-- Huỷ chưa bắt ghi lý do. Khách vãng lai tạm dùng kênh `other`.
+- Huỷ chưa bắt ghi lý do.
 
-**Chưa có:** API nhận phòng, trả phòng, gia hạn, danh sách booking và phòng, mã đơn của kênh; outbox và thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**API tại quầy** (chủ dự án duyệt 14/12/2026, cùng quyền `operateBookings`):
+- `GET /rooms` (sơ đồ phòng kèm trạng thái), `GET /bookings?from&to&status&unsettled&limit&after`, `GET /bookings/:id`.
+- `POST /booking-rooms/:id/assign`, `/check-in`, `/check-out`, `/extend`, `/no-show`, và `POST /bookings/walk-in`.
+- **Không đến:** lễ tân tự chốt, từ giờ hẹn trở đi, phòng nhả ngay. Hệ thống không tự chuyển. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt.
+- **Hết giờ đặt mới đến:** không nhận trên đơn cũ, chốt không đến rồi tạo lượt mới.
+- **Khách tại quầy** dùng kênh `walk_in`. Tạo booking và nhận phòng trong một transaction.
+- **Gia hạn** gửi giờ ra mới (`endsAt`), không gửi số giờ thêm. Áp dụng cho cả ba loại, kể cả khách đang quá giờ. Chưa tính phụ thu.
+- **Mã đơn của mình** (`bookings.code`): 6 ký tự ngẫu nhiên, không có 0 O 1 I L, duy nhất trong khách sạn. Không phải mã bí mật; mã check-in làm cùng app Khách.
+- **Mã đơn của kênh:** nhập lúc xác nhận, không bắt buộc, chỉ cho kênh có `channels.has_external_code` (G2J và EZ). Trùng thì báo lỗi, kể cả khi đơn cũ đã huỷ. Nhập thiếu thì chưa bổ sung được.
+- `unsettled=true` là booking còn lượt đã hết giờ mà chưa nhận hoặc chưa trả phòng.
+- Không có tìm theo biệt danh ở server, vì địa chỉ URL bị ghi vào log.
+- Thứ tự khoá: `bookings` → `booking_rooms` → `room_types` (theo id) → tồn phòng.
+
+**Chưa có:** sửa booking đã chốt, mã check-in; outbox và thông báo lễ tân. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm [Đề xuất]
 1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.

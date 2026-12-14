@@ -1,0 +1,398 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/api_client.dart';
+import '../data/hotel_settings_api.dart';
+import '../data/front_desk_store.dart';
+import 'booking_detail.dart' show confirmAction;
+import 'desk_action.dart';
+
+/// Quy tắc nhận khách đặt trên app và số nhận tin dự phòng.
+/// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
+/// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
+class HotelSettingsScreen extends StatefulWidget {
+  const HotelSettingsScreen({
+    super.key,
+    required this.api,
+    required this.canManage,
+  });
+
+  final HotelSettingsApi api;
+  final bool canManage;
+
+  @override
+  State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
+}
+
+class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
+  BookingRules? _rules;
+  AlertContactList? _contacts;
+  String? _error;
+  String? _contactsError;
+  bool _busy = false;
+
+  final _maxHours = TextEditingController();
+  final _bookableDays = TextEditingController();
+  final _lastStart = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _maxHours.dispose();
+    _bookableDays.dispose();
+    _lastStart.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      _showRules(await widget.api.bookingRules());
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+    if (widget.canManage) await _loadContacts();
+  }
+
+  Future<void> _loadContacts() async {
+    try {
+      final list = await widget.api.alertContacts();
+      if (mounted) {
+        setState(() {
+          _contacts = list;
+          _contactsError = null;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _contactsError = e.message);
+    }
+  }
+
+  void _showRules(BookingRules rules) {
+    if (!mounted) return;
+    setState(() {
+      _rules = rules;
+      _maxHours.text = '${rules.maxHours}';
+      _bookableDays.text = '${rules.bookableDays}';
+      _lastStart.text = '${rules.dayLastStartHour}';
+    });
+  }
+
+  /// Chạy thao tác, báo lỗi bằng hộp thoại như các thao tác quầy.
+  Future<bool> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      return await runDeskAction(context, () async {
+        try {
+          await action();
+        } on ApiException catch (e) {
+          throw FrontDeskException(e.message);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveRules() async {
+    final maxHours = int.tryParse(_maxHours.text.trim());
+    final days = int.tryParse(_bookableDays.text.trim());
+    final last = int.tryParse(_lastStart.text.trim());
+    final l = bookingRuleLimits;
+    String? problem;
+    if (maxHours == null ||
+        maxHours < l.maxHours.min ||
+        maxHours > l.maxHours.max) {
+      problem = 'Số giờ tối đa từ ${l.maxHours.min} đến ${l.maxHours.max}';
+    } else if (days == null ||
+        days < l.bookableDays.min ||
+        days > l.bookableDays.max) {
+      problem =
+          'Số ngày đặt trước từ ${l.bookableDays.min} đến ${l.bookableDays.max}';
+    } else if (last == null ||
+        last < l.dayLastStartHour.min ||
+        last > l.dayLastStartHour.max) {
+      problem = 'Giờ vào trễ nhất từ 14 (14:00) đến 35 (11:00 sáng hôm sau)';
+    }
+    if (problem != null) {
+      await _run(() async => throw ApiException(problem!));
+      return;
+    }
+    final rules = BookingRules(
+      maxHours: maxHours!,
+      bookableDays: days!,
+      dayLastStartHour: last!,
+    );
+    final ok = await _run(
+      () async => _showRules(await widget.api.updateBookingRules(rules)),
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã lưu quy tắc')));
+    }
+  }
+
+  Future<void> _addContact() async {
+    final input = await showDialog<({String label, String phone})>(
+      context: context,
+      builder: (context) => const _AddContactDialog(),
+    );
+    if (input == null || !mounted) return;
+    final ok = await _run(
+      () => widget.api.addAlertContact(label: input.label, phone: input.phone),
+    );
+    if (ok) await _loadContacts();
+  }
+
+  Future<void> _removeContact(AlertContact contact) async {
+    final ok = await confirmAction(
+      context,
+      title: 'Xoá số nhận tin?',
+      body: '${contact.label} (…${contact.last3}) sẽ không nhận tin báo đơn nữa.',
+      action: 'Xoá',
+    );
+    if (!ok || !mounted) return;
+    if (await _run(() => widget.api.removeAlertContact(contact.id))) {
+      await _loadContacts();
+    }
+  }
+
+  /// Hiện giờ dạng 03:00 (hôm sau) cho dễ hiểu.
+  static String describeHour(int hour) {
+    final h = (hour % 24).toString().padLeft(2, '0');
+    return hour >= 24 ? '$h:00 sáng hôm sau' : '$h:00';
+  }
+
+  Widget _number(
+    String key,
+    TextEditingController controller,
+    String label,
+    String help,
+  ) => TextField(
+    key: ValueKey(key),
+    controller: controller,
+    enabled: widget.canManage && !_busy,
+    keyboardType: TextInputType.number,
+    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    decoration: InputDecoration(labelText: label, helperText: help),
+    onChanged: (_) => setState(() {}),
+  );
+
+  Widget _rulesSection(BookingRules rules) {
+    final last = int.tryParse(_lastStart.text.trim());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Text(
+          'Quy tắc nhận khách đặt trên app',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const Text('Đặt tại quầy không bị các giới hạn này.'),
+        _number('maxHours', _maxHours, 'Theo giờ: tối đa (giờ)', '1 đến 24'),
+        _number(
+          'bookableDays',
+          _bookableDays,
+          'Đặt trước được (ngày, tính cả hôm nay)',
+          '1 đến 30',
+        ),
+        _number(
+          'dayLastStartHour',
+          _lastStart,
+          'Theo ngày: giờ vào trễ nhất',
+          last != null && last >= 14 && last <= 35
+              ? '${describeHour(last)} (14 đến 35, 27 là 03:00 hôm sau)'
+              : '14 đến 35, 27 là 03:00 hôm sau',
+        ),
+        if (widget.canManage)
+          FilledButton(
+            key: const ValueKey('saveRules'),
+            onPressed: _busy ? null : _saveRules,
+            child: const Text('Lưu quy tắc'),
+          )
+        else
+          const Text('Chỉ chủ hoặc quản lý sửa được.'),
+      ],
+    );
+  }
+
+  Widget _contactsSection() {
+    final list = _contacts;
+    final error = _contactsError;
+    final title = Text(
+      'Số nhận tin khi đơn chưa ai nhận',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (list == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: TextButton(
+                onPressed: _loadContacts,
+                child: const Text('Thử lại'),
+              ),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final full = list.contacts.length >= list.maxContacts;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        Text('Tối đa ${list.maxContacts} số. Chỉ hiện 3 số cuối.'),
+        for (final c in list.contacts)
+          ListTile(
+            key: ValueKey('contact-${c.id}'),
+            leading: const Icon(Icons.sms),
+            title: Text(c.label),
+            subtitle: Text('…${c.last3}'),
+            trailing: IconButton(
+              tooltip: 'Xoá',
+              onPressed: _busy ? null : () => _removeContact(c),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ),
+        if (list.contacts.isEmpty)
+          const ListTile(title: Text('Chưa có số nào.')),
+        if (!list.encryptionAvailable)
+          const ListTile(
+            leading: Icon(Icons.lock_outline),
+            title: Text('Máy chủ chưa sẵn sàng lưu số, chưa thêm được.'),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('addContact'),
+            onPressed: _busy || full || !list.encryptionAvailable
+                ? null
+                : _addContact,
+            icon: const Icon(Icons.add),
+            label: Text(full ? 'Đã đủ số' : 'Thêm số'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rules = _rules;
+    final Widget body;
+    if (rules == null) {
+      body = Center(
+        child: _error == null
+            ? const CircularProgressIndicator()
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  Text(_error!, textAlign: TextAlign.center),
+                  FilledButton(onPressed: _load, child: const Text('Thử lại')),
+                ],
+              ),
+      );
+    } else {
+      body = ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _rulesSection(rules),
+          if (widget.canManage) ...[
+            const Divider(height: 32),
+            _contactsSection(),
+          ],
+        ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cài đặt khách sạn')),
+      body: Column(
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddContactDialog extends StatefulWidget {
+  const _AddContactDialog();
+
+  @override
+  State<_AddContactDialog> createState() => _AddContactDialogState();
+}
+
+class _AddContactDialogState extends State<_AddContactDialog> {
+  final _label = TextEditingController();
+  final _phone = TextEditingController();
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  bool get _ready =>
+      _label.text.trim().isNotEmpty && _phone.text.trim().isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Thêm số nhận tin'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('contactLabel'),
+          controller: _label,
+          maxLength: 50,
+          decoration: const InputDecoration(
+            labelText: 'Tên gợi nhớ (vd: Quầy, Quản lý)',
+            helperText: 'Không ghi số điện thoại vào đây',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        TextField(
+          key: const ValueKey('contactPhone'),
+          controller: _phone,
+          keyboardType: TextInputType.phone,
+          autofillHints: const [],
+          decoration: const InputDecoration(labelText: 'Số di động'),
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('contactSubmit'),
+        onPressed: _ready
+            ? () => Navigator.pop(context, (
+                label: _label.text.trim(),
+                phone: _phone.text.trim(),
+              ))
+            : null,
+        child: const Text('Thêm'),
+      ),
+    ],
+  );
+}

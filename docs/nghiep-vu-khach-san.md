@@ -37,6 +37,16 @@ Nguồn: Zalo, G2J, EZ Agoda, EZ Booking, EZ Trip, EZ Tiket, Facebook, Other, KY
 3. Booking quá hạn chưa chốt vào danh sách "BOOKING CHƯA CHỐT", tự kiểm tra lúc 06h, 12h, 18h, 24h.
 4. Có tiền chuyển khoản thì vào hàng chờ duyệt. Có người lưu trú thì vào hàng chờ khai lưu trú. Đủ điều kiện thì vào hàng chờ xuất hoá đơn.
 
+### Luồng booking từ kênh về (chủ khách sạn mô tả, 14/12/2026)
+Hiện lễ tân nhập tay booking từ mọi kênh vì chưa kéo tự động được, nên hay sai và sót. Luồng mong muốn:
+1. Booking từ kênh tự về, hiện thành **bảng kê booking mới**.
+2. Người có quyền **duyệt tay**, có nút duyệt nhanh tất cả.
+3. Booking đã duyệt chuyển sang **chờ khách nhận phòng**.
+4. Bấm **check-in** thì booking mới tính là thành công; lúc đó tiền mới vào đối soát, người ở vào khai lưu trú, khoản thu vào xuất hoá đơn.
+
+Các kênh báo booking qua **email và app đối tác**; chưa biết kênh nào dùng cách nào (mục 10, câu 9). Bốn kênh `EZ` đều đi qua EZCloud, nên thực chất chỉ có hai đầu mối cần nối: EZCloud và G2J.
+[Đề xuất] Làm kênh email trước: khách sạn chuyển tiếp email xác nhận về hộp thư của hệ thống, hệ thống tách thành booking chờ duyệt. Kênh chỉ có app thì lễ tân vẫn nhập tay cho đến khi có cách khác.
+
 **Trạng thái đang bị dùng chồng nghĩa [Có]:** booking G2J khách huỷ nhưng không được hoàn tiền vẫn ghi `Checked in` kèm cờ riêng, vì khách sạn vẫn có doanh thu.
 **[Đề xuất]** Tách ba trục độc lập:
 - Lưu trú: `pending → confirmed → checked_in → checked_out`, hoặc `cancelled`, `no_show`.
@@ -90,6 +100,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 **Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` ghi khách sạn chỉ thấy mã đơn, mã check-in và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
 [Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
+**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. Chưa chốt nút tắt có áp dụng cho đơn đặt qua app Khách không (app đang hứa với khách là ẩn danh).
 
 ## 6. Nhân sự và việc khác [Có]
 - Chấm công theo ngày trong tháng, có lưu bảng công cũ.
@@ -125,7 +136,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`) khi bán, và ràng buộc loại trừ theo **phòng + khoảng giờ** (`btree_gist`, đã bật) khi gán phòng.
 
 **Đã làm (12/12/2026):** `hotels`, `room_types`, `rooms`, `channels`, `bookings`, `booking_rooms` và lớp chống trùng theo phòng. Xem `backend/db/migrations/`.
-- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn đang để 0, chờ chốt.
+- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn do từng khách sạn tự cấu hình (`hotels.cleaning_minutes`, mặc định 0; chốt 14/12/2026). Chưa có API để khách sạn tự sửa.
 - Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
 - Biệt danh không được chứa số điện thoại, database từ chối.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
@@ -138,7 +149,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Code đổi trạng thái lượt ở phải khoá dòng `bookings` trước, rồi mới sửa `booking_rooms`, để tránh deadlock.
 - Khách được nâng hạng thì tính vào hạng của phòng thật.
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
-- Cột `blocked` dành cho phòng bảo trì và phòng chừa khách đêm, chưa dùng vì chờ chốt câu 4.
+- Cột `blocked` dành cho phòng bảo trì, chưa dùng. Không chừa phòng cho khách đêm (câu 4, chốt 14/12/2026): booking đêm nhập như mọi booking khác.
 
 **Outbox:** mỗi lần booking được tạo hoặc đổi trạng thái, trigger ghi một dòng vào `outbox_events` trong cùng transaction. Đơn được bấm nhận cũng vậy (`booking.acknowledged`). Code **không tự ghi** bảng này.
 - Sự kiện chỉ chứa ID, không có biệt danh. Gửi xong thì xoá dòng.
@@ -212,23 +223,29 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 
 **Chưa có:** sửa booking đã chốt; FCM, SMS/Zalo khi đơn chưa được nhận sau 60 giây (mới có giờ hẹn trong `booking_acks`, chưa có worker gửi). Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
-## 9. Thứ tự làm [Đề xuất]
-1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên.
+## 9. Thứ tự làm (chủ dự án chốt 14/12/2026: quản trị khách sạn trước, app Khách sau)
+Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng cho tồn phòng, lưu trú, hoá đơn, đối soát) là thứ dùng được ngay và bán được, còn nghi ngờ lợi ích của app đặt phòng riêng (hoa hồng G2J chỉ khoảng 10–15 triệu/tháng).
+
+1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên. **Đã có** (mục 8, mục 11); còn thiếu sửa booking đã chốt.
 2. Thanh toán và duyệt chuyển khoản.
 3. Khai lưu trú và hoá đơn.
 4. Đối soát kênh, chi phí, báo cáo.
-5. Đặt phòng trực tiếp và lễ tân AI.
-6. Kết nối OTA.
+5. Kéo booking từ kênh về qua email (mục 2), rồi mới tới kết nối trực tiếp với EZCloud, G2J.
+6. App Khách và đặt phòng trực tiếp: giữ ở mức đã làm (mục 8), làm tiếp sau các bước trên. Lễ tân AI để sau cùng.
+
+Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 ## 10. Cần chủ dự án trả lời
 1. EZCloud: 8% và 800.000đ là phí gì, tính theo kỳ nào?
-2. Cần bao nhiêu phút dọn giữa hai khách cùng phòng? (72/935 lượt liền nhau cách dưới 15 phút)
-3. Bảng giá chuẩn theo hạng, số giờ, cuối tuần, lễ và phụ thu quá giờ?
-4. Bán giờ có được lấn vào phòng đang chừa cho đêm không? Chừa mấy phòng?
+2. ~~Cần bao nhiêu phút dọn giữa hai khách cùng phòng?~~ Chốt 14/12/2026: khách sạn tự cấu hình.
+3. ~~Bảng giá chuẩn theo hạng, số giờ, cuối tuần, lễ và phụ thu quá giờ?~~ Chốt 14/12/2026: khách sạn tự cài đặt, số liệu mẫu cứ giả định. Khung giả định: giá theo hạng phòng, gồm theo giờ (gói giờ đầu + mỗi giờ thêm), qua đêm, theo ngày, phụ thu quá giờ; cuối tuần và lễ là bảng giá riêng đè lên giá thường.
+4. ~~Bán giờ có được lấn vào phòng đang chừa cho đêm không? Chừa mấy phòng?~~ Chốt 14/12/2026: không chừa phòng đêm.
 5. `KYNP` là nguồn gì?
 6. Sheet `CHI` đang nằm ở đâu?
 7. Quy tắc xuất hoá đơn cho khách đặt trực tiếp (kế toán xác nhận)?
 8. ~~Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?~~ Đã chốt 14/12/2026, xem mục 11.
+9. G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không? (đang chờ chủ khách sạn)
+10. Chủ khách sạn nói chỉ mình anh ấy duyệt chuyển khoản, và booking đã chốt bị sửa số tiền thì hiện lại để anh ấy duyệt. Bảng mục 11 đang cho cả quản lý và kế toán duyệt. Giữ bảng chung hay cho từng khách sạn tự chỉnh?
 
 ## 11. Phân quyền nhân viên (chủ dự án chốt 14/12/2026)
 

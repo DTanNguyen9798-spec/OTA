@@ -19,7 +19,8 @@ export interface OutboxEvent {
     | 'booking.held'
     | 'booking.confirmed'
     | 'booking.cancelled'
-    | 'booking.expired';
+    | 'booking.expired'
+    | 'booking.acknowledged';
   hotelId: string;
   bookingId: string;
   createdAt: Date;

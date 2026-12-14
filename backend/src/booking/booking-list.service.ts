@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
+import type { AckStaff } from './booking-ack.service.js';
 import type { BookingList } from './booking.schemas.js';
 import {
   BookingService,
@@ -28,7 +29,15 @@ export interface StayView {
   checkedOutAt: Date | null;
 }
 
-interface BookingRow {
+export interface AckView {
+  /** `closed`: đơn bị huỷ khi chưa ai nhận. */
+  status: 'waiting' | 'acknowledged' | 'closed';
+  waitingSince: Date;
+  acknowledgedAt: Date | null;
+  acknowledgedBy: AckStaff | null;
+}
+
+interface BookingInfo {
   bookingId: string;
   code: string;
   channelCode: string;
@@ -39,7 +48,17 @@ interface BookingRow {
   holdExpiresAt: Date | null;
   createdAt: Date;
 }
-export interface BookingView extends BookingRow {
+/** Đơn không có dòng chờ nhận thì `ackStatus` và các cột ack khác đều null. */
+interface BookingRow extends BookingInfo {
+  ackStatus: AckView['status'] | null;
+  ackWaitingSince: Date;
+  ackAt: Date | null;
+  ackStaffId: string | null;
+  ackStaffName: string;
+}
+export interface BookingView extends BookingInfo {
+  /** null: đơn không cần bấm nhận (nhân viên tự nhập), hoặc chưa xác nhận. */
+  ack: AckView | null;
   stays: StayView[];
 }
 
@@ -77,7 +96,13 @@ interface RoomRow extends RoomInfo, RoomStay {
 const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channelCode",
   c.name AS "channelName", b.external_code AS "externalCode",
   b.guest_nickname AS "guestNickname", b.status,
-  b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt"`;
+  b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
+  k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
+  k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;
+const BOOKING_TABLES = `bookings b
+  JOIN channels c ON c.code = b.channel_code
+  LEFT JOIN booking_acks k ON k.booking_id = b.id
+  LEFT JOIN staff ks ON ks.id = k.acknowledged_by`;
 
 /** Danh sách cho quầy. Có biệt danh, không có tên, điện thoại hay giấy tờ khách. */
 @Injectable()
@@ -149,6 +174,7 @@ export class BookingListService {
 
   /**
    * Booking có lượt ở chạm khoảng [from, to), theo giờ vào sớm nhất.
+   * `awaitingAck`: đơn đang chờ lễ tân bấm nhận.
    * `unsettled`: booking còn lượt đã hết giờ mà chưa chốt (chưa nhận hoặc chưa trả phòng).
    */
   async bookings(hotelId: string, filter: BookingList): Promise<BookingView[]> {
@@ -157,8 +183,7 @@ export class BookingListService {
     const rows = await this.db.query<BookingRow>(
       // Khách quá giờ vẫn đang ở, nên vẫn thuộc khoảng giờ hiện tại.
       `SELECT ${BOOKING_COLUMNS}
-       FROM bookings b
-       JOIN channels c ON c.code = b.channel_code
+       FROM ${BOOKING_TABLES}
        CROSS JOIN LATERAL (
          SELECT min(br.starts_at) AS first_start FROM booking_rooms br WHERE br.booking_id = b.id
        ) f
@@ -177,6 +202,7 @@ export class BookingListService {
          AND ($6::uuid IS NULL OR (f.first_start, b.id) > (
            SELECT min(br.starts_at), $6::uuid FROM booking_rooms br
            WHERE br.booking_id = $6 AND br.hotel_id = $1))
+         AND (NOT $8::boolean OR k.status = 'waiting')
        ORDER BY f.first_start, b.id
        LIMIT $7`,
       [
@@ -187,6 +213,7 @@ export class BookingListService {
         filter.unsettled,
         filter.after ?? null,
         filter.limit,
+        filter.awaitingAck,
       ],
     );
     return this.withStays(rows);
@@ -196,7 +223,7 @@ export class BookingListService {
     await this.bookingService.releaseExpiredHolds(hotelId);
     const rows = await this.db.query<BookingRow>(
       `SELECT ${BOOKING_COLUMNS}
-       FROM bookings b JOIN channels c ON c.code = b.channel_code
+       FROM ${BOOKING_TABLES}
        WHERE b.id = $1 AND b.hotel_id = $2`,
       [bookingId, hotelId],
     );
@@ -223,14 +250,33 @@ export class BookingListService {
       [bookings.map((b) => b.bookingId)],
     );
     const views = new Map(
-      bookings.map((b): [string, BookingView] => [
-        b.bookingId,
-        { ...b, stays: [] },
-      ]),
+      bookings.map((b): [string, BookingView] => [b.bookingId, toView(b)]),
     );
     for (const { bookingId, ...stay } of stays) {
       views.get(bookingId)?.stays.push(stay);
     }
     return [...views.values()];
   }
+}
+
+function toView({
+  ackStatus,
+  ackWaitingSince,
+  ackAt,
+  ackStaffId,
+  ackStaffName,
+  ...booking
+}: BookingRow): BookingView {
+  return {
+    ...booking,
+    ack: ackStatus && {
+      status: ackStatus,
+      waitingSince: ackWaitingSince,
+      acknowledgedAt: ackAt,
+      acknowledgedBy: ackStaffId
+        ? { id: ackStaffId, displayName: ackStaffName }
+        : null,
+    },
+    stays: [],
+  };
 }

@@ -13,6 +13,7 @@ import { Can } from '@nestjs/authorization';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import { idSchema } from '../staff/staff.schemas.js';
 import type { StaffUser } from '../staff/staff.types.js';
+import { BookingAckService } from './booking-ack.service.js';
 import { BookingListService } from './booking-list.service.js';
 import {
   type AssignRoom,
@@ -47,6 +48,7 @@ const actorOf = (user: StaffUser): BookingActor => ({
 export class BookingController {
   constructor(
     private readonly bookings: BookingService,
+    private readonly acks: BookingAckService,
     private readonly frontDesk: FrontDeskService,
     private readonly lists: BookingListService,
   ) {}
@@ -107,6 +109,16 @@ export class BookingController {
     @Body({ schema: confirmSchema }) body: Confirm,
   ) {
     return this.bookings.confirm(actorOf(user), id, body.externalCode);
+  }
+
+  /** "Nhận đơn": báo cho cả quầy là đã có người thấy đơn. Không có body. */
+  @Post(':id/acknowledge')
+  @HttpCode(200)
+  acknowledge(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.acks.acknowledge(actorOf(user), id);
   }
 
   @Post(':id/cancel')

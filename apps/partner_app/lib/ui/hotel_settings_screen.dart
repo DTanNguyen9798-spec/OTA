@@ -7,7 +7,7 @@ import '../data/front_desk_store.dart';
 import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
-/// Quy tắc nhận khách đặt trên app và số nhận tin dự phòng.
+/// Quy tắc nhận khách đặt trên app, phút dọn phòng và số nhận tin dự phòng.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
 class HotelSettingsScreen extends StatefulWidget {
@@ -29,11 +29,14 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   AlertContactList? _contacts;
   String? _error;
   String? _contactsError;
+  int? _cleaning;
+  String? _cleaningError;
   bool _busy = false;
 
   final _maxHours = TextEditingController();
   final _bookableDays = TextEditingController();
   final _lastStart = TextEditingController();
+  final _cleaningMinutes = TextEditingController();
 
   @override
   void initState() {
@@ -46,6 +49,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     _maxHours.dispose();
     _bookableDays.dispose();
     _lastStart.dispose();
+    _cleaningMinutes.dispose();
     super.dispose();
   }
 
@@ -63,7 +67,29 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       if (mounted) setState(() => _error = _badData);
     }
     // Màn đã đóng trong lúc chờ thì thôi, không gọi tiếp máy chủ.
+    if (mounted) await _loadCleaning();
     if (widget.canManage && mounted) await _loadContacts();
+  }
+
+  Future<void> _loadCleaning() async {
+    try {
+      _showCleaning(await widget.api.cleaningMinutes());
+      if (mounted) setState(() => _cleaningError = null);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _cleaningError = e.message);
+    } on TypeError {
+      if (mounted) setState(() => _cleaningError = _badData);
+    } on FormatException {
+      if (mounted) setState(() => _cleaningError = _badData);
+    }
+  }
+
+  void _showCleaning(int minutes) {
+    if (!mounted) return;
+    setState(() {
+      _cleaning = minutes;
+      _cleaningMinutes.text = '$minutes';
+    });
   }
 
   Future<void> _loadContacts() async {
@@ -161,6 +187,23 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     }
   }
 
+  Future<void> _saveCleaning() async {
+    final minutes = int.tryParse(_cleaningMinutes.text.trim());
+    const l = cleaningMinuteLimits;
+    if (minutes == null || minutes < l.min || minutes > l.max) {
+      await _fail('Phút dọn phòng từ ${l.min} đến ${l.max}');
+      return;
+    }
+    final ok = await _run(
+      () async =>
+          _showCleaning(await widget.api.updateCleaningMinutes(minutes)),
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã lưu phút dọn phòng')));
+    }
+  }
+
   Future<void> _addContact() async {
     final input = await showDialog<({String label, String phone})>(
       context: context,
@@ -241,6 +284,60 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             key: const ValueKey('saveRules'),
             onPressed: _busy ? null : _saveRules,
             child: const Text('Lưu quy tắc'),
+          )
+        else
+          const Text('Chỉ chủ hoặc quản lý sửa được.'),
+      ],
+    );
+  }
+
+  Widget _cleaningSection() {
+    final title = Text(
+      'Dọn phòng giữa hai khách',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (_cleaning == null) {
+      final error = _cleaningError;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: TextButton(
+                onPressed: _loadCleaning,
+                child: const Text('Thử lại'),
+              ),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        title,
+        const Text(
+          'Phòng được tính là bận thêm chừng này phút sau giờ ra của mỗi khách. '
+          'Chỉ áp dụng cho đơn thêm sau khi lưu; đơn đã có giữ số phút cũ.',
+        ),
+        _number(
+          'cleaningMinutes',
+          _cleaningMinutes,
+          'Phút dọn phòng',
+          '${cleaningMinuteLimits.min} đến ${cleaningMinuteLimits.max}',
+        ),
+        if (widget.canManage)
+          FilledButton(
+            key: const ValueKey('saveCleaning'),
+            onPressed: _busy ? null : _saveCleaning,
+            child: const Text('Lưu phút dọn phòng'),
           )
         else
           const Text('Chỉ chủ hoặc quản lý sửa được.'),
@@ -338,6 +435,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _rulesSection(rules),
+          const Divider(height: 32),
+          _cleaningSection(),
           if (widget.canManage) ...[
             const Divider(height: 32),
             _contactsSection(),

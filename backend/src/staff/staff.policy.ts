@@ -51,6 +51,16 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /** Xem phút dọn phòng giữa hai khách. */
+  viewCleaning(user: StaffUser | null) {
+    return user !== null;
+  }
+
+  /** Sửa phút dọn phòng. Không có trong bảng chốt, theo mẫu quy tắc nhận khách. Nơi gọi phải ghi nhật ký. */
+  manageCleaning(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /**
    * Danh sách khu vực (chung cả hệ thống) và khu vực của khách sạn mình. Chưa có vai trò
    * quản trị hệ thống nên tạm dùng quyền cao nhất là chủ. Nơi gọi phải ghi nhật ký.

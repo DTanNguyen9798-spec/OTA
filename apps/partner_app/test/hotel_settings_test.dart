@@ -19,6 +19,8 @@ class FakeSettingsApi implements HotelSettingsApi {
   List<AlertContact> contacts = [
     const AlertContact(id: 'c1', label: 'Quầy', last3: '567'),
   ];
+  int cleaning = 15;
+  Object? failCleaning;
   int maxContacts = 2;
   bool encryptionAvailable = true;
   Object? failContacts;
@@ -42,6 +44,19 @@ class FakeSettingsApi implements HotelSettingsApi {
     calls.add('update');
     if (failUpdate != null) throw failUpdate!;
     return rules = next;
+  }
+
+  @override
+  Future<int> cleaningMinutes() async {
+    calls.add('cleaning');
+    if (failCleaning != null) throw failCleaning!;
+    return cleaning;
+  }
+
+  @override
+  Future<int> updateCleaningMinutes(int minutes) async {
+    calls.add('updateCleaning');
+    return cleaning = minutes;
   }
 
   @override
@@ -135,6 +150,7 @@ void main() {
       client: MockClient((request) async {
         seen.add('${request.method} ${request.url.path}');
         final body = switch (request.url.path) {
+          '/hotel/cleaning' => {'cleaningMinutes': 20},
           '/hotel/booking-rules' => {
             'maxHours': 6,
             'bookableDays': 2,
@@ -161,6 +177,8 @@ void main() {
     await api.updateBookingRules(
       const BookingRules(maxHours: 6, bookableDays: 2, dayLastStartHour: 26),
     );
+    expect(await api.cleaningMinutes(), 20);
+    expect(await api.updateCleaningMinutes(20), 20);
     final list = await api.alertContacts();
     expect(list.contacts.single.last3, '123');
     await api.addAlertContact(label: 'Quản lý', phone: '0901234567');
@@ -168,6 +186,8 @@ void main() {
     expect(seen, [
       'GET /hotel/booking-rules',
       'PATCH /hotel/booking-rules',
+      'GET /hotel/cleaning',
+      'PATCH /hotel/cleaning',
       'GET /alert-contacts',
       'POST /alert-contacts',
       'DELETE /alert-contacts/x',
@@ -177,8 +197,12 @@ void main() {
   testWidgets('lễ tân chỉ xem quy tắc, không thấy số nhận tin', (tester) async {
     final api = await open(tester, canManage: false);
     expect(find.text('8'), findsOneWidget);
-    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsOneWidget);
+    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsNWidgets(2));
     expect(key('saveRules'), findsNothing);
+    expect(key('saveCleaning'), findsNothing);
+    expect(find.text('15'), findsOneWidget);
+    final field = tester.widget<TextField>(key('cleaningMinutes'));
+    expect(field.enabled, isFalse);
     expect(find.text('Số nhận tin khi đơn chưa ai nhận'), findsNothing);
     expect(api.calls, isNot(contains('contacts')));
   });
@@ -191,6 +215,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.rules.maxHours, 6);
     expect(find.text('Đã lưu quy tắc'), findsOneWidget);
+  });
+
+  testWidgets('quản lý sửa phút dọn phòng', (tester) async {
+    final api = await open(tester, canManage: true);
+    expect(find.textContaining('đơn đã có giữ số phút cũ'), findsOneWidget);
+    await tester.enterText(key('cleaningMinutes'), '30');
+    await tester.tap(key('saveCleaning'));
+    await tester.pumpAndSettle();
+    expect(api.cleaning, 30);
+    expect(find.text('Đã lưu phút dọn phòng'), findsOneWidget);
+  });
+
+  testWidgets('phút dọn ngoài khoảng hoặc để trống thì không gửi', (
+    tester,
+  ) async {
+    final api = await open(tester, canManage: true);
+    for (final text in ['1441', '']) {
+      await tester.enterText(key('cleaningMinutes'), text);
+      await tester.tap(key('saveCleaning'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phút dọn phòng từ 0 đến 1440'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+    }
+    expect(api.calls, isNot(contains('updateCleaning')));
+  });
+
+  testWidgets('tải phút dọn lỗi thì báo lỗi, thử lại được, quy tắc vẫn hiện', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()
+      ..failCleaning = const ApiException('Máy chủ đang bận.');
+    await open(tester, canManage: false, fake: fake);
+    expect(find.text('Máy chủ đang bận.'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    fake.failCleaning = null;
+    await tester.tap(find.widgetWithText(TextButton, 'Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ đang bận.'), findsNothing);
+    expect(find.text('15'), findsOneWidget);
   });
 
   testWidgets('quy tắc ngoài khoảng thì không gửi', (tester) async {

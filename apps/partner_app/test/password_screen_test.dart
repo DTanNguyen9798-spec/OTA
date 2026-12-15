@@ -159,11 +159,19 @@ void main() {
   testWidgets('đang gửi thì khoá nút, không gửi hai lần', (tester) async {
     server.gate = Completer<void>();
     await open(tester);
-    await submit(tester, next: 'matkhaumoi');
+    Future<void> type(String key, String text) =>
+        tester.enterText(find.byKey(ValueKey(key)), text);
+    await type('current-password', 'mattamcu');
+    await type('new-password', 'matkhaumoi');
+    await type('repeat-password', 'matkhaumoi');
 
-    expect(button(tester).onPressed, isNull);
+    // Hai lần chạm liền nhau, nút chưa kịp vẽ lại để khoá.
     await tester.tap(find.byKey(const ValueKey('change-password')));
+    await tester.tap(find.byKey(const ValueKey('change-password')));
+    await tester.pump();
+
     expect(server.paths, hasLength(1));
+    expect(button(tester).onPressed, isNull);
 
     server.gate!.complete();
     await tester.pumpAndSettle();

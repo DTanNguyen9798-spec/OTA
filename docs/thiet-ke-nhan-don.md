@@ -220,7 +220,7 @@ Số PR trong bảng là thứ tự của thiết kế; số GitHub ghi trong ng
 | 5 | Cắm nhà cung cấp thật, bật thử ở một khách sạn | PR 4, Q9, Q10 | Opus |
 
 - API đặt phòng của app Khách phải đặt `needs_ack = true`: **đã xong** (GitHub #19, `POST /public/holds`).
-- PR 3 **chưa làm mã hoá lại khi xoay khoá**: thêm khoá mới thì số mới dùng khoá mới, số cũ vẫn giải mã bằng khoá cũ (`needsReencrypt()` đã có). Cần lệnh mã hoá lại các dòng cũ trước khi bỏ khoá cũ khỏi `FIELD_ENCRYPTION_KEYS`.
+- Xoay khoá (**đã làm**): thêm khoá mới với số lớn hơn vào `FIELD_ENCRYPTION_KEYS`, giữ khoá cũ, khởi động lại máy chủ, chạy `npm run alert:rekey` (`--dry-run` để đếm trước) tới khi báo xong, rồi mới bỏ khoá cũ. Lệnh chạy lại được nhiều lần; mỗi dòng ghi bằng một câu UPDATE riêng, chỉ ghi khi bản mã chưa bị đổi, dừng giữa chừng thì dòng chưa tới lượt vẫn đọc bằng khoá cũ. Không in số, bản mã hay khoá; dòng không giải mã được thì in id và trả mã lỗi.
 - FCM là việc riêng, nên xong **trước PR 5**: thiếu FCM thì SMS phải gánh thay và tốn tiền.
 
 ## 8. Câu hỏi cho chủ dự án

@@ -3,6 +3,7 @@ import {
   FieldCrypto,
   FieldCryptoUnavailableError,
   FieldDecryptError,
+  keyVersionOf,
 } from './field-crypto.js';
 
 const newKey = () => randomBytes(32).toString('base64');
@@ -56,6 +57,10 @@ describe('FieldCrypto', () => {
     const fresh = rotated.encrypt(PHONE, CONTEXT);
     expect(fresh.startsWith('v2.')).toBe(true);
     expect(rotated.needsReencrypt(fresh)).toBe(false);
+    expect(rotated.activeKeyVersion).toBe(2);
+    expect(keyVersionOf(old)).toBe(1);
+    expect(keyVersionOf('khong-phai-ban-ma')).toBeNull();
+    expect(new FieldCrypto(undefined).activeKeyVersion).toBeNull();
     // Bỏ khoá cũ thì bản mã cũ không đọc được nữa.
     expect(() => new FieldCrypto(`2:${key2}`).decrypt(old, CONTEXT)).toThrow(
       FieldDecryptError,

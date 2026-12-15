@@ -23,7 +23,8 @@
     "db:migrate": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir db/migrations",
     "db:rollback": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down --migrations-dir db/migrations",
     "db:seed": "node --env-file=.env db/seed.mjs",
-    "staff:owner": "nest build && node --env-file=.env dist/staff/owner.cli.js"
+    "staff:owner": "nest build && node --env-file=.env dist/staff/owner.cli.js",
+    "alert:rekey": "nest build && node --env-file=.env dist/alert/rekey.cli.js"
   },
   "dependencies": {
     "@nestjs/authentication": "^1.0.0",

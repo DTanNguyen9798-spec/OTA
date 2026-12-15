@@ -17,7 +17,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`)
 - Schema: migration SQL ở `backend/db/migrations/`. `npm run db:migrate`, `npm run db:rollback`, `npm run db:seed` (18 phòng mẫu). Không sửa migration đã vào `main`, thêm file mới.
 - Tạo chủ khách sạn hoặc cấp lại mật khẩu cho chủ: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"` (dữ liệu mẫu có mã khách sạn `MAU`). Route mới mặc định bị chặn, khai quyền bằng `@Can(StaffPolicy, ...)`.
-- Xoay khoá mã hoá số nhận tin: thêm khoá mới vào `FIELD_ENCRYPTION_KEYS` (giữ khoá cũ), rồi `npm run alert:rekey` (`--dry-run` để đếm trước); báo xong mới bỏ khoá cũ.
+- Xoay khoá mã hoá số nhận tin: thêm khoá mới **mang số phiên bản lớn hơn** vào `FIELD_ENCRYPTION_KEYS` (giữ khoá cũ), **khởi động lại máy chủ**, rồi `npm run alert:rekey -- --dry-run` để đếm và `npm run alert:rekey` để ghi; báo xong mới bỏ khoá cũ.
 - Test database: `cd backend; npm run test:e2e` (cần Docker đang chạy, tự tạo và xoá database tạm).
 - Test: `cd backend; npm test`. Build: `npm run build`. Lint: `npm run lint`.
 - Mật khẩu dev nằm trong `infra/.env` và `backend/.env` (đã gitignore). Không đọc, không in, không commit.

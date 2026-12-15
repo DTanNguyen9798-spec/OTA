@@ -1,17 +1,21 @@
 import { FieldCrypto } from '../crypto/field-crypto.js';
 import { DatabaseService } from '../database/database.service.js';
-import { hasOldKeyRows, rekeyAlertContacts } from './alert-contact-rekey.js';
+import {
+  hasOldKeyRows,
+  parseRekeyArgs,
+  rekeyAlertContacts,
+} from './alert-contact-rekey.js';
 
-// npm run alert:rekey [--dry-run]
+// npm run alert:rekey -- [--dry-run]   (có `--` để npm chuyển cờ cho lệnh)
 // Xoay khoá: thêm khoá mới (số lớn hơn) vào FIELD_ENCRYPTION_KEYS, giữ khoá cũ, khởi động lại
 // máy chủ, chạy lệnh này tới khi báo xong, rồi mới bỏ khoá cũ. Không in số hay khoá.
-const args = process.argv.slice(2);
-const dryRun = args.includes('--dry-run');
+const parsed = parseRekeyArgs(process.argv.slice(2));
 
-if (args.some((arg) => arg !== '--dry-run')) {
-  console.error('Cach dung: npm run alert:rekey [--dry-run]');
+if ('error' in parsed) {
+  console.error(parsed.error);
   process.exitCode = 1;
 } else {
+  const { dryRun } = parsed;
   const crypto = FieldCrypto.fromEnv();
   if (!crypto.available) {
     console.error(`Khong chay duoc: ${crypto.problem ?? 'thieu khoa'}`);

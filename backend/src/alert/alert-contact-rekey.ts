@@ -117,3 +117,20 @@ export function hasOldKeyRows(result: RekeyResult): boolean {
     (version) => version !== String(result.activeVersion),
   );
 }
+
+export const REKEY_USAGE = 'Cach dung: npm run alert:rekey -- [--dry-run]';
+
+/**
+ * Đọc tham số lệnh. `npm run alert:rekey --dry-run` (thiếu `--`) thì npm nuốt cờ, chỉ để lại
+ * `npm_config_dry_run`: vẫn coi là chạy thử để không lỡ ghi thật. Tham số lạ thì từ chối.
+ */
+export function parseRekeyArgs(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): { dryRun: boolean } | { error: string } {
+  const unknown = argv.filter((arg) => arg !== '--dry-run');
+  if (unknown.length > 0) return { error: REKEY_USAGE };
+  const npmFlag = env.npm_config_dry_run;
+  const viaNpm = npmFlag !== undefined && npmFlag !== '' && npmFlag !== 'false';
+  return { dryRun: argv.includes('--dry-run') || viaNpm };
+}

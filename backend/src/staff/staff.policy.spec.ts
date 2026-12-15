@@ -18,6 +18,9 @@ const TABLE = {
   // Không có trong bảng chốt: tự chọn khi làm quy tắc nhận khách (mục 1).
   viewBookingRules: ['owner', 'manager', 'receptionist', 'accountant'],
   manageBookingRules: ['owner', 'manager'],
+  // Không có trong bảng chốt: theo mẫu quy tắc nhận khách (phút dọn phòng, mục 8).
+  viewCleaning: ['owner', 'manager', 'receptionist', 'accountant'],
+  manageCleaning: ['owner', 'manager'],
   // Gán, gỡ khu vực cho khách sạn mình (phương án B, chốt 15/12/2026).
   assignHotelArea: ['owner'],
 } as const;

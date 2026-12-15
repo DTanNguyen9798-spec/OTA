@@ -19,6 +19,8 @@ class FakeSettingsApi implements HotelSettingsApi {
   List<AlertContact> contacts = [
     const AlertContact(id: 'c1', label: 'Quầy', last3: '567'),
   ];
+  int cleaning = 15;
+  Object? failCleaning;
   int maxContacts = 2;
   bool encryptionAvailable = true;
   Object? failContacts;
@@ -27,6 +29,7 @@ class FakeSettingsApi implements HotelSettingsApi {
   Object? failRules;
   Completer<BookingRules>? rulesGate;
   Completer<void>? addGate;
+  Completer<void>? removeGate;
   final List<String> calls = [];
 
   @override
@@ -41,6 +44,19 @@ class FakeSettingsApi implements HotelSettingsApi {
     calls.add('update');
     if (failUpdate != null) throw failUpdate!;
     return rules = next;
+  }
+
+  @override
+  Future<int> cleaningMinutes() async {
+    calls.add('cleaning');
+    if (failCleaning != null) throw failCleaning!;
+    return cleaning;
+  }
+
+  @override
+  Future<int> updateCleaningMinutes(int minutes) async {
+    calls.add('updateCleaning');
+    return cleaning = minutes;
   }
 
   @override
@@ -82,6 +98,7 @@ class FakeSettingsApi implements HotelSettingsApi {
   @override
   Future<void> removeAlertContact(String id) async {
     calls.add('remove');
+    if (removeGate != null) await removeGate!.future;
     contacts = contacts.where((c) => c.id != id).toList();
   }
 }
@@ -133,6 +150,7 @@ void main() {
       client: MockClient((request) async {
         seen.add('${request.method} ${request.url.path}');
         final body = switch (request.url.path) {
+          '/hotel/cleaning' => {'cleaningMinutes': 20},
           '/hotel/booking-rules' => {
             'maxHours': 6,
             'bookableDays': 2,
@@ -159,6 +177,8 @@ void main() {
     await api.updateBookingRules(
       const BookingRules(maxHours: 6, bookableDays: 2, dayLastStartHour: 26),
     );
+    expect(await api.cleaningMinutes(), 20);
+    expect(await api.updateCleaningMinutes(20), 20);
     final list = await api.alertContacts();
     expect(list.contacts.single.last3, '123');
     await api.addAlertContact(label: 'Quản lý', phone: '0901234567');
@@ -166,6 +186,8 @@ void main() {
     expect(seen, [
       'GET /hotel/booking-rules',
       'PATCH /hotel/booking-rules',
+      'GET /hotel/cleaning',
+      'PATCH /hotel/cleaning',
       'GET /alert-contacts',
       'POST /alert-contacts',
       'DELETE /alert-contacts/x',
@@ -175,8 +197,12 @@ void main() {
   testWidgets('lễ tân chỉ xem quy tắc, không thấy số nhận tin', (tester) async {
     final api = await open(tester, canManage: false);
     expect(find.text('8'), findsOneWidget);
-    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsOneWidget);
+    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsNWidgets(2));
     expect(key('saveRules'), findsNothing);
+    expect(key('saveCleaning'), findsNothing);
+    expect(find.text('15'), findsOneWidget);
+    final field = tester.widget<TextField>(key('cleaningMinutes'));
+    expect(field.enabled, isFalse);
     expect(find.text('Số nhận tin khi đơn chưa ai nhận'), findsNothing);
     expect(api.calls, isNot(contains('contacts')));
   });
@@ -189,6 +215,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.rules.maxHours, 6);
     expect(find.text('Đã lưu quy tắc'), findsOneWidget);
+  });
+
+  testWidgets('quản lý sửa phút dọn phòng', (tester) async {
+    final api = await open(tester, canManage: true);
+    expect(find.textContaining('đơn đã có giữ số phút cũ'), findsOneWidget);
+    await tester.enterText(key('cleaningMinutes'), '30');
+    await tester.tap(key('saveCleaning'));
+    await tester.pumpAndSettle();
+    expect(api.cleaning, 30);
+    expect(find.text('Đã lưu phút dọn phòng'), findsOneWidget);
+  });
+
+  testWidgets('phút dọn ngoài khoảng hoặc để trống thì không gửi', (
+    tester,
+  ) async {
+    final api = await open(tester, canManage: true);
+    for (final text in ['1441', '']) {
+      await tester.enterText(key('cleaningMinutes'), text);
+      await tester.tap(key('saveCleaning'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phút dọn phòng từ 0 đến 1440'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+    }
+    expect(api.calls, isNot(contains('updateCleaning')));
+  });
+
+  testWidgets('tải phút dọn lỗi thì báo lỗi, thử lại được, quy tắc vẫn hiện', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()
+      ..failCleaning = const ApiException('Máy chủ đang bận.');
+    await open(tester, canManage: false, fake: fake);
+    expect(find.text('Máy chủ đang bận.'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    fake.failCleaning = null;
+    await tester.tap(find.widgetWithText(TextButton, 'Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ đang bận.'), findsNothing);
+    expect(find.text('15'), findsOneWidget);
   });
 
   testWidgets('quy tắc ngoài khoảng thì không gửi', (tester) async {
@@ -349,6 +415,37 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
     fake.addGate!.complete();
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'contacts').length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('màn bị gỡ lúc đang tải quy tắc thì không tải số nhận tin', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..rulesGate = Completer<BookingRules>();
+    await tester.pumpWidget(
+      MaterialApp(home: HotelSettingsScreen(api: fake, canManage: true)),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
+    fake.rulesGate!.complete(fake.rules);
+    await tester.pumpAndSettle();
+    expect(fake.calls, isNot(contains('contacts')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('màn bị gỡ lúc đang xoá số thì không tải lại danh sách', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..removeGate = Completer<void>();
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(find.byTooltip('Xoá').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xoá'));
+    await tester.pump();
+    await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
+    fake.removeGate!.complete();
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'contacts').length, 1);
     expect(tester.takeException(), isNull);

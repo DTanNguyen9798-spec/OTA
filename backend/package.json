@@ -24,6 +24,7 @@
     "db:rollback": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down --migrations-dir db/migrations",
     "db:seed": "node --env-file=.env db/seed.mjs",
     "staff:owner": "nest build && node --env-file=.env dist/staff/owner.cli.js",
+    "alert:rekey": "nest build && node --env-file=.env dist/alert/rekey.cli.js",
     "platform:admin": "nest build && node --env-file=.env dist/platform/platform-admin.cli.js"
   },
   "dependencies": {

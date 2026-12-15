@@ -37,6 +37,9 @@ const bookingRuleLimits = (
   dayLastStartHour: (min: 14, max: 35),
 );
 
+/// Khoảng phút dọn phòng hợp lệ, giống `CLEANING_MINUTES_LIMITS` của backend.
+const cleaningMinuteLimits = (min: 0, max: 1440);
+
 /// Số nhận tin dự phòng. Máy chủ chỉ trả 3 số cuối, app không bao giờ có số đầy đủ.
 class AlertContact {
   const AlertContact({
@@ -84,6 +87,10 @@ class AlertContactList {
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
   Future<BookingRules> updateBookingRules(BookingRules rules);
+
+  /// Phút dọn phòng giữa hai khách (backend `hotel/cleaning`).
+  Future<int> cleaningMinutes();
+  Future<int> updateCleaningMinutes(int minutes);
   Future<AlertContactList> alertContacts();
 
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
@@ -107,6 +114,18 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
         await client.patch('hotel/booking-rules', rules.toJson())
             as Map<String, Object?>,
       );
+
+  @override
+  Future<int> cleaningMinutes() async =>
+      (await client.get('hotel/cleaning')
+              as Map<String, Object?>)['cleaningMinutes']
+          as int;
+
+  @override
+  Future<int> updateCleaningMinutes(int minutes) async =>
+      (await client.patch('hotel/cleaning', {'cleaningMinutes': minutes})
+              as Map<String, Object?>)['cleaningMinutes']
+          as int;
 
   @override
   Future<AlertContactList> alertContacts() async => AlertContactList.fromJson(

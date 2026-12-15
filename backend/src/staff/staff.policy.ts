@@ -51,6 +51,16 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /** Xem phút dọn phòng giữa hai khách. */
+  viewCleaning(user: StaffUser | null) {
+    return user !== null;
+  }
+
+  /** Sửa phút dọn phòng. Không có trong bảng chốt, theo mẫu quy tắc nhận khách. Nơi gọi phải ghi nhật ký. */
+  manageCleaning(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /**
    * Xem danh sách khu vực, gán hoặc gỡ khu vực cho khách sạn mình (phương án B, chốt
    * 15/12/2026). Tạo, đổi tên khu vực là việc của quản trị hệ thống (`PlatformPolicy`).

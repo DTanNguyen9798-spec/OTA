@@ -209,8 +209,60 @@ void main() {
 
     await expectLater(offline.get('rooms'), apiError(null));
     await expectLater(slow.get('rooms'), apiError(null));
-    await expectLater(html.get('rooms'), apiError(null));
+    await expectLater(html.get('rooms'), apiError(200, 'không đọc được'));
     await expectLater(proxy.get('rooms'), apiError(502, 'Máy chủ đang lỗi'));
+  });
+
+  test('2xx mà body hỏng là lỗi dữ liệu, không phải lỗi mạng', () async {
+    final bodies = <http.Response>[
+      http.Response('<html>', 200),
+      http.Response('{"rooms": [', 200),
+      http.Response.bytes([0xff, 0xfe, 0x7b], 201),
+    ];
+    for (final body in bodies) {
+      var kicked = 0;
+      final (client, _) = clientWith((_) => body);
+      client.token = 'T';
+      client.onUnauthorized = () => kicked++;
+      client.onPasswordChangeRequired = () => kicked++;
+
+      await expectLater(
+        client.get('rooms'),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'statusCode', body.statusCode)
+              .having((e) => e.isNetwork, 'isNetwork', false)
+              .having((e) => e.isInvalidResponse, 'isInvalidResponse', true)
+              .having((e) => e.outcomeUnknown, 'outcomeUnknown', true),
+        ),
+      );
+      expect(client.token, 'T');
+      expect(kicked, 0);
+    }
+  });
+
+  test('lỗi mạng vẫn là lỗi mạng', () async {
+    final (offline, _) = clientWith((_) => throw http.ClientException('x'));
+
+    await expectLater(
+      offline.get('rooms'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.isNetwork, 'isNetwork', true)
+            .having((e) => e.isInvalidResponse, 'isInvalidResponse', false)
+            .having((e) => e.message, 'message', contains('Kiểm tra mạng')),
+      ),
+    );
+  });
+
+  test('401 kèm body hỏng vẫn đá phiên như cũ', () async {
+    var kicked = 0;
+    final (client, _) = clientWith((_) => http.Response('<html>', 401));
+    client.token = 'T';
+    client.onUnauthorized = () => kicked++;
+
+    await expectLater(client.get('rooms'), apiError(401));
+    expect(kicked, 1);
   });
 
   test('401 chỉ đá phiên khi token bị từ chối còn đang dùng', () async {

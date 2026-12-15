@@ -15,6 +15,16 @@ class ApiException implements Exception {
 
   bool get isNetwork => statusCode == null;
 
+  /// Máy chủ trả 2xx nhưng body không phải JSON đọc được (thường là sai địa
+  /// chỉ, proxy trả trang HTML). Không phải lỗi mạng, nhưng cũng không biết
+  /// thao tác đã tới backend thật hay chưa.
+  bool get isInvalidResponse => errorCode == invalidResponseCode;
+
+  /// Không biết thao tác đã được ghi hay chưa: nên tải lại trước khi bấm lại.
+  bool get outcomeUnknown => isNetwork || isInvalidResponse;
+
+  static const invalidResponseCode = 'invalid_response';
+
   @override
   String toString() => 'ApiException($statusCode)';
 }
@@ -67,18 +77,28 @@ class ApiClient {
       request.body = jsonEncode(body);
     }
 
-    final int status;
-    final Object? data;
+    final http.Response response;
     try {
-      final response = await _http
+      response = await _http
           .send(request)
           .then(http.Response.fromStream)
           .timeout(timeout);
-      status = response.statusCode;
-      data = _decode(response);
     } on Exception {
       throw const ApiException(
         'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+      );
+    }
+    final status = response.statusCode;
+    final Object? data;
+    try {
+      data = _decode(response);
+    } on FormatException {
+      // Đã tới được máy chủ: không phải lỗi mạng, không gọi onUnauthorized.
+      throw ApiException(
+        'Máy chủ trả dữ liệu không đọc được. Kiểm tra địa chỉ máy chủ '
+        'hoặc thử lại sau.',
+        statusCode: status,
+        errorCode: ApiException.invalidResponseCode,
       );
     }
     if (status >= 200 && status < 300) return data;

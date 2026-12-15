@@ -280,7 +280,7 @@ class FrontDeskStore extends ChangeNotifier {
       await work();
     } on ApiException catch (error) {
       throw FrontDeskException(
-        error.isNetwork
+        error.outcomeUnknown
             ? '${error.message}\nChưa rõ thao tác đã được ghi hay chưa, '
                   'hãy xem lại danh sách trước khi bấm lại.'
             : error.message,

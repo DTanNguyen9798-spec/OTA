@@ -52,10 +52,11 @@ export class StaffPolicy {
   }
 
   /**
-   * Danh sách khu vực (chung cả hệ thống) và khu vực của khách sạn mình. Chưa có vai trò
-   * quản trị hệ thống nên tạm dùng quyền cao nhất là chủ. Nơi gọi phải ghi nhật ký.
+   * Xem danh sách khu vực, gán hoặc gỡ khu vực cho khách sạn mình (phương án B, chốt
+   * 15/12/2026). Tạo, đổi tên khu vực là việc của quản trị hệ thống (`PlatformPolicy`).
+   * Nơi gọi phải ghi nhật ký.
    */
-  manageAreas(user: StaffUser | null) {
+  assignHotelArea(user: StaffUser | null) {
     return has(user, 'owner');
   }
 

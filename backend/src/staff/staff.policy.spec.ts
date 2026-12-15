@@ -18,8 +18,8 @@ const TABLE = {
   // Không có trong bảng chốt: tự chọn khi làm quy tắc nhận khách (mục 1).
   viewBookingRules: ['owner', 'manager', 'receptionist', 'accountant'],
   manageBookingRules: ['owner', 'manager'],
-  // Chưa có vai trò quản trị hệ thống: tạm chỉ chủ (quản trị khu vực, chốt 15/12/2026).
-  manageAreas: ['owner'],
+  // Gán, gỡ khu vực cho khách sạn mình (phương án B, chốt 15/12/2026).
+  assignHotelArea: ['owner'],
 } as const;
 
 describe('StaffPolicy', () => {

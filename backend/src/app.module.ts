@@ -12,6 +12,7 @@ import { GuestModule } from './booking/guest.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HotelModule } from './hotel/hotel.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
+import { PlatformModule } from './platform/platform.module.js';
 import { StaffModule } from './staff/staff.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -32,6 +33,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthorizationModule.forRoot(),
     DatabaseModule,
     StaffModule,
+    PlatformModule,
     BookingModule,
     GuestModule,
     HotelModule,

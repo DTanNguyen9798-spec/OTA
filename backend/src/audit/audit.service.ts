@@ -16,8 +16,6 @@ export type AuditAction =
   | 'hotel.booking_rules_updated'
   | 'hotel.area_assigned'
   | 'hotel.area_unassigned'
-  | 'area.created'
-  | 'area.updated'
   | 'booking.held'
   | 'booking.confirmed'
   | 'booking.cancelled'

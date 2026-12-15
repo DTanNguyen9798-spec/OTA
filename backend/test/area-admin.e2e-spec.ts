@@ -5,6 +5,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { PlatformAdminService } from '../src/platform/platform-admin.service.js';
 import { StaffRole } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
@@ -21,6 +22,21 @@ const ids: Partial<Record<string, string>> = {};
 
 const http = () => request(app.getHttpServer());
 const auth = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
+const platformAudit = async () =>
+  (
+    await pool.query<{
+      action: string;
+      actor_id: string | null;
+      target_type: string;
+      target_id: string;
+      details: object;
+    }>(
+      `SELECT action, actor_id, target_type, target_id, details
+       FROM platform_audit_log ORDER BY id`,
+    )
+  ).rows;
+const areaAuditOf = async () =>
+  (await platformAudit()).filter((r) => r.action.startsWith('area.'));
 const auditOf = async (hotelId: string) =>
   (
     await pool.query<{
@@ -86,6 +102,20 @@ beforeAll(async () => {
       .expect(200);
     tokens[code] = (response.body as { token: string }).token;
   }
+
+  // Cấp quyền như lệnh `npm run platform:admin grant`.
+  const platformAdmins = app.get(PlatformAdminService);
+  for (const code of ['QTHT', 'QTHT2']) {
+    tokens[code] = (
+      await platformAdmins.grant({ code, displayName: `Quản trị ${code}` })
+    ).token;
+    ids[code] = (
+      await pool.query<{ id: string }>(
+        'SELECT id FROM platform_admins WHERE code = $1',
+        [code],
+      )
+    ).rows[0].id;
+  }
 }, 60_000);
 
 afterAll(async () => {
@@ -97,10 +127,10 @@ describe('quản trị khu vực', () => {
   let q1: string;
   let q3: string;
 
-  it('chủ tạo khu vực, có nhật ký; danh sách theo thứ tự', async () => {
+  it('quản trị hệ thống tạo khu vực, ghi nhật ký hệ thống; chủ xem được danh sách', async () => {
     const created = await http()
-      .post('/areas')
-      .set(auth('CHU'))
+      .post('/platform/areas')
+      .set(auth('QTHT'))
       .send({ name: ' Quận  1 ', sortOrder: 2 })
       .expect(201);
     expect(created.body).toEqual({
@@ -112,34 +142,52 @@ describe('quản trị khu vực', () => {
     q3 = (
       (
         await http()
-          .post('/areas')
-          .set(auth('CHUB'))
+          .post('/platform/areas')
+          .set(auth('QTHT2'))
           .send({ name: 'Quận 3' })
           .expect(201)
       ).body as { id: string }
     ).id;
 
-    const list = await http().get('/areas').set(auth('CHU')).expect(200);
-    expect(list.body).toEqual([
+    const expected = [
       { id: q3, name: 'Quận 3', sortOrder: 0 },
       { id: q1, name: 'Quận 1', sortOrder: 2 },
-    ]);
-    expect(await auditOf(hotelA)).toEqual([
+    ];
+    for (const [path, who] of [
+      ['/areas', 'CHU'],
+      ['/areas', 'CHUB'],
+      ['/platform/areas', 'QTHT'],
+    ]) {
+      expect((await http().get(path).set(auth(who)).expect(200)).body).toEqual(
+        expected,
+      );
+    }
+    expect(await areaAuditOf()).toEqual([
       {
         action: 'area.created',
-        actor_id: ids.CHU,
+        actor_id: ids.QTHT,
         target_type: 'area',
         target_id: q1,
         details: { name: 'Quận 1', sortOrder: 2 },
       },
+      {
+        action: 'area.created',
+        actor_id: ids.QTHT2,
+        target_type: 'area',
+        target_id: q3,
+        details: { name: 'Quận 3', sortOrder: 0 },
+      },
     ]);
+    // Dữ liệu chung: không ghi vào nhật ký khách sạn nào.
+    expect(await auditOf(hotelA)).toEqual([]);
+    expect(await auditOf(hotelB)).toEqual([]);
   });
 
   it('tên trùng (kể cả khác khoảng trắng) thì 409 area_name_taken, không ghi gì', async () => {
-    const before = await auditOf(hotelA);
+    const before = await platformAudit();
     const response = await http()
-      .post('/areas')
-      .set(auth('CHU'))
+      .post('/platform/areas')
+      .set(auth('QTHT'))
       .send({ name: 'Quận 1 ' })
       .expect(409);
     expect(response.body).toMatchObject({
@@ -147,12 +195,12 @@ describe('quản trị khu vực', () => {
       message: 'Tên khu vực đã có, hãy chọn tên khác',
     });
     const renamed = await http()
-      .patch(`/areas/${q3}`)
-      .set(auth('CHU'))
+      .patch(`/platform/areas/${q3}`)
+      .set(auth('QTHT'))
       .send({ name: 'Quận 1' })
       .expect(409);
     expect(renamed.body).toMatchObject({ errorCode: 'area_name_taken' });
-    expect(await auditOf(hotelA)).toEqual(before);
+    expect(await platformAudit()).toEqual(before);
     expect(
       (await pool.query('SELECT name FROM areas ORDER BY name')).rows,
     ).toEqual([{ name: 'Quận 1' }, { name: 'Quận 3' }]);
@@ -160,23 +208,23 @@ describe('quản trị khu vực', () => {
 
   it('đổi tên và thứ tự, nhật ký ghi cũ và mới; gửi lại y hệt thì không ghi', async () => {
     const response = await http()
-      .patch(`/areas/${q1}`)
-      .set(auth('CHU'))
+      .patch(`/platform/areas/${q1}`)
+      .set(auth('QTHT'))
       .send({ name: 'Quận Một', sortOrder: 1 })
       .expect(200);
     expect(response.body).toEqual({ id: q1, name: 'Quận Một', sortOrder: 1 });
     await http()
-      .patch(`/areas/${q1}`)
-      .set(auth('CHU'))
+      .patch(`/platform/areas/${q1}`)
+      .set(auth('QTHT'))
       .send({ sortOrder: 1 })
       .expect(200);
-    const updates = (await auditOf(hotelA)).filter(
+    const updates = (await areaAuditOf()).filter(
       (r) => r.action === 'area.updated',
     );
     expect(updates).toEqual([
       {
         action: 'area.updated',
-        actor_id: ids.CHU,
+        actor_id: ids.QTHT,
         target_type: 'area',
         target_id: q1,
         details: {
@@ -191,13 +239,13 @@ describe('quản trị khu vực', () => {
 
   it('khu vực không có thì 404, dữ liệu sai thì 400', async () => {
     await http()
-      .patch(`/areas/${MISSING}`)
-      .set(auth('CHU'))
+      .patch(`/platform/areas/${MISSING}`)
+      .set(auth('QTHT'))
       .send({ name: 'X' })
       .expect(404);
     await http()
-      .patch('/areas/khong-phai-uuid')
-      .set(auth('CHU'))
+      .patch('/platform/areas/khong-phai-uuid')
+      .set(auth('QTHT'))
       .send({ name: 'X' })
       .expect(400);
     for (const body of [
@@ -207,14 +255,14 @@ describe('quản trị khu vực', () => {
       { name: 'X', id: q3 },
     ]) {
       await http()
-        .patch(`/areas/${q1}`)
-        .set(auth('CHU'))
+        .patch(`/platform/areas/${q1}`)
+        .set(auth('QTHT'))
         .send(body)
         .expect(400);
     }
     await http()
-      .post('/areas')
-      .set(auth('CHU'))
+      .post('/platform/areas')
+      .set(auth('QTHT'))
       .send({ name: '  ' })
       .expect(400);
   });
@@ -298,16 +346,6 @@ describe('quản trị khu vực', () => {
     const before = await auditOf(hotelA);
     for (const who of ['QL', 'LT', 'KT']) {
       await http().get('/areas').set(auth(who)).expect(403);
-      await http()
-        .post('/areas')
-        .set(auth(who))
-        .send({ name: 'Quận 5' })
-        .expect(403);
-      await http()
-        .patch(`/areas/${q1}`)
-        .set(auth(who))
-        .send({ name: 'Quận 5' })
-        .expect(403);
       await http().get('/hotel/area').set(auth(who)).expect(403);
       await http()
         .put('/hotel/area')
@@ -317,11 +355,148 @@ describe('quản trị khu vực', () => {
       await http().delete('/hotel/area').set(auth(who)).expect(403);
     }
     await http().get('/areas').expect(401);
-    await http().post('/areas').send({ name: 'Quận 5' }).expect(401);
     await http().put('/hotel/area').send({ areaId: q1 }).expect(401);
     await http().delete('/hotel/area').expect(401);
     expect(await auditOf(hotelA)).toEqual(before);
     expect(await hotelAreaOf(hotelA)).toBeNull();
+  });
+
+  it('chủ khách sạn (và mọi nhân viên) không tạo, sửa được khu vực', async () => {
+    const before = await platformAudit();
+    for (const who of ['CHU', 'CHUB', 'QL', 'LT', 'KT']) {
+      // Route cũ đã bỏ.
+      await http()
+        .post('/areas')
+        .set(auth(who))
+        .send({ name: 'Quận 5' })
+        .expect(404);
+      await http()
+        .patch(`/areas/${q1}`)
+        .set(auth(who))
+        .send({ name: 'Quận 5' })
+        .expect(404);
+      // Token khách sạn coi như không có trên route quản trị hệ thống.
+      await http().get('/platform/areas').set(auth(who)).expect(401);
+      await http()
+        .post('/platform/areas')
+        .set(auth(who))
+        .send({ name: 'Quận 5' })
+        .expect(401);
+      await http()
+        .patch(`/platform/areas/${q1}`)
+        .set(auth(who))
+        .send({ name: 'Quận 5' })
+        .expect(401);
+    }
+    await http().get('/platform/areas').expect(401);
+    await http().post('/platform/areas').send({ name: 'Quận 5' }).expect(401);
+    await http()
+      .post('/platform/areas')
+      .set({ Authorization: 'Bearer pa_khong-co-that' })
+      .send({ name: 'Quận 5' })
+      .expect(401);
+    expect(await platformAudit()).toEqual(before);
     expect((await pool.query('SELECT 1 FROM areas')).rowCount).toBe(2);
+  });
+
+  it('token quản trị hệ thống không dùng được cho route khách sạn', async () => {
+    const before = await auditOf(hotelA);
+    await http().get('/auth/me').set(auth('QTHT')).expect(401);
+    await http().get('/areas').set(auth('QTHT')).expect(401);
+    await http().get('/hotel/area').set(auth('QTHT')).expect(401);
+    await http()
+      .put('/hotel/area')
+      .set(auth('QTHT'))
+      .send({ areaId: q1 })
+      .expect(401);
+    await http().get('/staff').set(auth('QTHT')).expect(401);
+    expect(await auditOf(hotelA)).toEqual(before);
+    expect(await hotelAreaOf(hotelA)).toBeNull();
+  });
+});
+
+describe('cấp và thu hồi quyền quản trị hệ thống', () => {
+  const admins = () => app.get(PlatformAdminService);
+  const canList = (token: string) =>
+    http()
+      .get('/platform/areas')
+      .set({ Authorization: `Bearer ${token}` });
+
+  it('cấp lại thì token cũ hết hiệu lực; có nhật ký, không ghi token', async () => {
+    const first = await admins().grant({ code: 'QTMOI', displayName: 'Mới' });
+    expect(first.created).toBe(true);
+    expect(first.token).toMatch(/^pa_[A-Za-z0-9_-]{43}$/);
+    await canList(first.token).expect(200);
+
+    const second = await admins().grant({ code: 'QTMOI', displayName: 'Mới' });
+    expect(second.created).toBe(false);
+    await canList(first.token).expect(401);
+    await canList(second.token).expect(200);
+
+    const id = (
+      await pool.query<{ id: string }>(
+        "SELECT id FROM platform_admins WHERE code = 'QTMOI'",
+      )
+    ).rows[0].id;
+    const entries = (await platformAudit()).filter((r) => r.target_id === id);
+    expect(entries).toEqual([
+      {
+        action: 'platform_admin.granted',
+        actor_id: null,
+        target_type: 'platform_admin',
+        target_id: id,
+        details: { source: 'server_command', created: true },
+      },
+      {
+        action: 'platform_admin.granted',
+        actor_id: null,
+        target_type: 'platform_admin',
+        target_id: id,
+        details: {
+          source: 'server_command',
+          created: false,
+          sessionsRevoked: 1,
+        },
+      },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain(second.token);
+  });
+
+  it('thu hồi thì mọi phiên 401; cấp lại thì bật lại', async () => {
+    const { token } = await admins().grant({
+      code: 'QTTHU',
+      displayName: 'Thử',
+    });
+    await canList(token).expect(200);
+    await expect(admins().revoke('QTTHU')).resolves.toEqual({
+      sessionsRevoked: 1,
+    });
+    await canList(token).expect(401);
+    const again = await admins().grant({ code: 'QTTHU', displayName: 'Thử' });
+    await canList(again.token).expect(200);
+    await expect(admins().revoke('KHONGCO')).rejects.toThrow(
+      'Không có quản trị hệ thống mang mã này',
+    );
+  });
+
+  it('phiên hết hạn thì 401', async () => {
+    const { token } = await admins().grant({
+      code: 'QTHETHAN',
+      displayName: 'Hết hạn',
+    });
+    await pool.query(
+      `UPDATE platform_admin_sessions SET expires_at = now() - interval '1 second'
+       WHERE admin_id = (SELECT id FROM platform_admins WHERE code = 'QTHETHAN')`,
+    );
+    await canList(token).expect(401);
+  });
+
+  it('nhật ký hệ thống chỉ thêm, không sửa xoá được', async () => {
+    await expect(pool.query('DELETE FROM platform_audit_log')).rejects.toThrow(
+      /chi duoc them/,
+    );
+    await expect(
+      pool.query("UPDATE platform_audit_log SET action = 'x.y'"),
+    ).rejects.toThrow(/chi duoc them/);
   });
 });

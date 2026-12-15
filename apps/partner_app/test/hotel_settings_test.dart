@@ -21,11 +21,12 @@ class FakeSettingsApi implements HotelSettingsApi {
   ];
   int maxContacts = 2;
   bool encryptionAvailable = true;
-  ApiException? failContacts;
-  ApiException? failUpdate;
+  Object? failContacts;
+  Object? failUpdate;
   ApiException? failAdd;
   Object? failRules;
   Completer<BookingRules>? rulesGate;
+  Completer<void>? addGate;
   final List<String> calls = [];
 
   @override
@@ -59,6 +60,7 @@ class FakeSettingsApi implements HotelSettingsApi {
     required String phone,
   }) async {
     calls.add('add');
+    if (addGate != null) await addGate!.future;
     if (failAdd != null) {
       // Giả lập: máy chủ đã lưu nhưng phản hồi không về.
       contacts = [
@@ -281,6 +283,74 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Thử lại'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('FormatException khi tải quy tắc thì báo lỗi, thử lại được', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failRules = const FormatException();
+    await open(tester, canManage: false, fake: fake);
+    expect(
+      find.textContaining('Dữ liệu từ máy chủ không đúng'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    fake.failRules = null;
+    await tester.tap(find.widgetWithText(FilledButton, 'Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('8'), findsOneWidget);
+    expect(find.textContaining('Dữ liệu từ máy chủ không đúng'), findsNothing);
+  });
+
+  testWidgets('FormatException khi tải số nhận tin thì báo lỗi', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failContacts = const FormatException();
+    await open(tester, canManage: true, fake: fake);
+    expect(
+      find.textContaining('Dữ liệu từ máy chủ không đúng'),
+      findsOneWidget,
+    );
+    // Quy tắc vẫn hiện bình thường.
+    expect(find.text('8'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('FormatException khi lưu thì báo lỗi, tắt thanh tiến trình', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failUpdate = const FormatException();
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Dữ liệu từ máy chủ không đúng'),
+      findsOneWidget,
+    );
+    expect(find.text('Đã lưu quy tắc'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('màn bị gỡ lúc đang thêm số thì không tải lại danh sách', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..addGate = Completer<void>();
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('addContact'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('contactLabel'), 'Mới');
+    await tester.enterText(key('contactPhone'), '0909888321');
+    await tester.pump();
+    await tester.tap(key('contactSubmit'));
+    // Không pumpAndSettle: thanh tiến trình còn chạy khi chờ máy chủ.
+    await tester.pump();
+    await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
+    fake.addGate!.complete();
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'contacts').length, 1);
     expect(tester.takeException(), isNull);
   });
 

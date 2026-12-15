@@ -170,7 +170,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       () => widget.api.addAlertContact(label: input.label, phone: input.phone),
     );
     // Lỗi mạng thì chưa biết máy chủ đã lưu chưa, tải lại để thấy đúng.
-    if (ok || _networkFailure) await _loadContacts();
+    if ((ok || _networkFailure) && mounted) await _loadContacts();
   }
 
   Future<void> _removeContact(AlertContact contact) async {

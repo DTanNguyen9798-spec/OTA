@@ -8,7 +8,8 @@ const as = (role: StaffRole) => ({ role }) as StaffUser;
 const TABLE = {
   operateBookings: ['owner', 'manager', 'receptionist'],
   editClosedBookings: ['owner', 'manager', 'receptionist'],
-  approvePayments: ['owner', 'manager', 'accountant'],
+  // Chốt 15/12/2026: chỉ Chủ duyệt chuyển khoản (mục 11, câu 10).
+  approvePayments: ['owner'],
   viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
   viewPastGuestDocuments: ['owner', 'manager'],
   viewAuditLog: ['owner'],

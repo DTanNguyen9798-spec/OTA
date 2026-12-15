@@ -17,9 +17,12 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'receptionist');
   }
 
-  /** Duyệt tiền chuyển khoản. Lễ tân không tự duyệt khoản mình thu. */
+  /**
+   * Duyệt tiền chuyển khoản: chỉ Chủ (chốt 15/12/2026, "admin = Chủ", mục 11). Chủ cấp
+   * quyền cho người khác qua màn phân quyền là việc sau, chưa làm.
+   */
   approvePayments(user: StaffUser | null) {
-    return has(user, 'owner', 'manager', 'accountant');
+    return has(user, 'owner');
   }
 
   /** Giấy tờ khách ĐANG Ở, để khai lưu trú. Nơi gọi phải ghi nhật ký mỗi lần xem. */

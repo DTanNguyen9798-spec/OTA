@@ -23,6 +23,9 @@ const TABLE = {
   manageCleaning: ['owner', 'manager'],
   // Gán, gỡ khu vực cho khách sạn mình (phương án B, chốt 15/12/2026).
   assignHotelArea: ['owner'],
+  // Nút ẩn danh của khách sạn (chốt 15/12/2026), theo mẫu quy tắc nhận khách.
+  viewGuestPrivacy: ['owner', 'manager', 'receptionist', 'accountant'],
+  manageGuestPrivacy: ['owner', 'manager'],
 } as const;
 
 describe('StaffPolicy', () => {

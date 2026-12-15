@@ -87,6 +87,39 @@ export type CheckIn = z.infer<typeof checkInSchema>;
 export const extendSchema = z.strictObject({ endsAt: instant });
 export type Extend = z.infer<typeof extendSchema>;
 
+/**
+ * Sửa lượt ở đã chốt (mục 11): bắt buộc lý do. Chỉ sửa giờ vào/ra dự kiến; phòng của
+ * lượt đã nhận không đổi được (database chặn, chuyển phòng là mở lượt mới), tiền thì
+ * chưa làm. Lý do ghi vào nhật ký: không ghi tên, số điện thoại hay giấy tờ khách.
+ */
+export const amendStaySchema = z
+  .strictObject({
+    reason: z
+      .string()
+      .trim()
+      .min(1, 'Phải ghi lý do')
+      .max(500)
+      .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ'),
+    startsAt: instant.optional(),
+    endsAt: instant.optional(),
+  })
+  .refine(
+    (body) => body.startsAt !== undefined || body.endsAt !== undefined,
+    'Cần startsAt hoặc endsAt',
+  )
+  .refine(
+    (body) => !body.startsAt || !body.endsAt || body.endsAt > body.startsAt,
+    'endsAt phải sau startsAt',
+  )
+  .refine(
+    (body) =>
+      !body.startsAt ||
+      !body.endsAt ||
+      notTooLong({ startsAt: body.startsAt, endsAt: body.endsAt }),
+    TOO_LONG,
+  );
+export type AmendStay = z.infer<typeof amendStaySchema>;
+
 export const walkInSchema = z.strictObject({
   roomId: idSchema,
   stayType: z.enum(STAY_TYPES),

@@ -9,7 +9,7 @@ import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { BookingAckService } from './booking-ack.service.js';
 import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
-import type { WalkIn } from './booking.schemas.js';
+import type { AmendStay, WalkIn } from './booking.schemas.js';
 import {
   type BookingActor,
   BookingService,
@@ -39,6 +39,13 @@ interface Change {
   action: AuditAction;
   details: Record<string, string | boolean | null>;
 }
+
+/** Lượt ở "đã chốt" (mục 2: Checked in, No-show; thêm đã trả phòng). */
+export const CLOSED_STAY_STATUSES: readonly StayStatus[] = [
+  'checked_in',
+  'checked_out',
+  'no_show',
+];
 
 const STAY_COLUMNS = `id AS "bookingRoomId", booking_id AS "bookingId", status,
   room_id AS "roomId", starts_at AS "startsAt", ends_at AS "endsAt",
@@ -182,6 +189,65 @@ export class FrontDeskService {
       return {
         action: 'booking.extended',
         details: {
+          fromEndsAt: stay.endsAt.toISOString(),
+          toEndsAt: endsAt.toISOString(),
+        },
+      };
+    });
+  }
+
+  /**
+   * Sửa giờ vào/ra dự kiến của lượt đã chốt (đang ở, đã trả, không đến), bắt buộc lý do.
+   * Cùng transaction và thứ tự khoá như các thao tác khác: trigger tính lại khoảng chiếm
+   * phòng và tồn theo hạng, trùng phòng hoặc hết hạng thì database chặn và không đổi gì.
+   * Lượt chưa chốt dùng các thao tác thường. Không sửa phòng, tiền, trạng thái.
+   */
+  async amendClosedStay(
+    actor: BookingActor,
+    bookingRoomId: string,
+    request: AmendStay,
+  ): Promise<StayState> {
+    return this.change(actor, bookingRoomId, undefined, async (tx, stay) => {
+      if (!CLOSED_STAY_STATUSES.includes(stay.status)) {
+        throw new ConflictException(
+          'Lượt này chưa chốt, hãy dùng xếp phòng, nhận phòng hoặc gia hạn',
+        );
+      }
+      const startsAt = request.startsAt ?? stay.startsAt;
+      const endsAt = request.endsAt ?? stay.endsAt;
+      if (
+        startsAt.getTime() === stay.startsAt.getTime() &&
+        endsAt.getTime() === stay.endsAt.getTime()
+      ) {
+        return null;
+      }
+      if (endsAt <= startsAt) {
+        throw new BadRequestException('Giờ ra phải sau giờ vào');
+      }
+      if (stay.checkedInAt && endsAt <= stay.checkedInAt) {
+        throw new BadRequestException('Giờ ra phải sau giờ nhận phòng thực tế');
+      }
+      // Khách còn ở mà giờ ra về quá khứ thì phòng bị nhả, bán trùng được.
+      if (
+        stay.status === 'checked_in' &&
+        endsAt.getTime() !== stay.endsAt.getTime() &&
+        endsAt <= stay.now
+      ) {
+        throw new BadRequestException(
+          'Khách đang ở: giờ ra mới phải sau bây giờ. Khách ra rồi thì bấm trả phòng',
+        );
+      }
+      await tx.query(
+        'UPDATE booking_rooms SET starts_at = $2, ends_at = $3 WHERE id = $1',
+        [bookingRoomId, startsAt, endsAt],
+      );
+      return {
+        action: 'booking.amended',
+        details: {
+          status: stay.status,
+          reason: request.reason,
+          fromStartsAt: stay.startsAt.toISOString(),
+          toStartsAt: startsAt.toISOString(),
           fromEndsAt: stay.endsAt.toISOString(),
           toEndsAt: endsAt.toISOString(),
         },

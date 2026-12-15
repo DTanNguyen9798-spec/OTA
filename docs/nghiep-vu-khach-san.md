@@ -149,7 +149,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Biệt danh và họ tên không được chứa số điện thoại.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
-- Trạng thái đã chốt chưa có đường sửa lại (ai được quyền sửa đã chốt ở mục 11, chưa có API).
+- Sửa lượt đã chốt: xem "Sửa lượt ở đã chốt" ở mục 8 (chỉ sửa giờ; trạng thái, phòng, tiền chưa sửa được).
 
 **Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
 - Số đếm do trigger cập nhật cùng transaction với `booking_rooms`. Code **không tự cộng trừ** `booked`/`held`.
@@ -231,7 +231,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm` luôn `null` (chưa có toạ độ); `description` là `""`, `amenities` là `[]`.
   - **Giá** lấy từ bảng `room_type_rates` (giá thường, mỗi hạng một dòng, số nguyên VND): theo giờ = gói giờ đầu (`hour_first_hours`, `hour_first_vnd`) + mỗi giờ thêm (`hour_extra_vnd`); qua đêm `night_vnd`, theo ngày `day_vnd` (một đêm). Hạng chưa có dòng giá thì `priceVnd` là `null`. `fromPriceVnd` = giá thấp nhất trong các hạng còn phòng; các hạng còn phòng đều chưa có giá thì `null` (không lấy giá của hạng đã hết); không hạng nào có giá thì `null`. Code: `backend/src/booking/room-rate.ts`, chỉ dùng cho app Khách.
   - Hai quy tắc **tự chọn, chưa chốt** (chủ dự án chưa xác nhận): khách sạn hết phòng mọi hạng thì `fromPriceVnd` lấy giá thấp nhất trong mọi hạng; theo giờ mà có giờ lẻ thì làm tròn lên một giờ (app Khách hiện chỉ gửi giờ chẵn).
-  - Đây chỉ là giá tham khảo để hiện, **chưa chụp vào đơn** (`booking_rooms.price_vnd` vẫn trống, giữ chỗ vẫn trả `priceVnd: null`). Chưa có: giá cuối tuần/lễ, phụ thu quá giờ, API cho khách sạn sửa giá. Dữ liệu mẫu có **giá ảo** cho khách sạn `MAU`. `rules` là quy tắc nhận khách của khách sạn đó (chưa sửa thì là mặc định ở mục 1), `stayTypes` luôn đủ ba loại.
+  - Đây chỉ là giá tham khảo để hiện, **chưa chụp vào đơn** (`booking_rooms.price_vnd` vẫn trống, giữ chỗ vẫn trả `priceVnd: null`). Chưa có: giá cuối tuần/lễ, phụ thu quá giờ. Khách sạn tự sửa giá qua `PUT /hotel/room-rates/:roomTypeId` (mục 11). Dữ liệu mẫu có **giá ảo** cho khách sạn `MAU`. `rules` là quy tắc nhận khách của khách sạn đó (chưa sửa thì là mặc định ở mục 1), `stayTypes` luôn đủ ba loại.
   - Khung giờ kiểm như lúc giữ chỗ, theo múi giờ khách sạn; sai thì `400` (`invalid_window`). Với danh sách: chỉ báo lỗi khi khung giờ sai với mọi khách sạn trong khu vực.
   - **Khách sạn nhận đặt** = đã gán khu vực (`hotels.area_id`, NULL là chưa lên app), đã có mã khách sạn, có ít nhất một phòng đang hoạt động và một nhân viên đang làm có quyền nhận đơn (chủ, quản lý, lễ tân). Hạng không còn phòng hoạt động nào thì không hiện.
   - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
@@ -256,12 +256,18 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Bảng `hotel_alert_settings`: bật báo lại riêng từng khách sạn (`enabled_at`, mặc định tắt) và hạn mức tin mỗi ngày (`daily_limit`). Chưa có API sửa, bật bằng tay ở database.
 - App Lễ tân: màn "Cài đặt khách sạn" (`apps/partner_app/lib/ui/hotel_settings_screen.dart`) có phần thêm và xoá số nhận tin.
 
-**Chưa có:** sửa booking đã chốt; nhà cung cấp tin nhắn thật (FCM, SMS/Zalo) cho báo lại sau 60 giây. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Sửa lượt ở đã chốt** (làm 15/12/2026, quyền `editClosedBookings`: chủ, quản lý, lễ tân):
+- `POST /booking-rooms/:id/amend` `{ reason, startsAt?, endsAt? }`: bắt buộc `reason` (1–500 ký tự, cắt khoảng trắng), gửi ít nhất một giờ, kèm múi giờ. Chỉ cho lượt `checked_in`, `checked_out`, `no_show`; lượt `reserved` trả `409` (dùng xếp phòng, nhận phòng, gia hạn).
+- Chỉ sửa giờ vào/ra dự kiến. Cùng transaction và thứ tự khoá như thao tác tại quầy; trigger tính lại khoảng chiếm phòng và tồn theo hạng, trùng phòng hoặc hết hạng trả `409`, không đổi gì. Lượt đang ở (`checked_in`) mà đổi giờ ra thì giờ ra mới phải sau bây giờ (như gia hạn), nếu không trả `400`, để phòng không bị nhả khi khách còn ở.
+- Ghi `booking.amended` kèm lý do, trạng thái, giờ cũ và mới; gửi lại đúng giờ đang có thì không ghi. Lý do là chữ tự do: lễ tân không ghi tên, số điện thoại khách vào đây.
+- **Chưa làm, tài liệu chưa nói:** sửa phòng của lượt đã nhận (database chặn, chuyển phòng là mở lượt mới), sửa giờ nhận/trả thực tế, đổi trạng thái đã chốt (vd. no-show về chờ), sửa booking đã huỷ, sửa tiền (cần chủ duyệt lại, câu 10).
+
+**Chưa có:** nhà cung cấp tin nhắn thật (FCM, SMS/Zalo) cho báo lại sau 60 giây. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm (chủ dự án chốt 14/12/2026: quản trị khách sạn trước, app Khách sau)
 Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng cho tồn phòng, lưu trú, hoá đơn, đối soát) là thứ dùng được ngay và bán được, còn nghi ngờ lợi ích của app đặt phòng riêng (hoa hồng G2J chỉ khoảng 10–15 triệu/tháng).
 
-1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên. **Đã có** (mục 8, mục 11); còn thiếu sửa booking đã chốt.
+1. Phòng, booking, sơ đồ phòng, check-in/check-out, tài khoản từng nhân viên. **Đã có** (mục 8, mục 11); sửa booking đã chốt mới có phần sửa giờ.
 2. Thanh toán và duyệt chuyển khoản.
 3. Khai lưu trú và hoá đơn.
 4. Đối soát kênh, chi phí, báo cáo.
@@ -309,11 +315,14 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.
 - Mọi lần xem giấy tờ khách đều ghi nhật ký. Nhật ký chỉ thêm.
 
-**Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền, sửa booking, xem giấy tờ đã khai trong `StaffPolicy` nhưng chưa có API dùng tới.
+**Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền, xem giấy tờ đã khai trong `StaffPolicy` nhưng chưa có API dùng tới; sửa booking đã chốt dùng ở `POST /booking-rooms/:id/amend` (mục 8).
 - **Quy tắc nhận khách** (`backend/src/hotel/`, tự chọn khi làm, chưa có trong bảng chốt): mọi nhân viên xem được `GET /hotel/booking-rules` → `{ maxHours, bookableDays, dayLastStartHour }`; chỉ chủ và quản lý sửa được `PATCH /hotel/booking-rules` (gửi một hoặc nhiều trường), ghi nhật ký `hotel.booking_rules_updated` kèm giá trị cũ và mới (không đổi gì thì không ghi).
   - Khoảng hợp lệ, theo cách app Khách hiểu (`stay_window.dart`): `dayLastStartHour` 14–35 (đếm từ 00:00 ngày đặt: 27 là 03:00, 35 là 11:00 sáng hôm sau, trước giờ trả phòng 12:00); `maxHours` 1–24; `bookableDays` 1–30, tính cả hôm nay. Cận trên 24 và 30 là trần kỹ thuật, chủ dự án chưa chốt. Sai thì `400`.
   - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; app gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó. Chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.
 - **Phút dọn phòng** (`backend/src/hotel/cleaning.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/cleaning` → `{ cleaningMinutes }`; chủ và quản lý sửa `PATCH /hotel/cleaning` `{ cleaningMinutes }`, ghi nhật ký `hotel.cleaning_minutes_updated` kèm giá trị cũ và mới (không đổi thì không ghi). Khoảng 0–1440 phút như CHECK của database; cận trên và bước nhảy chủ dự án chưa chốt. Sai thì `400`.
+- **Bảng giá theo hạng phòng** (`backend/src/hotel/room-rates.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/room-rates` → `[{ roomTypeId, code, name, rate }]` (mọi hạng của khách sạn mình; `rate` là `null` khi hạng chưa có giá); chủ và quản lý sửa `PUT /hotel/room-rates/:roomTypeId` gửi **đủ năm trường** `{ hourFirstHours, hourFirstVnd, hourExtraVnd, nightVnd, dayVnd }` (thêm mới hoặc thay cả dòng), ghi nhật ký `hotel.room_rate_updated` (đích là hạng phòng) kèm giá trị cũ và mới của trường đổi, lần đầu thì giá cũ là `null`; không đổi gì thì không ghi.
+  - Khoảng hợp lệ: `hourFirstHours` 1–24 như CHECK của database; tiền là số nguyên VND 0–1.000.000.000. Cận trên tiền là trần kỹ thuật, chủ dự án chưa chốt mức tối đa hay bước làm tròn. Sai thì `400`; hạng của khách sạn khác hoặc không có thì `404`.
+  - Giá chỉ là giá tham khảo app Khách hiện, chưa chụp vào đơn, nên đổi giá không ảnh hưởng đơn đã có. Chưa có API xoá giá của hạng (đưa hạng về "chưa có giá").
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.

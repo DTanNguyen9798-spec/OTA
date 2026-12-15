@@ -67,7 +67,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 ### Duyệt chuyển khoản [Có]
 - Áp dụng cho booking có tiền chuyển khoản, theo dõi từ 16/11/2026.
-- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Nên có phân quyền cho việc duyệt (mục 11).
+- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11); Chủ cấp quyền cho người khác ở màn phân quyền, chưa làm.
 - Người duyệt nhập **thực nhận**. Kết quả: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`, `Không nhận tiền – Đã hủy booking`.
 - Lễ tân sửa số tiền sau khi đã duyệt thì booking về `Chờ duyệt lại`.
 - Nhật ký chỉ thêm, có mã yêu cầu để bấm hai lần không ghi trùng. Duyệt hàng loạt được.
@@ -300,7 +300,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 | Quyền | Chủ | Quản lý | Lễ tân | Kế toán |
 |---|---|---|---|---|
-| Duyệt tiền chuyển khoản | ✓ | ✓ | | ✓ |
+| Duyệt tiền chuyển khoản (chốt 15/12/2026: chỉ Chủ) | ✓ | | | |
 | Sửa booking đã chốt (phải ghi lý do, có nhật ký) | ✓ | ✓ | ✓ | |
 | Xem giấy tờ khách đang ở | ✓ | ✓ | ✓ | |
 | Xem giấy tờ khách cũ | ✓ | ✓ | | |
@@ -310,7 +310,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 - Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. 
 - **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (chưa làm). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.
-- Chú thích: quyền duyệt chuyển khoản lệch thuộc Chủ; hàng "Duyệt tiền chuyển khoản" trong bảng (Chủ, Quản lý, Kế toán) là bảng cũ, chưa đồng bộ.
+- Hàng "Duyệt tiền chuyển khoản" đã sửa theo chốt 15/12/2026: chỉ Chủ (bảng 14/12/2026 cho cả Quản lý và Kế toán). `StaffPolicy.approvePayments` chỉ cho `owner`. Màn phân quyền để Chủ cấp quyền duyệt cho người khác chưa làm.
 - Mỗi nhân viên thuộc một khách sạn và có một vai trò. Đăng nhập bằng mã khách sạn + mã nhân viên + mật khẩu (tối thiểu 8 ký tự).
 - Phiên dài 12 giờ. Sai mật khẩu 5 lần thì tạm khoá 15 phút.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.

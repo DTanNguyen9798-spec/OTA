@@ -221,7 +221,12 @@ Số PR trong bảng là thứ tự của thiết kế; số GitHub ghi trong ng
 
 - API đặt phòng của app Khách phải đặt `needs_ack = true`: **đã xong** (GitHub #19, `POST /public/holds`).
 - Xoay khoá (**đã làm**): thêm khoá mới với số lớn hơn vào `FIELD_ENCRYPTION_KEYS`, giữ khoá cũ, khởi động lại máy chủ, chạy `npm run alert:rekey` (`npm run alert:rekey -- --dry-run` để đếm trước, nhớ có `--`) tới khi báo xong, rồi mới bỏ khoá cũ. Lệnh chạy lại được nhiều lần; mỗi dòng ghi bằng một câu UPDATE riêng, chỉ ghi khi bản mã chưa bị đổi, dừng giữa chừng thì dòng chưa tới lượt vẫn đọc bằng khoá cũ. Không in số, bản mã hay khoá; dòng không giải mã được thì in id và trả mã lỗi.
-- FCM là việc riêng, nên xong **trước PR 5**: thiếu FCM thì SMS phải gánh thay và tốn tiền.
+- FCM là việc riêng, nên xong **trước PR 5**: thiếu FCM thì SMS phải gánh thay và tốn tiền. **Đã làm** (nhánh `tu-dong/fcm-bao-don`), chờ chủ dự án tạo Firebase project (docs/huong-dan-firebase.md):
+  - Bảng `device_tokens` gắn token với **phiên đăng nhập**; `PUT /device-tokens/current` `{ token, platform }` và `DELETE /device-tokens/current`, quyền `operateBookings`, trả `204`.
+  - Gửi qua FCM HTTP v1 (tự ký JWT, không thêm thư viện) ngay sau WebSocket, chỉ cho `booking.confirmed` có `booking_acks.status = 'waiting'` và mới hơn 10 phút. Không chờ, lỗi thì bỏ qua (không làm outbox gửi lại). Tin chỉ có `type = booking.new` và `bookingId`.
+  - Token FCM báo hỏng (`UNREGISTERED`, `SENDER_ID_MISMATCH`) thì xoá; token của phiên đã thu hồi hoặc hết hạn bị dọn mỗi lần gửi.
+  - Thiếu `FCM_SERVICE_ACCOUNT_FILE` (máy chủ) hoặc `google-services.json` (app) thì tắt êm.
+  - Code: `backend/src/push/`, `apps/partner_app/lib/push/`. Test: `backend/test/push.e2e-spec.ts`, `src/push/fcm.client.spec.ts`, `apps/partner_app/test/push_service_test.dart`.
 
 ## 8. Câu hỏi cho chủ dự án
 

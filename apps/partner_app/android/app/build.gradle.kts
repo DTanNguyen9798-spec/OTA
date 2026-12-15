@@ -4,6 +4,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Thông báo đẩy (FCM): chỉ bật khi đã đặt google-services.json (không commit, xem
+// docs/huong-dan-firebase.md). Thiếu file thì app vẫn build và chạy, chỉ không có thông báo đẩy.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.warn("Khong co android/app/google-services.json: tat thong bao day (FCM)")
+}
+
 android {
     namespace = "vn.ota.partner_app"
     compileSdk = flutter.compileSdkVersion

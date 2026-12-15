@@ -8,6 +8,7 @@ import '../data/hotel_settings_api.dart';
 import '../data/room_rates_api.dart';
 import '../data/session.dart';
 import '../data/staff_api.dart';
+import '../push/push_service.dart';
 import 'audit_log_screen.dart';
 import 'booking_detail.dart';
 import 'booking_list.dart';
@@ -31,6 +32,7 @@ class HomeShell extends StatefulWidget {
     this.settingsApi,
     this.staffApi,
     this.roomRatesApi,
+    this.push,
   });
 
   final FrontDeskStore store;
@@ -46,6 +48,9 @@ class HomeShell extends StatefulWidget {
   /// Như [settingsApi], cho màn bảng giá phòng.
   final RoomRatesApi? roomRatesApi;
 
+  /// Bấm thông báo đơn mới thì mở tab đơn.
+  final PushService? push;
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -58,9 +63,22 @@ class _HomeShellState extends State<HomeShell> {
   int _ticks = 0;
   late final AppLifecycleListener _lifecycle;
 
+  /// Tab danh sách đơn trong [IndexedStack].
+  static const _bookingsTab = 1;
+
+  void _onPush() {
+    if (widget.push?.takeOpenBookings() ?? false) {
+      setState(() => _tab = _bookingsTab);
+      unawaited(widget.store.refresh());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.push?.addListener(_onPush);
+    // Mở app bằng thông báo khi chưa đăng nhập: vào được thì mở tab đơn luôn.
+    if (widget.push?.takeOpenBookings() ?? false) _tab = _bookingsTab;
     // Mở lại app sau khi khoá màn hình: không chờ tới nhịp sau.
     _lifecycle = AppLifecycleListener(onResume: widget.store.refresh);
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
@@ -78,6 +96,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    widget.push?.removeListener(_onPush);
     _ticker.cancel();
     _lifecycle.dispose();
     super.dispose();

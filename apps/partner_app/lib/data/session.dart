@@ -63,6 +63,10 @@ class Staff {
       this.role == 'owner' ||
       (this.role == 'manager' && role == 'receptionist');
 
+  /// Nhận đơn và chuông báo đơn mới (`operateBookings`): mọi vai trò trừ kế toán.
+  bool get receivesBookings =>
+      role == 'owner' || role == 'manager' || role == 'receptionist';
+
   /// Xem nhật ký thao tác: chỉ chủ (`viewAuditLog`).
   bool get canViewAuditLog => role == 'owner';
 }
@@ -93,6 +97,10 @@ class AuthController extends ChangeNotifier {
   final ApiClient api;
   final SessionStorage storage;
   final DateTime Function() clock;
+
+  /// Chạy trước khi gọi đăng xuất, lúc token còn dùng được (gỡ máy khỏi danh
+  /// sách nhận thông báo). Lỗi hay chậm cũng không chặn đăng xuất.
+  Future<void> Function()? beforeLogout;
 
   AuthStatus _status = AuthStatus.starting;
   Staff? _staff;
@@ -164,6 +172,12 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final hook = beforeLogout;
+    if (hook != null && api.token != null) {
+      try {
+        await hook().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     if (api.token != null) {
       try {
         await api.post('auth/logout');

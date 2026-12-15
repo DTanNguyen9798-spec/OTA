@@ -218,7 +218,8 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
-  - Khu vực nằm ở bảng `areas`, chưa có API quản trị: thêm và gán bằng SQL. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
+  - Khu vực nằm ở bảng `areas`. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
+  - **Quản trị khu vực đã có API, chốt 15/12 theo khuyến nghị A:** `GET/POST /areas`, `PATCH /areas/:id` (đổi tên, `sortOrder`), `GET/PUT/DELETE /hotel/area` (gán, gỡ khu vực cho khách sạn của người đăng nhập). Tên khu vực vẫn duy nhất toàn hệ thống, trùng thì `409` (`area_name_taken`). Chưa có vai trò quản trị hệ thống nên tạm chỉ chủ khách sạn (`manageAreas`); mỗi thay đổi ghi nhật ký khách sạn của người thao tác.
 - Chưa có: giá chụp vào đơn và giá cuối tuần/lễ, toạ độ khách sạn, mô tả và tiện ích của hạng, đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.

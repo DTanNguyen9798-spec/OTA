@@ -1,0 +1,140 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../data/api_client.dart';
+
+/// Phần nói chuyện với Firebase, tách ra để test thay bằng bản giả.
+abstract interface class PushPlatform {
+  /// `false` khi máy chưa có cấu hình Firebase (thiếu google-services.json):
+  /// mọi phần còn lại bỏ qua, app chạy như chưa có thông báo đẩy.
+  Future<bool> init();
+
+  /// Android 13+ và iOS hỏi người dùng. `false` khi bị từ chối.
+  Future<bool> requestPermission();
+  Future<String?> getToken();
+  Stream<String> get onTokenRefresh;
+
+  /// App vừa được mở từ trạng thái tắt hẳn bằng cách bấm thông báo.
+  Future<bool> openedFromNotification();
+
+  /// Lễ tân bấm thông báo khi app đang chạy nền.
+  Stream<void> get onNotificationOpened;
+
+  /// Tin tới khi app đang mở.
+  Stream<void> get onForegroundMessage;
+}
+
+/// Đăng ký máy nhận thông báo đơn mới, và báo cho giao diện khi lễ tân bấm
+/// vào thông báo. Lỗi gì cũng nuốt: thiếu thông báo đẩy thì quầy vẫn có
+/// WebSocket và SMS dự phòng, không được làm hỏng đăng nhập hay đăng xuất.
+class PushService extends ChangeNotifier {
+  PushService({required this.api, this.platform, required this.platformName});
+
+  final ApiClient api;
+
+  /// `null` (bản web, test) thì tắt hẳn.
+  final PushPlatform? platform;
+
+  /// `android` hoặc `ios`, gửi kèm token.
+  final String platformName;
+
+  bool? _ready;
+  Future<bool>? _initializing;
+  String? _registered;
+  bool _wantsBookings = false;
+  final _subscriptions = <StreamSubscription<void>>[];
+  StreamSubscription<String>? _refresh;
+
+  /// Đã đăng ký được với máy chủ chưa (để test và hiển thị).
+  bool get registered => _registered != null;
+
+  /// Có thông báo vừa được bấm, giao diện nên mở tab đơn. Đọc bằng
+  /// [takeOpenBookings] để chỉ mở một lần.
+  bool get wantsBookings => _wantsBookings;
+
+  bool takeOpenBookings() {
+    final wants = _wantsBookings;
+    _wantsBookings = false;
+    return wants;
+  }
+
+  /// Gọi sớm lúc mở app: bắt kịp thông báo đã mở app từ trạng thái tắt.
+  /// [onMessage] chạy khi có tin lúc app đang mở (để tải lại danh sách).
+  Future<void> init({void Function()? onMessage}) async {
+    if (!await _ensureReady()) return;
+    final p = platform!;
+    _subscriptions
+      ..add(p.onNotificationOpened.listen((_) => _openBookings()))
+      ..add(p.onForegroundMessage.listen((_) => onMessage?.call()));
+    try {
+      if (await p.openedFromNotification()) _openBookings();
+    } catch (_) {}
+  }
+
+  /// Sau khi đăng nhập (đã đổi mật khẩu tạm). Gọi lại nhiều lần vẫn đúng.
+  Future<void> register() async {
+    if (!await _ensureReady()) return;
+    final p = platform!;
+    try {
+      if (!await p.requestPermission()) return;
+      final token = await p.getToken();
+      if (token == null || token.isEmpty) return;
+      await _send(token);
+      // FCM đổi token (cài lại, xoá dữ liệu): báo lại máy chủ khi còn đăng nhập.
+      _refresh ??= p.onTokenRefresh.listen((token) {
+        if (api.token == null) return;
+        _send(token).catchError((Object _) {});
+      });
+    } catch (_) {
+      // Lần đăng nhập sau thử lại.
+    }
+  }
+
+  /// Trước khi đăng xuất, lúc token đăng nhập còn dùng được.
+  Future<void> unregister() async {
+    if (_registered == null || api.token == null) return;
+    _registered = null;
+    try {
+      await api.delete('device-tokens/current');
+    } catch (_) {
+      // Máy chủ tự dọn khi phiên bị thu hồi.
+    }
+  }
+
+  Future<void> _send(String token) async {
+    await api.put('device-tokens/current', {
+      'token': token,
+      'platform': platformName,
+    });
+    _registered = token;
+  }
+
+  void _openBookings() {
+    _wantsBookings = true;
+    notifyListeners();
+  }
+
+  Future<bool> _ensureReady() async {
+    if (_ready != null) return _ready!;
+    final p = platform;
+    if (p == null) return _ready = false;
+    _initializing ??= () async {
+      try {
+        return await p.init();
+      } catch (_) {
+        return false;
+      }
+    }();
+    return _ready = await _initializing!;
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subscriptions) {
+      unawaited(s.cancel());
+    }
+    unawaited(_refresh?.cancel());
+    super.dispose();
+  }
+}

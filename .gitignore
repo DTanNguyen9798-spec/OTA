@@ -20,6 +20,9 @@ build/
 **/ios/Pods/
 google-services.json
 GoogleService-Info.plist
+# Khoá tài khoản dịch vụ Firebase (gửi FCM từ máy chủ). Xem docs/huong-dan-firebase.md.
+*firebase-adminsdk*.json
+backend/secrets/
 
 # OS / editor
 .DS_Store

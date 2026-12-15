@@ -14,6 +14,7 @@ import { HotelModule } from './hotel/hotel.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
+import { DeviceTokenModule } from './push/device-token.module.js';
 import { StaffModule } from './staff/staff.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -42,6 +43,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AlertModule,
     AreaModule,
     PrivacyModule,
+    DeviceTokenModule,
   ],
   controllers: [AppController],
   providers: [

@@ -10,6 +10,8 @@ import 'data/front_desk_api.dart';
 import 'data/front_desk_channel.dart';
 import 'data/front_desk_store.dart';
 import 'data/session.dart';
+import 'push/firebase_push.dart';
+import 'push/push_service.dart';
 import 'ui/home_shell.dart';
 import 'ui/login_screen.dart';
 import 'ui/password_screen.dart';
@@ -36,10 +38,24 @@ void main() {
   }
   final client = ApiClient(baseUrl);
   final auth = AuthController(api: client, storage: SecureSessionStorage());
+  // Thông báo đẩy chỉ có trên điện thoại. Chưa có google-services.json thì tự tắt.
+  final mobile =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+  final push = PushService(
+    api: client,
+    platform: mobile ? FirebasePushPlatform() : null,
+    platformName: defaultTargetPlatform == TargetPlatform.iOS
+        ? 'ios'
+        : 'android',
+  );
+  auth.beforeLogout = push.unregister;
   unawaited(auth.restore());
   runApp(
     PartnerApp(
       auth: auth,
+      push: push,
       createDesk: () => FrontDeskStore(HttpFrontDeskApi(client)),
       createChannel: (desk) => FrontDeskChannel(
         url: frontDeskUrl,
@@ -80,9 +96,13 @@ class PartnerApp extends StatefulWidget {
     required this.createDesk,
     this.createChannel,
     this.ring = playAlarm,
+    this.push,
   });
 
   final AuthController auth;
+
+  /// Thông báo đẩy (FCM) khi app đóng. `null` thì không dùng.
+  final PushService? push;
 
   /// Mỗi phiên đăng nhập một kho dữ liệu riêng, đăng xuất là bỏ.
   final FrontDeskStore Function() createDesk;
@@ -105,6 +125,7 @@ class _PartnerAppState extends State<PartnerApp> {
     super.initState();
     widget.auth.addListener(_onAuthChanged);
     _syncDesk();
+    unawaited(widget.push?.init(onMessage: () => _desk?.refresh()));
   }
 
   @override
@@ -129,6 +150,9 @@ class _PartnerAppState extends State<PartnerApp> {
       _desk = widget.createDesk();
       unawaited(_desk!.refresh());
       _channel = widget.createChannel?.call(_desk!)?..start();
+      if (widget.auth.staff?.receivesBookings ?? false) {
+        unawaited(widget.push?.register());
+      }
     } else if (!signedIn && _desk != null) {
       final old = _desk!;
       _desk = null;
@@ -157,6 +181,7 @@ class _PartnerAppState extends State<PartnerApp> {
         store: _desk!,
         auth: widget.auth,
         ring: widget.ring,
+        push: widget.push,
       ),
     },
   );

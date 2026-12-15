@@ -6,6 +6,8 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { PlatformAuditService } from '../platform/platform-audit.service.js';
+import type { PlatformAdmin } from '../platform/platform.types.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { CreateArea, UpdateArea } from './area.schemas.js';
 
@@ -48,14 +50,16 @@ async function nameTaken<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Khu vực là dữ liệu chung của cả hệ thống, còn nhật ký thì theo khách sạn: mỗi thay đổi
- * ghi vào nhật ký khách sạn của người thao tác.
+ * Khu vực là dữ liệu chung của cả hệ thống: tạo, sửa do quản trị hệ thống làm và ghi vào
+ * nhật ký hệ thống (`platform_audit_log`). Gán, gỡ khu vực cho một khách sạn do chủ làm và
+ * ghi vào nhật ký của khách sạn đó (`audit_log`).
  */
 @Injectable()
 export class AreaService {
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly platformAudit: PlatformAuditService,
   ) {}
 
   list(): Promise<AreaAdminView[]> {
@@ -64,7 +68,7 @@ export class AreaService {
     );
   }
 
-  create(actor: StaffUser, input: CreateArea): Promise<AreaAdminView> {
+  create(actor: PlatformAdmin, input: CreateArea): Promise<AreaAdminView> {
     return nameTaken(() =>
       this.db.transaction(async (tx) => {
         const { rows } = await tx.query<AreaAdminView>(
@@ -72,8 +76,7 @@ export class AreaService {
           [input.name, input.sortOrder],
         );
         const area = rows[0];
-        await this.audit.record(tx, {
-          hotelId: actor.hotelId,
+        await this.platformAudit.record(tx, {
           actorId: actor.id,
           action: 'area.created',
           target: { type: 'area', id: area.id },
@@ -86,7 +89,7 @@ export class AreaService {
 
   /** Chỉ ghi nhật ký khi có giá trị đổi thật, kèm giá trị cũ và mới. */
   update(
-    actor: StaffUser,
+    actor: PlatformAdmin,
     id: string,
     input: UpdateArea,
   ): Promise<AreaAdminView> {
@@ -113,8 +116,7 @@ export class AreaService {
           }
         }
         if (Object.keys(details).length > 0) {
-          await this.audit.record(tx, {
-            hotelId: actor.hotelId,
+          await this.platformAudit.record(tx, {
             actorId: actor.id,
             action: 'area.updated',
             target: { type: 'area', id },

@@ -1,0 +1,58 @@
+import { StaffPolicy } from '../staff/staff.policy.js';
+import { STAFF_ROLES, type StaffUser } from '../staff/staff.types.js';
+import { PlatformPolicy } from './platform.policy.js';
+import type { PlatformAdmin } from './platform.types.js';
+
+const admin: PlatformAdmin = {
+  kind: 'platform_admin',
+  id: 'a',
+  code: 'QTHT',
+  displayName: 'Quản trị',
+  sessionId: 's',
+};
+const staff = (role: StaffUser['role']) =>
+  ({ id: 's', hotelId: 'h', code: 'CHU', role }) as StaffUser;
+
+describe('PlatformPolicy', () => {
+  const policy = new PlatformPolicy();
+
+  it('chỉ quản trị hệ thống được sửa khu vực', () => {
+    expect(policy.manageAreas(admin)).toBe(true);
+    expect(policy.manageAreas(null)).toBe(false);
+  });
+
+  it('mọi vai trò khách sạn, kể cả chủ, bị từ chối', () => {
+    for (const role of STAFF_ROLES) {
+      expect(policy.manageAreas(staff(role) as unknown as PlatformAdmin)).toBe(
+        false,
+      );
+    }
+  });
+
+  it('đối tượng giả mạo thiếu kind đúng bị từ chối', () => {
+    for (const fake of [
+      { ...admin, kind: 'staff' },
+      { id: 'a', code: 'QTHT' },
+      { kind: 'PLATFORM_ADMIN' },
+    ]) {
+      expect(policy.manageAreas(fake as unknown as PlatformAdmin)).toBe(false);
+    }
+  });
+});
+
+describe('StaffPolicy với quản trị hệ thống', () => {
+  it('quản trị hệ thống không có quyền nào của khách sạn', () => {
+    const policy = new StaffPolicy();
+    const asStaff = admin as unknown as StaffUser;
+    for (const ability of [
+      'operateBookings',
+      'approvePayments',
+      'viewAuditLog',
+      'manageStaff',
+      'manageBookingRules',
+      'assignHotelArea',
+    ] as const) {
+      expect(policy[ability](asStaff)).toBe(false);
+    }
+  });
+});

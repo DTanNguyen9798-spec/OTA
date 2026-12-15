@@ -238,7 +238,9 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
-  - **Quản trị khu vực đã có API, chốt 15/12 theo khuyến nghị A:** `GET/POST /areas`, `PATCH /areas/:id` (đổi tên, `sortOrder`), `GET/PUT/DELETE /hotel/area` (gán, gỡ khu vực cho khách sạn của người đăng nhập). Tên khu vực vẫn duy nhất toàn hệ thống, trùng thì `409` (`area_name_taken`). Chưa có vai trò quản trị hệ thống nên tạm chỉ chủ khách sạn (`manageAreas`); mỗi thay đổi ghi nhật ký khách sạn của người thao tác.
+  - **Quản trị khu vực, phương án B (chủ dự án chốt 15/12/2026):** khu vực là dữ liệu chung.
+    - Chỉ **quản trị toàn hệ thống** (xem mục 11, "Quản trị toàn hệ thống") tạo, đổi tên, đổi thứ tự: `GET/POST /platform/areas`, `PATCH /platform/areas/:id` (`name`, `sortOrder`). Mỗi thay đổi ghi `area.created`/`area.updated` vào nhật ký hệ thống `platform_audit_log` (kèm giá trị cũ và mới; không đổi gì thì không ghi). Tên khu vực duy nhất toàn hệ thống, trùng thì `409` (`area_name_taken`).
+    - **Chủ khách sạn** (`assignHotelArea`) chỉ xem danh sách `GET /areas` và gán, gỡ khu vực cho khách sạn mình: `GET/PUT/DELETE /hotel/area`; ghi `hotel.area_assigned`/`hotel.area_unassigned` vào nhật ký khách sạn. `POST /areas`, `PATCH /areas/:id` cũ đã bỏ.
 - Chưa có: giá chụp vào đơn và giá cuối tuần/lễ, toạ độ khách sạn, mô tả và tiện ích của hạng, đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
@@ -316,6 +318,14 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.
 - Tạo chủ khách sạn đầu tiên, hoặc khi chủ quên mật khẩu: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"`. Khách sạn chưa có mã thì thêm id khách sạn ở cuối.
+
+### Quản trị toàn hệ thống (`backend/src/platform/`, làm 15/12/2026)
+- Dành cho chủ dự án và nhân viên nền tảng, **không phải người của khách sạn**. Tách hẳn khỏi `staff`: bảng `platform_admins`, phiên `platform_admin_sessions`, nhật ký `platform_audit_log` (chỉ thêm), policy `PlatformPolicy`. Không thuộc khách sạn nào, không có quyền nào trong `StaffPolicy`.
+- Không có mật khẩu, không có API đăng nhập. Người vận hành chạy trên máy chủ:
+  - `npm run platform:admin grant <mã> "<tên>"`: tạo hoặc bật lại quyền, in **một token** (`pa_...`) dùng 12 giờ, chỉ hiện một lần. Token cũ của người đó bị thu hồi. Gửi kèm `Authorization: Bearer <token>`.
+  - `npm run platform:admin revoke <mã>`: thôi quyền, đăng xuất mọi phiên.
+  - Cả hai ghi `platform_admin.granted`/`platform_admin.revoked` vào `platform_audit_log` (không ghi token).
+- Route quản trị hệ thống nằm dưới `/platform/...`, khai bằng `@PlatformAdminRoute()` + `@Can(PlatformPolicy, ...)`. Trên các route này chỉ token quản trị hệ thống được xét: token nhân viên khách sạn (kể cả chủ) bị `401`. Ngược lại token quản trị hệ thống dùng ở route khách sạn cũng bị `401`.
 
 ## 12. Quy tắc kênh bán (Richard xác nhận 15/12/2026) [Có]
 

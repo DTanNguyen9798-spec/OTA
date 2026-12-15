@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { STAFF_ROLES } from './staff.types.js';
 
-const code = z
+export const codeSchema = z
   .string()
   .trim()
   .toUpperCase()
@@ -11,7 +11,9 @@ const code = z
   );
 // NFC: cùng một chữ có dấu nhưng bàn phím Windows và điện thoại có thể gửi chuỗi byte khác nhau.
 const password = z.string().normalize('NFC').min(1).max(128);
-const displayName = z.string().trim().min(1).max(100);
+export const displayNameSchema = z.string().trim().min(1).max(100);
+const code = codeSchema;
+const displayName = displayNameSchema;
 const role = z.enum(STAFF_ROLES);
 
 // PostgreSQL so uuid không phân biệt hoa thường còn JavaScript thì có: chuẩn hoá ngay từ cửa.

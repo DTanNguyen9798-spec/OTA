@@ -10,6 +10,9 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { PlatformAdminRoute } from '../platform/platform-admin.auth.js';
+import { PlatformPolicy } from '../platform/platform.policy.js';
+import type { PlatformAdmin } from '../platform/platform.types.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import { idSchema } from '../staff/staff.schemas.js';
 import type { StaffUser } from '../staff/staff.types.js';
@@ -23,10 +26,26 @@ import {
 } from './area.schemas.js';
 import { AreaService } from './area.service.js';
 
-/** Danh sách khu vực chung cho app Khách. Chưa có vai trò quản trị hệ thống: tạm cho chủ. */
+/** Danh sách khu vực chung, để chủ chọn khu vực cho khách sạn mình. Chỉ xem. */
 @Controller('areas')
-@Can(StaffPolicy, 'manageAreas')
+@Can(StaffPolicy, 'assignHotelArea')
 export class AreaController {
+  constructor(private readonly areas: AreaService) {}
+
+  @Get()
+  list() {
+    return this.areas.list();
+  }
+}
+
+/**
+ * Tạo, đổi tên, đổi thứ tự khu vực: chỉ quản trị toàn hệ thống (phương án B, chốt
+ * 15/12/2026). Token nhân viên khách sạn, kể cả chủ, không dùng được ở đây (401).
+ */
+@Controller('platform/areas')
+@PlatformAdminRoute()
+@Can(PlatformPolicy, 'manageAreas')
+export class PlatformAreaController {
   constructor(private readonly areas: AreaService) {}
 
   @Get()
@@ -36,25 +55,25 @@ export class AreaController {
 
   @Post()
   create(
-    @CurrentUser() user: StaffUser,
+    @CurrentUser() admin: PlatformAdmin,
     @Body({ schema: createAreaSchema }) body: CreateArea,
   ) {
-    return this.areas.create(user, body);
+    return this.areas.create(admin, body);
   }
 
   @Patch(':id')
   update(
-    @CurrentUser() user: StaffUser,
+    @CurrentUser() admin: PlatformAdmin,
     @Param('id', { schema: idSchema }) id: string,
     @Body({ schema: updateAreaSchema }) body: UpdateArea,
   ) {
-    return this.areas.update(user, id, body);
+    return this.areas.update(admin, id, body);
   }
 }
 
 /** Khu vực của khách sạn người đăng nhập (`hotels.area_id`). */
 @Controller('hotel/area')
-@Can(StaffPolicy, 'manageAreas')
+@Can(StaffPolicy, 'assignHotelArea')
 export class HotelAreaController {
   constructor(private readonly areas: AreaService) {}
 

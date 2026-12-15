@@ -1,0 +1,14 @@
+import { Policy } from '@nestjs/authorization';
+import { isPlatformAdmin, type PlatformAdmin } from './platform.types.js';
+
+/**
+ * Quyền của quản trị toàn hệ thống. Mặc định từ chối: chỉ người đăng nhập bằng phiên
+ * `platform_admin_sessions` mới qua, nhân viên khách sạn (kể cả chủ) luôn bị chặn.
+ */
+@Policy()
+export class PlatformPolicy {
+  /** Tạo, đổi tên, đổi thứ tự khu vực (phương án B, chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống. */
+  manageAreas(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+}

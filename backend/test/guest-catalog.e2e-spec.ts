@@ -482,6 +482,15 @@ describe('bảng giá theo hạng phòng', () => {
     expect((await listing(beta))?.fromPriceVnd).toBe(200000);
   });
 
+  it('hạng còn phòng chưa có giá thì giá từ là null, không lấy giá hạng đã hết', async () => {
+    await setRate(beta, 'STANDARD', 150000);
+    await hold(beta, 'STANDARD');
+    await hold(beta, 'STANDARD');
+    const hotel = await listing(beta);
+    expect(hotel?.roomsLeft).toBeGreaterThan(0);
+    expect(hotel?.fromPriceVnd).toBeNull();
+  });
+
   it('hết phòng mọi hạng thì vẫn hiện giá thấp nhất; chưa có giá thì null', async () => {
     await setRate(alpha, 'STANDARD', 120000);
     await hold(alpha, 'STANDARD');

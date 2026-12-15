@@ -260,6 +260,10 @@ describe('phân quyền', () => {
         post(t, `/booking-rooms/${UNKNOWN}/extend`, { endsAt: inMinutes(60) }),
     ],
     ['không đến', (t) => post(t, `/booking-rooms/${UNKNOWN}/no-show`)],
+    [
+      'gợi ý phòng',
+      (t) => get(t, `/booking-rooms/${UNKNOWN}/room-suggestions`),
+    ],
   ];
 
   it.each(calls)(
@@ -578,6 +582,44 @@ describe('trả phòng', () => {
   it('khách chưa nhận phòng thì 409', async () => {
     const { stayId } = await booked(a, -5, 60);
     await act(a, stayId, 'check-out').expect(409);
+  });
+});
+
+describe('gợi ý phòng', () => {
+  const suggestions = (hotel: Hotel, stayId: string) =>
+    get(hotel.tokens.LT, `/booking-rooms/${stayId}/room-suggestions`);
+
+  it('gợi ý phòng khách cùng tên đang ở cho lượt chưa xếp, không tự xếp', async () => {
+    await checkedIn(a, '102', -30, 90);
+    const next = await booked(a, 120, 240);
+    const log = await auditLog();
+    const response = await suggestions(a, next.stayId).expect(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual([
+      { roomId: a.rooms['102'], roomCode: '102' },
+    ]);
+    expect(await auditLog()).toEqual(log);
+    expect(
+      (
+        await pool.query('SELECT room_id FROM booking_rooms WHERE id = $1', [
+          next.stayId,
+        ])
+      ).rows[0].room_id,
+    ).toBeNull();
+
+    // Đã xếp phòng thì không gợi ý nữa.
+    await act(a, next.stayId, 'assign', { roomId: a.rooms['202'] }).expect(
+      200,
+    );
+    expect((await suggestions(a, next.stayId).expect(200)).body).toEqual([]);
+  });
+
+  it('lượt ở của khách sạn khác hoặc không tồn tại thì 404, id sai thì 400', async () => {
+    await checkedIn(a, '102', -30, 90);
+    const next = await booked(a, 120, 240);
+    await suggestions(b, next.stayId).expect(404);
+    await suggestions(a, UNKNOWN).expect(404);
+    await suggestions(a, 'khong-phai-id').expect(400);
   });
 });
 

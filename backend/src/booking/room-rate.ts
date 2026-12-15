@@ -23,6 +23,8 @@ const HOUR_MS = 3_600_000;
 
 /**
  * Giá tham khảo để hiện cho khách, chưa phải giá chụp vào đơn.
+ * Chỉ dùng cho app Khách (`guest-catalog.service.ts`). Không dùng cho đơn từ kênh hay
+ * lễ tân: theo ngày ở đây chỉ tính một đêm, đơn nhiều đêm sẽ ra sai giá.
  * - Theo giờ: gói giờ đầu, rồi mỗi giờ thêm. App Khách chỉ gửi số giờ chẵn; giờ lẻ (nếu
  *   sau này có) tính tròn một giờ, giả định chưa chốt.
  * - Qua đêm, theo ngày: giá một đêm. App Khách chỉ cho đặt một đêm (guest-window.ts).

@@ -54,6 +54,8 @@ export interface RoomRequest {
 export interface HoldRequest {
   channelCode: string;
   guestNickname?: string;
+  /** Chỉ hiển thị khi khách không có biệt danh. */
+  guestFullName?: string;
   rooms: RoomRequest[];
 }
 
@@ -129,13 +131,15 @@ export class BookingService {
           code: string;
           holdExpiresAt: Date;
         }>(
-          `INSERT INTO bookings (hotel_id, channel_code, guest_nickname, status, hold_expires_at)
-           VALUES ($1, $2, $3, 'held', now() + make_interval(mins => $4))
+          `INSERT INTO bookings (hotel_id, channel_code, guest_nickname, guest_full_name,
+              status, hold_expires_at)
+           VALUES ($1, $2, $3, $4, 'held', now() + make_interval(mins => $5))
            RETURNING id AS "bookingId", code, hold_expires_at AS "holdExpiresAt"`,
           [
             actor.hotelId,
             request.channelCode,
             request.guestNickname ?? null,
+            request.guestFullName?.trim() || null,
             HOLD_MINUTES,
           ],
         );
@@ -328,6 +332,57 @@ export class BookingService {
         return opened[0];
       }),
     );
+  }
+
+  /**
+   * Gợi ý phòng cho lượt chưa gán: phòng cùng hạng mà khách cùng tên đang hoặc sắp ở,
+   * trả trong vòng 24 giờ trước giờ vào mới. Chỉ là gợi ý, lễ tân quyết định.
+   */
+  async suggestRooms(
+    hotelId: string,
+    bookingRoomId: string,
+  ): Promise<{ roomId: string; roomCode: string }[]> {
+    const target = await this.db.query(
+      'SELECT 1 FROM booking_rooms WHERE id = $1 AND hotel_id = $2',
+      [bookingRoomId, hotelId],
+    );
+    if (target.length === 0)
+      throw new NotFoundException('Không tìm thấy lượt ở');
+    return this.db.query<{ roomId: string; roomCode: string }>(
+      `SELECT DISTINCT r.id AS "roomId", r.code AS "roomCode"
+       FROM booking_rooms br
+       JOIN bookings b ON b.id = br.booking_id
+       JOIN booking_rooms prev ON prev.hotel_id = br.hotel_id AND prev.id <> br.id
+         AND prev.status IN ('reserved', 'checked_in')
+         AND prev.ends_at BETWEEN br.starts_at - interval '24 hours' AND br.starts_at
+       JOIN bookings pb ON pb.id = prev.booking_id AND pb.status = 'confirmed'
+       JOIN rooms r ON r.id = prev.room_id AND r.is_active
+         AND r.room_type_id = br.room_type_id
+       WHERE br.id = $1 AND br.status = 'reserved' AND br.room_id IS NULL
+         AND guest_key(pb.guest_nickname, pb.guest_full_name)
+           = guest_key(b.guest_nickname, b.guest_full_name)
+         AND NOT EXISTS (
+           SELECT 1 FROM booking_rooms busy
+           WHERE busy.room_id = r.id AND busy.occupied && br.occupied
+             AND busy.status IN ('reserved', 'checked_in', 'checked_out')
+         )
+       ORDER BY r.code`,
+      [bookingRoomId],
+    );
+  }
+
+  /** Có biệt danh thì lấy biệt danh, không thì họ tên. Không đưa vào log hay thông báo. */
+  async getGuestName(
+    hotelId: string,
+    bookingId: string,
+  ): Promise<string | null> {
+    const [row] = await this.db.query<{ name: string | null }>(
+      `SELECT COALESCE(NULLIF(btrim(guest_nickname), ''), guest_full_name) AS name
+       FROM bookings WHERE id = $1 AND hotel_id = $2`,
+      [bookingId, hotelId],
+    );
+    if (!row) throw new NotFoundException('Không tìm thấy booking');
+    return row.name;
   }
 
   /** Nhả các giữ chỗ quá 10 phút. Trả về số booking đã nhả. */

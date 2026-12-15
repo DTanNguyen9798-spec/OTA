@@ -1,0 +1,442 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/api_client.dart';
+import '../data/front_desk_store.dart';
+import '../data/session.dart';
+import '../data/staff_api.dart';
+import 'booking_detail.dart' show confirmAction;
+import 'desk_action.dart';
+
+/// Quản lý tài khoản nhân viên. Chủ quản lý mọi vai trò, quản lý chỉ quản lý
+/// lễ tân; không tự sửa tài khoản mình ở đây. Máy chủ vẫn kiểm lại quyền.
+/// Mật khẩu tạm chỉ hiện trong hộp thoại một lần: không ghi log, không giữ lại.
+class StaffScreen extends StatefulWidget {
+  const StaffScreen({super.key, required this.api, required this.me});
+
+  final StaffApi api;
+
+  /// Người đang đăng nhập.
+  final Staff me;
+
+  @override
+  State<StaffScreen> createState() => _StaffScreenState();
+}
+
+class _StaffScreenState extends State<StaffScreen> {
+  List<StaffAccount>? _list;
+  String? _error;
+  bool _busy = false;
+
+  /// Lần `_run` gần nhất lỗi mà chưa biết máy chủ đã làm chưa.
+  bool _outcomeUnknown = false;
+
+  static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
+  static const _unknownHint =
+      '\n\nChưa rõ máy chủ đã làm chưa. Danh sách đã được tải lại, '
+      'kiểm tra trước khi làm lại.';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    String? error;
+    try {
+      final list = await widget.api.list();
+      if (mounted) setState(() => _list = list);
+    } on ApiException catch (e) {
+      error = e.message;
+    } on TypeError {
+      error = _badData;
+    } on FormatException {
+      error = _badData;
+    }
+    if (error != null && mounted) setState(() => _error = error);
+  }
+
+  /// Chạy thao tác, báo lỗi bằng hộp thoại. Lỗi chưa rõ kết quả thì tải lại
+  /// danh sách để lễ tân thấy đúng trước khi bấm lại.
+  Future<bool> _run(Future<void> Function() action) async {
+    String? failure;
+    _outcomeUnknown = false;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } on ApiException catch (e) {
+      failure = e.message;
+      _outcomeUnknown = e.outcomeUnknown;
+    } on TypeError {
+      failure = _badData;
+    } on FormatException {
+      failure = _badData;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (failure == null) return true;
+    if (!mounted) return false;
+    if (_outcomeUnknown) {
+      await _load();
+      failure += _unknownHint;
+    }
+    if (mounted) await _fail(failure);
+    return false;
+  }
+
+  Future<void> _fail(String message) =>
+      runDeskAction(context, () async => throw FrontDeskException(message));
+
+  void _replace(StaffAccount updated) {
+    final list = _list;
+    if (!mounted || list == null) return;
+    setState(() {
+      _list = [for (final s in list) s.id == updated.id ? updated : s];
+    });
+  }
+
+  List<String> get _assignableRoles =>
+      staffRoles.where(widget.me.canManageRole).toList();
+
+  Future<void> _create() async {
+    final input = await showDialog<_StaffInput>(
+      context: context,
+      builder: (_) => _StaffDialog(roles: _assignableRoles),
+    );
+    if (input == null || !mounted) return;
+    String? password;
+    final ok = await _run(() async {
+      final result = await widget.api.create(
+        code: input.code,
+        displayName: input.displayName,
+        role: input.role,
+      );
+      password = result.temporaryPassword;
+    });
+    if (!mounted) return;
+    if (ok) {
+      await _load();
+      if (mounted) await _showPassword(input.code, password!);
+    }
+  }
+
+  Future<void> _edit(StaffAccount s) async {
+    final input = await showDialog<_StaffInput>(
+      context: context,
+      builder: (_) => _StaffDialog(roles: _assignableRoles, current: s),
+    );
+    if (input == null || !mounted) return;
+    final name = input.displayName == s.displayName ? null : input.displayName;
+    final role = input.role == s.role ? null : input.role;
+    if (name == null && role == null) return;
+    if (role != null) {
+      final sure = await confirmAction(
+        context,
+        title: 'Đổi vai trò?',
+        body: '${s.code} sẽ bị đăng xuất khỏi mọi máy.',
+        action: 'Đổi',
+      );
+      if (!sure || !mounted) return;
+    }
+    await _run(
+      () async => _replace(
+        await widget.api.update(s.id, displayName: name, role: role),
+      ),
+    );
+  }
+
+  Future<void> _toggleActive(StaffAccount s) async {
+    final lock = s.isActive;
+    final sure = await confirmAction(
+      context,
+      title: lock ? 'Khoá tài khoản ${s.code}?' : 'Mở khoá ${s.code}?',
+      body: lock
+          ? 'Người này bị đăng xuất khỏi mọi máy và không đăng nhập được nữa.'
+          : 'Người này đăng nhập lại được bằng mật khẩu đang có.',
+      action: lock ? 'Khoá' : 'Mở khoá',
+    );
+    if (!sure || !mounted) return;
+    await _run(
+      () async => _replace(await widget.api.update(s.id, isActive: !lock)),
+    );
+  }
+
+  Future<void> _resetPassword(StaffAccount s) async {
+    final sure = await confirmAction(
+      context,
+      title: 'Đặt lại mật khẩu ${s.code}?',
+      body:
+          'Mật khẩu cũ hết dùng, người này bị đăng xuất khỏi mọi máy và phải '
+          'đổi mật khẩu ở lần đăng nhập tới.',
+      action: 'Đặt lại',
+    );
+    if (!sure || !mounted) return;
+    String? password;
+    final ok = await _run(
+      () async => password = await widget.api.resetPassword(s.id),
+    );
+    if (!ok || !mounted) return;
+    await _load();
+    if (mounted) await _showPassword(s.code, password!);
+  }
+
+  Future<void> _revokeSessions(StaffAccount s) async {
+    final sure = await confirmAction(
+      context,
+      title: 'Đăng xuất ${s.code} khỏi mọi máy?',
+      body: 'Người này phải đăng nhập lại.',
+      action: 'Đăng xuất',
+    );
+    if (!sure || !mounted) return;
+    int? count;
+    final ok = await _run(
+      () async => count = await widget.api.revokeSessions(s.id),
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã đăng xuất $count phiên của ${s.code}')),
+      );
+    }
+  }
+
+  /// Mật khẩu chỉ nằm trong hộp thoại này; đóng là mất.
+  Future<void> _showPassword(String code, String password) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      title: Text('Mật khẩu tạm của $code'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          SelectableText(
+            password,
+            key: const ValueKey('temporaryPassword'),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const Text(
+            'Chỉ hiện một lần. Đưa tận tay người dùng; họ phải đổi ở lần '
+            'đăng nhập đầu. Quên thì đặt lại mật khẩu.',
+          ),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          key: const ValueKey('passwordDone'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Đã ghi lại'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _tile(StaffAccount s) {
+    final isMe = s.id == widget.me.id;
+    final canManage = !isMe && widget.me.canManageRole(s.role);
+    final notes = [
+      roleLabel(s.role),
+      if (!s.isActive) 'đã khoá',
+      if (s.mustChangePassword) 'chưa đổi mật khẩu tạm',
+      if (isMe) 'bạn',
+    ];
+    return ListTile(
+      key: ValueKey('staff-${s.id}'),
+      leading: Icon(s.isActive ? Icons.person : Icons.person_off),
+      title: Text('${s.code} · ${s.displayName}'),
+      subtitle: Text(notes.join(' · ')),
+      trailing: canManage
+          ? PopupMenuButton<String>(
+              key: ValueKey('menu-${s.id}'),
+              enabled: !_busy,
+              tooltip: 'Thao tác',
+              onSelected: (value) => switch (value) {
+                'edit' => _edit(s),
+                'active' => _toggleActive(s),
+                'reset' => _resetPassword(s),
+                _ => _revokeSessions(s),
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'edit',
+                  child: Text('Sửa tên, vai trò'),
+                ),
+                PopupMenuItem(
+                  value: 'active',
+                  child: Text(s.isActive ? 'Khoá tài khoản' : 'Mở khoá'),
+                ),
+                const PopupMenuItem(
+                  value: 'reset',
+                  child: Text('Đặt lại mật khẩu'),
+                ),
+                const PopupMenuItem(
+                  value: 'revoke',
+                  child: Text('Đăng xuất mọi máy'),
+                ),
+              ],
+            )
+          : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _list;
+    final Widget body;
+    if (list == null) {
+      body = Center(
+        child: _error == null
+            ? const CircularProgressIndicator()
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  Text(_error!, textAlign: TextAlign.center),
+                  FilledButton(onPressed: _load, child: const Text('Thử lại')),
+                ],
+              ),
+      );
+    } else {
+      body = RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          children: [
+            if (widget.me.role == 'manager')
+              const ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('Quản lý chỉ thêm và sửa được tài khoản lễ tân.'),
+              ),
+            for (final s in list) _tile(s),
+            if (list.isEmpty) const ListTile(title: Text('Chưa có nhân viên.')),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nhân viên')),
+      floatingActionButton: list == null
+          ? null
+          : FloatingActionButton.extended(
+              key: const ValueKey('addStaff'),
+              onPressed: _busy ? null : _create,
+              icon: const Icon(Icons.person_add),
+              label: const Text('Thêm'),
+            ),
+      body: Column(
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+}
+
+typedef _StaffInput = ({String code, String displayName, String role});
+
+/// Thêm mới ([current] null) hoặc sửa tên, vai trò. Mã không sửa được.
+class _StaffDialog extends StatefulWidget {
+  const _StaffDialog({required this.roles, this.current});
+
+  final List<String> roles;
+  final StaffAccount? current;
+
+  @override
+  State<_StaffDialog> createState() => _StaffDialogState();
+}
+
+class _StaffDialogState extends State<_StaffDialog> {
+  late final _code = TextEditingController(text: widget.current?.code);
+  late final _name = TextEditingController(text: widget.current?.displayName);
+  late String _role =
+      widget.current?.role ??
+      (widget.roles.contains('receptionist')
+          ? 'receptionist'
+          : widget.roles.first);
+
+  /// Giống `codeSchema` của backend.
+  static final _codePattern = RegExp(r'^[A-Z][A-Z0-9]{1,15}$');
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  String get _codeValue => _code.text.trim().toUpperCase();
+
+  bool get _ready =>
+      _codePattern.hasMatch(_codeValue) &&
+      _name.text.trim().isNotEmpty &&
+      _name.text.trim().length <= 100;
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.current != null;
+    final codeText = _code.text.trim();
+    return AlertDialog(
+      title: Text(editing ? 'Sửa ${widget.current!.code}' : 'Thêm nhân viên'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('staffCode'),
+            controller: _code,
+            enabled: !editing,
+            maxLength: 16,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+            ],
+            decoration: InputDecoration(
+              labelText: 'Mã nhân viên (dùng để đăng nhập)',
+              helperText: '2-16 chữ hoặc số, bắt đầu bằng chữ',
+              errorText:
+                  codeText.isNotEmpty && !_codePattern.hasMatch(_codeValue)
+                  ? 'Mã chưa đúng dạng'
+                  : null,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            key: const ValueKey('staffName'),
+            controller: _name,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Tên hiển thị'),
+            onChanged: (_) => setState(() {}),
+          ),
+          DropdownButtonFormField<String>(
+            key: const ValueKey('staffRole'),
+            initialValue: _role,
+            decoration: const InputDecoration(labelText: 'Vai trò'),
+            items: [
+              for (final r in widget.roles)
+                DropdownMenuItem(value: r, child: Text(roleLabel(r))),
+            ],
+            onChanged: (r) => setState(() => _role = r ?? _role),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('staffSubmit'),
+          onPressed: _ready
+              ? () => Navigator.pop<_StaffInput>(context, (
+                  code: _codeValue,
+                  displayName: _name.text.trim(),
+                  role: _role,
+                ))
+              : null,
+          child: Text(editing ? 'Lưu' : 'Thêm'),
+        ),
+      ],
+    );
+  }
+}

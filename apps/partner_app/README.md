@@ -38,5 +38,5 @@ flutter test
 
 ## Chưa có
 
-- Báo đơn khi app đã đóng (FCM).
+- Khoá Firebase để báo đơn qua FCM khi app đã đóng (code đã có, chưa có khoá thì không gửi được, xem `../../docs/huong-dan-firebase.md`).
 - Đơn đã xong chỉ giữ trong 24 giờ gần nhất.

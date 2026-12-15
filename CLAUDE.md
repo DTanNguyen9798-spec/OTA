@@ -14,7 +14,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 
 ## Lệnh thường dùng (PowerShell, Windows)
 - Database: `cd infra; docker compose up -d`
-- Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`)
+- Backend: `cd backend; npm run start:dev` (cổng 3000, kiểm tra `/health`). Script `start*` tự nạp `backend/.env` (thiếu file vẫn chạy, cần Node 22.9+). PowerShell báo npm bị chặn script thì dùng `npm.cmd` thay `npm`.
 - Schema: migration SQL ở `backend/db/migrations/`. `npm run db:migrate`, `npm run db:rollback`, `npm run db:seed` (18 phòng mẫu). Không sửa migration đã vào `main`, thêm file mới.
 - Tạo chủ khách sạn hoặc cấp lại mật khẩu cho chủ: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"` (dữ liệu mẫu có mã khách sạn `MAU`). Route mới mặc định bị chặn, khai quyền bằng `@Can(StaffPolicy, ...)`.
 - Quản trị toàn hệ thống (không phải người khách sạn, vd. sửa khu vực): `npm run platform:admin grant <mã> "<tên>"` in token 12 giờ; `revoke <mã>` thu hồi. Route `/platform/...` khai `@PlatformAdminRoute()` + `@Can(PlatformPolicy, ...)`.

@@ -227,6 +227,16 @@ export class FrontDeskService {
       if (stay.checkedInAt && endsAt <= stay.checkedInAt) {
         throw new BadRequestException('Giờ ra phải sau giờ nhận phòng thực tế');
       }
+      // Khách còn ở mà giờ ra về quá khứ thì phòng bị nhả, bán trùng được.
+      if (
+        stay.status === 'checked_in' &&
+        endsAt.getTime() !== stay.endsAt.getTime() &&
+        endsAt <= stay.now
+      ) {
+        throw new BadRequestException(
+          'Khách đang ở: giờ ra mới phải sau bây giờ. Khách ra rồi thì bấm trả phòng',
+        );
+      }
       await tx.query(
         'UPDATE booking_rooms SET starts_at = $2, ends_at = $3 WHERE id = $1',
         [bookingRoomId, startsAt, endsAt],

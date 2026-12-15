@@ -258,7 +258,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 
 **Sửa lượt ở đã chốt** (làm 15/12/2026, quyền `editClosedBookings`: chủ, quản lý, lễ tân):
 - `POST /booking-rooms/:id/amend` `{ reason, startsAt?, endsAt? }`: bắt buộc `reason` (1–500 ký tự, cắt khoảng trắng), gửi ít nhất một giờ, kèm múi giờ. Chỉ cho lượt `checked_in`, `checked_out`, `no_show`; lượt `reserved` trả `409` (dùng xếp phòng, nhận phòng, gia hạn).
-- Chỉ sửa giờ vào/ra dự kiến. Cùng transaction và thứ tự khoá như thao tác tại quầy; trigger tính lại khoảng chiếm phòng và tồn theo hạng, trùng phòng hoặc hết hạng trả `409`, không đổi gì.
+- Chỉ sửa giờ vào/ra dự kiến. Cùng transaction và thứ tự khoá như thao tác tại quầy; trigger tính lại khoảng chiếm phòng và tồn theo hạng, trùng phòng hoặc hết hạng trả `409`, không đổi gì. Lượt đang ở (`checked_in`) mà đổi giờ ra thì giờ ra mới phải sau bây giờ (như gia hạn), nếu không trả `400`, để phòng không bị nhả khi khách còn ở.
 - Ghi `booking.amended` kèm lý do, trạng thái, giờ cũ và mới; gửi lại đúng giờ đang có thì không ghi. Lý do là chữ tự do: lễ tân không ghi tên, số điện thoại khách vào đây.
 - **Chưa làm, tài liệu chưa nói:** sửa phòng của lượt đã nhận (database chặn, chuyển phòng là mở lượt mới), sửa giờ nhận/trả thực tế, đổi trạng thái đã chốt (vd. no-show về chờ), sửa booking đã huỷ, sửa tiền (cần chủ duyệt lại, câu 10).
 

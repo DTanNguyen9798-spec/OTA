@@ -343,6 +343,36 @@ describe('sửa giờ lượt đã chốt', () => {
     // afterEach so tồn phòng với tính lại từ đầu.
   });
 
+  it('đang ở: giờ ra về quá khứ thì 400, phòng không bị nhả', async () => {
+    const stay = await checkedIn(a, '102');
+    const before = await stayRow(stay.stayId);
+    await amend(a.tokens.LT, stay.stayId, {
+      reason: 'x',
+      endsAt: inMinutes(-5),
+    }).expect(400);
+    expect(await stayRow(stay.stayId)).toEqual(before);
+    expect(await amendRows()).toEqual([]);
+    // Phòng vẫn bận: lượt mới xếp vào phòng 102 ngay bây giờ bị chặn.
+    const next = await booked(a, 0, 60);
+    await act(a, next.stayId, 'assign', { roomId: a.rooms['102'] }).expect(409);
+  });
+
+  it('đang ở quá giờ: chỉ sửa giờ vào thì vẫn được, giờ ra giữ nguyên', async () => {
+    const stay = await checkedIn(a, '102', -60, 90);
+    await pool.query(
+      `UPDATE booking_rooms SET starts_at = now() - interval '3 hours',
+         checked_in_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'
+       WHERE id = $1`,
+      [stay.stayId],
+    );
+    const before = await stayRow(stay.stayId);
+    await amend(a.tokens.LT, stay.stayId, {
+      reason: 'Sai gio vao',
+      startsAt: inMinutes(-170),
+    }).expect(200);
+    expect((await stayRow(stay.stayId)).endsAt).toEqual(before.endsAt);
+  });
+
   it('gửi lại đúng giờ đang có thì 200 và không ghi nhật ký', async () => {
     const stay = await checkedIn(a, '102');
     const before = await stayRow(stay.stayId);

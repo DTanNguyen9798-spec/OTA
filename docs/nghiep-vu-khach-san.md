@@ -104,7 +104,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 **Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` ghi khách sạn chỉ thấy mã đơn, mã check-in và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
 [Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
-**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chốt 15/12/2026, theo khuyến nghị:** khách sạn chỉ thấy đầy đủ thông tin khách khi CẢ HAI nút đều tắt; chỉ cần một bên bật là ẩn.
+**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Đã làm, xem mục 11 (Ẩn danh thông tin khách). **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chốt 15/12/2026, theo khuyến nghị:** khách sạn chỉ thấy đầy đủ thông tin khách khi CẢ HAI nút đều tắt; chỉ cần một bên bật là ẩn.
 - **Đã làm (`backend/src/privacy/`):** nút khách sạn `hotels.guest_anonymous`, nút app Khách `platform_settings.guest_app_anonymous`, **mặc định cả hai BẬT** (tài liệu chưa nói mặc định, chọn bên an toàn). Hàm quyết định `guestDetailsVisible`: đơn kênh `direct` (app Khách) chỉ hiện đủ khi cả hai tắt; đơn kênh khác (Zalo, OTA, tại quầy) **chỉ theo nút khách sạn** (tự chọn khi làm, chưa hỏi chủ dự án). Áp ở `GET /bookings`, `GET /bookings/:id`, `GET /rooms`: luôn có biệt danh, thêm `guestFullName` (null khi ẩn) và `guestAnonymous`. "Đầy đủ" hiện mới gồm họ tên; điện thoại, giấy tờ chưa có trong API quầy.
 **Đã chốt 15/12/2026 (thay cho phần mã hoá ở đề xuất trên):** khách sạn thấy tên khách. Có biệt danh thì lấy biệt danh, không có thì lấy họ tên, kể cả tên từ email kênh. Họ tên và thông tin khách lưu **chữ thường, không mã hoá**, để kiểm tra và sửa thẳng trong database. Log và thông báo vẫn không chứa tên.
 [Đề xuất] Giấy tờ: lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
@@ -174,10 +174,10 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - View `booking_settlement`: đối soát từng booking. Chỗ chưa có quy tắc hoặc thiếu giá thì ra `needs_review`, không tự đoán.
 - Thanh toán "giữ tiền huỷ" không phải trạng thái riêng: nó là cờ `non_refundable` kết hợp với `cancelled`/`no_show`.
 - No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chưa chốt có nên chờ tới giờ ra không, vì khách được đến bất cứ lúc nào trong khung (câu hỏi 17, mục 10).
-- Gia hạn tại quầy dùng `FrontDeskService.extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
+- Gia hạn tại quầy dùng `FrontDeskService.extend`, API là `POST /booking-rooms/:id/extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
   - Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, cùng quy tắc hai nút ở mục 5) thì chỉ so theo biệt danh, không lấy họ tên thay, ở cả đơn mới lẫn đơn đang ở. Không có biệt danh thì không gợi ý.
 
-**Chưa có:** API HTTP cho tiền, gia hạn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** API HTTP cho tiền. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
@@ -266,7 +266,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Ghi `booking.amended` kèm lý do, trạng thái, giờ cũ và mới; gửi lại đúng giờ đang có thì không ghi. Lý do là chữ tự do: lễ tân không ghi tên, số điện thoại khách vào đây.
 - **Chưa làm, tài liệu chưa nói:** sửa phòng của lượt đã nhận (database chặn, chuyển phòng là mở lượt mới), sửa giờ nhận/trả thực tế, đổi trạng thái đã chốt (vd. no-show về chờ), sửa booking đã huỷ, sửa tiền (cần chủ duyệt lại, câu 10).
 
-**Chưa có:** nhà cung cấp tin nhắn thật (FCM, SMS/Zalo) cho báo lại sau 60 giây. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** nhà cung cấp tin nhắn thật (SMS/Zalo) cho báo lại sau 60 giây. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 ## 9. Thứ tự làm (chủ dự án chốt 14/12/2026: quản trị khách sạn trước, app Khách sau)
 Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng cho tồn phòng, lưu trú, hoá đơn, đối soát) là thứ dùng được ngay và bán được, còn nghi ngờ lợi ích của app đặt phòng riêng (hoa hồng G2J chỉ khoảng 10–15 triệu/tháng).

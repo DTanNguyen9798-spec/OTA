@@ -7,7 +7,7 @@ Monorepo cho MVP. Kiến trúc: xem tài liệu "Kiến trúc hệ thống app �
 | `backend/` | API, modular monolith | NestJS (TypeScript) |
 | `apps/customer_app/` | App Khách | Flutter |
 | `apps/partner_app/` | App Đối tác / lễ tân | Flutter |
-| `admin_web/` | Web quản trị | Chờ chốt H1 (Flutter Web hoặc Next.js) |
+| `admin_web/` | Web quản trị | Flutter Web (đã chốt H1) |
 | `infra/` | Database chạy trên máy | Docker Compose |
 | `docs/` | Ghi chú, quyết định kỹ thuật | Markdown |
 
@@ -21,7 +21,7 @@ Monorepo cho MVP. Kiến trúc: xem tài liệu "Kiến trúc hệ thống app �
    ```powershell
    cd backend; copy .env.example .env; npm install; npm run db:migrate; npm run db:seed; npm run start:dev
    ```
-   Kiểm tra: mở http://localhost:3000/health. Script `start*` tự nạp `backend/.env`. PowerShell báo npm bị chặn script (ExecutionPolicy) thì gõ `npm.cmd` thay `npm`.
+   Kiểm tra: mở http://localhost:3000/health. Script `start`, `start:dev`, `start:debug` tự nạp `backend/.env`. PowerShell báo npm bị chặn script (ExecutionPolicy) thì gõ `npm.cmd` thay `npm`.
 3. Tạo tài khoản chủ khách sạn để đăng nhập app Lễ tân (khách sạn mẫu có mã `MAU`), trong một terminal khác ở thư mục gốc:
    ```powershell
    cd backend; npm run staff:owner MAU <mã nhân viên> "<tên>"

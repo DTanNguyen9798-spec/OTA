@@ -30,6 +30,7 @@ const auditActionLabels = {
   'hotel.cleaning_minutes_updated': 'Sửa phút dọn phòng',
   'hotel.area_assigned': 'Gán khu vực',
   'hotel.area_unassigned': 'Gỡ khu vực',
+  'hotel.room_rate_updated': 'Sửa bảng giá phòng',
   'booking.held': 'Giữ chỗ',
   'booking.confirmed': 'Xác nhận đơn',
   'booking.cancelled': 'Huỷ đơn',
@@ -41,6 +42,7 @@ const auditActionLabels = {
   'booking.checked_out': 'Trả phòng',
   'booking.extended': 'Gia hạn',
   'booking.no_show': 'Khách không đến',
+  'booking.amended': 'Sửa giờ đơn đã chốt',
   'alert_contact.created': 'Thêm số nhận tin',
   'alert_contact.removed': 'Xoá số nhận tin',
 };

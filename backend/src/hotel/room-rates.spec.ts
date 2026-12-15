@@ -1,4 +1,8 @@
-import { putRoomRateSchema, RATE_KEYS, ROOM_RATE_LIMITS } from './room-rates.js';
+import {
+  putRoomRateSchema,
+  RATE_KEYS,
+  ROOM_RATE_LIMITS,
+} from './room-rates.js';
 
 const VALID = {
   hourFirstHours: 2,

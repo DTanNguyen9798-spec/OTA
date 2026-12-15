@@ -1,0 +1,265 @@
+import { INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { StaffRole } from '../src/staff/staff.types.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const PASSWORD = 'mat-khau-dung-1';
+const RATE = {
+  hourFirstHours: 2,
+  hourFirstVnd: 150_000,
+  hourExtraVnd: 50_000,
+  nightVnd: 300_000,
+  dayVnd: 450_000,
+};
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let hotelA: string;
+let hotelB: string;
+let deluxe: string;
+let standard: string;
+let typeB: string;
+const tokens: Partial<Record<string, string>> = {};
+const ids: Partial<Record<string, string>> = {};
+
+const http = () => request(app.getHttpServer());
+const as = (who: string) => ({
+  list: () =>
+    http()
+      .get('/hotel/room-rates')
+      .set('Authorization', `Bearer ${tokens[who]}`),
+  put: (roomTypeId: string, body: unknown) =>
+    http()
+      .put(`/hotel/room-rates/${roomTypeId}`)
+      .set('Authorization', `Bearer ${tokens[who]}`)
+      .send(body as object),
+});
+const auditOf = async (hotelId: string) =>
+  (
+    await pool.query<{
+      action: string;
+      actor_id: string;
+      target_type: string;
+      target_id: string;
+      details: object;
+    }>(
+      `SELECT action, actor_id, target_type, target_id, details FROM audit_log
+       WHERE hotel_id = $1 AND action LIKE 'hotel.%' ORDER BY id`,
+      [hotelId],
+    )
+  ).rows;
+const rateRow = async (roomTypeId: string) =>
+  (
+    await pool.query(
+      `SELECT hotel_id, hour_first_hours, hour_first_vnd::int, hour_extra_vnd::int,
+              night_vnd::int, day_vnd::int
+       FROM room_type_rates WHERE room_type_id = $1`,
+      [roomTypeId],
+    )
+  ).rows[0] as Record<string, unknown> | undefined;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  const hasher = new PasswordHasher({ logN: 10 });
+  const passwordHash = await hasher.hash(PASSWORD);
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO hotels (name, code) VALUES ('A', 'KSA'), ('B', 'KSB') RETURNING id`,
+  );
+  [hotelA, hotelB] = rows.map((r) => r.id);
+  const { rows: types } = await pool.query<{ id: string }>(
+    `INSERT INTO room_types (hotel_id, code, name, sort_order) VALUES
+       ($1, 'DELUXE', 'Deluxe', 2), ($1, 'STANDARD', 'Standard', 1),
+       ($2, 'STANDARD', 'Standard B', 1)
+     RETURNING id`,
+    [hotelA, hotelB],
+  );
+  [deluxe, standard, typeB] = types.map((r) => r.id);
+
+  const { AppModule } = await import('../src/app.module.js');
+  app = (
+    await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PasswordHasher)
+      .useValue(hasher)
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile()
+  ).createNestApplication<INestApplication<App>>();
+  await app.init();
+
+  const staff: [string, string, string, StaffRole][] = [
+    ['CHU', hotelA, 'KSA', 'owner'],
+    ['QL', hotelA, 'KSA', 'manager'],
+    ['LT', hotelA, 'KSA', 'receptionist'],
+    ['KT', hotelA, 'KSA', 'accountant'],
+    ['CHUB', hotelB, 'KSB', 'owner'],
+  ];
+  for (const [code, hotelId, hotelCode, role] of staff) {
+    const { rows: added } = await pool.query<{ id: string }>(
+      `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+       VALUES ($1, $2, $2, $3, $4, false) RETURNING id`,
+      [hotelId, code, role, passwordHash],
+    );
+    ids[code] = added[0].id;
+    const response = await http()
+      .post('/auth/login')
+      .send({ hotelCode, staffCode: code, password: PASSWORD })
+      .expect(200);
+    tokens[code] = (response.body as { token: string }).token;
+  }
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+describe('GET /hotel/room-rates', () => {
+  it('mọi vai trò xem được, chỉ hạng của khách sạn mình, hạng chưa có giá là null', async () => {
+    for (const who of ['CHU', 'QL', 'LT', 'KT']) {
+      expect((await as(who).list().expect(200)).body).toEqual([
+        {
+          roomTypeId: standard,
+          code: 'STANDARD',
+          name: 'Standard',
+          rate: null,
+        },
+        { roomTypeId: deluxe, code: 'DELUXE', name: 'Deluxe', rate: null },
+      ]);
+    }
+  });
+
+  it('chưa đăng nhập thì 401', async () => {
+    await http().get('/hotel/room-rates').expect(401);
+  });
+});
+
+describe('PUT /hotel/room-rates/:roomTypeId', () => {
+  it('chủ thêm giá mới, quản lý sửa, có nhật ký, không đổi thì không ghi', async () => {
+    expect((await as('CHU').put(standard, RATE).expect(200)).body).toEqual({
+      roomTypeId: standard,
+      code: 'STANDARD',
+      name: 'Standard',
+      rate: RATE,
+    });
+    expect(await rateRow(standard)).toEqual({
+      hotel_id: hotelA,
+      hour_first_hours: 2,
+      hour_first_vnd: 150_000,
+      hour_extra_vnd: 50_000,
+      night_vnd: 300_000,
+      day_vnd: 450_000,
+    });
+
+    const changed = { ...RATE, nightVnd: 350_000, dayVnd: 0 };
+    await as('QL').put(standard, changed).expect(200);
+    // Gửi lại y hệt: không ghi nhật ký.
+    await as('QL').put(standard, changed).expect(200);
+
+    const list = (await as('LT').list().expect(200)).body as {
+      roomTypeId: string;
+      rate: unknown;
+    }[];
+    expect(list.find((r) => r.roomTypeId === standard)?.rate).toEqual(changed);
+    expect(list.find((r) => r.roomTypeId === deluxe)?.rate).toBeNull();
+
+    expect(await auditOf(hotelA)).toEqual([
+      {
+        action: 'hotel.room_rate_updated',
+        actor_id: ids.CHU,
+        target_type: 'room_type',
+        target_id: standard,
+        details: {
+          hourFirstHoursFrom: null,
+          hourFirstHoursTo: 2,
+          hourFirstVndFrom: null,
+          hourFirstVndTo: 150_000,
+          hourExtraVndFrom: null,
+          hourExtraVndTo: 50_000,
+          nightVndFrom: null,
+          nightVndTo: 300_000,
+          dayVndFrom: null,
+          dayVndTo: 450_000,
+        },
+      },
+      {
+        action: 'hotel.room_rate_updated',
+        actor_id: ids.QL,
+        target_type: 'room_type',
+        target_id: standard,
+        details: {
+          nightVndFrom: 300_000,
+          nightVndTo: 350_000,
+          dayVndFrom: 450_000,
+          dayVndTo: 0,
+        },
+      },
+    ]);
+    expect(await auditOf(hotelB)).toEqual([]);
+  });
+
+  it('lễ tân, kế toán không sửa được; chưa đăng nhập 401', async () => {
+    for (const who of ['LT', 'KT']) {
+      await as(who).put(deluxe, RATE).expect(403);
+    }
+    await http().put(`/hotel/room-rates/${deluxe}`).send(RATE).expect(401);
+    expect(await rateRow(deluxe)).toBeUndefined();
+  });
+
+  it('hạng của khách sạn khác hoặc không tồn tại thì 404, không ghi gì', async () => {
+    await as('CHU').put(typeB, RATE).expect(404);
+    await as('CHUB').put(standard, RATE).expect(404);
+    await as('CHU')
+      .put('00000000-0000-4000-8000-000000000000', RATE)
+      .expect(404);
+    expect(await rateRow(typeB)).toBeUndefined();
+    expect(await auditOf(hotelB)).toEqual([]);
+  });
+
+  it('mã hạng sai dạng thì 400', async () => {
+    await as('CHU').put('khong-phai-uuid', RATE).expect(400);
+  });
+
+  it('giá trị sai thì 400, không đổi gì', async () => {
+    const before = await rateRow(standard);
+    const auditBefore = (await auditOf(hotelA)).length;
+    for (const body of [
+      {},
+      { ...RATE, nightVnd: undefined },
+      { ...RATE, hourFirstHours: 0 },
+      { ...RATE, hourFirstHours: 25 },
+      { ...RATE, hourFirstVnd: -1 },
+      { ...RATE, hourExtraVnd: 1000.5 },
+      { ...RATE, nightVnd: '300000' },
+      { ...RATE, dayVnd: null },
+      { ...RATE, dayVnd: 1_000_000_001 },
+      { ...RATE, hotelId: hotelB },
+      [RATE],
+    ]) {
+      await as('CHU').put(standard, body).expect(400);
+    }
+    expect(await rateRow(standard)).toEqual(before);
+    expect(await auditOf(hotelA)).toHaveLength(auditBefore);
+  });
+
+  it('giá trị biên hợp lệ', async () => {
+    const edge = {
+      hourFirstHours: 24,
+      hourFirstVnd: 0,
+      hourExtraVnd: 1_000_000_000,
+      nightVnd: 0,
+      dayVnd: 1_000_000_000,
+    };
+    expect((await as('CHU').put(deluxe, edge).expect(200)).body).toMatchObject({
+      rate: edge,
+    });
+    expect(await rateRow(deluxe)).toMatchObject({ hour_first_hours: 24 });
+  });
+});

@@ -16,6 +16,8 @@ import type { StaffUser } from '../staff/staff.types.js';
 import { BookingAckService } from './booking-ack.service.js';
 import { BookingListService } from './booking-list.service.js';
 import {
+  type AmendStay,
+  amendStaySchema,
   type AssignRoom,
   assignRoomSchema,
   type AvailabilityQuery,
@@ -187,6 +189,18 @@ export class BookingRoomController {
     @Body({ schema: extendSchema }) body: Extend,
   ) {
     return this.frontDesk.extend(actorOf(user), id, body.endsAt);
+  }
+
+  /** Sửa lượt đã chốt, bắt buộc lý do, có nhật ký (mục 11). */
+  @Post(':id/amend')
+  @HttpCode(200)
+  @Can(StaffPolicy, 'editClosedBookings')
+  amend(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: amendStaySchema }) body: AmendStay,
+  ) {
+    return this.frontDesk.amendClosedStay(actorOf(user), id, body);
   }
 
   @Post(':id/no-show')

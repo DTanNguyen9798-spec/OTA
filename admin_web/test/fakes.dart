@@ -23,6 +23,7 @@ class MemoryStorage implements SessionStorage {
 class FakeAdminApi implements AdminApi {
   bool anonymous = true;
   final areaList = <Area>[];
+  final channelList = <Channel>[];
   final calls = <String>[];
 
   /// Lỗi ném ở lần gọi kế tiếp (rồi tự xoá).
@@ -110,5 +111,58 @@ class FakeAdminApi implements AdminApi {
     areaList[i] = area;
     _afterWrite();
     return area;
+  }
+
+  @override
+  Future<List<Channel>> channels() async {
+    calls.add('list channels');
+    await _maybeFail();
+    return [...channelList]..sort(
+      (a, b) => a.isActive != b.isActive
+          ? (a.isActive ? -1 : 1)
+          : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+  }
+
+  @override
+  Future<Channel> createChannel({
+    required String code,
+    required String name,
+    required bool hasExternalCode,
+  }) async {
+    calls.add('create channel $code $name $hasExternalCode');
+    await _maybeFail(write: true);
+    final channel = Channel(
+      code: code,
+      name: name,
+      hasExternalCode: hasExternalCode,
+      isActive: true,
+      system: false,
+    );
+    channelList.add(channel);
+    _afterWrite();
+    return channel;
+  }
+
+  @override
+  Future<Channel> updateChannel(
+    String code, {
+    String? name,
+    bool? isActive,
+  }) async {
+    calls.add('update channel $code ${name ?? '-'} ${isActive ?? '-'}');
+    await _maybeFail(write: true);
+    final i = channelList.indexWhere((c) => c.code == code);
+    final old = channelList[i];
+    final channel = Channel(
+      code: code,
+      name: name ?? old.name,
+      hasExternalCode: old.hasExternalCode,
+      isActive: isActive ?? old.isActive,
+      system: old.system,
+    );
+    channelList[i] = channel;
+    _afterWrite();
+    return channel;
   }
 }

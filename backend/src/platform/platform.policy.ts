@@ -18,6 +18,13 @@ export class PlatformPolicy {
   }
 
   /**
+   * Thêm, đổi tên, bật/tắt kênh bán; không xoá, không đổi mã. Nơi gọi phải ghi nhật ký hệ thống.
+   */
+  manageChannels(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
+  /**
    * Nút ẩn danh của quản trị app Khách (chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
    */
   manageGuestAppPrivacy(user: PlatformAdmin | null) {

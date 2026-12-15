@@ -7,6 +7,8 @@ export type PlatformAuditAction =
   | 'platform_admin.logged_out'
   | 'area.created'
   | 'area.updated'
+  | 'channel.created'
+  | 'channel.updated'
   | 'guest_app.anonymous_updated';
 
 export interface PlatformAuditEntry {

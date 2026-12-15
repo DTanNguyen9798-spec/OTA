@@ -11,60 +11,68 @@ import 'package:material_ui/material_ui.dart';
 import 'fakes.dart';
 
 void main() {
-  testWidgets('đăng nhập bằng token, vào Cài đặt, sang Khu vực, đăng xuất', (
-    tester,
-  ) async {
-    final paths = <String>[];
-    final client = ApiClient(
-      Uri.parse('https://api.example/'),
-      client: MockClient((request) async {
-        paths.add('${request.method} ${request.url.path}');
-        if (request.headers['authorization'] != 'Bearer pa_dung') {
-          return http.Response.bytes(utf8.encode('{"message":"x"}'), 401);
-        }
-        if (request.url.path == '/platform/me') {
-          return http.Response.bytes(
-            utf8.encode(
-              jsonEncode({
-                'code': 'QTHT',
-                'displayName': 'Quản trị',
-                'expiresAt': '2099-01-01T00:00:00.000Z',
-              }),
-            ),
-            200,
-          );
-        }
-        return http.Response('', 204);
-      }),
-    );
-    final auth = AuthController(api: client, storage: MemoryStorage());
-    final api = FakeAdminApi();
-    await auth.restore();
-    await tester.pumpWidget(AdminApp(auth: auth, api: api));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'đăng nhập bằng token, vào Cài đặt, sang Khu vực, Kênh, đăng xuất',
+    (tester) async {
+      final paths = <String>[];
+      final client = ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient((request) async {
+          paths.add('${request.method} ${request.url.path}');
+          if (request.headers['authorization'] != 'Bearer pa_dung') {
+            return http.Response.bytes(utf8.encode('{"message":"x"}'), 401);
+          }
+          if (request.url.path == '/platform/me') {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  'code': 'QTHT',
+                  'displayName': 'Quản trị',
+                  'expiresAt': '2099-01-01T00:00:00.000Z',
+                }),
+              ),
+              200,
+            );
+          }
+          return http.Response('', 204);
+        }),
+      );
+      final auth = AuthController(api: client, storage: MemoryStorage());
+      final api = FakeAdminApi();
+      await auth.restore();
+      await tester.pumpWidget(AdminApp(auth: auth, api: api));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const ValueKey('token')), 'pa_sai');
-    await tester.tap(find.text('Đăng nhập'));
-    await tester.pumpAndSettle();
-    expect(find.text('Token sai, hết hạn hoặc đã bị thu hồi.'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('token')), 'pa_sai');
+      await tester.tap(find.text('Đăng nhập'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Token sai, hết hạn hoặc đã bị thu hồi.'),
+        findsOneWidget,
+      );
 
-    await tester.enterText(find.byKey(const ValueKey('token')), 'pa_dung');
-    await tester.tap(find.text('Đăng nhập'));
-    await tester.pumpAndSettle();
-    expect(find.text('Quản trị (QTHT)'), findsOneWidget);
-    expect(
-      find.text('Ẩn danh thông tin khách trong app Khách'),
-      findsOneWidget,
-    );
+      await tester.enterText(find.byKey(const ValueKey('token')), 'pa_dung');
+      await tester.tap(find.text('Đăng nhập'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quản trị (QTHT)'), findsOneWidget);
+      expect(
+        find.text('Ẩn danh thông tin khách trong app Khách'),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('Khu vực'));
-    await tester.pumpAndSettle();
-    expect(find.text('Chưa có khu vực nào.'), findsOneWidget);
+      await tester.tap(find.text('Khu vực'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có khu vực nào.'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('logout')));
-    await tester.pumpAndSettle();
-    expect(paths.last, 'POST /platform/logout');
-    expect(find.byKey(const ValueKey('token')), findsOneWidget);
-    expect(auth.status, AuthStatus.signedOut);
-  });
+      await tester.tap(find.text('Kênh'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có kênh nào.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('logout')));
+      await tester.pumpAndSettle();
+      expect(paths.last, 'POST /platform/logout');
+      expect(find.byKey(const ValueKey('token')), findsOneWidget);
+      expect(auth.status, AuthStatus.signedOut);
+    },
+  );
 }

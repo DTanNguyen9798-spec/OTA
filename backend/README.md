@@ -38,6 +38,9 @@ $ npm run db:migrate
 $ npm run db:seed
 # tạo chủ khách sạn đầu tiên, hoặc đặt lại khi quên mật khẩu
 $ npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"
+# cấp quyền quản trị toàn hệ thống (in token 12 giờ), hoặc thu hồi
+$ npm run platform:admin grant <mã> "<tên>"
+$ npm run platform:admin revoke <mã>
 ```
 
 ## Compile and run the project

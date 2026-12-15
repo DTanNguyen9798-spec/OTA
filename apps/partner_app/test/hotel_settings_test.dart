@@ -468,4 +468,26 @@ void main() {
     expect(fake.calls.where((c) => c == 'contacts').length, 2);
     expect(find.text('…321'), findsOneWidget);
   });
+
+  testWidgets('thêm số mà máy chủ trả dữ liệu hỏng thì tải lại danh sách', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()
+      ..failAdd = const ApiException(
+        'Máy chủ trả dữ liệu không đọc được.',
+        statusCode: 200,
+        errorCode: ApiException.invalidResponseCode,
+      );
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('addContact'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('contactLabel'), 'Mới');
+    await tester.enterText(key('contactPhone'), '0909888321');
+    await tester.pump();
+    await tester.tap(key('contactSubmit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'contacts').length, 2);
+  });
 }

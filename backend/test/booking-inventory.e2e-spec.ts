@@ -391,27 +391,27 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
   });
 
   it('khách no-show quay lại không vào được phòng đã ngừng', async () => {
-    const id = await stay('102', '14:00', '16:00');
+    const id = await stay('102', minutesFromNow(-120), minutesFromNow(-60));
     await pool.query(
       `UPDATE booking_rooms SET status = 'no_show' WHERE id = $1`,
       [id],
     );
     await setActive('102', false);
-    await expect(checkIn(id, at('15:00'))).rejects.toMatchObject({
+    await expect(checkIn(id, minutesFromNow(-90))).rejects.toMatchObject({
       constraint: 'booking_rooms_room_active',
     });
   });
 
   it('khách đến muộn nhận được phòng mà khách khác vừa trả', async () => {
-    const late = await stay('102', '14:00', '18:00');
+    const late = await stay('102', minutesFromNow(-240), minutesFromNow(-10));
     await pool.query(
       `UPDATE booking_rooms SET status = 'no_show' WHERE id = $1`,
       [late],
     );
-    const other = await stay('102', '13:00', '15:00');
-    await checkIn(other, at('13:00'));
-    await checkOut(other, at('14:45'));
-    await checkIn(late, at('15:00'));
+    const other = await stay('102', minutesFromNow(-300), minutesFromNow(-180));
+    await checkIn(other, minutesFromNow(-300));
+    await checkOut(other, minutesFromNow(-195));
+    await checkIn(late, minutesFromNow(-180));
   });
 
   it('quá giờ ra thì phải gia hạn mới nhận phòng được', async () => {

@@ -27,12 +27,12 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Tồn phòng theo block 30 phút (bảng `room_availability`); giữ chỗ 10 phút. Giữ chỗ phải trong **một transaction** `UPDATE ... WHERE booked+held+blocked < total_rooms`, ràng buộc CHECK chống đặt trùng.
 - Đổi trạng thái booking: trigger tự ghi sự kiện vào **outbox** trong cùng transaction, code **không tự ghi**. Worker mới đẩy sang Redis/Notification.
 - Thông báo cho lễ tân: WebSocket + FCM song song, SMS/Zalo chỉ khi đơn chưa được nhận sau 60 giây.
-- **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; trường nhạy cảm mã hoá cấp trường; không lưu lịch sử vị trí người dùng. Khi ẩn danh đang bật, khách sạn chỉ thấy mã đơn, mã check-in, biệt danh. Ẩn danh có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách (chốt 15/12/2026, chưa làm).
+- **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; không lưu lịch sử vị trí người dùng. Khách sạn thấy mã đơn, mã check-in và **tên khách: có biệt danh thì lấy biệt danh, không có thì lấy họ tên** (kể cả tên từ email kênh). **Thông tin khách lưu chữ thường trong database, không mã hoá** (chủ dự án chốt 15/12/2026: cần xem và sửa trực tiếp). Bảo vệ bằng phân quyền và giới hạn người truy cập database. Khi ẩn danh đang bật, khách sạn chỉ thấy mã đơn, mã check-in, biệt danh. Ẩn danh có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách (chốt 15/12/2026, chưa làm).
 - Thanh toán: tiền về thẳng tài khoản từng khách sạn, mình không giữ tiền.
 
 ## Làm việc với Claude (tiết kiệm quota)
-- Mỗi module/việc một phiên; xong thì `/clear` hoặc mở phiên mới.
-- **Tối ưu token là ưu tiên.** Khi một việc đã xong hẳn (không còn gì dở, code đã commit và đẩy), Claude phải nhắc người dùng gõ `/clear`. Trước khi nhắc, ghi việc tiếp theo vào bộ nhớ dự án để phiên sau đọc lại được.
+- Mỗi module/việc một phiên. Khi việc **xong trọn vẹn** (không còn gì dở, code đã commit và đẩy), Claude **phải nhắc** người dùng gõ `/clear` (một dòng, ở cuối câu trả lời; chưa xong thì không nhắc). Trước khi nhắc, ghi việc tiếp theo vào bộ nhớ dự án để phiên sau đọc lại được.
+- Ưu tiên tiết kiệm token: chỉ đọc file/đoạn cần thiết, trả lời ngắn, không lặp lại nội dung đã nói.
 - Mặc định **Sonnet 5.5**.
 - **Opus 5.5** cho: Booking & Inventory (chống đặt trùng, giữ chỗ), thanh toán/hoàn tiền/đối soát, bảo mật và riêng tư (mã hoá, ẩn danh, phân quyền), thiết kế kiến trúc mới, lỗi khó Sonnet đã thử 2 lần, review code trước khi merge vào `main`.
 - **Haiku 5.5** cho việc cơ học: đổi tên, sửa định dạng, dịch chuỗi giao diện, README, tìm hàm/chuỗi, sinh dữ liệu mẫu. Không dùng Haiku cho logic đặt phòng, thanh toán, bảo mật.

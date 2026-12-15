@@ -74,7 +74,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 ### Đối soát G2J [Có]
 - Hai kỳ mỗi tháng: ngày 01–15 và 16–cuối tháng, **theo ngày check-out**.
-- Hoa hồng = 16,2% × (DEBT + BANKING + CASH), **làm tròn từng booking rồi mới cộng**.
+- Sheet: hoa hồng = 16,2% × (DEBT + BANKING + CASH), **làm tròn từng booking rồi mới cộng**. App tính trên **giá trị đơn** (mục 12), không gồm tiền ở thêm thu tại quầy.
 - Phí dịch vụ (thường 3.000đ/booking) chỉ tính khi khách trả tiền tại khách sạn.
 - Công nợ ròng = DEBT − hoa hồng − phí dịch vụ.
 
@@ -91,6 +91,8 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Chụp lại thông tin khi xuất. Sau đó người mua hoặc số tiền thay đổi thì chuyển `needs_review`, không sửa hoá đơn cũ.
 - MST chỉ dùng cho hoá đơn, tách khỏi CCCD.
 
+**Đã duyệt 15/12/2026:** hoá đơn lấy theo giá trị booking (khách trả + kênh bù + thu thêm tại quầy), không theo từng lần tiền về. Kế toán còn phải xác nhận (câu 7).
+
 [Đề xuất] Mọi khoản thu đều có trạng thái hoá đơn rõ ràng. Quy tắc xuất phải do kế toán xác nhận.
 
 ## 5. Khai báo lưu trú [Có]
@@ -102,6 +104,8 @@ Một booking có thể có nhiều hình thức cùng lúc.
 **Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` ghi khách sạn chỉ thấy mã đơn, mã check-in và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
 [Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
 **Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chốt 15/12/2026, theo khuyến nghị:** khách sạn chỉ thấy đầy đủ thông tin khách khi CẢ HAI nút đều tắt; chỉ cần một bên bật là ẩn. Chưa làm code.
+**Đã chốt 15/12/2026 (thay cho phần mã hoá ở đề xuất trên):** khách sạn thấy tên khách. Có biệt danh thì lấy biệt danh, không có thì lấy họ tên, kể cả tên từ email kênh. Họ tên và thông tin khách lưu **chữ thường, không mã hoá**, để kiểm tra và sửa thẳng trong database. Log và thông báo vẫn không chứa tên.
+[Đề xuất] Giấy tờ: lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
 
 ## 6. Nhân sự và việc khác [Có]
 - Chấm công theo ngày trong tháng, có lưu bảng công cũ.
@@ -128,7 +132,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 | `payment_reviews` | Ghi nhận, thực nhận, lệch, người duyệt |
 | `channels`, `channel_terms` | Hoa hồng, phí, kỳ đối soát theo ngày hiệu lực |
 | `settlements`, `settlement_lines` | Kỳ đối soát đã chốt |
-| `guests`, `booking_guests` | Hồ sơ mã hoá, tách khỏi booking |
+| `guests`, `booking_guests` | Hồ sơ khách (chữ thường, không mã hoá), tách khỏi booking |
 | `stay_declarations` | Bản chụp từng lần khai |
 | `invoice_events` | Sự kiện hoá đơn và trạng thái |
 | `expenses` | Chi phí, VAT đầu vào |
@@ -139,7 +143,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **Đã làm (12/12/2026):** `hotels`, `room_types`, `rooms`, `channels`, `bookings`, `booking_rooms` và lớp chống trùng theo phòng. Xem `backend/db/migrations/`.
 - Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn do từng khách sạn tự cấu hình (`hotels.cleaning_minutes`, mặc định 0; chốt 14/12/2026). Chưa có API để khách sạn tự sửa.
 - Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
-- Biệt danh không được chứa số điện thoại, database từ chối.
+- Biệt danh và họ tên không được chứa số điện thoại.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
 - Trạng thái đã chốt chưa có đường sửa lại (ai được quyền sửa đã chốt ở mục 11, chưa có API).
@@ -157,6 +161,17 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - `NotificationModule` rút sự kiện và báo cho quầy. Chỉ `ServerModule` (máy chủ) được nạp module này; lệnh chạy tay dùng `AppModule` để không rút mất sự kiện đơn.
 - Một sự kiện có thể gửi hơn một lần, handler phải chịu được. Gửi lỗi thì thử lại mãi, cách nhau tối đa 5 giây.
 - Chưa có sự kiện cho nhận phòng, trả phòng, chuyển phòng.
+
+**Đã làm 15/12/2026:** tiền, điều khoản kênh, huỷ, no-show, tên khách (migration `tien-kenh-va-huy`).
+- `bookings`: giá thật, khách sạn giảm, kênh bù. Database tự tính khách trả và gốc hoa hồng. Để trống = chưa biết, **không điền 0 thay cho chưa biết**.
+- `channel_terms`: hoa hồng, phí, kỳ, hạn huỷ theo khách sạn, kênh và ngày hiệu lực. Booking chụp lại hạn huỷ lúc tạo; hoa hồng lấy theo ngày ra.
+- `payments`: chỉ ghi tiền khách sạn thu, chỉ thêm. `booking` là tiền của đơn, `extra` là thu thêm tại quầy (không tính hoa hồng).
+- View `booking_settlement`: đối soát từng booking. Chỗ chưa có quy tắc hoặc thiếu giá thì ra `needs_review`, không tự đoán.
+- Thanh toán "giữ tiền huỷ" không phải trạng thái riêng: nó là cờ `non_refundable` kết hợp với `cancelled`/`no_show`.
+- No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chưa chốt có nên chờ tới giờ ra không, vì khách được đến bất cứ lúc nào trong khung (câu hỏi 17, mục 10).
+- Gia hạn tại quầy dùng `FrontDeskService.extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
+
+**Chưa có:** API HTTP cho tiền, gia hạn và gợi ý phòng. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
@@ -259,6 +274,13 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 8. ~~Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?~~ Đã chốt 14/12/2026, xem mục 11.
 9. G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không? (đang chờ chủ khách sạn)
 10. ~~Chủ khách sạn nói chỉ mình anh ấy duyệt chuyển khoản, và booking đã chốt bị sửa số tiền thì hiện lại để anh ấy duyệt. Bảng mục 11 đang cho cả quản lý và kế toán duyệt. Giữ bảng chung hay cho từng khách sạn tự chỉnh?~~ Chốt 15/12/2026: **admin** duyệt. Admin là vai trò Chủ, xem mục 11 (chốt 15/12/2026, theo khuyến nghị).
+11. Phần khách sạn tự giảm ghi vào đâu khi quyết toán? Số "tiền về khách sạn" (190k trong ví dụ mục 12) lấy từ đâu: email booking hay bảng đối soát của G2J?
+12. Email G2J có tách được "giá gạch ảo", "G2J giảm" và "khách sạn giảm" không, hay gộp chung một dòng giảm giá?
+13. Tiền ở thêm thu tại quầy của booking G2J có bị tính hoa hồng 16,2% không? (App đang tính là **không**, chờ Richard xác nhận)
+14. Booking trả trước thông thường (không thuộc loại không hoàn tiền) mà khách không đến: có tính công nợ không? Huỷ sau hạn miễn phí thì thu bao nhiêu? (App đang để `needs_review`)
+15. Hoa hồng và chính sách huỷ cụ thể của Agoda, Trip, Traveloka? Mẫu email huỷ, đổi giờ, "trả tại khách sạn" của từng kênh?
+16. App mới thay Google Sheet, PMS (thẻ phòng) hay ezCloud, hay chạy song song với cái nào?
+17. Khách không đến: lễ tân được chốt no-show từ giờ hẹn (như app đang làm) hay phải chờ qua giờ ra? Mục 12 nói khách được đến bất cứ lúc nào trong khung đã đặt.
 
 ## 11. Phân quyền nhân viên (chủ dự án chốt 14/12/2026)
 
@@ -288,3 +310,30 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.
 - Tạo chủ khách sạn đầu tiên, hoặc khi chủ quên mật khẩu: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"`. Khách sạn chưa có mã thì thêm id khách sạn ở cuối.
+
+## 12. Quy tắc kênh bán (Richard xác nhận 15/12/2026) [Có]
+
+Thuật ngữ: Richard gọi **"OTA"** là các kênh phòng **ngày** (Agoda, Trip, Traveloka...). **G2J** là kênh phòng **giờ**, tính riêng. Trong code và tài liệu dùng từ chung là **kênh** (`channels`).
+
+### Giá và khuyến mãi G2J
+- **Giá gạch là giá ảo.** G2J hiển thị giá cao rồi gạch (3.000k còn 600k). Giá thật là 600k, khoản chênh không ai chịu và không phải doanh thu.
+- **Giảm thật do hai bên chịu.** Ví dụ phòng 200k, G2J giảm 20k, khách sạn giảm 10k: khách trả 170k, **tiền về khách sạn 190k** (G2J bù phần của họ).
+- Hoa hồng 16,2% và VAT 8% đều tính trên **190k** = giá niêm yết − phần khách sạn tự giảm = khách trả + phần kênh bù.
+- Ai chịu phần giảm tuỳ từng chương trình. Mỗi booking phải tách được: khách trả, kênh bù, khách sạn giảm.
+
+### Huỷ
+- Kênh phòng ngày: thường phải huỷ trước 48 giờ so với giờ check-in, tuỳ chính sách từng kênh.
+- G2J: huỷ được tới trước giờ check-in, trừ loại **không hoàn tiền** (khuyến mãi sâu hơn).
+- Booking G2J không hoàn tiền: công nợ vẫn tính dù khách đến hay không (sheet có lệnh riêng khi nhập).
+
+### Gia hạn
+- Khách gia hạn trực tiếp với khách sạn, khách sạn thu thêm tại quầy.
+- Kênh không có thao tác gia hạn. Khách đặt thêm qua app thì đó là **booking mới** cho ngày kế tiếp.
+
+### Đến trễ
+- Phòng giờ: khung giờ cố định, không bù. Đặt 19:00–20:00 mà 19:50 đến thì còn 10 phút. Ở thêm thì khách sạn tính tiền thêm; tiền trả qua kênh chỉ tính cho khung đã đặt.
+- Phòng ngày: 14:00 tới 12:00 hôm sau, đến lúc nào trong khung cũng được, không có khái niệm trễ. Đến sát giờ ra thì giờ ra không dời; ở tiếp thì tính tiền thêm.
+
+### Thao tác nội bộ hiện tại
+- Khách đến: tạo thẻ phòng trên PMS; trên sheet bấm check-in để ghi công nợ đối soát và nhập thông tin giấy tờ.
+- Không đến: `No-show`. Huỷ: `Cancelled`.

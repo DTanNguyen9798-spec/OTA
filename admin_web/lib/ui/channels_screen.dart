@@ -1,0 +1,322 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/admin_api.dart';
+import '../data/api_client.dart';
+
+/// Kênh bán (G2J, EZ, Zalo...). Thêm, đổi tên, bật/tắt; không xoá, không đổi
+/// mã. Tắt kênh chỉ chặn booking mới, booking đã có vẫn chạy.
+class ChannelsScreen extends StatefulWidget {
+  const ChannelsScreen({super.key, required this.api});
+
+  final AdminApi api;
+
+  @override
+  State<ChannelsScreen> createState() => _ChannelsScreenState();
+}
+
+class _ChannelsScreenState extends State<ChannelsScreen> {
+  List<Channel>? _channels;
+  bool _loading = false;
+
+  /// Mã kênh đang chờ máy chủ bật/tắt.
+  String? _toggling;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final channels = await widget.api.channels();
+      if (mounted) setState(() => _channels = channels);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _edit([Channel? channel]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => ChannelDialog(api: widget.api, channel: channel),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
+  Future<void> _setActive(Channel channel, bool active) async {
+    if (!active) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Tắt kênh ${channel.name}?'),
+          content: const Text(
+            'Lễ tân sẽ không tạo được booking mới cho kênh này. '
+            'Booking đã có vẫn xác nhận, nhận phòng, huỷ và đối soát bình thường. '
+            'Bật lại lúc nào cũng được.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Không'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirmDisable'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Tắt kênh'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() {
+      _toggling = channel.code;
+      _error = null;
+    });
+    try {
+      await widget.api.updateChannel(channel.code, isActive: active);
+      if (mounted) setState(() => _toggling = null);
+      if (mounted) await _load();
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error.outcomeUnknown
+              ? '${error.message}\nTải lại danh sách để xem đã lưu chưa.'
+              : error.message,
+        );
+      }
+    } finally {
+      if (mounted && _toggling != null) setState(() => _toggling = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final channels = _channels;
+    final theme = Theme.of(context);
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('addChannel'),
+        onPressed: _loading ? null : () => _edit(),
+        icon: const Icon(Icons.add),
+        label: const Text('Thêm kênh'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Kênh bán', style: theme.textTheme.headlineSmall),
+              ),
+              IconButton(
+                tooltip: 'Tải lại',
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                _error!,
+                key: const ValueKey('channelsError'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          if (channels == null && _loading)
+            const Center(child: CircularProgressIndicator())
+          else if (channels != null && channels.isEmpty)
+            const Text('Chưa có kênh nào.')
+          else if (channels != null)
+            Card(
+              child: Column(
+                children: [
+                  for (final channel in channels)
+                    ListTile(
+                      key: ValueKey('channel-${channel.code}'),
+                      title: Text(channel.name),
+                      subtitle: Text(_describe(channel)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Tooltip(
+                            message: channel.system
+                                ? 'Kênh hệ thống luôn bật'
+                                : (channel.isActive ? 'Tắt kênh' : 'Bật kênh'),
+                            child: Switch(
+                              key: ValueKey('active-${channel.code}'),
+                              value: channel.isActive,
+                              onChanged:
+                                  channel.system ||
+                                      _toggling != null ||
+                                      _loading
+                                  ? null
+                                  : (v) => _setActive(channel, v),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Đổi tên',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => _edit(channel),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _describe(Channel channel) => [
+    'Mã ${channel.code}',
+    if (channel.hasExternalCode) 'có mã đơn của kênh',
+    if (channel.system) 'kênh hệ thống',
+    if (!channel.isActive) 'đang tắt',
+  ].join(' · ');
+}
+
+/// Thêm ([channel] null) hoặc đổi tên kênh. Trả `true` khi máy chủ đã ghi.
+class ChannelDialog extends StatefulWidget {
+  const ChannelDialog({super.key, required this.api, this.channel});
+
+  final AdminApi api;
+  final Channel? channel;
+
+  @override
+  State<ChannelDialog> createState() => _ChannelDialogState();
+}
+
+class _ChannelDialogState extends State<ChannelDialog> {
+  late final _code = TextEditingController(text: widget.channel?.code ?? '');
+  late final _name = TextEditingController(text: widget.channel?.name ?? '');
+  late bool _hasExternalCode = widget.channel?.hasExternalCode ?? false;
+  bool _busy = false;
+  String? _error;
+
+  bool get _creating => widget.channel == null;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final code = _code.text.trim();
+    final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (_creating && !channelCodePattern.hasMatch(code)) {
+      return setState(
+        () => _error = 'Mã kênh gồm 2 đến 32 ký tự a-z, 0-9, dấu gạch dưới, bắt đầu bằng chữ.',
+      );
+    }
+    if (name.isEmpty) return setState(() => _error = 'Nhập tên kênh.');
+    final channel = widget.channel;
+    if (channel != null && name == channel.name) {
+      return Navigator.pop(context, false);
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (channel == null) {
+        await widget.api.createChannel(
+          code: code,
+          name: name,
+          hasExternalCode: _hasExternalCode,
+        );
+      } else {
+        await widget.api.updateChannel(channel.code, name: name);
+      }
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.outcomeUnknown
+            ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã lưu chưa.'
+            : error.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(_creating ? 'Thêm kênh' : 'Đổi tên kênh'),
+    content: SizedBox(
+      width: 380,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('channelCode'),
+            controller: _code,
+            enabled: _creating && !_busy,
+            maxLength: 32,
+            decoration: InputDecoration(
+              labelText: 'Mã kênh',
+              helperText: _creating
+                  ? 'Ví dụ: traveloka. Không đổi được sau khi tạo.'
+                  : 'Mã kênh không đổi được.',
+            ),
+          ),
+          TextField(
+            key: const ValueKey('channelName'),
+            controller: _name,
+            enabled: !_busy,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Tên kênh'),
+          ),
+          CheckboxListTile(
+            key: const ValueKey('channelHasExternalCode'),
+            contentPadding: EdgeInsets.zero,
+            value: _hasExternalCode,
+            onChanged: _creating && !_busy
+                ? (v) => setState(() => _hasExternalCode = v ?? false)
+                : null,
+            title: const Text('Kênh cấp mã đơn (như G2J, EZ)'),
+            subtitle: Text(
+              _creating
+                  ? 'Lễ tân nhập mã đơn của kênh lúc xác nhận. Chỉ chọn lúc tạo.'
+                  : 'Chỉ chọn lúc tạo kênh.',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              key: const ValueKey('channelError'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context, false),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('saveChannel'),
+        onPressed: _busy ? null : _save,
+        child: const Text('Lưu'),
+      ),
+    ],
+  );
+}

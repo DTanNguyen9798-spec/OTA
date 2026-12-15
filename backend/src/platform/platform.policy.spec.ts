@@ -39,6 +39,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống được thêm, sửa, bật/tắt kênh', () => {
+    expect(policy.manageChannels(admin)).toBe(true);
+    expect(policy.manageChannels(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.manageChannels(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('chỉ quản trị hệ thống dùng được phiên quản trị (xem mình, đăng xuất)', () => {
     expect(policy.useOwnSession(admin)).toBe(true);
     expect(policy.useOwnSession(null)).toBe(false);

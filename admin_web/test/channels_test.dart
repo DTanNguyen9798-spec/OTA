@@ -1,0 +1,182 @@
+import 'package:admin_web/data/admin_api.dart';
+import 'package:admin_web/data/api_client.dart';
+import 'package:admin_web/ui/channels_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes.dart';
+
+const g2j = Channel(
+  code: 'g2j',
+  name: 'G2J',
+  hasExternalCode: true,
+  isActive: true,
+  system: false,
+);
+const direct = Channel(
+  code: 'direct',
+  name: 'App Khách',
+  hasExternalCode: false,
+  isActive: true,
+  system: true,
+);
+
+Future<FakeAdminApi> pump(WidgetTester tester, [FakeAdminApi? api]) async {
+  final fake = api ?? FakeAdminApi();
+  await tester.pumpWidget(MaterialApp(home: ChannelsScreen(api: fake)));
+  await tester.pumpAndSettle();
+  return fake;
+}
+
+Future<void> fill(WidgetTester tester, {String? code, String? name}) async {
+  if (code != null) {
+    await tester.enterText(find.byKey(const ValueKey('channelCode')), code);
+  }
+  if (name != null) {
+    await tester.enterText(find.byKey(const ValueKey('channelName')), name);
+  }
+  await tester.tap(find.byKey(const ValueKey('saveChannel')));
+  await tester.pumpAndSettle();
+}
+
+Switch switchOf(WidgetTester tester, String code) =>
+    tester.widget<Switch>(find.byKey(ValueKey('active-$code')));
+
+void main() {
+  testWidgets('danh sách trống', (tester) async {
+    await pump(tester);
+    expect(find.text('Chưa có kênh nào.'), findsOneWidget);
+  });
+
+  testWidgets('hiện mã, có mã đơn; kênh hệ thống không tắt được', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()..channelList.addAll(const [g2j, direct]);
+    await pump(tester, api);
+    expect(find.text('Mã g2j · có mã đơn của kênh'), findsOneWidget);
+    expect(find.text('Mã direct · kênh hệ thống'), findsOneWidget);
+    expect(switchOf(tester, 'direct').onChanged, isNull);
+    expect(switchOf(tester, 'g2j').onChanged, isNotNull);
+  });
+
+  testWidgets('thêm kênh: gửi mã, tên gọn, có mã đơn; tải lại', (tester) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addChannel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('channelHasExternalCode')));
+    await fill(tester, code: 'traveloka', name: '  Trave   loka ');
+    expect(api.calls, [
+      'list channels',
+      'create channel traveloka Trave loka true',
+      'list channels',
+    ]);
+    expect(find.text('Trave loka'), findsOneWidget);
+  });
+
+  testWidgets('mã sai hoặc tên trống: chặn, không gửi', (tester) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addChannel')));
+    await tester.pumpAndSettle();
+    for (final code in ['Agoda', 'a', 'ez-agoda', '1abc']) {
+      await fill(tester, code: code, name: 'X');
+      expect(
+        find.textContaining('Mã kênh gồm 2 đến 32 ký tự'),
+        findsOneWidget,
+        reason: code,
+      );
+    }
+    await fill(tester, code: 'agoda', name: '   ');
+    expect(find.text('Nhập tên kênh.'), findsOneWidget);
+    expect(api.calls, ['list channels']);
+  });
+
+  testWidgets('đổi tên: không sửa được mã; không đổi gì thì không gửi', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()..channelList.add(g2j);
+    await pump(tester, api);
+    await tester.tap(find.byTooltip('Đổi tên'));
+    await tester.pumpAndSettle();
+    final code = tester.widget<TextField>(
+      find.byKey(const ValueKey('channelCode')),
+    );
+    expect(code.enabled, isFalse);
+    await fill(tester);
+    expect(api.calls, ['list channels']);
+
+    await tester.tap(find.byTooltip('Đổi tên'));
+    await tester.pumpAndSettle();
+    await fill(tester, name: 'G2J Việt Nam');
+    expect(api.calls, [
+      'list channels',
+      'update channel g2j G2J Việt Nam -',
+      'list channels',
+    ]);
+    expect(find.text('G2J Việt Nam'), findsOneWidget);
+  });
+
+  testWidgets('tắt kênh phải xác nhận; bấm Không thì không gửi', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()..channelList.add(g2j);
+    await pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tắt kênh G2J?'), findsOneWidget);
+    await tester.tap(find.text('Không'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list channels']);
+    expect(switchOf(tester, 'g2j').value, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+    await tester.pumpAndSettle();
+    expect(api.calls, [
+      'list channels',
+      'update channel g2j - false',
+      'list channels',
+    ]);
+    expect(switchOf(tester, 'g2j').value, isFalse);
+    expect(find.text('Mã g2j · có mã đơn của kênh · đang tắt'), findsOneWidget);
+
+    // Bật lại không cần xác nhận.
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    expect(api.calls.sublist(3), [
+      'update channel g2j - true',
+      'list channels',
+    ]);
+    expect(switchOf(tester, 'g2j').value, isTrue);
+  });
+
+  testWidgets(
+    'máy chủ từ chối (trùng mã): báo trong hộp thoại, giữ hộp thoại',
+    (tester) async {
+      final api = await pump(tester);
+      api.failNext = const ApiException(
+        'Mã kênh đã có, hãy chọn mã khác',
+        statusCode: 409,
+      );
+      await tester.tap(find.byKey(const ValueKey('addChannel')));
+      await tester.pumpAndSettle();
+      await fill(tester, code: 'g2j', name: 'G2J');
+      expect(find.text('Mã kênh đã có, hãy chọn mã khác'), findsOneWidget);
+      expect(find.byKey(const ValueKey('saveChannel')), findsOneWidget);
+    },
+  );
+
+  testWidgets('bật/tắt bị từ chối: hiện lỗi, công tắc giữ nguyên', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()..channelList.add(g2j);
+    await pump(tester, api);
+    api.failNext = const ApiException('Máy chủ đang lỗi', statusCode: 500);
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ đang lỗi'), findsOneWidget);
+    expect(switchOf(tester, 'g2j').value, isTrue);
+  });
+}

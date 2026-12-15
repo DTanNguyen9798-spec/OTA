@@ -56,6 +56,9 @@ class ApiClient {
   Future<Object?> patch(String path, Map<String, Object?> body) =>
       _send('PATCH', path, body: body);
 
+  Future<Object?> put(String path, Map<String, Object?> body) =>
+      _send('PUT', path, body: body);
+
   Future<Object?> delete(String path) => _send('DELETE', path);
 
   Future<Object?> _send(

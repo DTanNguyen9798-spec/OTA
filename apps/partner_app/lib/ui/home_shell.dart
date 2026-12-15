@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
 import '../data/hotel_settings_api.dart';
+import '../data/room_rates_api.dart';
 import '../data/session.dart';
 import '../data/staff_api.dart';
 import 'audit_log_screen.dart';
@@ -14,6 +15,7 @@ import 'format.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
 import 'room_board.dart';
+import 'room_rates_screen.dart';
 import 'staff_screen.dart';
 
 /// Nhịp tự tải lại, dự phòng khi kênh báo đơn đứt. Nhận phòng, trả phòng,
@@ -28,6 +30,7 @@ class HomeShell extends StatefulWidget {
     this.ring = playAlarm,
     this.settingsApi,
     this.staffApi,
+    this.roomRatesApi,
   });
 
   final FrontDeskStore store;
@@ -39,6 +42,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn nhân viên và nhật ký.
   final StaffApi? staffApi;
+
+  /// Như [settingsApi], cho màn bảng giá phòng.
+  final RoomRatesApi? roomRatesApi;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -83,6 +89,15 @@ class _HomeShellState extends State<HomeShell> {
     MaterialPageRoute<void>(
       builder: (_) => HotelSettingsScreen(
         api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
+        canManage: widget.auth.staff?.canManageHotel ?? false,
+      ),
+    ),
+  );
+
+  void _openRoomRates() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => RoomRatesScreen(
+        api: widget.roomRatesApi ?? HttpRoomRatesApi(widget.auth.api),
         canManage: widget.auth.staff?.canManageHotel ?? false,
       ),
     ),
@@ -157,6 +172,12 @@ class _HomeShellState extends State<HomeShell> {
             tooltip: 'Cài đặt khách sạn',
             onPressed: _openSettings,
             icon: const Icon(Icons.tune),
+          ),
+          IconButton(
+            key: const ValueKey('roomRates'),
+            tooltip: 'Bảng giá phòng',
+            onPressed: _openRoomRates,
+            icon: const Icon(Icons.sell_outlined),
           ),
           if (me != null && me.canManageStaff)
             IconButton(

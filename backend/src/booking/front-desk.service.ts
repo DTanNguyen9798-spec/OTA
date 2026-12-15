@@ -47,7 +47,7 @@ export const CLOSED_STAY_STATUSES: readonly StayStatus[] = [
   'no_show',
 ];
 
-const STAY_COLUMNS =`id AS "bookingRoomId", booking_id AS "bookingId", status,
+const STAY_COLUMNS = `id AS "bookingRoomId", booking_id AS "bookingId", status,
   room_id AS "roomId", starts_at AS "startsAt", ends_at AS "endsAt",
   checked_in_at AS "checkedInAt", checked_out_at AS "checkedOutAt"`;
 

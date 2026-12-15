@@ -1,4 +1,5 @@
 import {
+  amendStaySchema,
   availabilityQuerySchema,
   bookingListSchema,
   checkInSchema,
@@ -254,5 +255,74 @@ describe('bookingListSchema', () => {
     { guestNickname: 'Ba', from, to },
   ])('tu choi tham so sai %j', (input) => {
     expect(bookingListSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('amendStaySchema', () => {
+  const at = (hour: number) =>
+    `2026-12-16T${String(hour).padStart(2, '0')}:00:00+07:00`;
+
+  it('bắt buộc lý do có chữ, cắt khoảng trắng', () => {
+    expect(amendStaySchema.safeParse({ endsAt: at(14) }).success).toBe(false);
+    expect(
+      amendStaySchema.safeParse({ reason: '   ', endsAt: at(14) }).success,
+    ).toBe(false);
+    expect(
+      amendStaySchema.safeParse({ reason: 'a\u0000b', endsAt: at(14) }).success,
+    ).toBe(false);
+    expect(
+      amendStaySchema.safeParse({ reason: 'x'.repeat(501), endsAt: at(14) })
+        .success,
+    ).toBe(false);
+    const parsed = amendStaySchema.parse({
+      reason: '  Sai gio ',
+      endsAt: at(14),
+    });
+    expect(parsed.reason).toBe('Sai gio');
+    expect(parsed.endsAt).toEqual(new Date(at(14)));
+    expect(parsed.startsAt).toBeUndefined();
+  });
+
+  it('phải có ít nhất một giờ, kèm múi giờ', () => {
+    expect(amendStaySchema.safeParse({ reason: 'x' }).success).toBe(false);
+    expect(
+      amendStaySchema.safeParse({
+        reason: 'x',
+        startsAt: '2026-12-16T12:00:00',
+      }).success,
+    ).toBe(false);
+    expect(
+      amendStaySchema.safeParse({ reason: 'x', startsAt: at(12) }).success,
+    ).toBe(true);
+  });
+
+  it('giờ ra phải sau giờ vào, không quá dài', () => {
+    expect(
+      amendStaySchema.safeParse({
+        reason: 'x',
+        startsAt: at(14),
+        endsAt: at(12),
+      }).success,
+    ).toBe(false);
+    expect(
+      amendStaySchema.safeParse({
+        reason: 'x',
+        startsAt: at(12),
+        endsAt: new Date(Date.parse(at(12)) + 367 * DAY_MS).toISOString(),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('không nhận phòng, tiền hay trạng thái', () => {
+    for (const extra of [
+      { roomId: UUID },
+      { priceVnd: 100000 },
+      { status: 'checked_in' },
+    ]) {
+      expect(
+        amendStaySchema.safeParse({ reason: 'x', endsAt: at(14), ...extra })
+          .success,
+      ).toBe(false);
+    }
   });
 });

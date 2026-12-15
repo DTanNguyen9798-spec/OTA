@@ -175,7 +175,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chưa chốt có nên chờ tới giờ ra không, vì khách được đến bất cứ lúc nào trong khung (câu hỏi 17, mục 10).
 - Gia hạn tại quầy dùng `FrontDeskService.extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
 
-**Chưa có:** API HTTP cho tiền, gia hạn và gợi ý phòng. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** API HTTP cho tiền, gia hạn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
@@ -185,6 +185,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **API tại quầy** (chủ dự án duyệt 14/12/2026, cùng quyền `operateBookings`):
 - `GET /rooms` (sơ đồ phòng kèm trạng thái), `GET /bookings?from&to&status&unsettled&awaitingAck&limit&after`, `GET /bookings/:id`.
 - `POST /booking-rooms/:id/assign`, `/check-in`, `/check-out`, `/extend`, `/no-show`, và `POST /bookings/walk-in`.
+- `GET /booking-rooms/:id/room-suggestions`: phòng gợi ý cho lượt chưa xếp (`suggestRooms`), trả `roomId`, `roomCode`, không có tên khách. App Lễ tân đánh dấu phòng gợi ý trong hộp chọn phòng (chỉ phòng còn xếp được), không chọn hộ; không tải được thì bỏ qua gợi ý.
 - **Không đến:** lễ tân tự chốt, từ giờ hẹn trở đi, phòng nhả ngay. Hệ thống không tự chuyển. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt.
 - **Hết giờ đặt mới đến:** không nhận trên đơn cũ, chốt không đến rồi tạo lượt mới.
 - **Khách tại quầy** dùng kênh `walk_in`. Tạo booking và nhận phòng trong một transaction.

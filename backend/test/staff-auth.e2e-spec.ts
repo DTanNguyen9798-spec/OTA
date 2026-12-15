@@ -364,12 +364,14 @@ describe('quyền', () => {
     await call(owner, 'get', '/probe/undeclared').expect(403);
   });
 
-  it('lễ tân không duyệt tiền, không vào quản lý nhân viên hay nhật ký', async () => {
+  it('chỉ chủ duyệt tiền; lễ tân không vào quản lý nhân viên hay nhật ký', async () => {
     const receptionist = await tokenOf('LT');
     await call(receptionist, 'get', '/probe/payments').expect(403);
     await call(receptionist, 'get', '/staff').expect(403);
     await call(receptionist, 'get', '/audit-log').expect(403);
-    await call(await tokenOf('KT'), 'get', '/probe/payments').expect(200);
+    await call(await tokenOf('KT'), 'get', '/probe/payments').expect(403);
+    await call(await tokenOf('QL'), 'get', '/probe/payments').expect(403);
+    await call(await tokenOf('CHU'), 'get', '/probe/payments').expect(200);
     await call(await tokenOf('QL'), 'get', '/audit-log').expect(403);
   });
 

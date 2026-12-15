@@ -174,6 +174,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Thanh toán "giữ tiền huỷ" không phải trạng thái riêng: nó là cờ `non_refundable` kết hợp với `cancelled`/`no_show`.
 - No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chưa chốt có nên chờ tới giờ ra không, vì khách được đến bất cứ lúc nào trong khung (câu hỏi 17, mục 10).
 - Gia hạn tại quầy dùng `FrontDeskService.extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
+  - Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, cùng quy tắc hai nút ở mục 5) thì chỉ so theo biệt danh, không lấy họ tên thay, ở cả đơn mới lẫn đơn đang ở. Không có biệt danh thì không gợi ý.
 
 **Chưa có:** API HTTP cho tiền, gia hạn. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
 

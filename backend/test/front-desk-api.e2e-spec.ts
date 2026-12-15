@@ -71,7 +71,7 @@ async function booked(
   hotel: Hotel,
   from: number,
   to: number,
-  options: { type?: string; rooms?: number } = {},
+  options: { type?: string; rooms?: number; channel?: string } = {},
 ) {
   const bookingId = await hold(hotel, from, to, options);
   await post(hotel.tokens.LT, `/bookings/${bookingId}/confirm`).expect(200);
@@ -610,6 +610,84 @@ describe('gợi ý phòng', () => {
     // Đã xếp phòng thì không gợi ý nữa.
     await act(a, next.stayId, 'assign', { roomId: a.rooms['202'] }).expect(200);
     expect((await suggestions(a, next.stayId).expect(200)).body).toEqual([]);
+  });
+
+  describe('ẩn danh', () => {
+    const setPrivacy = async (
+      hotelAnonymous: boolean,
+      appAnonymous: boolean,
+    ) => {
+      await pool.query('UPDATE hotels SET guest_anonymous = $1 WHERE id = $2', [
+        hotelAnonymous,
+        a.id,
+      ]);
+      await pool.query(
+        'UPDATE platform_settings SET guest_app_anonymous = $1',
+        [appAnonymous],
+      );
+    };
+    afterEach(() => setPrivacy(true, true));
+
+    /** Khách chỉ có họ tên (không biệt danh): đang ở 102, có thêm đơn mới chưa xếp. */
+    async function sameFullName(channels: [string, string] = ['zalo', 'zalo']) {
+      const current = await booked(a, -30, 90, { channel: channels[0] });
+      await act(a, current.stayId, 'check-in', {
+        roomId: a.rooms['102'],
+      }).expect(200);
+      const next = await booked(a, 120, 240, { channel: channels[1] });
+      for (const [{ bookingId }, name] of [
+        [current, 'Nguyễn Văn Mẫu'],
+        [next, ' nguyễn  văn mẫu'],
+      ] as const) {
+        await pool.query(
+          `UPDATE bookings SET guest_nickname = NULL, guest_full_name = $2 WHERE id = $1`,
+          [bookingId, name],
+        );
+      }
+      return next.stayId;
+    }
+    const room102 = () => [{ roomId: a.rooms['102'], roomCode: '102' }];
+
+    it('tắt ẩn danh thì so được theo họ tên', async () => {
+      await setPrivacy(false, false);
+      const stayId = await sameFullName();
+      expect((await suggestions(a, stayId).expect(200)).body).toEqual(
+        room102(),
+      );
+    });
+
+    it('bật ẩn danh thì không so theo họ tên khách sạn không được thấy', async () => {
+      const stayId = await sameFullName();
+      await setPrivacy(true, false);
+      expect((await suggestions(a, stayId).expect(200)).body).toEqual([]);
+      await setPrivacy(true, true);
+      expect((await suggestions(a, stayId).expect(200)).body).toEqual([]);
+    });
+
+    it.each([
+      ['đơn mới', ['zalo', 'direct']],
+      ['đơn đang ở', ['direct', 'zalo']],
+    ] as const)(
+      'đơn app Khách đang ẩn họ tên thì không so họ tên (%s)',
+      async (_, channels) => {
+        await setPrivacy(false, true);
+        const stayId = await sameFullName([...channels]);
+        expect((await suggestions(a, stayId).expect(200)).body).toEqual([]);
+        // Tắt nút app Khách thì họ tên lại thấy được, so được.
+        await setPrivacy(false, false);
+        expect((await suggestions(a, stayId).expect(200)).body).toEqual(
+          room102(),
+        );
+      },
+    );
+
+    it('biệt danh vẫn so được khi đang ẩn danh', async () => {
+      await checkedIn(a, '102', -30, 90);
+      const next = await booked(a, 120, 240);
+      expect((await suggestions(a, next.stayId).expect(200)).body).toEqual(
+        room102(),
+      );
+    });
   });
 
   it('lượt ở của khách sạn khác hoặc không tồn tại thì 404, id sai thì 400', async () => {

@@ -83,6 +83,24 @@ class AlertContactList {
   final bool encryptionAvailable;
 }
 
+/// Ẩn danh thông tin khách (backend `hotel/guest-privacy`). Hai nút độc lập: của khách
+/// sạn ([anonymous], chủ/quản lý đổi ở đây) và của quản trị app Khách
+/// ([guestAppAnonymous], chỉ xem). Đơn đặt qua app Khách chỉ hiện đủ khi cả hai đều tắt.
+class GuestPrivacy {
+  const GuestPrivacy({
+    required this.anonymous,
+    required this.guestAppAnonymous,
+  });
+
+  factory GuestPrivacy.fromJson(Map<String, Object?> json) => GuestPrivacy(
+    anonymous: json['anonymous'] as bool,
+    guestAppAnonymous: json['guestAppAnonymous'] as bool,
+  );
+
+  final bool anonymous;
+  final bool guestAppAnonymous;
+}
+
 /// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
@@ -91,6 +109,10 @@ abstract interface class HotelSettingsApi {
   /// Phút dọn phòng giữa hai khách (backend `hotel/cleaning`).
   Future<int> cleaningMinutes();
   Future<int> updateCleaningMinutes(int minutes);
+
+  /// Nút ẩn danh thông tin khách của khách sạn.
+  Future<GuestPrivacy> guestPrivacy();
+  Future<GuestPrivacy> updateGuestPrivacy({required bool anonymous});
   Future<AlertContactList> alertContacts();
 
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
@@ -126,6 +148,18 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
       (await client.patch('hotel/cleaning', {'cleaningMinutes': minutes})
               as Map<String, Object?>)['cleaningMinutes']
           as int;
+
+  @override
+  Future<GuestPrivacy> guestPrivacy() async => GuestPrivacy.fromJson(
+    await client.get('hotel/guest-privacy') as Map<String, Object?>,
+  );
+
+  @override
+  Future<GuestPrivacy> updateGuestPrivacy({required bool anonymous}) async =>
+      GuestPrivacy.fromJson(
+        await client.patch('hotel/guest-privacy', {'anonymous': anonymous})
+            as Map<String, Object?>,
+      );
 
   @override
   Future<AlertContactList> alertContacts() async => AlertContactList.fromJson(

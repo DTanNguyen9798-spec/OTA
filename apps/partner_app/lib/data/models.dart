@@ -119,8 +119,9 @@ class Stay {
       status == StayStatus.checkedIn && now.isAfter(endsAt);
 }
 
-/// Khách sạn chỉ thấy mã đơn, mã check-in và biệt danh.
-/// Không thêm họ tên, điện thoại hay giấy tờ vào đây.
+/// Khách sạn thấy mã đơn, mã check-in và biệt danh. Họ tên chỉ có khi hai nút ẩn danh
+/// cho phép (máy chủ quyết, xem backend `privacy/guest-privacy.ts`).
+/// Không thêm điện thoại hay giấy tờ vào đây.
 class Booking {
   const Booking({
     required this.id,
@@ -130,6 +131,7 @@ class Booking {
     required this.stays,
     this.status = BookingStatus.confirmed,
     this.nickname,
+    this.fullName,
     this.externalCode,
     this.waitingSince,
     this.checkinCode,
@@ -146,6 +148,7 @@ class Booking {
       createdAt: _time(json['createdAt']),
       status: BookingStatus.values.byName(json['status'] as String),
       nickname: json['guestNickname'] as String?,
+      fullName: json['guestFullName'] as String?,
       externalCode: json['externalCode'] as String?,
       // Đơn quầy tự tạo có `ack: null`, không cần ai bấm nhận.
       waitingSince: switch (json['ack']) {
@@ -170,6 +173,9 @@ class Booking {
   final List<Stay> stays;
   final String? nickname;
 
+  /// Họ tên khách. `null` khi đang ẩn danh hoặc đơn không có họ tên.
+  final String? fullName;
+
   /// Mã đơn của kênh bán (G2J, EZCloud).
   final String? externalCode;
 
@@ -182,7 +188,12 @@ class Booking {
   /// Đơn huỷ vẫn giữ mã cũ nhưng mã đó có thể đã cấp cho đơn khác.
   final String? checkinCode;
 
-  String get guestLabel => nickname ?? 'Khách ẩn danh';
+  /// Có biệt danh thì lấy biệt danh, không thì họ tên (nếu được thấy).
+  String get guestLabel =>
+      _present(nickname) ?? _present(fullName) ?? 'Khách ẩn danh';
   DateTime get firstStart =>
       stays.map((s) => s.startsAt).reduce((a, b) => a.isBefore(b) ? a : b);
 }
+
+String? _present(String? text) =>
+    text == null || text.trim().isEmpty ? null : text;

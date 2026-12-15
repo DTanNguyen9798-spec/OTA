@@ -7,7 +7,8 @@ import '../data/front_desk_store.dart';
 import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
-/// Quy tắc nhận khách đặt trên app, phút dọn phòng và số nhận tin dự phòng.
+/// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng và nút ẩn danh
+/// thông tin khách.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
 class HotelSettingsScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _contactsError;
   int? _cleaning;
   String? _cleaningError;
+  GuestPrivacy? _privacy;
+  String? _privacyError;
   bool _busy = false;
 
   final _maxHours = TextEditingController();
@@ -68,6 +71,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     }
     // Màn đã đóng trong lúc chờ thì thôi, không gọi tiếp máy chủ.
     if (mounted) await _loadCleaning();
+    if (mounted) await _loadPrivacy();
     if (widget.canManage && mounted) await _loadContacts();
   }
 
@@ -82,6 +86,45 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     } on FormatException {
       if (mounted) setState(() => _cleaningError = _badData);
     }
+  }
+
+  Future<void> _loadPrivacy() async {
+    try {
+      final privacy = await widget.api.guestPrivacy();
+      if (mounted) {
+        setState(() {
+          _privacy = privacy;
+          _privacyError = null;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _privacyError = e.message);
+    } on TypeError {
+      if (mounted) setState(() => _privacyError = _badData);
+    } on FormatException {
+      if (mounted) setState(() => _privacyError = _badData);
+    }
+  }
+
+  /// Tắt ẩn danh là mở thông tin khách cho quầy nên hỏi lại trước.
+  Future<void> _setAnonymous(bool anonymous) async {
+    if (!anonymous) {
+      final ok = await confirmAction(
+        context,
+        title: 'Tắt ẩn danh?',
+        body:
+            'Nhân viên khách sạn sẽ thấy họ tên khách thay vì chỉ mã đơn và biệt danh. '
+            'Đơn đặt qua app Khách chỉ hiện họ tên khi quản trị app Khách cũng tắt ẩn danh.',
+        action: 'Tắt ẩn danh',
+      );
+      if (!ok || !mounted) return;
+    }
+    final ok = await _run(() async {
+      final next = await widget.api.updateGuestPrivacy(anonymous: anonymous);
+      if (mounted) setState(() => _privacy = next);
+    });
+    // Lỗi mạng thì chưa biết máy chủ đã lưu chưa, tải lại để thấy đúng.
+    if (!ok && _networkFailure && mounted) await _loadPrivacy();
   }
 
   void _showCleaning(int minutes) {
@@ -345,6 +388,64 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _privacySection() {
+    final privacy = _privacy;
+    final title = Text(
+      'Ẩn danh thông tin khách',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (privacy == null) {
+      final error = _privacyError;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: TextButton(
+                onPressed: _loadPrivacy,
+                child: const Text('Thử lại'),
+              ),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        SwitchListTile(
+          key: const ValueKey('guestAnonymous'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Bật ẩn danh'),
+          subtitle: Text(
+            privacy.anonymous
+                ? 'Đang bật: quầy chỉ thấy mã đơn, mã check-in và biệt danh.'
+                : 'Đang tắt: quầy thấy họ tên khách.',
+          ),
+          value: privacy.anonymous,
+          onChanged: widget.canManage && !_busy ? _setAnonymous : null,
+        ),
+        if (privacy.guestAppAnonymous)
+          const ListTile(
+            key: ValueKey('guestAppAnonymous'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.lock_outline),
+            title: Text(
+              'Quản trị app Khách đang bật ẩn danh: đơn đặt qua app Khách luôn ẩn.',
+            ),
+          ),
+        if (!widget.canManage) const Text('Chỉ chủ hoặc quản lý sửa được.'),
+      ],
+    );
+  }
+
   Widget _contactsSection() {
     final list = _contacts;
     final error = _contactsError;
@@ -441,6 +542,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             const Divider(height: 32),
             _contactsSection(),
           ],
+          const Divider(height: 32),
+          _privacySection(),
         ],
       );
     }

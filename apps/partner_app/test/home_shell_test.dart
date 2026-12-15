@@ -53,9 +53,8 @@ void main() {
 
   testWidgets('điện thoại: chuyển tab bằng thanh dưới', (tester) async {
     await open(tester, phone);
-    int selected() => tester
-        .widget<NavigationBar>(find.byType(NavigationBar))
-        .selectedIndex;
+    int selected() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
     expect(find.byType(NavigationRail), findsNothing);
     expectTab(0);
     expect(selected(), 0);

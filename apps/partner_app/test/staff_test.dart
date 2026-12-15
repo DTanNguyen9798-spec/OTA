@@ -361,7 +361,75 @@ void main() {
     await tester.tap(key('staffSubmit'));
     await tester.pumpAndSettle();
     expect(api.calls, ['create LT2 receptionist', 'list']);
-    expect(find.textContaining('Chưa rõ máy chủ đã làm chưa'), findsOneWidget);
+    expect(find.textContaining('Danh sách đã được tải lại'), findsOneWidget);
+    expect(find.textContaining('"Đặt lại mật khẩu" cho LT2'), findsOneWidget);
+  });
+
+  testWidgets('mật khẩu tạm hiện trước khi tải lại danh sách', (tester) async {
+    final api = await open(tester);
+    api.calls.clear();
+    // Tải lại treo: mật khẩu vẫn phải hiện ngay.
+    api.listGate = Completer();
+    await menu(tester, 'r1', 'Đặt lại mật khẩu');
+    await tester.tap(find.text('Đặt lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('matkhaumoi99'), findsOneWidget);
+    expect(api.calls, ['reset r1']);
+    await tester.tap(key('passwordDone'));
+    await tester.pump();
+    expect(api.calls, ['reset r1', 'list']);
+    api.listGate!.complete();
+    await tester.pumpAndSettle();
+
+    api.calls.clear();
+    api.listGate = Completer();
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('staffCode'), 'LT2');
+    await tester.enterText(key('staffName'), 'Hoa');
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.text('tamthoi12345'), findsOneWidget);
+    expect(api.calls, ['create LT2 receptionist']);
+    api.listGate!.complete();
+  });
+
+  testWidgets('tải lại lỗi khi đã có danh sách: báo lỗi, giữ danh sách cũ', (
+    tester,
+  ) async {
+    final api = await open(tester);
+    api.failList = const ApiException('Không kết nối được máy chủ.');
+    await menu(tester, 'r1', 'Đặt lại mật khẩu');
+    await tester.tap(find.text('Đặt lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('passwordDone'));
+    await tester.pumpAndSettle();
+    expect(key('reloadError'), findsOneWidget);
+    expect(find.text('LT1 · Tên LT1'), findsOneWidget);
+    api.failList = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(key('reloadError'), findsNothing);
+  });
+
+  testWidgets('chưa rõ kết quả và tải lại cũng lỗi: không nói đã tải lại', (
+    tester,
+  ) async {
+    final api = await open(tester);
+    api
+      ..failCreate = const ApiException('Không kết nối được máy chủ.')
+      ..failList = const ApiException('Không kết nối được máy chủ.');
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('staffCode'), 'LT2');
+    await tester.enterText(key('staffName'), 'Hoa');
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Danh sách đã được tải lại'), findsNothing);
+    expect(find.textContaining('tải lại danh sách cũng không'), findsOneWidget);
+    expect(find.textContaining('"Đặt lại mật khẩu" cho LT2'), findsOneWidget);
   });
 
   testWidgets('máy chủ từ chối thì báo lỗi, không tải lại', (tester) async {

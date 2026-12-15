@@ -32,9 +32,12 @@ class _StaffScreenState extends State<StaffScreen> {
   bool _outcomeUnknown = false;
 
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
-  static const _unknownHint =
+  static const _unknownReloaded =
       '\n\nChưa rõ máy chủ đã làm chưa. Danh sách đã được tải lại, '
       'kiểm tra trước khi làm lại.';
+  static const _unknownNotReloaded =
+      '\n\nChưa rõ máy chủ đã làm chưa, và tải lại danh sách cũng không '
+      'được. Tải lại khi có mạng rồi kiểm tra trước khi làm lại.';
 
   @override
   void initState() {
@@ -42,7 +45,9 @@ class _StaffScreenState extends State<StaffScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  /// true khi tải được. Lỗi lúc đã có danh sách thì hiện dòng báo phía trên,
+  /// danh sách cũ vẫn giữ.
+  Future<bool> _load() async {
     setState(() => _error = null);
     String? error;
     try {
@@ -56,11 +61,16 @@ class _StaffScreenState extends State<StaffScreen> {
       error = _badData;
     }
     if (error != null && mounted) setState(() => _error = error);
+    return error == null;
   }
 
   /// Chạy thao tác, báo lỗi bằng hộp thoại. Lỗi chưa rõ kết quả thì tải lại
   /// danh sách để lễ tân thấy đúng trước khi bấm lại.
-  Future<bool> _run(Future<void> Function() action) async {
+  /// [unknownHint] thêm vào lời báo khi chưa rõ kết quả.
+  Future<bool> _run(
+    Future<void> Function() action, {
+    String unknownHint = '',
+  }) async {
     String? failure;
     _outcomeUnknown = false;
     setState(() => _busy = true);
@@ -79,8 +89,9 @@ class _StaffScreenState extends State<StaffScreen> {
     if (failure == null) return true;
     if (!mounted) return false;
     if (_outcomeUnknown) {
-      await _load();
-      failure += _unknownHint;
+      final reloaded = await _load();
+      failure +=
+          (reloaded ? _unknownReloaded : _unknownNotReloaded) + unknownHint;
     }
     if (mounted) await _fail(failure);
     return false;
@@ -114,13 +125,18 @@ class _StaffScreenState extends State<StaffScreen> {
         role: input.role,
       );
       password = result.temporaryPassword;
-    });
-    if (!mounted) return;
-    if (ok) {
-      await _load();
-      if (mounted) await _showPassword(input.code, password!);
-    }
+    }, unknownHint: _createUnknownHint(input.code));
+    if (!ok || !mounted) return;
+    // Hiện mật khẩu trước: tải lại trước thì thoát màn lúc chờ là mất mật khẩu.
+    await _showPassword(input.code, password!);
+    if (mounted) await _load();
   }
+
+  /// Thêm mà chưa rõ kết quả: mật khẩu tạm (nếu đã tạo) đã mất, không lấy lại được.
+  static String _createUnknownHint(String code) =>
+      '\n\nNếu đã có $code trong danh sách thì tài khoản đã được tạo nhưng '
+      'không nhận được mật khẩu tạm: chọn "Đặt lại mật khẩu" cho $code '
+      'để lấy mật khẩu mới.';
 
   Future<void> _edit(StaffAccount s) async {
     final input = await showDialog<_StaffInput>(
@@ -178,8 +194,8 @@ class _StaffScreenState extends State<StaffScreen> {
       () async => password = await widget.api.resetPassword(s.id),
     );
     if (!ok || !mounted) return;
-    await _load();
-    if (mounted) await _showPassword(s.code, password!);
+    await _showPassword(s.code, password!);
+    if (mounted) await _load();
   }
 
   Future<void> _revokeSessions(StaffAccount s) async {
@@ -303,6 +319,17 @@ class _StaffScreenState extends State<StaffScreen> {
         onRefresh: _load,
         child: ListView(
           children: [
+            if (_error != null)
+              ListTile(
+                key: const ValueKey('reloadError'),
+                leading: const Icon(Icons.cloud_off),
+                title: const Text('Chưa tải lại được, đang hiện danh sách cũ'),
+                subtitle: Text(_error!),
+                trailing: TextButton(
+                  onPressed: _load,
+                  child: const Text('Thử lại'),
+                ),
+              ),
             if (widget.me.role == 'manager')
               const ListTile(
                 leading: Icon(Icons.info_outline),

@@ -1,18 +1,33 @@
 import { z } from 'zod';
 import { BOOKING_RULE_LIMITS } from './booking-rules.js';
 
-const rule = (name: keyof typeof BOOKING_RULE_LIMITS, message: string) => {
+type RuleName = keyof typeof BOOKING_RULE_LIMITS;
+
+const rule = (
+  name: RuleName,
+  message: (limit: { min: number; max: number }) => string,
+) => {
   const { min, max } = BOOKING_RULE_LIMITS[name];
-  return z.int(message).min(min, message).max(max, message);
+  const text = message({ min, max });
+  return z.int(text).min(min, text).max(max, text);
 };
+
+const clock = (hour: number) => `${String(hour % 24).padStart(2, '0')}:00`;
 
 export const updateBookingRulesSchema = z
   .strictObject({
-    maxHours: rule('maxHours', 'Số giờ tối đa từ 1 đến 24'),
-    bookableDays: rule('bookableDays', 'Số ngày đặt trước từ 1 đến 30'),
+    maxHours: rule(
+      'maxHours',
+      ({ min, max }) => `Số giờ tối đa từ ${min} đến ${max}`,
+    ),
+    bookableDays: rule(
+      'bookableDays',
+      ({ min, max }) => `Số ngày đặt trước từ ${min} đến ${max}`,
+    ),
     dayLastStartHour: rule(
       'dayLastStartHour',
-      'Giờ vào trễ nhất từ 14 (14:00) đến 35 (11:00 sáng hôm sau)',
+      ({ min, max }) =>
+        `Giờ vào trễ nhất từ ${min} (${clock(min)}) đến ${max} (${clock(max)} sáng hôm sau)`,
     ),
   })
   .partial()

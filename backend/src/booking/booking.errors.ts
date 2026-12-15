@@ -19,6 +19,7 @@ const CONFLICTS: Record<string, string> = {
 };
 const BAD_REQUESTS: Record<string, string> = {
   bookings_nickname_no_phone: 'Biệt danh không được chứa số điện thoại',
+  bookings_full_name_no_phone: 'Họ tên không được chứa số điện thoại',
   booking_rooms_max_length: 'Thời gian ở quá dài, hãy kiểm tra lại ngày',
   booking_rooms_check_in_not_too_early:
     'Giờ nhận phòng quá sớm so với giờ đặt, hãy kiểm tra lại ngày',

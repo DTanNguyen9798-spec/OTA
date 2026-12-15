@@ -57,4 +57,13 @@ ON CONFLICT DO NOTHING;
 UPDATE hotels SET area_id = (SELECT id FROM areas WHERE name = 'Quận 1')
 WHERE id = '00000000-0000-4000-8000-000000000001' AND area_id IS NULL;
 
+-- Điều khoản đã được xác nhận (docs/nghiep-vu-khach-san.md mục 3 và 12). NULL = chưa biết.
+INSERT INTO channel_terms (hotel_id, channel_code, effective_from, commission_bps,
+  service_fee_vnd, settlement_cycle, free_cancel_minutes)
+VALUES
+  ('00000000-0000-4000-8000-000000000001', 'g2j', '2026-01-01', 1620, 3000, 'semi_monthly', 0),
+  ('00000000-0000-4000-8000-000000000001', 'ez_agoda', '2026-01-01', NULL, NULL, NULL, 2880),
+  ('00000000-0000-4000-8000-000000000001', 'ez_trip', '2026-01-01', NULL, NULL, 'monthly', 2880)
+ON CONFLICT DO NOTHING;
+
 COMMIT;

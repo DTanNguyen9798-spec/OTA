@@ -11,7 +11,8 @@ let room101: string;
 let room102: string;
 let otherHotelRoom: string;
 
-const at = (time: string) => `2027-01-10 ${time}+07`;
+// Ngày đã qua: no-show chỉ chốt được sau giờ ra.
+const at = (time: string) => `2026-01-10 ${time}+07`;
 
 async function one(sql: string, params: unknown[] = []): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(sql, params);

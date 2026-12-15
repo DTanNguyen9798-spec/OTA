@@ -51,6 +51,14 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /**
+   * Danh sách khu vực (chung cả hệ thống) và khu vực của khách sạn mình. Chưa có vai trò
+   * quản trị hệ thống nên tạm dùng quyền cao nhất là chủ. Nơi gọi phải ghi nhật ký.
+   */
+  manageAreas(user: StaffUser | null) {
+    return has(user, 'owner');
+  }
+
   /** Vào được phần quản lý tài khoản. Từng tài khoản còn phải qua `manageRole`. */
   manageStaff(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

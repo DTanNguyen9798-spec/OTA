@@ -4,6 +4,7 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { createObserveModule } from '@nestjs/observe';
 import { AlertModule } from './alert/alert.module.js';
+import { AreaModule } from './area/area.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { BookingModule } from './booking/booking.module.js';
@@ -36,6 +37,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     HotelModule,
     OutboxModule,
     AlertModule,
+    AreaModule,
   ],
   controllers: [AppController],
   providers: [

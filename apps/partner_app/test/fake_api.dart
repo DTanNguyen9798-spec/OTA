@@ -64,6 +64,13 @@ class FakeApi implements FrontDeskApi {
   final List<Booking> bookingList;
   final calls = <String>[];
 
+  /// Máy chủ gợi ý phòng theo id lượt ở.
+  final suggestions = <String, List<String>>{};
+  ApiException? suggestionFailure;
+
+  /// Lượt ở đã được hỏi gợi ý. Tách khỏi [calls] vì đây chỉ là đọc.
+  final suggestedFor = <String>[];
+
   /// Đặt khác `null` để các lần gọi sau đó hỏng.
   ApiException? loadFailure;
   ApiException? actionFailure;
@@ -160,6 +167,13 @@ class FakeApi implements FrontDeskApi {
     'assign $stayId $roomId',
     () => _setStay(stayId, StayStatus.reserved, roomId),
   );
+
+  @override
+  Future<List<String>> suggestedRoomIds(String stayId) async {
+    suggestedFor.add(stayId);
+    if (suggestionFailure case final failure?) throw failure;
+    return [...?suggestions[stayId]];
+  }
 
   @override
   Future<void> checkIn(String stayId, String roomId) => _record(

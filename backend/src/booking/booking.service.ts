@@ -7,6 +7,10 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  GUEST_APP_CHANNEL,
+  readGuestPrivacy,
+} from '../privacy/guest-privacy.js';
 import { translateErrors } from './booking.errors.js';
 
 export const HOLD_MINUTES = 10;
@@ -337,6 +341,10 @@ export class BookingService {
   /**
    * Gợi ý phòng cho lượt chưa gán: phòng cùng hạng mà khách cùng tên đang hoặc sắp ở,
    * trả trong vòng 24 giờ trước giờ vào mới. Chỉ là gợi ý, lễ tân quyết định.
+   *
+   * Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, như `guestFields`) thì
+   * chỉ so theo biệt danh, không lấy họ tên thay, ở cả hai phía. Không thì gợi ý sẽ nối
+   * các lượt ở bằng cái tên khách sạn không được thấy.
    */
   async suggestRooms(
     hotelId: string,
@@ -348,6 +356,11 @@ export class BookingService {
     );
     if (target.length === 0)
       throw new NotFoundException('Không tìm thấy lượt ở');
+    const privacy = await readGuestPrivacy(this.db, hotelId);
+    // Cùng quy tắc với guestDetailsVisible: $2 nút khách sạn, $3 nút app Khách.
+    const nameOf = (b: string) =>
+      `guest_key(${b}.guest_nickname, CASE WHEN NOT $2::boolean
+         AND (NOT $3::boolean OR ${b}.channel_code <> $4) THEN ${b}.guest_full_name END)`;
     return this.db.query<{ roomId: string; roomCode: string }>(
       `SELECT DISTINCT r.id AS "roomId", r.code AS "roomCode"
        FROM booking_rooms br
@@ -359,15 +372,19 @@ export class BookingService {
        JOIN rooms r ON r.id = prev.room_id AND r.is_active
          AND r.room_type_id = br.room_type_id
        WHERE br.id = $1 AND br.status = 'reserved' AND br.room_id IS NULL
-         AND guest_key(pb.guest_nickname, pb.guest_full_name)
-           = guest_key(b.guest_nickname, b.guest_full_name)
+         AND ${nameOf('pb')} = ${nameOf('b')}
          AND NOT EXISTS (
            SELECT 1 FROM booking_rooms busy
            WHERE busy.room_id = r.id AND busy.occupied && br.occupied
              AND busy.status IN ('reserved', 'checked_in', 'checked_out')
          )
        ORDER BY r.code`,
-      [bookingRoomId],
+      [
+        bookingRoomId,
+        privacy.hotelAnonymous,
+        privacy.guestAppAnonymous,
+        GUEST_APP_CHANNEL,
+      ],
     );
   }
 

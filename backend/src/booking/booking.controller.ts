@@ -152,6 +152,19 @@ export class BookingRoomController {
     return this.bookings.moveGuest(actorOf(user), id, body.roomId);
   }
 
+  /**
+   * Phòng mà khách cùng tên đang hoặc sắp ở, cho lượt chưa xếp phòng (mục 8).
+   * Chỉ là gợi ý, lễ tân quyết định. Không trả tên khách.
+   */
+  @Get(':id/room-suggestions')
+  @Header('Cache-Control', 'no-store')
+  suggestRooms(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.bookings.suggestRooms(user.hotelId, id);
+  }
+
   @Post(':id/assign')
   @HttpCode(200)
   assignRoom(

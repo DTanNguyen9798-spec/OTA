@@ -61,7 +61,7 @@ const setup = (found: PlatformAdmin | null) => {
 describe('PlatformAdminAuth', () => {
   it('tự đăng ký với registry', () => {
     const { auth, registry } = setup(admin);
-    expect(registry.registerProvider).toHaveBeenCalledWith(auth);
+    expect(registry.registerProvider).toHaveBeenCalledWith(auth, { order: 1 });
   });
 
   it('route khách sạn: luôn null, không tra token', async () => {

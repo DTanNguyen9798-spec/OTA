@@ -29,7 +29,9 @@ export class PlatformAdminAuth extends AuthenticationProvider<PlatformAdmin> {
     registry: AuthenticationRegistry,
   ) {
     super();
-    registry.registerProvider(this);
+    // Sau StaffSessionAuth (order 0). Thứ tự không quyết định gì: trên route hệ thống chỉ
+    // provider này chạy, trên route khác nó luôn trả null.
+    registry.registerProvider(this, { order: 1 });
   }
 
   async authenticate(context: ExecutionContext) {

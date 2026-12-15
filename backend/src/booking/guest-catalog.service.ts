@@ -9,6 +9,7 @@ import { STAY_TYPES, type StayType } from './booking.service.js';
 import type { HotelSearch, OffersQuery } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { isGuestWindow } from './guest-window.js';
+import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 
 const HOTEL_SELECT = `
   SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now,
@@ -30,8 +31,11 @@ export interface HotelListingView {
   stayTypes: StayType[];
   /** Quy tắc nhận khách của khách sạn này. */
   rules: BookingRules;
-  /** null: chưa có bảng giá. */
-  fromPriceVnd: null;
+  /**
+   * Giá thấp nhất trong các hạng còn phòng; hết phòng thì trong mọi hạng. null: chưa hạng
+   * nào có giá.
+   */
+  fromPriceVnd: number | null;
   roomsLeft: number;
 }
 
@@ -42,8 +46,8 @@ export interface RoomOfferView {
   description: string;
   amenities: string[];
   roomsLeft: number;
-  /** null: chưa có bảng giá. */
-  priceVnd: null;
+  /** Giá tham khảo cho khung giờ đã chọn (room-rate.ts). null: hạng chưa có giá. */
+  priceVnd: number | null;
 }
 
 interface HotelRow {
@@ -61,6 +65,7 @@ interface TypeRow {
   roomTypeId: string;
   name: string;
   roomsLeft: number;
+  rate: RoomRate | null;
 }
 
 /**
@@ -98,8 +103,10 @@ export class GuestCatalogService {
       search,
     );
     const left = new Map<string, number>();
+    const byHotel = new Map<string, TypeRow[]>();
     for (const type of types) {
       left.set(type.hotelId, (left.get(type.hotelId) ?? 0) + type.roomsLeft);
+      byHotel.set(type.hotelId, [...(byHotel.get(type.hotelId) ?? []), type]);
     }
     return hotels
       .map((hotel) => ({
@@ -110,7 +117,7 @@ export class GuestCatalogService {
         distanceKm: null,
         stayTypes: [...STAY_TYPES],
         rules: hotel.rules,
-        fromPriceVnd: null,
+        fromPriceVnd: this.fromPrice(byHotel.get(hotel.id) ?? [], search),
         roomsLeft: left.get(hotel.id) ?? 0,
       }))
       .sort((a, b) => Number(b.roomsLeft > 0) - Number(a.roomsLeft > 0));
@@ -131,8 +138,22 @@ export class GuestCatalogService {
       description: '',
       amenities: [],
       roomsLeft: type.roomsLeft,
-      priceVnd: null,
+      priceVnd: this.price(type, query),
     }));
+  }
+
+  private price(type: TypeRow, query: OffersQuery): number | null {
+    return type.rate
+      ? quoteVnd(type.rate, query.stayType, query.startsAt, query.endsAt)
+      : null;
+  }
+
+  private fromPrice(types: TypeRow[], query: OffersQuery): number | null {
+    const open = types.filter((type) => type.roomsLeft > 0);
+    const prices = (open.length > 0 ? open : types)
+      .map((type) => this.price(type, query))
+      .filter((price) => price !== null);
+    return prices.length > 0 ? Math.min(...prices) : null;
   }
 
   private fits(hotel: HotelRow, query: OffersQuery): boolean {
@@ -189,7 +210,8 @@ export class GuestCatalogService {
                 ON o.room_type_id = a.room_type_id AND o.block_start = a.block_start
              WHERE a.room_type_id = rt.id AND a.block_start <@ span.blocks
            )
-         ))::int AS "roomsLeft"
+         ))::int AS "roomsLeft",
+         ${ROOM_RATE_JSON} AS rate
        FROM room_types rt JOIN span ON span.hotel_id = rt.hotel_id
        WHERE rt.hotel_id = ANY ($1::uuid[])
          AND EXISTS (SELECT 1 FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active)

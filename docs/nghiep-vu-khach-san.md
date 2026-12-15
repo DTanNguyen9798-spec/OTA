@@ -210,14 +210,16 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
   - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
   - `GET /public/hotels/:id/offers?stayType&startsAt&endsAt` → `[{ roomTypeId, name, description, amenities, roomsLeft, priceVnd }]`, gồm cả hạng đã hết. Khách sạn không có hoặc không nhận đặt: `404` (`hotel_not_found`).
-  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm`, `fromPriceVnd`, `priceVnd` luôn `null` (chưa có toạ độ, chưa có bảng giá); `description` là `""`, `amenities` là `[]`. `rules` là quy tắc nhận khách của khách sạn đó (chưa sửa thì là mặc định ở mục 1), `stayTypes` luôn đủ ba loại.
+  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm` luôn `null` (chưa có toạ độ); `description` là `""`, `amenities` là `[]`.
+  - **Giá** lấy từ bảng `room_type_rates` (giá thường, mỗi hạng một dòng, số nguyên VND): theo giờ = gói giờ đầu (`hour_first_hours`, `hour_first_vnd`) + mỗi giờ thêm (`hour_extra_vnd`); qua đêm `night_vnd`, theo ngày `day_vnd` (một đêm). Hạng chưa có dòng giá thì `priceVnd` là `null`. `fromPriceVnd` = giá thấp nhất trong các hạng còn phòng; khách sạn hết phòng thì trong mọi hạng; không hạng nào có giá thì `null`. Code: `backend/src/booking/room-rate.ts`.
+  - Đây chỉ là giá tham khảo để hiện, **chưa chụp vào đơn** (`booking_rooms.price_vnd` vẫn trống, giữ chỗ vẫn trả `priceVnd: null`). Chưa có: giá cuối tuần/lễ, phụ thu quá giờ, API cho khách sạn sửa giá. Dữ liệu mẫu có **giá ảo** cho khách sạn `MAU`. `rules` là quy tắc nhận khách của khách sạn đó (chưa sửa thì là mặc định ở mục 1), `stayTypes` luôn đủ ba loại.
   - Khung giờ kiểm như lúc giữ chỗ, theo múi giờ khách sạn; sai thì `400` (`invalid_window`). Với danh sách: chỉ báo lỗi khi khung giờ sai với mọi khách sạn trong khu vực.
   - **Khách sạn nhận đặt** = đã gán khu vực (`hotels.area_id`, NULL là chưa lên app), đã có mã khách sạn, có ít nhất một phòng đang hoạt động và một nhân viên đang làm có quyền nhận đơn (chủ, quản lý, lễ tân). Hạng không còn phòng hoạt động nào thì không hiện.
   - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`, chưa có API quản trị: thêm và gán bằng SQL. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
-- Chưa có: bảng giá (`priceVnd` luôn `null`), toạ độ khách sạn, mô tả và tiện ích của hạng, đặt cọc.
+- Chưa có: giá chụp vào đơn và giá cuối tuần/lễ, toạ độ khách sạn, mô tả và tiện ích của hạng, đặt cọc.
 
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.

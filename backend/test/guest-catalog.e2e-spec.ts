@@ -14,7 +14,7 @@ interface Listing {
   distanceKm: null;
   stayTypes: string[];
   rules: { maxHours: number; bookableDays: number; dayLastStartHour: number };
-  fromPriceVnd: null;
+  fromPriceVnd: number | null;
   roomsLeft: number;
 }
 interface Offer {
@@ -23,7 +23,7 @@ interface Offer {
   description: string;
   amenities: string[];
   roomsLeft: number;
-  priceVnd: null;
+  priceVnd: number | null;
 }
 interface Hotel {
   id: string;
@@ -428,6 +428,81 @@ describe('GET /public/hotels/:id/offers', () => {
     );
     const [offer] = await offers(delta.id);
     expect(offer.roomsLeft).toBe(0);
+  });
+});
+
+describe('bảng giá theo hạng phòng', () => {
+  const setRate = (
+    hotel: Hotel,
+    typeCode: string,
+    hourFirstVnd: number,
+    extra: { hotelId?: string; nightVnd?: number } = {},
+  ) =>
+    pool.query(
+      `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 2, $3, 50000, $4, 600000)`,
+      [
+        hotel.types[typeCode],
+        extra.hotelId ?? hotel.id,
+        hourFirstVnd,
+        extra.nightVnd ?? 400000,
+      ],
+    );
+  const listing = async (hotel: Hotel, window: object = hourWindow) =>
+    (await search(areas.q1, window)).find((h) => h.id === hotel.id);
+  const priceOf = async (hotel: Hotel, typeCode: string, window: object) =>
+    (await offers(hotel.id, window)).find(
+      (o) => o.roomTypeId === hotel.types[typeCode],
+    )?.priceVnd;
+
+  afterEach(async () => {
+    await pool.query('DELETE FROM room_type_rates');
+  });
+
+  it('trả giá theo loại lưu trú; hạng chưa có giá thì null', async () => {
+    await setRate(beta, 'STANDARD', 150000, { nightVnd: 300000 });
+    expect(await priceOf(beta, 'STANDARD', hourWindow)).toBe(150000);
+    expect(
+      await priceOf(beta, 'STANDARD', {
+        ...hourWindow,
+        endsAt: new Date(firstStart + 4 * HOUR).toISOString(),
+      }),
+    ).toBe(150000 + 2 * 50000);
+    expect(await priceOf(beta, 'STANDARD', nightWindow)).toBe(300000);
+    expect(await priceOf(beta, 'DELUXE', hourWindow)).toBeNull();
+  });
+
+  it('giá từ là giá thấp nhất trong các hạng còn phòng', async () => {
+    await setRate(beta, 'STANDARD', 150000);
+    await setRate(beta, 'DELUXE', 200000);
+    expect((await listing(beta))?.fromPriceVnd).toBe(150000);
+    await hold(beta, 'STANDARD');
+    await hold(beta, 'STANDARD');
+    expect((await listing(beta))?.fromPriceVnd).toBe(200000);
+  });
+
+  it('hết phòng mọi hạng thì vẫn hiện giá thấp nhất; chưa có giá thì null', async () => {
+    await setRate(alpha, 'STANDARD', 120000);
+    await hold(alpha, 'STANDARD');
+    expect(await listing(alpha)).toMatchObject({
+      roomsLeft: 0,
+      fromPriceVnd: 120000,
+    });
+    expect((await listing(beta))?.fromPriceVnd).toBeNull();
+  });
+
+  it('database từ chối giá âm và giá trỏ sang hạng của khách sạn khác', async () => {
+    await expect(setRate(beta, 'STANDARD', -1)).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(
+      setRate(beta, 'STANDARD', 1000, { hotelId: alpha.id }),
+    ).rejects.toMatchObject({ code: '23503' });
+    await setRate(beta, 'STANDARD', 0);
+    await expect(setRate(beta, 'STANDARD', 1000)).rejects.toMatchObject({
+      code: '23505',
+    });
   });
 });
 

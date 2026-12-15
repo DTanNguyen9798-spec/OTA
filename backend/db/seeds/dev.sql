@@ -28,6 +28,20 @@ JOIN room_types rt
 CROSS JOIN LATERAL unnest(t.codes) AS r (code)
 ON CONFLICT (hotel_id, code) DO NOTHING;
 
+-- GIÁ ẢO, chỉ để thử app: chủ dự án chưa đưa giá thật. Khách sạn sẽ tự cài giá.
+-- Theo giờ: 2 giờ đầu trọn gói, rồi mỗi giờ thêm. Qua đêm, theo ngày: giá một đêm.
+INSERT INTO room_type_rates
+  (room_type_id, hotel_id, hour_first_hours, hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+SELECT rt.id, rt.hotel_id, 2, t.hour_first, t.hour_extra, t.night, t.day
+FROM (VALUES
+  ('STANDARD', 150000, 40000, 300000, 450000),
+  ('DELUXE', 200000, 50000, 400000, 600000),
+  ('LUXURY', 280000, 70000, 550000, 800000)
+) AS t (type_code, hour_first, hour_extra, night, day)
+JOIN room_types rt
+  ON rt.code = t.type_code AND rt.hotel_id = '00000000-0000-4000-8000-000000000001'
+ON CONFLICT (room_type_id) DO NOTHING;
+
 -- Khu vực mẫu, khớp sample_data.dart của app Khách. Khu vực thật chưa chốt.
 INSERT INTO areas (id, name, sort_order)
 VALUES

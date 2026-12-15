@@ -6,6 +6,7 @@ import '../domain/exceptions.dart';
 import '../domain/models.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
+import '../ui/motion.dart';
 import '../ui/widgets.dart';
 
 /// Màn 5b: chi tiết đơn, mã to để đưa lễ tân, huỷ đơn.
@@ -116,78 +117,84 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           if (widget.justBooked && !cancelled) ...[
-            const Pill(
-              'Đã xác nhận đặt phòng',
-              icon: Icons.check_circle_outline,
+            const SuccessBadge(),
+            const SizedBox(height: Space.m),
+            const Center(
+              child: Pill(
+                'Đã xác nhận đặt phòng',
+                icon: Icons.check_circle_outline,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: Space.l),
           ],
-          Opacity(
-            opacity: cancelled ? 0.45 : 1,
-            child: Card(
-              color: c.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Text(
-                      'Mã check-in',
-                      style: TextStyle(
-                        color: c.onPrimaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        groupCode(b.checkinCode),
-                        key: const Key('checkin-code'),
+          FadeSlideIn(
+            child: Opacity(
+              opacity: cancelled ? 0.45 : 1,
+              child: Card(
+                color: c.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Mã check-in',
                         style: TextStyle(
-                          fontSize: 56,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 4,
-                          fontFeatures: const [FontFeature.tabularFigures()],
                           color: c.onPrimaryContainer,
-                          decoration: cancelled
-                              ? TextDecoration.lineThrough
-                              : null,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Mã đơn',
-                      style: TextStyle(
-                        color: c.onPrimaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        b.code,
-                        key: const Key('booking-code'),
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2,
-                          color: c.onPrimaryContainer,
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          groupCode(b.checkinCode),
+                          key: const Key('checkin-code'),
+                          style: TextStyle(
+                            fontSize: 56,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 4,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: c.onPrimaryContainer,
+                            decoration: cancelled
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: b.code));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Đã chép mã đơn.')),
-                        );
-                      },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Chép mã đơn'),
-                    ),
-                  ],
+                      const SizedBox(height: 14),
+                      Text(
+                        'Mã đơn',
+                        style: TextStyle(
+                          color: c.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          b.code,
+                          key: const Key('booking-code'),
+                          style: TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 2,
+                            color: c.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: b.code));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Đã chép mã đơn.')),
+                          );
+                        },
+                        icon: const Icon(Icons.copy, size: 18),
+                        label: const Text('Chép mã đơn'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

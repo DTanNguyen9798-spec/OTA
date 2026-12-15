@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/exceptions.dart';
 import '../domain/models.dart';
 import 'app_scope.dart';
 import 'format.dart';
+import 'motion.dart';
 
 String amenityLabel(Amenity a) => switch (a) {
   Amenity.aircon => 'Máy lạnh',
@@ -269,37 +271,46 @@ class ChoiceTile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? c.primaryContainer : c.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? c.primary : c.outlineVariant,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: selected ? c.onPrimaryContainer : c.onSurface,
-                ),
+      child: Pressable(
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          borderRadius: BorderRadius.circular(14),
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? c.primaryContainer : c.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? c.primary : c.outlineVariant,
+                width: selected ? 1.5 : 1,
               ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: c.onSurfaceVariant),
-                ),
-            ],
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: selected ? c.onPrimaryContainer : c.onSurface,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: c.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

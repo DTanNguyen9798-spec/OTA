@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
+
 const _radius = 18.0;
 
 ThemeData buildTheme(Brightness brightness) {
@@ -47,7 +49,13 @@ ThemeData buildTheme(Brightness brightness) {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
-    splashFactory: NoSplash.splashFactory,
+    splashFactory: InkRipple.splashFactory,
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final p in TargetPlatform.values)
+          p: const FadeSlidePageTransitionsBuilder(),
+      },
+    ),
     appBarTheme: AppBarThemeData(
       backgroundColor: background,
       surfaceTintColor: Colors.transparent,

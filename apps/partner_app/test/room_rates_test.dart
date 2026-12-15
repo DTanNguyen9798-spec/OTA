@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,8 @@ class FakeRoomRatesApi implements RoomRatesApi {
     const RoomTypeRate(roomTypeId: 't2', code: 'VIP', name: 'VIP', rate: null),
   ];
   Object? failUpdate;
+  Object? failList;
+  Completer<void>? listGate;
 
   /// Lỗi mạng nhưng máy chủ vẫn lưu: mô phỏng "chưa rõ kết quả".
   bool saveThenFail = false;
@@ -36,6 +39,9 @@ class FakeRoomRatesApi implements RoomRatesApi {
   @override
   Future<List<RoomTypeRate>> roomRates() async {
     calls.add('list');
+    final gate = listGate;
+    if (gate != null) await gate.future;
+    if (failList != null) throw failList!;
     return rates;
   }
 
@@ -203,6 +209,7 @@ void main() {
     await tester.tap(key('rateSubmit'));
     await tester.pumpAndSettle();
     expect(find.text('Không có quyền.'), findsOneWidget);
+    expect(find.text('Chưa lưu được'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'list').length, 1);
@@ -219,7 +226,9 @@ void main() {
     await tester.enterText(key('nightVnd'), '370000');
     await tester.tap(key('rateSubmit'));
     await tester.pumpAndSettle();
-    expect(find.text('Không kết nối được máy chủ.'), findsOneWidget);
+    expect(find.text('Chưa biết đã lưu hay chưa'), findsOneWidget);
+    expect(find.text('Chưa thực hiện được'), findsNothing);
+    expect(find.textContaining('Không kết nối được máy chủ.'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'list').length, 2);
@@ -243,6 +252,64 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'list').length, 2);
+  });
+
+  IconButton editButton(WidgetTester tester, String id) =>
+      tester.widget<IconButton>(key('edit-$id'));
+
+  testWidgets(
+    'tải lại lỗi khi đã có danh sách thì báo giá có thể cũ, khoá sửa',
+    (tester) async {
+      final fake = await open(tester, canManage: true);
+      fake.failList = const ApiException('Không kết nối được máy chủ.');
+      await tester.tap(key('reloadRates'));
+      await tester.pumpAndSettle();
+      expect(key('staleRates'), findsOneWidget);
+      expect(find.text('Không kết nối được máy chủ.'), findsOneWidget);
+      expect(editButton(tester, 't1').onPressed, isNull);
+
+      fake.failList = null;
+      await tester.tap(
+        find.descendant(of: key('staleRates'), matching: find.text('Thử lại')),
+      );
+      await tester.pumpAndSettle();
+      expect(key('staleRates'), findsNothing);
+      expect(editButton(tester, 't1').onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'lưu chưa rõ kết quả rồi tải lại cũng lỗi thì vẫn báo giá có thể cũ',
+    (tester) async {
+      final fake = FakeRoomRatesApi()
+        ..failUpdate = const ApiException('Không kết nối được máy chủ.');
+      await open(tester, canManage: true, fake: fake);
+      fake.failList = const ApiException('Không kết nối được máy chủ.');
+      await tester.tap(key('edit-t1'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('rateSubmit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa biết đã lưu hay chưa'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+      expect(key('staleRates'), findsOneWidget);
+      expect(editButton(tester, 't1').onPressed, isNull);
+    },
+  );
+
+  testWidgets('đang tải lại thì khoá sửa và nút tải lại', (tester) async {
+    final fake = await open(tester, canManage: true);
+    final gate = fake.listGate = Completer<void>();
+    await tester.tap(key('reloadRates'));
+    await tester.pump();
+    expect(editButton(tester, 't1').onPressed, isNull);
+    expect(tester.widget<IconButton>(key('reloadRates')).onPressed, isNull);
+    await tester.tap(key('edit-t1'));
+    await tester.pump();
+    expect(key('rateSubmit'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(editButton(tester, 't1').onPressed, isNotNull);
   });
 
   testWidgets('tải danh sách sai kiểu thì báo lỗi, thử lại được', (

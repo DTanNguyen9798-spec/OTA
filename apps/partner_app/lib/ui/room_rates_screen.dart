@@ -2,9 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
-import '../data/front_desk_store.dart';
 import '../data/room_rates_api.dart';
-import 'desk_action.dart';
 
 /// Bảng giá thường theo hạng phòng. Mọi nhân viên xem được; chỉ chủ và quản lý
 /// sửa được (máy chủ cũng chặn).
@@ -35,10 +33,26 @@ String formatVnd(int vnd) {
 
 class _RoomRatesScreenState extends State<RoomRatesScreen> {
   List<RoomTypeRate>? _rates;
+
+  /// Lỗi lần tải gần nhất.
   String? _error;
+
+  /// Đang lưu giá.
   bool _busy = false;
 
+  /// Đang tải danh sách.
+  bool _loading = false;
+
+  /// Giá đang hiện có thể không phải mới nhất (tải lại lỗi, hoặc lưu chưa rõ
+  /// kết quả). Khoá sửa cho tới khi tải lại được.
+  bool _stale = false;
+
+  /// Lần tải mới nhất; phản hồi của lần cũ hơn bị bỏ.
+  int _loadSeq = 0;
+
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
+
+  bool get _canEdit => !_busy && !_loading && !_stale;
 
   @override
   void initState() {
@@ -47,35 +61,68 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _error = null);
+    final seq = ++_loadSeq;
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    String? error;
+    List<RoomTypeRate>? list;
     try {
-      final list = await widget.api.roomRates();
-      if (mounted) setState(() => _rates = list);
+      list = await widget.api.roomRates();
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      error = e.message;
     } on TypeError {
-      if (mounted) setState(() => _error = _badData);
+      error = _badData;
     } on FormatException {
-      if (mounted) setState(() => _error = _badData);
+      error = _badData;
     }
+    if (!mounted || seq != _loadSeq) return;
+    setState(() {
+      _loading = false;
+      if (list != null) {
+        _rates = list;
+        _stale = false;
+      } else {
+        _error = error;
+        if (_rates != null) _stale = true;
+      }
+    });
   }
 
-  Future<void> _fail(String message) =>
-      runDeskAction(context, () async => throw FrontDeskException(message));
+  Future<void> _fail(String title, String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Đã hiểu'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _edit(RoomTypeRate type) async {
     final rate = await showDialog<RoomRate>(
       context: context,
       builder: (context) => _RateDialog(type: type),
     );
-    if (rate == null || !mounted) return;
+    if (rate == null || !mounted || !_canEdit) return;
     String? failure;
     var outcomeUnknown = false;
     setState(() => _busy = true);
     try {
       final saved = await widget.api.updateRoomRate(type.roomTypeId, rate);
       if (mounted) {
+        // Bỏ mọi phản hồi tải danh sách gửi trước lúc lưu.
+        _loadSeq++;
         setState(() {
+          _loading = false;
           _rates = [
             for (final t in _rates ?? const <RoomTypeRate>[])
               t.roomTypeId == saved.roomTypeId ? saved : t,
@@ -101,9 +148,17 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
           .showSnackBar(SnackBar(content: Text('Đã lưu giá ${type.name}')));
       return;
     }
-    await _fail(failure);
-    // Chưa biết máy chủ đã lưu chưa: tải lại để thấy giá thật trước khi sửa tiếp.
-    if (outcomeUnknown && mounted) await _load();
+    if (!outcomeUnknown) {
+      await _fail('Chưa lưu được', failure);
+      return;
+    }
+    // Chưa biết máy chủ đã lưu chưa: đánh dấu giá có thể cũ, tải lại.
+    setState(() => _stale = true);
+    await _fail(
+      'Chưa biết đã lưu hay chưa',
+      '$failure\nĐang tải lại bảng giá để xem giá thật trước khi sửa tiếp.',
+    );
+    if (mounted) await _load();
   }
 
   Widget _tile(RoomTypeRate type) {
@@ -124,7 +179,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
           ? IconButton(
               key: ValueKey('edit-${type.roomTypeId}'),
               tooltip: 'Sửa giá',
-              onPressed: _busy ? null : () => _edit(type),
+              onPressed: _canEdit ? () => _edit(type) : null,
               icon: const Icon(Icons.edit_outlined),
             )
           : null,
@@ -151,6 +206,19 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     } else {
       body = ListView(
         children: [
+          if (_stale && !_loading)
+            ListTile(
+              key: const ValueKey('staleRates'),
+              leading: const Icon(Icons.warning_amber),
+              title: const Text(
+                'Giá dưới đây có thể chưa phải mới nhất. Chưa sửa được.',
+              ),
+              subtitle: _error == null ? null : Text(_error!),
+              trailing: TextButton(
+                onPressed: _load,
+                child: const Text('Thử lại'),
+              ),
+            ),
           if (!widget.canManage)
             const ListTile(title: Text('Chỉ chủ hoặc quản lý sửa được.')),
           if (rates.isEmpty)
@@ -164,15 +232,17 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
         title: const Text('Bảng giá phòng'),
         actions: [
           IconButton(
+            key: const ValueKey('reloadRates'),
             tooltip: 'Tải lại',
-            onPressed: _busy ? null : _load,
+            onPressed: _busy || _loading ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
       body: Column(
         children: [
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy || (_loading && rates != null))
+            const LinearProgressIndicator(),
           Expanded(child: body),
         ],
       ),

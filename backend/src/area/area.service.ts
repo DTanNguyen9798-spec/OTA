@@ -1,0 +1,181 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import pg from 'pg';
+import { AuditService } from '../audit/audit.service.js';
+import { DatabaseService } from '../database/database.service.js';
+import type { StaffUser } from '../staff/staff.types.js';
+import type { CreateArea, UpdateArea } from './area.schemas.js';
+
+export interface AreaAdminView {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface HotelAreaView {
+  areaId: string | null;
+  areaName: string | null;
+}
+
+const VIEW = `id, name, sort_order AS "sortOrder"`;
+
+const areaMissing = () => new NotFoundException('Không tìm thấy khu vực');
+const hotelMissing = () => new NotFoundException('Không tìm thấy khách sạn');
+
+/** `areas.name` UNIQUE toàn hệ thống (migration khu-vuc). */
+async function nameTaken<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (
+      error instanceof pg.DatabaseError &&
+      error.constraint === 'areas_name_key'
+    ) {
+      throw new ConflictException(
+        {
+          statusCode: 409,
+          message: 'Tên khu vực đã có, hãy chọn tên khác',
+          errorCode: 'area_name_taken',
+        },
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Khu vực là dữ liệu chung của cả hệ thống, còn nhật ký thì theo khách sạn: mỗi thay đổi
+ * ghi vào nhật ký khách sạn của người thao tác.
+ */
+@Injectable()
+export class AreaService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
+
+  list(): Promise<AreaAdminView[]> {
+    return this.db.query<AreaAdminView>(
+      `SELECT ${VIEW} FROM areas ORDER BY sort_order, name`,
+    );
+  }
+
+  create(actor: StaffUser, input: CreateArea): Promise<AreaAdminView> {
+    return nameTaken(() =>
+      this.db.transaction(async (tx) => {
+        const { rows } = await tx.query<AreaAdminView>(
+          `INSERT INTO areas (name, sort_order) VALUES ($1, $2) RETURNING ${VIEW}`,
+          [input.name, input.sortOrder],
+        );
+        const area = rows[0];
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.id,
+          action: 'area.created',
+          target: { type: 'area', id: area.id },
+          details: { name: area.name, sortOrder: area.sortOrder },
+        });
+        return area;
+      }),
+    );
+  }
+
+  /** Chỉ ghi nhật ký khi có giá trị đổi thật, kèm giá trị cũ và mới. */
+  update(
+    actor: StaffUser,
+    id: string,
+    input: UpdateArea,
+  ): Promise<AreaAdminView> {
+    return nameTaken(() =>
+      this.db.transaction(async (tx) => {
+        const { rows: before } = await tx.query<AreaAdminView>(
+          `SELECT ${VIEW} FROM areas WHERE id = $1 FOR UPDATE`,
+          [id],
+        );
+        if (before.length === 0) throw areaMissing();
+        const { rows } = await tx.query<AreaAdminView>(
+          `UPDATE areas SET name = COALESCE($2, name),
+             sort_order = COALESCE($3, sort_order)
+           WHERE id = $1 RETURNING ${VIEW}`,
+          [id, input.name ?? null, input.sortOrder ?? null],
+        );
+        const old = before[0];
+        const updated = rows[0];
+        const details: Record<string, string | number> = {};
+        for (const key of ['name', 'sortOrder'] as const) {
+          if (old[key] !== updated[key]) {
+            details[`${key}From`] = old[key];
+            details[`${key}To`] = updated[key];
+          }
+        }
+        if (Object.keys(details).length > 0) {
+          await this.audit.record(tx, {
+            hotelId: actor.hotelId,
+            actorId: actor.id,
+            action: 'area.updated',
+            target: { type: 'area', id },
+            details,
+          });
+        }
+        return updated;
+      }),
+    );
+  }
+
+  async hotelArea(actor: StaffUser): Promise<HotelAreaView> {
+    const [row] = await this.db.query<HotelAreaView>(
+      `SELECT h.area_id AS "areaId", a.name AS "areaName"
+       FROM hotels h LEFT JOIN areas a ON a.id = h.area_id WHERE h.id = $1`,
+      [actor.hotelId],
+    );
+    if (!row) throw hotelMissing();
+    return row;
+  }
+
+  /**
+   * Gán (`areaId`) hoặc gỡ (`null`) khu vực cho khách sạn của người đăng nhập. Không nhận
+   * mã khách sạn từ client. Gỡ thì khách sạn không còn hiện trên app Khách.
+   */
+  setHotelArea(
+    actor: StaffUser,
+    areaId: string | null,
+  ): Promise<HotelAreaView> {
+    return this.db.transaction(async (tx) => {
+      const { rows: before } = await tx.query<{ areaId: string | null }>(
+        `SELECT area_id AS "areaId" FROM hotels WHERE id = $1 FOR NO KEY UPDATE`,
+        [actor.hotelId],
+      );
+      if (before.length === 0) throw hotelMissing();
+      let areaName: string | null = null;
+      if (areaId !== null) {
+        // KEY SHARE: khu vực không bị xoá giữa chừng, nhưng vẫn đổi tên được.
+        const { rows } = await tx.query<{ name: string }>(
+          'SELECT name FROM areas WHERE id = $1 FOR KEY SHARE',
+          [areaId],
+        );
+        if (rows.length === 0) throw areaMissing();
+        areaName = rows[0].name;
+      }
+      const from = before[0].areaId;
+      if (from !== areaId) {
+        await tx.query('UPDATE hotels SET area_id = $2 WHERE id = $1', [
+          actor.hotelId,
+          areaId,
+        ]);
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.id,
+          action:
+            areaId === null ? 'hotel.area_unassigned' : 'hotel.area_assigned',
+          target: { type: 'hotel', id: actor.hotelId },
+          details: { areaIdFrom: from, areaIdTo: areaId },
+        });
+      }
+      return { areaId, areaName };
+    });
+  }
+}

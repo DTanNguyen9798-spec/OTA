@@ -130,7 +130,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await action();
     } on ApiException catch (e) {
       failure = e.message;
-      _networkFailure = e.isNetwork;
+      _networkFailure = e.outcomeUnknown;
     } on TypeError {
       failure = _badData;
     } on FormatException {

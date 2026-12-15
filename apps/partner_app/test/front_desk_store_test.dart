@@ -209,6 +209,29 @@ void main() {
     expect(store.newBookings, isEmpty);
   });
 
+  test('phản hồi không đọc được: nhắc xem lại, không coi là bị từ chối', () async {
+    final s = stay('a1', at(0), at(60));
+    final (store, api) = await load([
+      booking('a', [s]),
+    ]);
+    api.actionFailure = const ApiException(
+      'Máy chủ trả dữ liệu không đọc được.',
+      statusCode: 200,
+      errorCode: ApiException.invalidResponseCode,
+    );
+
+    await expectLater(
+      store.checkIn(s, r102),
+      throwsA(
+        isA<FrontDeskException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('không đọc được'), contains('Chưa rõ')),
+        ),
+      ),
+    );
+  });
+
   test('nhận đơn không gửi được thì vẫn reo', () async {
     final (store, api) = await load([waiting('a')]);
     api.actionFailure = const ApiException('Không kết nối được');

@@ -88,7 +88,7 @@ class _RoomPickerState extends State<RoomPicker> {
               if (suggestedCodes.isNotEmpty)
                 Text(
                   'Gợi ý: ${suggestedCodes.join(', ')} '
-                  '(khách cùng tên đang ở). Kiểm tra lại trước khi chọn.',
+                  '(khách cùng tên đang hoặc sắp ở). Kiểm tra lại trước khi chọn.',
                   key: const ValueKey('room-suggestion'),
                 ),
               Text('Hạng ${type.label}'),

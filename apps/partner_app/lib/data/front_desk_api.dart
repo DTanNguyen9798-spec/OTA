@@ -114,13 +114,16 @@ class HttpFrontDeskApi implements FrontDeskApi {
   Future<void> assign(String stayId, String roomId) =>
       client.post('booking-rooms/$stayId/assign', {'roomId': roomId});
 
+  /// Chỉ là gợi ý: dữ liệu lạ thì bỏ dòng đó (hoặc cả danh sách), không báo lỗi.
   @override
-  Future<List<String>> suggestedRoomIds(String stayId) async => [
-    for (final row in _list(
-      await client.get('booking-rooms/$stayId/room-suggestions'),
-    ))
-      row['roomId'] as String,
-  ];
+  Future<List<String>> suggestedRoomIds(String stayId) async {
+    final data = await client.get('booking-rooms/$stayId/room-suggestions');
+    if (data is! List<Object?>) return const [];
+    return [
+      for (final row in data)
+        if (row case {'roomId': final String id}) id,
+    ];
+  }
 
   @override
   Future<void> checkIn(String stayId, String roomId) =>

@@ -201,6 +201,22 @@ void main() {
     );
   });
 
+  test('gợi ý phòng: dòng lạ thì bỏ qua, không ném lỗi', () async {
+    final (rows, _) = clientWith(
+      (_) => reply([
+        {'roomId': 'r1'},
+        {'roomId': 7},
+        'lạ',
+        null,
+        {'roomCode': '102'},
+      ]),
+    );
+    expect(await HttpFrontDeskApi(rows).suggestedRoomIds('s1'), ['r1']);
+
+    final (notList, _) = clientWith((_) => reply({'roomId': 'r1'}));
+    expect(await HttpFrontDeskApi(notList).suggestedRoomIds('s1'), isEmpty);
+  });
+
   test('nhận đơn gửi POST không body', () async {
     final (client, sent) = clientWith((_) => reply({'bookingId': 'a'}));
 

@@ -226,7 +226,7 @@ void main() {
     expect(fake.suggestedFor, ['a1']);
     expect(
       find.text(
-        'Gợi ý: 202 (khách cùng tên đang ở). Kiểm tra lại trước khi chọn.',
+        'Gợi ý: 202 (khách cùng tên đang hoặc sắp ở). Kiểm tra lại trước khi chọn.',
       ),
       findsOneWidget,
     );

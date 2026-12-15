@@ -53,6 +53,12 @@ flutter test
 Test dùng màn hình 360 px, chữ 1.3 lần để bắt lỗi tràn chữ. `api_booking_repository_test.dart` thử bản nối API
 bằng máy chủ giả (`MockClient` của gói `http`), không cần backend.
 
+## Giao diện và chuyển động
+- `lib/ui/motion.dart`: nhịp khoảng cách (`Space`), chuyển màn mờ + trượt, skeleton khi tải, `Pressable` (thu nhẹ khi chạm), dấu tích đặt thành công.
+- `lib/ui/room_photo.dart`: vùng ảnh của thẻ. Backend chưa có ảnh nên đang hiện gradient + biểu tượng; khi có URL chỉ cần truyền `imageUrl` (có `Hero` khi có ảnh). Chưa thêm trường ảnh vào model.
+- Tôn trọng `MediaQuery.disableAnimationsOf`: tắt chuyển màn, skeleton đứng yên, không hiệu ứng vào thẻ/đếm ngược/dấu tích.
+- Kéo để tải lại ở tìm phòng, chi tiết khách sạn và Đơn của tôi.
+
 ## Còn thiếu
 - Đã thử với backend thật trên máy dev (14/12/2026, qua `flutter test`), chưa chạy trên máy ảo hay máy thật.
 - Múi giờ khách sạn cố định +07:00 (mọi khách sạn ở TP.HCM). Backend chưa trả múi giờ từng khách sạn.

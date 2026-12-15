@@ -131,7 +131,8 @@ void main() {
 
     // Chọn lại: về chi tiết khách sạn, giữ chỗ được lần nữa.
     await tapText(tester, 'Chọn lại');
-    expect(find.text('Hạng phòng'), findsOneWidget);
+    // Chi tiết giữ nguyên vị trí cuộn nên tiêu đề có thể nằm ngoài khung nhìn.
+    expect(find.text('Hạng phòng', skipOffstage: false), findsOneWidget);
     await tapText(tester, 'Giữ chỗ 10 phút');
     expect(find.text('10:00'), findsOneWidget);
     expect(find.text('Xác nhận đặt phòng'), findsOneWidget);

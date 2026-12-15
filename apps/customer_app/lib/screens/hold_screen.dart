@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/exceptions.dart';
@@ -7,6 +8,7 @@ import '../domain/models.dart';
 import '../domain/nickname.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
+import '../ui/motion.dart';
 import '../ui/widgets.dart';
 import '../widgets/nickname_length_formatter.dart';
 import 'booking_detail_screen.dart';
@@ -90,6 +92,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   Future<void> _confirm() async {
     if (_expired || _submitting) return;
     if (!_formKey.currentState!.validate()) return;
+    HapticFeedback.lightImpact();
     setState(() => _submitting = true);
     try {
       final booking = await _services.repository.confirmHold(
@@ -177,59 +180,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
               onRetry: () => Navigator.of(context).pop(),
             )
           else
-            Card(
-              color: urgent ? c.tertiaryContainer : c.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Text(
-                      'Phòng được giữ cho bạn trong',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: urgent
-                            ? c.onTertiaryContainer
-                            : c.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Semantics(
-                      label:
-                          'Còn ${remaining.inMinutes} phút '
-                          '${remaining.inSeconds % 60} giây',
-                      excludeSemantics: true,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          formatCountdown(remaining),
-                          key: const Key('countdown'),
-                          style: TextStyle(
-                            fontSize: 52,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: urgent
-                                ? c.onTertiaryContainer
-                                : c.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: total.inSeconds == 0
-                            ? 0
-                            : remaining.inSeconds / total.inSeconds,
-                        minHeight: 8,
-                        backgroundColor: c.surface.withValues(alpha: 0.6),
-                        color: urgent ? c.tertiary : c.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _CountdownCard(remaining: remaining, total: total, urgent: urgent),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -293,6 +244,98 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
             Text(
               'Chưa chốt: thanh toán và đặt cọc. Bản này chưa thu tiền.',
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Đếm ngược giữ chỗ: số to, nhãn phút/giây, thanh tiến độ mượt, đổi màu và
+/// thêm câu nhắc khi còn dưới 1 phút (không chỉ dựa vào màu).
+class _CountdownCard extends StatelessWidget {
+  const _CountdownCard({
+    required this.remaining,
+    required this.total,
+    required this.urgent,
+  });
+
+  final Duration remaining;
+  final Duration total;
+  final bool urgent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final fg = urgent ? c.onTertiaryContainer : c.onPrimaryContainer;
+    final value = total.inSeconds == 0
+        ? 0.0
+        : (remaining.inSeconds / total.inSeconds).clamp(0.0, 1.0);
+    return AnimatedContainer(
+      duration: motionDuration(context, const Duration(milliseconds: 400)),
+      padding: const EdgeInsets.all(Space.xl),
+      decoration: BoxDecoration(
+        color: urgent ? c.tertiaryContainer : c.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          Text(
+            'Phòng được giữ cho bạn trong',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: fg),
+          ),
+          const SizedBox(height: Space.s),
+          Semantics(
+            label:
+                'Còn ${remaining.inMinutes} phút '
+                '${remaining.inSeconds % 60} giây',
+            excludeSemantics: true,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatCountdown(remaining),
+                key: const Key('countdown'),
+                style: TextStyle(
+                  fontSize: 56,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: fg,
+                ),
+              ),
+            ),
+          ),
+          Text('phút : giây', style: TextStyle(color: fg, fontSize: 13)),
+          const SizedBox(height: Space.m),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: value),
+              duration: motionDuration(context, const Duration(seconds: 1)),
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v,
+                minHeight: 8,
+                backgroundColor: c.surface.withValues(alpha: 0.6),
+                color: urgent ? c.tertiary : c.primary,
+              ),
+            ),
+          ),
+          if (urgent) ...[
+            const SizedBox(height: Space.m),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.hourglass_bottom, size: 18, color: fg),
+                const SizedBox(width: Space.s),
+                Flexible(
+                  child: Text(
+                    'Sắp hết giờ, hãy xác nhận ngay.',
+                    style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

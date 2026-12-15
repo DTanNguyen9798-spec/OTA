@@ -255,6 +255,26 @@ class FrontDeskStore extends ChangeNotifier {
 
   Future<void> cancel(Booking booking) => _act(() => api.cancel(booking.id));
 
+  /// Phòng gợi ý cho lượt chưa xếp phòng: khách cùng tên đang hoặc sắp ở.
+  /// Chỉ giữ phòng còn xếp được theo [roomsFor]. Không tải được thì không gợi ý,
+  /// vì đây chỉ là gợi ý.
+  Future<Set<String>> suggestedRoomIds(
+    Stay stay, {
+    required bool forCheckIn,
+  }) async {
+    if (stay.roomId != null || stay.status != StayStatus.reserved) return {};
+    final List<String> ids;
+    try {
+      ids = await api.suggestedRoomIds(stay.id);
+    } on ApiException {
+      return {};
+    }
+    final free = {
+      for (final room in roomsFor(stay, forCheckIn: forCheckIn)) room.id,
+    };
+    return ids.where(free.contains).toSet();
+  }
+
   Future<void> assignRoom(Stay stay, Room room) =>
       _act(() => api.assign(stay.id, room.id));
 

@@ -42,11 +42,32 @@ class _RoomPickerState extends State<RoomPicker> {
       .firstOrNull;
   late Room? _selected = _assigned;
 
+  /// Phòng khách cùng tên đang hoặc sắp ở. Chỉ đánh dấu, không chọn hộ.
+  Set<String> _suggested = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.purpose != PickPurpose.move) _loadSuggestions();
+  }
+
+  Future<void> _loadSuggestions() async {
+    final ids = await widget.store.suggestedRoomIds(
+      widget.stay,
+      forCheckIn: widget.purpose != PickPurpose.assign,
+    );
+    if (mounted && ids.isNotEmpty) setState(() => _suggested = ids);
+  }
+
   @override
   Widget build(BuildContext context) {
     final type = widget.stay.type;
     final assignedCode = widget.stay.roomCode;
     final sameType = _rooms.where((r) => r.type == type).toList();
+    final suggestedCodes = [
+      for (final room in _rooms)
+        if (_suggested.contains(room.id)) room.code,
+    ];
     final otherType = _rooms.where((r) => r.type != type).toList();
     final action = widget.purpose.action;
 
@@ -64,6 +85,12 @@ class _RoomPickerState extends State<RoomPicker> {
                   assignedCode != null &&
                   _assigned == null)
                 Text('Phòng $assignedCode đã xếp hiện chưa vào được.'),
+              if (suggestedCodes.isNotEmpty)
+                Text(
+                  'Gợi ý: ${suggestedCodes.join(', ')} '
+                  '(khách cùng tên đang ở). Kiểm tra lại trước khi chọn.',
+                  key: const ValueKey('room-suggestion'),
+                ),
               Text('Hạng ${type.label}'),
               if (sameType.isEmpty)
                 const Text('Hết phòng trống trong khung giờ này')
@@ -104,6 +131,9 @@ class _RoomPickerState extends State<RoomPicker> {
         ChoiceChip(
           key: ValueKey('pick-${room.code}'),
           showCheckmark: false,
+          avatar: _suggested.contains(room.id)
+              ? const Icon(Icons.star, size: 18)
+              : null,
           label: Text(
             room.type == widget.stay.type
                 ? room.code

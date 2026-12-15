@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/room_picker.dart';
@@ -210,6 +211,85 @@ void main() {
     await tester.tap(key('pick-102'));
     await tester.pumpAndSettle();
     expect(find.text('Chuyển 102'), findsOneWidget);
+  });
+
+  testWidgets('gợi ý phòng khách cùng tên đang ở, không chọn hộ', (
+    tester,
+  ) async {
+    final fake = FakeApi(
+      bookings: [
+        booking('a', [stay('a1', at(60), at(180))]),
+      ],
+    )..suggestions['a1'] = ['r202'];
+    await open(tester, fake, PickPurpose.assign);
+
+    expect(fake.suggestedFor, ['a1']);
+    expect(
+      find.text(
+        'Gợi ý: 202 (khách cùng tên đang ở). Kiểm tra lại trước khi chọn.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: key('pick-202'), matching: find.byIcon(Icons.star)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: key('pick-102'), matching: find.byIcon(Icons.star)),
+      findsNothing,
+    );
+    expect(enabled(tester), isFalse);
+  });
+
+  testWidgets('phòng gợi ý đang bận thì không gợi ý', (tester) async {
+    final fake = FakeApi(
+      bookings: [
+        booking('a', [stay('a1', at(0), at(120))]),
+        inHouse(r202),
+      ],
+    )..suggestions['a1'] = ['r202'];
+    await open(tester, fake, PickPurpose.checkIn);
+
+    expect(key('room-suggestion'), findsNothing);
+    expect(find.byIcon(Icons.star), findsNothing);
+  });
+
+  testWidgets('không tải được gợi ý thì vẫn chọn phòng bình thường', (
+    tester,
+  ) async {
+    final fake = FakeApi(
+      bookings: [
+        booking('a', [stay('a1', at(60), at(180))]),
+      ],
+    )..suggestionFailure = const ApiException('hỏng');
+    await open(tester, fake, PickPurpose.assign);
+
+    expect(key('room-suggestion'), findsNothing);
+    await tester.tap(key('pick-202'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xếp phòng 202'), findsOneWidget);
+  });
+
+  testWidgets('đã xếp phòng hoặc chuyển phòng thì không hỏi gợi ý', (
+    tester,
+  ) async {
+    final assigned = FakeApi(
+      bookings: [
+        booking('a', [stay('a1', at(60), at(180), room: r102)]),
+      ],
+    );
+    await open(tester, assigned, PickPurpose.assign);
+    expect(assigned.suggestedFor, isEmpty);
+
+    final moving = FakeApi(
+      bookings: [
+        booking('a', [
+          stay('a1', at(-30), at(90), room: r101, status: StayStatus.checkedIn),
+        ]),
+      ],
+    );
+    await open(tester, moving, PickPurpose.move);
+    expect(moving.suggestedFor, isEmpty);
   });
 
   testWidgets('Quay lại đóng hộp và không trả phòng nào', (tester) async {

@@ -62,7 +62,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     } on FormatException {
       if (mounted) setState(() => _error = _badData);
     }
-    if (widget.canManage) await _loadContacts();
+    // Màn đã đóng trong lúc chờ thì thôi, không gọi tiếp máy chủ.
+    if (widget.canManage && mounted) await _loadContacts();
   }
 
   Future<void> _loadContacts() async {
@@ -182,7 +183,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       action: 'Xoá',
     );
     if (!ok || !mounted) return;
-    if (await _run(() => widget.api.removeAlertContact(contact.id))) {
+    final removed = await _run(() => widget.api.removeAlertContact(contact.id));
+    if (removed && mounted) {
       await _loadContacts();
     }
   }

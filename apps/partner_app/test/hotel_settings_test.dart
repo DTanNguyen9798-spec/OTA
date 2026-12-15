@@ -27,6 +27,7 @@ class FakeSettingsApi implements HotelSettingsApi {
   Object? failRules;
   Completer<BookingRules>? rulesGate;
   Completer<void>? addGate;
+  Completer<void>? removeGate;
   final List<String> calls = [];
 
   @override
@@ -82,6 +83,7 @@ class FakeSettingsApi implements HotelSettingsApi {
   @override
   Future<void> removeAlertContact(String id) async {
     calls.add('remove');
+    if (removeGate != null) await removeGate!.future;
     contacts = contacts.where((c) => c.id != id).toList();
   }
 }
@@ -349,6 +351,37 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
     fake.addGate!.complete();
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'contacts').length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('màn bị gỡ lúc đang tải quy tắc thì không tải số nhận tin', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..rulesGate = Completer<BookingRules>();
+    await tester.pumpWidget(
+      MaterialApp(home: HotelSettingsScreen(api: fake, canManage: true)),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
+    fake.rulesGate!.complete(fake.rules);
+    await tester.pumpAndSettle();
+    expect(fake.calls, isNot(contains('contacts')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('màn bị gỡ lúc đang xoá số thì không tải lại danh sách', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..removeGate = Completer<void>();
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(find.byTooltip('Xoá').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xoá'));
+    await tester.pump();
+    await tester.pumpWidget(const MaterialApp(home: Text('Đăng nhập')));
+    fake.removeGate!.complete();
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'contacts').length, 1);
     expect(tester.takeException(), isNull);

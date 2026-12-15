@@ -1,0 +1,487 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_store.dart';
+import 'package:partner_app/data/session.dart';
+import 'package:partner_app/data/staff_api.dart';
+import 'package:partner_app/ui/audit_log_screen.dart';
+import 'package:partner_app/ui/home_shell.dart';
+import 'package:partner_app/ui/staff_screen.dart';
+
+import 'fake_api.dart';
+
+StaffAccount account(
+  String id,
+  String code,
+  String role, {
+  bool active = true,
+}) => StaffAccount(
+  id: id,
+  code: code,
+  displayName: 'Tên $code',
+  role: role,
+  isActive: active,
+  mustChangePassword: false,
+);
+
+class FakeStaffApi implements StaffApi {
+  List<StaffAccount> staff = [
+    account('me', 'CHU', 'owner'),
+    account('m1', 'QL1', 'manager'),
+    account('r1', 'LT1', 'receptionist'),
+  ];
+  List<AuditRecord> audit = [];
+  Object? failList;
+  Object? failCreate;
+  Object? failReset;
+  Completer<void>? listGate;
+  final List<String> calls = [];
+
+  @override
+  Future<List<StaffAccount>> list() async {
+    calls.add('list');
+    if (listGate != null) await listGate!.future;
+    if (failList != null) throw failList!;
+    return staff;
+  }
+
+  @override
+  Future<({StaffAccount staff, String temporaryPassword})> create({
+    required String code,
+    required String displayName,
+    required String role,
+  }) async {
+    calls.add('create $code $role');
+    if (failCreate != null) throw failCreate!;
+    final created = StaffAccount(
+      id: 'n$code',
+      code: code,
+      displayName: displayName,
+      role: role,
+      isActive: true,
+      mustChangePassword: true,
+    );
+    staff = [...staff, created];
+    return (staff: created, temporaryPassword: 'tamthoi12345');
+  }
+
+  @override
+  Future<StaffAccount> update(
+    String id, {
+    String? displayName,
+    String? role,
+    bool? isActive,
+  }) async {
+    calls.add('update $id $displayName $role $isActive');
+    final old = staff.firstWhere((s) => s.id == id);
+    final next = StaffAccount(
+      id: id,
+      code: old.code,
+      displayName: displayName ?? old.displayName,
+      role: role ?? old.role,
+      isActive: isActive ?? old.isActive,
+      mustChangePassword: old.mustChangePassword,
+    );
+    staff = [for (final s in staff) s.id == id ? next : s];
+    return next;
+  }
+
+  @override
+  Future<String> resetPassword(String id) async {
+    calls.add('reset $id');
+    if (failReset != null) throw failReset!;
+    return 'matkhaumoi99';
+  }
+
+  @override
+  Future<int> revokeSessions(String id) async {
+    calls.add('revoke $id');
+    return 2;
+  }
+
+  @override
+  Future<List<AuditRecord>> auditLog({
+    String? before,
+    int limit = auditPageSize,
+  }) async {
+    calls.add('audit $before');
+    final start = before == null
+        ? 0
+        : audit.indexWhere((r) => r.id == before) + 1;
+    return audit.skip(start).take(limit).toList();
+  }
+}
+
+const owner = Staff(
+  displayName: 'Chủ',
+  mustChangePassword: false,
+  role: 'owner',
+  id: 'me',
+);
+const manager = Staff(
+  displayName: 'QL',
+  mustChangePassword: false,
+  role: 'manager',
+  id: 'm1',
+);
+
+Finder key(String k) => find.byKey(ValueKey(k));
+
+void main() {
+  test('quyền: chủ mọi vai trò, quản lý chỉ lễ tân, nhật ký chỉ chủ', () {
+    Staff s(String? role) =>
+        Staff(displayName: 'A', mustChangePassword: false, role: role);
+    expect(s('owner').canManageStaff, isTrue);
+    expect(s('manager').canManageStaff, isTrue);
+    expect(s('receptionist').canManageStaff, isFalse);
+    expect(s('accountant').canManageStaff, isFalse);
+    expect(s(null).canManageStaff, isFalse);
+    expect(staffRoles.where(s('owner').canManageRole), staffRoles);
+    expect(staffRoles.where(s('manager').canManageRole), ['receptionist']);
+    expect(staffRoles.where(s('receptionist').canManageRole), isEmpty);
+    expect(s('owner').canViewAuditLog, isTrue);
+    expect(s('manager').canViewAuditLog, isFalse);
+    expect(
+      Staff.fromJson({
+        'id': 'x',
+        'displayName': 'A',
+        'mustChangePassword': false,
+        'role': 'owner',
+      }).id,
+      'x',
+    );
+  });
+
+  test('HTTP: đúng đường dẫn, phương thức, body và trang nhật ký', () async {
+    final seen = <String>[];
+    final staffJson = {
+      'id': 'a',
+      'code': 'LT1',
+      'displayName': 'Lan',
+      'role': 'receptionist',
+      'isActive': true,
+      'mustChangePassword': true,
+    };
+    final client = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient((request) async {
+        seen.add(
+          '${request.method} ${request.url.path}'
+          '${request.url.query.isEmpty ? '' : '?${request.url.query}'}'
+          '${request.body.isEmpty ? '' : ' ${request.body}'}',
+        );
+        final Object? body = switch (request.url.path) {
+          '/staff' when request.method == 'GET' => [staffJson],
+          '/staff' => {'staff': staffJson, 'temporaryPassword': 'abc'},
+          '/staff/a' => staffJson,
+          '/staff/a/reset-password' => {'temporaryPassword': 'xyz'},
+          '/staff/a/revoke-sessions' => {'revoked': 3},
+          '/audit-log' => [
+            {
+              'id': 12,
+              'at': '2026-12-15T02:00:00.000Z',
+              'action': 'staff.created',
+              'actorId': 'b',
+              'actorCode': 'CHU',
+              'targetType': 'staff',
+              'targetId': 'a',
+              'details': {'role': 'receptionist'},
+            },
+          ],
+          _ => null,
+        };
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final api = HttpStaffApi(client);
+    expect((await api.list()).single.mustChangePassword, isTrue);
+    final created = await api.create(
+      code: 'LT1',
+      displayName: 'Lan',
+      role: 'receptionist',
+    );
+    expect(created.temporaryPassword, 'abc');
+    await api.update('a', isActive: false);
+    expect(await api.resetPassword('a'), 'xyz');
+    expect(await api.revokeSessions('a'), 3);
+    final log = await api.auditLog(before: '99');
+    expect(log.single.id, '12');
+    expect(log.single.actorCode, 'CHU');
+    expect(log.single.details['role'], 'receptionist');
+    await api.auditLog();
+    expect(seen, [
+      'GET /staff',
+      'POST /staff {"code":"LT1","displayName":"Lan","role":"receptionist"}',
+      'PATCH /staff/a {"isActive":false}',
+      'POST /staff/a/reset-password',
+      'POST /staff/a/revoke-sessions',
+      'GET /audit-log?limit=50&before=99',
+      'GET /audit-log?limit=50',
+    ]);
+  });
+
+  Future<FakeStaffApi> open(
+    WidgetTester tester, {
+    Staff me = owner,
+    FakeStaffApi? api,
+  }) async {
+    api ??= FakeStaffApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StaffScreen(api: api, me: me),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return api;
+  }
+
+  Future<void> menu(WidgetTester tester, String id, String item) async {
+    await tester.tap(key('menu-$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(item).last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('chủ thêm nhân viên, mật khẩu tạm hiện một lần', (tester) async {
+    final api = await open(tester);
+    expect(find.text('CHU · Tên CHU'), findsOneWidget);
+    // Không tự sửa tài khoản mình.
+    expect(key('menu-me'), findsNothing);
+    expect(key('menu-m1'), findsOneWidget);
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('staffCode'), 'lt2');
+    await tester.enterText(key('staffName'), 'Hoa');
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('create LT2 receptionist'));
+    expect(find.text('tamthoi12345'), findsOneWidget);
+    await tester.tap(key('passwordDone'));
+    await tester.pumpAndSettle();
+    expect(find.text('tamthoi12345'), findsNothing);
+    expect(find.text('LT2 · Hoa'), findsOneWidget);
+  });
+
+  testWidgets('mã sai dạng thì không bấm Thêm được', (tester) async {
+    final api = await open(tester);
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('staffCode'), '1A');
+    await tester.enterText(key('staffName'), 'Hoa');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(key('staffSubmit')).onPressed, isNull);
+    expect(api.calls.where((c) => c.startsWith('create')), isEmpty);
+  });
+
+  testWidgets('quản lý chỉ thấy thao tác trên lễ tân, chỉ tạo lễ tân', (
+    tester,
+  ) async {
+    await open(tester, me: manager);
+    expect(key('menu-me'), findsNothing);
+    expect(key('menu-m1'), findsNothing);
+    expect(key('menu-r1'), findsOneWidget);
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffRole'));
+    await tester.pumpAndSettle();
+    final items = find.byType(DropdownMenuItem<String>);
+    expect(
+      find.descendant(of: items, matching: find.text('Lễ tân')),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(of: items, matching: find.text('Quản lý')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: items, matching: find.text('Chủ')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('khoá, đặt lại mật khẩu, đăng xuất mọi máy', (tester) async {
+    final api = await open(tester);
+    await menu(tester, 'r1', 'Khoá tài khoản');
+    await tester.tap(find.text('Khoá'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('update r1 null null false'));
+    expect(find.textContaining('đã khoá'), findsOneWidget);
+
+    await menu(tester, 'r1', 'Đặt lại mật khẩu');
+    await tester.tap(find.text('Đặt lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('matkhaumoi99'), findsOneWidget);
+    await tester.tap(key('passwordDone'));
+    await tester.pumpAndSettle();
+
+    await menu(tester, 'r1', 'Đăng xuất mọi máy');
+    await tester.tap(find.text('Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('revoke r1'));
+    expect(find.text('Đã đăng xuất 2 phiên của LT1'), findsOneWidget);
+  });
+
+  testWidgets('đổi vai trò phải xác nhận', (tester) async {
+    final api = await open(tester);
+    await menu(tester, 'r1', 'Sửa tên, vai trò');
+    await tester.tap(key('staffRole'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kế toán').last);
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đổi vai trò?'), findsOneWidget);
+    await tester.tap(find.text('Đổi'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('update r1 null accountant null'));
+  });
+
+  testWidgets('thêm gặp lỗi mạng: tải lại danh sách, báo chưa rõ kết quả', (
+    tester,
+  ) async {
+    final api = FakeStaffApi()
+      ..failCreate = const ApiException('Không kết nối được máy chủ.');
+    await open(tester, api: api);
+    api.calls.clear();
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('staffCode'), 'LT2');
+    await tester.enterText(key('staffName'), 'Hoa');
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['create LT2 receptionist', 'list']);
+    expect(find.textContaining('Chưa rõ máy chủ đã làm chưa'), findsOneWidget);
+  });
+
+  testWidgets('máy chủ từ chối thì báo lỗi, không tải lại', (tester) async {
+    final api = FakeStaffApi()
+      ..failReset = const ApiException(
+        'Tài khoản không có quyền làm việc này.',
+        statusCode: 403,
+      );
+    await open(tester, api: api);
+    api.calls.clear();
+    await menu(tester, 'r1', 'Đặt lại mật khẩu');
+    await tester.tap(find.text('Đặt lại'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['reset r1']);
+    expect(find.text('Tài khoản không có quyền làm việc này.'), findsOneWidget);
+    expect(find.textContaining('Chưa rõ'), findsNothing);
+  });
+
+  testWidgets('tải danh sách lỗi thì thử lại được; dữ liệu hỏng không vỡ', (
+    tester,
+  ) async {
+    final api = FakeStaffApi()..failList = TypeError();
+    await open(tester, api: api);
+    expect(
+      find.textContaining('Dữ liệu từ máy chủ không đúng'),
+      findsOneWidget,
+    );
+    api.failList = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('LT1 · Tên LT1'), findsOneWidget);
+  });
+
+  testWidgets('màn bị gỡ lúc đang tải thì không vỡ', (tester) async {
+    final api = FakeStaffApi()..listGate = Completer();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StaffScreen(api: api, me: owner),
+      ),
+    );
+    await tester.pumpWidget(const SizedBox());
+    api.listGate!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('nhật ký: tên thao tác dễ đọc, xem trang cũ hơn', (tester) async {
+    final api = FakeStaffApi()
+      ..audit = [
+        for (var i = 60; i > 0; i--)
+          AuditRecord(
+            id: '$i',
+            at: DateTime(2026, 12, 15, 9, 5),
+            action: i == 60 ? 'staff.password_reset' : 'thao_tac.moi',
+            actorCode: i == 60 ? 'CHU' : null,
+          ),
+      ];
+    await tester.pumpWidget(MaterialApp(home: AuditLogScreen(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.text('Đặt lại mật khẩu'), findsOneWidget);
+    expect(find.textContaining('15/12 09:05 · CHU'), findsOneWidget);
+    expect(api.calls, ['audit null']);
+    await tester.scrollUntilVisible(key('auditMore'), 200);
+    await tester.tap(key('auditMore'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['audit null', 'audit 11']);
+    await tester.scrollUntilVisible(find.text('Hết nhật ký.'), 200);
+  });
+
+  Future<void> openShell(WidgetTester tester, String role) async {
+    final auth = AuthController(
+      api: ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'id': 'me',
+              'displayName': 'A',
+              'mustChangePassword': false,
+              'role': role,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ),
+      storage: MemoryStorage(
+        jsonEncode({'token': 't', 'expiresAt': '2999-01-01T00:00:00Z'}),
+      ),
+    );
+    await auth.restore();
+    final store = FrontDeskStore(
+      FakeApi(),
+      clock: () => DateTime(2026, 12, 15),
+    );
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          store: store,
+          auth: auth,
+          ring: () {},
+          staffApi: FakeStaffApi(),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('home: nút nhân viên và nhật ký ẩn theo vai trò', (tester) async {
+    await openShell(tester, 'receptionist');
+    expect(key('staffManage'), findsNothing);
+    expect(key('auditLog'), findsNothing);
+    await openShell(tester, 'manager');
+    await tester.pump();
+    expect(key('staffManage'), findsOneWidget);
+    expect(key('auditLog'), findsNothing);
+    await openShell(tester, 'owner');
+    await tester.pump();
+    expect(key('auditLog'), findsOneWidget);
+    await tester.tap(key('auditLog'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AuditLogScreen), findsOneWidget);
+  });
+}

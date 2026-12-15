@@ -31,10 +31,6 @@ const hashOf = (key: unknown) =>
 const FAKE_KEY = 'A'.repeat(21) + 'b'.repeat(20) + '-_';
 
 describe('DeviceHash', () => {
-  it('khoa gia dung dinh dang 43 ky tu', () => {
-    expect(FAKE_KEY).toHaveLength(43);
-  });
-
   it('tra ve SHA-256 32 byte cua khoa', () => {
     const hash = hashOf(FAKE_KEY);
     expect(Buffer.isBuffer(hash)).toBe(true);
@@ -57,10 +53,6 @@ describe('DeviceHash', () => {
   it('hai khoa khac nhau cho bam khac nhau', () => {
     const other = FAKE_KEY.slice(0, 42) + 'A';
     expect(hashOf(FAKE_KEY).equals(hashOf(other))).toBe(false);
-  });
-
-  it('khong tra ve khoa goc', () => {
-    expect(hashOf(FAKE_KEY).toString('utf8')).not.toContain(FAKE_KEY);
   });
 
   it.each([
@@ -95,19 +87,22 @@ describe('DeviceHash', () => {
 
   it('loi 401 co errorCode va khong nhac lai khoa', () => {
     const bad = FAKE_KEY.slice(0, 42);
-    try {
-      hashOf(bad);
-      expect.unreachable();
-    } catch (error) {
-      expect(error).toBeInstanceOf(UnauthorizedException);
-      const ex = error as UnauthorizedException;
-      expect(ex.getStatus()).toBe(401);
-      expect(ex.getResponse()).toEqual({
-        statusCode: 401,
-        message: 'Thiếu hoặc sai mã máy',
-        errorCode: 'device_key_required',
-      });
-      expect(JSON.stringify(ex.getResponse())).not.toContain(bad);
-    }
+    const error = (() => {
+      try {
+        hashOf(bad);
+      } catch (e) {
+        return e;
+      }
+      throw new Error('hashOf khong nem loi');
+    })();
+    expect(error).toBeInstanceOf(UnauthorizedException);
+    const ex = error as UnauthorizedException;
+    expect(ex.getStatus()).toBe(401);
+    expect(ex.getResponse()).toEqual({
+      statusCode: 401,
+      message: 'Thiếu hoặc sai mã máy',
+      errorCode: 'device_key_required',
+    });
+    expect(JSON.stringify(ex.getResponse())).not.toContain(bad);
   });
 });

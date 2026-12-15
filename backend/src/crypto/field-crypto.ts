@@ -108,11 +108,21 @@ export class FieldCrypto {
     }
   }
 
+  /** Phiên bản khoá đang dùng để mã hoá; null khi chưa có khoá. */
+  get activeKeyVersion(): number | null {
+    return this.activeVersion;
+  }
+
   /** Bản mã này có cần mã hoá lại bằng khoá mới nhất không. */
   needsReencrypt(ciphertext: string): boolean {
-    const version = Number(CIPHERTEXT.exec(ciphertext)?.[1]);
-    return version !== this.activeVersion;
+    return (keyVersionOf(ciphertext) ?? Number.NaN) !== this.activeVersion;
   }
+}
+
+/** Phiên bản khoá ghi trong bản mã; null khi bản mã sai định dạng. */
+export function keyVersionOf(ciphertext: string): number | null {
+  const match = CIPHERTEXT.exec(ciphertext);
+  return match ? Number(match[1]) : null;
 }
 
 /** Trả chuỗi mô tả lỗi (không chứa khoá) hoặc bảng khoá theo phiên bản. */

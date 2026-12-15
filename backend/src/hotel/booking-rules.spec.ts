@@ -125,4 +125,17 @@ describe('updateBookingRulesSchema', () => {
   ])('tu choi than khong phai object: %s', (_, body) => {
     expect(updateBookingRulesSchema.safeParse(body).success).toBe(false);
   });
+
+  it.each([
+    ['maxHours', 25, 'Số giờ tối đa từ 1 đến 24'],
+    ['bookableDays', 0, 'Số ngày đặt trước từ 1 đến 30'],
+    [
+      'dayLastStartHour',
+      36,
+      'Giờ vào trễ nhất từ 14 (14:00) đến 35 (11:00 sáng hôm sau)',
+    ],
+  ])('thong bao loi giu nguyen noi dung: %s', (field, value, message) => {
+    const result = updateBookingRulesSchema.safeParse({ [field]: value });
+    expect(result.error?.issues[0]?.message).toBe(message);
+  });
 });

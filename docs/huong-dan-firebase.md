@@ -35,7 +35,7 @@ iPhone: cần thêm app iOS, tải `GoogleService-Info.plist` vào `apps/partner
    ```
    FCM_SERVICE_ACCOUNT_FILE=secrets/fcm-service-account.json
    ```
-5. Khởi động lại backend. Log có dòng `Bao don qua FCM: bat` là xong. Nếu thấy `Tat bao don qua FCM: ...` thì đọc lý do trong dòng đó (thiếu biến, sai đường dẫn, sai loại file).
+5. Khởi động lại backend (`npm run start:dev` tự nạp `backend/.env`; PowerShell chặn npm thì dùng `npm.cmd`). Log có dòng `Bao don qua FCM: bat` là xong. Nếu thấy `Tat bao don qua FCM: ...` thì đọc lý do trong dòng đó (thiếu biến, sai đường dẫn, sai loại file).
 
 **Lưu ý an toàn:** file khoá này cho phép gửi thông báo tới mọi máy cài app. Không gửi qua chat/email, không commit. Lộ khoá thì vào lại tab Service accounts, xoá khoá cũ (Manage service account permissions → Keys) và tạo khoá mới.
 
@@ -44,6 +44,8 @@ iPhone: cần thêm app iOS, tải `GoogleService-Info.plist` vào `apps/partner
 1. Đăng nhập app Lễ tân bằng tài khoản lễ tân, chủ hoặc quản lý (kế toán không nhận đơn), rồi **tắt app** (vuốt khỏi danh sách app đang chạy).
 2. Đặt thử một phòng từ app Khách.
 3. Điện thoại hiện "Có đơn mới". Bấm vào thì app mở thẳng tab **Đơn**.
+
+Thử bằng **điện thoại thật**: máy ảo (emulator) không có Google Play Services thì có thể không nhận được thông báo, dùng image có biểu tượng Google Play.
 
 Không thấy thông báo: kiểm tra quyền thông báo của app trong Cài đặt điện thoại, chế độ tiết kiệm pin (một số máy Xiaomi, Oppo chặn app chạy nền; vào cài đặt pin cho app Lễ tân chọn "Không giới hạn"), và log backend.
 

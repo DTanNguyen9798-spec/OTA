@@ -21,7 +21,7 @@ Monorepo cho MVP. Kiến trúc: xem tài liệu "Kiến trúc hệ thống app �
    ```powershell
    cd backend; copy .env.example .env; npm install; npm run db:migrate; npm run db:seed; npm run start:dev
    ```
-   Kiểm tra: mở http://localhost:3000/health
+   Kiểm tra: mở http://localhost:3000/health. Script `start*` tự nạp `backend/.env`. PowerShell báo npm bị chặn script (ExecutionPolicy) thì gõ `npm.cmd` thay `npm`.
 3. Tạo tài khoản chủ khách sạn để đăng nhập app Lễ tân (khách sạn mẫu có mã `MAU`), trong một terminal khác ở thư mục gốc:
    ```powershell
    cd backend; npm run staff:owner MAU <mã nhân viên> "<tên>"

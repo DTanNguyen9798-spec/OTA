@@ -16,6 +16,9 @@ class DeskRepository extends FakeBookingRepository {
   bool checkedIn = false;
   bool cancelNotFound = false;
 
+  /// Tải danh sách đơn gặp lỗi mạng.
+  bool listOffline = false;
+
   /// Đơn đã biến mất khỏi máy chủ.
   final Set<String> removed = {};
   BookingRules? rules;
@@ -23,6 +26,7 @@ class DeskRepository extends FakeBookingRepository {
 
   @override
   Future<List<Booking>> bookings() async {
+    if (listOffline) throw const NetworkException();
     final list = [
       for (final b in await super.bookings())
         if (!removed.contains(b.id)) b,
@@ -149,6 +153,32 @@ void main() {
     await settle(tester);
     expect(find.widgetWithText(OutlinedButton, 'Huỷ đơn'), findsNothing);
     expect(find.byKey(const Key('booking-gone-notice')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('tải lại gặp lỗi mạng thì nút Huỷ vẫn còn', (tester) async {
+    final held = await repo.createHold(
+      hotel: hotel('h1'),
+      roomType: standard,
+      window: defaultWindowFor(StayType.hour, clock.now),
+    );
+    final booking = await repo.confirmHold(
+      holdId: held.id,
+      nickname: 'Mây Trắng',
+    );
+    await pumpApp(tester, clock, repo);
+    await tapText(tester, 'Đơn của tôi');
+    await tapText(tester, 'Mã đơn ${booking.code}');
+    repo.cancelNotFound = true;
+    repo.listOffline = true;
+    await tapText(tester, 'Huỷ đơn');
+    await tester.tap(find.text('Huỷ đơn').last);
+    await settle(tester);
+    expect(find.widgetWithText(OutlinedButton, 'Huỷ đơn'), findsOneWidget);
+    expect(find.byKey(const Key('booking-gone-notice')), findsNothing);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Không tìm thấy đơn.'), findsOneWidget);
   });
 
   testWidgets('đóng ô chọn giờ không chọn: danh sách theo khung giờ mới', (

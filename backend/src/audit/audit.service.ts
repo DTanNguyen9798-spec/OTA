@@ -15,6 +15,7 @@ export type AuditAction =
   | 'staff.sessions_revoked'
   | 'hotel.booking_rules_updated'
   | 'hotel.cleaning_minutes_updated'
+  | 'hotel.room_rate_updated'
   | 'hotel.area_assigned'
   | 'hotel.area_unassigned'
   | 'booking.held'

@@ -1,0 +1,93 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service.js';
+import { DatabaseService } from '../database/database.service.js';
+import type { RoomRate } from '../booking/room-rate.js';
+import type { StaffUser } from '../staff/staff.types.js';
+import {
+  type PutRoomRate,
+  RATE_KEYS,
+  RATE_SELECT,
+  type RoomTypeRate,
+} from './room-rates.js';
+
+const roomTypeMissing = () =>
+  new NotFoundException('Không tìm thấy hạng phòng');
+
+const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} AS rate
+  FROM room_types rt LEFT JOIN room_type_rates rr ON rr.room_type_id = rt.id`;
+
+/**
+ * Bảng giá thường theo hạng phòng của khách sạn người đăng nhập. Không nhận `hotelId` từ
+ * client; hạng của khách sạn khác trả 404.
+ *
+ * Giá ở đây chỉ là giá tham khảo app Khách hiện (`room-rate.ts`), chưa chụp vào đơn, nên
+ * đổi giá không làm thay đổi đơn đã có.
+ */
+@Injectable()
+export class RoomRatesService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
+
+  list(actor: StaffUser): Promise<RoomTypeRate[]> {
+    return this.db.query<RoomTypeRate>(
+      `${SELECT} WHERE rt.hotel_id = $1 ORDER BY rt.sort_order, rt.code`,
+      [actor.hotelId],
+    );
+  }
+
+  /** Thêm hoặc thay giá của một hạng. Chỉ ghi nhật ký khi có đổi thật, kèm cũ và mới. */
+  put(
+    actor: StaffUser,
+    roomTypeId: string,
+    input: PutRoomRate,
+  ): Promise<RoomTypeRate> {
+    return this.db.transaction(async (tx) => {
+      // Khoá dòng hạng phòng để hai người sửa cùng lúc không ghi lẫn nhật ký.
+      const { rows: before } = await tx.query<RoomTypeRate>(
+        `${SELECT} WHERE rt.id = $1 AND rt.hotel_id = $2 FOR NO KEY UPDATE OF rt`,
+        [roomTypeId, actor.hotelId],
+      );
+      if (before.length === 0) throw roomTypeMissing();
+      const old = before[0].rate;
+      const changed = RATE_KEYS.filter((k) => old?.[k] !== input[k]);
+      if (changed.length === 0) return before[0];
+
+      await tx.query(
+        `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+           hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (room_type_id) DO UPDATE SET
+           hour_first_hours = EXCLUDED.hour_first_hours,
+           hour_first_vnd = EXCLUDED.hour_first_vnd,
+           hour_extra_vnd = EXCLUDED.hour_extra_vnd,
+           night_vnd = EXCLUDED.night_vnd,
+           day_vnd = EXCLUDED.day_vnd`,
+        [
+          roomTypeId,
+          actor.hotelId,
+          input.hourFirstHours,
+          input.hourFirstVnd,
+          input.hourExtraVnd,
+          input.nightVnd,
+          input.dayVnd,
+        ],
+      );
+      const details: Record<string, number | null> = {};
+      for (const key of changed) {
+        details[`${key}From`] = old?.[key] ?? null;
+        details[`${key}To`] = input[key];
+      }
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'hotel.room_rate_updated',
+        target: { type: 'room_type', id: roomTypeId },
+        details,
+      });
+      const rate: RoomRate = { ...input };
+      return { ...before[0], rate };
+    });
+  }
+}

@@ -46,6 +46,26 @@ export class PlatformSessionService {
     return rows[0] ?? null;
   }
 
+  /** Hạn của phiên đang dùng, để web quản trị biết lúc nào phải đăng nhập lại. */
+  async expiresAt(sessionId: string): Promise<Date | null> {
+    const rows = await this.db.query<{ expiresAt: Date }>(
+      `SELECT expires_at AS "expiresAt" FROM platform_admin_sessions
+       WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`,
+      [sessionId],
+    );
+    return rows[0]?.expiresAt ?? null;
+  }
+
+  /** Thu hồi một phiên. false khi phiên đã hết hạn hoặc đã thu hồi. */
+  async revoke(tx: pg.ClientBase, sessionId: string): Promise<boolean> {
+    const { rowCount } = await tx.query(
+      `UPDATE platform_admin_sessions SET revoked_at = now()
+       WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`,
+      [sessionId],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+
   /** Trả về số phiên còn hiệu lực đã bị thu hồi. */
   async revokeAll(tx: pg.ClientBase, adminId: string): Promise<number> {
     const { rowCount } = await tx.query(

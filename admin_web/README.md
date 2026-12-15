@@ -1,3 +1,49 @@
-# Web quản trị
+# Web quản trị (Flutter Web)
 
-Chờ chốt câu hỏi H1 trong tài liệu kiến trúc: dùng Flutter Web (chung code với app) hay Next.js (React).
+Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền tảng), không phải người của khách sạn. Chủ dự án chốt H1: dùng Flutter Web.
+
+Đã có:
+- **Đăng nhập** bằng token quản trị hệ thống. Backend không có mật khẩu cho quản trị hệ thống: chạy trên máy chủ `npm run platform:admin grant <mã> "<tên>"` (thư mục `backend`), dán token `pa_...` in ra (dùng 12 giờ, chỉ hiện một lần). Web gọi `GET /platform/me` để kiểm; nút đăng xuất gọi `POST /platform/logout` (thu hồi phiên, ghi `platform_audit_log`).
+- **Cài đặt:** công tắc "Ẩn danh thông tin khách trong app Khách" (`GET/PATCH /platform/guest-privacy`, bảng `platform_settings`). Tắt ẩn danh phải xác nhận. Đơn app Khách chỉ hiện họ tên khi cả nút này và nút của khách sạn đều tắt (xem `docs/nghiep-vu-khach-san.md` mục 5 và 11).
+- **Khu vực:** xem, thêm, đổi tên, đổi thứ tự (`GET/POST /platform/areas`, `PATCH /platform/areas/:id`). Backend chưa có xoá khu vực.
+
+Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.
+
+## Chạy thử
+
+Cần backend chạy ở cổng 3000 và một token (`npm run platform:admin grant QTHT "Tên"`). Backend chưa bật CORS nên lúc phát triển đi qua proxy trong `web_dev_config.yaml`:
+
+```powershell
+$env:PUB_CACHE = "D:\dev\pub-cache"
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE_URL=/api/
+```
+
+Không có `API_BASE_URL` thì web chỉ hiện thông báo thiếu cấu hình. Bản phát hành bắt buộc `https` và phải được phục vụ **cùng địa chỉ với API** (reverse proxy, vd. `/admin/` và `/api/`) cho tới khi backend bật CORS:
+
+```powershell
+flutter build web --dart-define=API_BASE_URL=/api/
+```
+
+Kiểm tra:
+
+```powershell
+flutter analyze
+flutter test
+```
+
+## Cấu trúc
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| `lib/config.dart` | Đọc `API_BASE_URL` |
+| `lib/data/api_client.dart` | HTTP + JSON, gắn token, 401 thì về màn đăng nhập |
+| `lib/data/session.dart` | Đăng nhập bằng token, lưu phiên, đăng xuất |
+| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực |
+| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực |
+| `web/flutter_bootstrap.js` | Lấy CanvasKit từ máy chủ của web, không qua Google |
+
+## Lưu ý
+
+- Token lưu trong trình duyệt bằng `flutter_secure_storage` (bản web: localStorage, có mã hoá nhưng khoá cũng nằm trong trình duyệt). Dùng máy riêng; xong việc bấm **Đăng xuất** để thu hồi token trên máy chủ.
+- Không ghi log body hay header (có token).

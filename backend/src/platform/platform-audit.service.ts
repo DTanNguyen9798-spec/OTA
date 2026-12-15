@@ -4,6 +4,7 @@ import pg from 'pg';
 export type PlatformAuditAction =
   | 'platform_admin.granted'
   | 'platform_admin.revoked'
+  | 'platform_admin.logged_out'
   | 'area.created'
   | 'area.updated'
   | 'guest_app.anonymous_updated';

@@ -1,0 +1,118 @@
+import 'package:admin_web/data/admin_api.dart';
+import 'package:admin_web/data/api_client.dart';
+import 'package:admin_web/ui/areas_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes.dart';
+
+Future<FakeAdminApi> pump(WidgetTester tester, [FakeAdminApi? api]) async {
+  final fake = api ?? FakeAdminApi();
+  await tester.pumpWidget(MaterialApp(home: AreasScreen(api: fake)));
+  await tester.pumpAndSettle();
+  return fake;
+}
+
+Future<void> fill(WidgetTester tester, {String? name, String? order}) async {
+  if (name != null) {
+    await tester.enterText(find.byKey(const ValueKey('areaName')), name);
+  }
+  if (order != null) {
+    await tester.enterText(find.byKey(const ValueKey('areaOrder')), order);
+  }
+  await tester.tap(find.byKey(const ValueKey('saveArea')));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('danh sách trống', (tester) async {
+    await pump(tester);
+    expect(find.text('Chưa có khu vực nào.'), findsOneWidget);
+  });
+
+  testWidgets('hiện khu vực theo thứ tự', (tester) async {
+    final api = FakeAdminApi()
+      ..areaList.addAll(const [
+        Area(id: 'a1', name: 'Quận 3', sortOrder: 2),
+        Area(id: 'a2', name: 'Quận 1', sortOrder: 1),
+      ]);
+    await pump(tester, api);
+    final q1 = tester.getTopLeft(find.text('Quận 1')).dy;
+    final q3 = tester.getTopLeft(find.text('Quận 3')).dy;
+    expect(q1, lessThan(q3));
+    expect(find.text('Thứ tự 2'), findsOneWidget);
+  });
+
+  testWidgets('thêm khu vực: gọn khoảng trắng, tải lại danh sách', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addArea')));
+    await tester.pumpAndSettle();
+    await fill(tester, name: '  Quận   1 ', order: '5');
+    expect(api.calls, ['list areas', 'create Quận 1 5', 'list areas']);
+    expect(find.text('Quận 1'), findsOneWidget);
+    expect(
+      find.text('Thêm khu vực'),
+      findsOneWidget,
+    ); // chỉ còn nút, hộp thoại đã đóng
+  });
+
+  testWidgets('tên trống hoặc thứ tự quá lớn: chặn, không gửi', (tester) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addArea')));
+    await tester.pumpAndSettle();
+    await fill(tester, name: '   ');
+    expect(find.text('Nhập tên khu vực.'), findsOneWidget);
+    await fill(tester, name: 'Quận 1', order: '10001');
+    expect(find.text('Thứ tự là số nguyên từ 0 đến 10000.'), findsOneWidget);
+    expect(api.calls, ['list areas']);
+  });
+
+  testWidgets('sửa: chỉ gửi trường đổi; không đổi gì thì không gửi', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()
+      ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1));
+    await pump(tester, api);
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    await fill(tester);
+    expect(api.calls, ['list areas']);
+
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    await fill(tester, order: '7');
+    expect(api.calls, ['list areas', 'update a1 - 7', 'list areas']);
+    expect(find.text('Thứ tự 7'), findsOneWidget);
+  });
+
+  testWidgets(
+    'máy chủ từ chối (trùng tên): báo trong hộp thoại, giữ hộp thoại',
+    (tester) async {
+      final api = await pump(tester);
+      api.failNext = const ApiException(
+        'Đã có khu vực tên này',
+        statusCode: 409,
+      );
+      await tester.tap(find.byKey(const ValueKey('addArea')));
+      await tester.pumpAndSettle();
+      await fill(tester, name: 'Quận 1');
+      expect(find.text('Đã có khu vực tên này'), findsOneWidget);
+      expect(find.byKey(const ValueKey('saveArea')), findsOneWidget);
+    },
+  );
+
+  testWidgets('không tải được danh sách: hiện lỗi, tải lại được', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()
+      ..failNext = const ApiException('Máy chủ đang lỗi')
+      ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 0));
+    await pump(tester, api);
+    expect(find.text('Máy chủ đang lỗi'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tải lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quận 1'), findsOneWidget);
+  });
+}

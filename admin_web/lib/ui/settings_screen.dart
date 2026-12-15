@@ -1,0 +1,138 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/admin_api.dart';
+import '../data/api_client.dart';
+
+/// Cài đặt toàn hệ thống. Hiện có nút ẩn danh của app Khách
+/// (`platform_settings.guest_app_anonymous`).
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.api});
+
+  final AdminApi api;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  bool? _anonymous;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final value = await widget.api.guestAppAnonymous();
+      if (mounted) setState(() => _anonymous = value);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Tắt ẩn danh là mở thông tin khách cho khách sạn nên hỏi lại trước.
+  Future<void> _set(bool anonymous) async {
+    if (!anonymous) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Tắt ẩn danh?'),
+          content: const Text(
+            'Đơn đặt qua app Khách sẽ hiện họ tên khách cho những khách sạn '
+            'cũng đã tắt ẩn danh ở trang quản trị của mình.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Huỷ'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirmDisable'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Tắt ẩn danh'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final value = await widget.api.setGuestAppAnonymous(anonymous);
+      if (mounted) setState(() => _anonymous = value);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.message);
+      // Không biết máy chủ đã ghi chưa: đọc lại để công tắc đúng sự thật.
+      if (error.outcomeUnknown) {
+        try {
+          final value = await widget.api.guestAppAnonymous();
+          if (mounted) setState(() => _anonymous = value);
+        } on ApiException {
+          if (mounted) setState(() => _anonymous = null);
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final anonymous = _anonymous;
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text('Cài đặt', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 16),
+        if (anonymous == null && _busy)
+          const Center(child: CircularProgressIndicator())
+        else if (anonymous == null)
+          Row(
+            children: [
+              const Text('Chưa tải được cài đặt.'),
+              TextButton(onPressed: _load, child: const Text('Thử lại')),
+            ],
+          )
+        else
+          Card(
+            child: SwitchListTile(
+              key: const ValueKey('guestAppAnonymous'),
+              title: const Text('Ẩn danh thông tin khách trong app Khách'),
+              subtitle: Text(
+                anonymous
+                    ? 'Đang bật: đơn từ app Khách chỉ hiện mã đơn, mã check-in, '
+                          'biệt danh cho mọi khách sạn.'
+                    : 'Đang tắt: khách sạn nào cũng tắt ẩn danh thì thấy họ '
+                          'tên khách của đơn app Khách.',
+              ),
+              value: anonymous,
+              onChanged: _busy ? null : _set,
+            ),
+          ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _error!,
+            key: const ValueKey('settingsError'),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
+      ],
+    );
+  }
+}

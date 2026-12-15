@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import {
+  PlatformAuthController,
+  PlatformAuthService,
+} from './platform-auth.controller.js';
 import { PlatformAdminAuth } from './platform-admin.auth.js';
 import { PlatformAdminService } from './platform-admin.service.js';
 import { PlatformAuditService } from './platform-audit.service.js';
@@ -10,10 +14,12 @@ import { PlatformPolicy } from './platform.policy.js';
  * và policy riêng. Cấp quyền chỉ bằng lệnh trên máy chủ.
  */
 @Module({
+  controllers: [PlatformAuthController],
   providers: [
     PlatformAdminAuth,
     PlatformAdminService,
     PlatformAuditService,
+    PlatformAuthService,
     PlatformPolicy,
     PlatformSessionService,
   ],

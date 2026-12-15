@@ -1,4 +1,4 @@
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Server } from 'node:net';
 import { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { WsAdapter } from '@nestjs/platform-ws';
@@ -38,7 +38,7 @@ class Desk {
   readonly socket: WebSocket;
 
   constructor(options: ClientOptions = {}) {
-    const { port } = app.getHttpServer().address() as AddressInfo;
+    const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
     this.socket = new WebSocket(`ws://127.0.0.1:${port}/front-desk`, options);
     this.socket.on('message', (data: Buffer) => {
       this.messages.push(JSON.parse(data.toString()) as Message);

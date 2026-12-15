@@ -103,7 +103,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 **Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` ghi khách sạn chỉ thấy mã đơn, mã check-in và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
 [Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
-**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chưa chốt:** khi hai nút khác nhau thì đơn đặt qua app Khách hiển thị thế nào (app đang hứa với khách là ẩn danh).
+**Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Chưa làm. **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chốt 15/12/2026, theo khuyến nghị:** khách sạn chỉ thấy đầy đủ thông tin khách khi CẢ HAI nút đều tắt; chỉ cần một bên bật là ẩn. Chưa làm code.
 **Đã chốt 15/12/2026 (thay cho phần mã hoá ở đề xuất trên):** khách sạn thấy tên khách. Có biệt danh thì lấy biệt danh, không có thì lấy họ tên, kể cả tên từ email kênh. Họ tên và thông tin khách lưu **chữ thường, không mã hoá**, để kiểm tra và sửa thẳng trong database. Log và thông báo vẫn không chứa tên.
 [Đề xuất] Giấy tờ: lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
 
@@ -273,7 +273,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 7. Quy tắc xuất hoá đơn cho khách đặt trực tiếp (kế toán xác nhận)?
 8. ~~Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?~~ Đã chốt 14/12/2026, xem mục 11.
 9. G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không? (đang chờ chủ khách sạn)
-10. ~~Chủ khách sạn nói chỉ mình anh ấy duyệt chuyển khoản, và booking đã chốt bị sửa số tiền thì hiện lại để anh ấy duyệt. Bảng mục 11 đang cho cả quản lý và kế toán duyệt. Giữ bảng chung hay cho từng khách sạn tự chỉnh?~~ Chốt 15/12/2026: **admin** duyệt. Chưa chốt admin ứng với vai trò nào trong bảng mục 11.
+10. ~~Chủ khách sạn nói chỉ mình anh ấy duyệt chuyển khoản, và booking đã chốt bị sửa số tiền thì hiện lại để anh ấy duyệt. Bảng mục 11 đang cho cả quản lý và kế toán duyệt. Giữ bảng chung hay cho từng khách sạn tự chỉnh?~~ Chốt 15/12/2026: **admin** duyệt. Admin là vai trò Chủ, xem mục 11 (chốt 15/12/2026, theo khuyến nghị).
 11. Phần khách sạn tự giảm ghi vào đâu khi quyết toán? Số "tiền về khách sạn" (190k trong ví dụ mục 12) lấy từ đâu: email booking hay bảng đối soát của G2J?
 12. Email G2J có tách được "giá gạch ảo", "G2J giảm" và "khách sạn giảm" không, hay gộp chung một dòng giảm giá?
 13. Tiền ở thêm thu tại quầy của booking G2J có bị tính hoa hồng 16,2% không? (App đang tính là **không**, chờ Richard xác nhận)
@@ -294,7 +294,9 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 | Quản lý tài khoản vai trò khác | ✓ | | | |
 | Xem nhật ký thao tác | ✓ | | | |
 
-- Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. Chưa chốt admin ứng với vai trò nào trong bảng trên. Hàng "Duyệt tiền chuyển khoản" là bảng chốt 14/12/2026, đang mâu thuẫn với "admin duyệt" cho tới khi chốt vai trò admin.
+- Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. 
+- **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (chưa làm). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.
+- Chú thích: quyền duyệt chuyển khoản lệch thuộc Chủ; hàng "Duyệt tiền chuyển khoản" trong bảng (Chủ, Quản lý, Kế toán) là bảng cũ, chưa đồng bộ.
 - Mỗi nhân viên thuộc một khách sạn và có một vai trò. Đăng nhập bằng mã khách sạn + mã nhân viên + mật khẩu (tối thiểu 8 ký tự).
 - Phiên dài 12 giờ. Sai mật khẩu 5 lần thì tạm khoá 15 phút.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.

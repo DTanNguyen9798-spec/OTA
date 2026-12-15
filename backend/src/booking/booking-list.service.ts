@@ -1,5 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  type GuestPrivacyFlags,
+  guestDetailsVisible,
+  readGuestPrivacy,
+} from '../privacy/guest-privacy.js';
 import type { AckStaff } from './booking-ack.service.js';
 import type { BookingList } from './booking.schemas.js';
 import {
@@ -37,13 +42,23 @@ export interface AckView {
   acknowledgedBy: AckStaff | null;
 }
 
-interface BookingInfo {
+/**
+ * Thông tin khách theo hai nút ẩn danh (`privacy/guest-privacy.ts`). Biệt danh luôn có;
+ * họ tên chỉ có khi được thấy đầy đủ, còn lại là null.
+ */
+interface GuestFields {
+  guestNickname: string | null;
+  guestFullName: string | null;
+  /** true: đang ẩn danh với đơn này, quầy chỉ thấy mã đơn, mã check-in, biệt danh. */
+  guestAnonymous: boolean;
+}
+
+interface BookingInfo extends GuestFields {
   bookingId: string;
   code: string;
   channelCode: string;
   channelName: string;
   externalCode: string | null;
-  guestNickname: string | null;
   /** Chỉ đơn khách đặt trên app mới có; khách đọc mã này khi nhận phòng. */
   checkinCode: string | null;
   status: BookingStatus;
@@ -64,11 +79,10 @@ export interface BookingView extends BookingInfo {
   stays: StayView[];
 }
 
-export interface RoomStay {
+export interface RoomStay extends GuestFields {
   bookingRoomId: string;
   bookingId: string;
   bookingCode: string;
-  guestNickname: string | null;
   stayType: StayType;
   startsAt: Date;
   endsAt: Date;
@@ -89,6 +103,7 @@ export interface RoomView extends RoomInfo {
 
 /** Phòng không có lượt nào thì `stayStatus` và mọi cột của lượt ở đều null. */
 interface RoomRow extends RoomInfo, RoomStay {
+  channelCode: string;
   isActive: boolean;
   stayStatus: 'checked_in' | 'reserved' | null;
   started: boolean;
@@ -97,7 +112,8 @@ interface RoomRow extends RoomInfo, RoomStay {
 
 const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channelCode",
   c.name AS "channelName", b.external_code AS "externalCode",
-  b.guest_nickname AS "guestNickname", b.checkin_code AS "checkinCode", b.status,
+  b.guest_nickname AS "guestNickname", b.guest_full_name AS "guestFullName",
+  b.checkin_code AS "checkinCode", b.status,
   b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
   k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
   k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;
@@ -106,7 +122,10 @@ const BOOKING_TABLES = `bookings b
   LEFT JOIN booking_acks k ON k.booking_id = b.id
   LEFT JOIN staff ks ON ks.id = k.acknowledged_by`;
 
-/** Danh sách cho quầy. Có biệt danh, không có tên, điện thoại hay giấy tờ khách. */
+/**
+ * Danh sách cho quầy. Luôn có biệt danh; họ tên chỉ khi hai nút ẩn danh cho phép
+ * (`guestDetailsVisible`). Không có điện thoại hay giấy tờ khách.
+ */
 @Injectable()
 export class BookingListService {
   constructor(
@@ -116,6 +135,7 @@ export class BookingListService {
 
   /** Sơ đồ phòng: mỗi phòng kèm lượt đang ở và lượt kế tiếp chưa nhận. */
   async rooms(hotelId: string): Promise<RoomView[]> {
+    const privacy = await readGuestPrivacy(this.db, hotelId);
     // Mỗi phòng ra tối đa hai dòng: lượt đang ở, rồi lượt chờ gần nhất.
     const rows = await this.db.query<RoomRow>(
       `SELECT r.id AS "roomId", r.code, rt.id AS "roomTypeId", rt.code AS "roomTypeCode",
@@ -126,7 +146,8 @@ export class BookingListService {
          SELECT DISTINCT ON (br.status) br.status AS "stayStatus",
            br.starts_at <= now() AS started, br.ends_at <= now() AS ended,
            br.id AS "bookingRoomId", b.id AS "bookingId", b.code AS "bookingCode",
-           b.guest_nickname AS "guestNickname", br.stay_type AS "stayType",
+           b.channel_code AS "channelCode", b.guest_nickname AS "guestNickname",
+           b.guest_full_name AS "guestFullName", br.stay_type AS "stayType",
            br.starts_at AS "startsAt", br.ends_at AS "endsAt",
            br.checked_in_at AS "checkedInAt"
          FROM booking_rooms br JOIN bookings b ON b.id = br.booking_id
@@ -156,7 +177,7 @@ export class BookingListService {
         bookingRoomId: row.bookingRoomId,
         bookingId: row.bookingId,
         bookingCode: row.bookingCode,
-        guestNickname: row.guestNickname,
+        ...guestFields(privacy, row.channelCode, row),
         stayType: row.stayType,
         startsAt: row.startsAt,
         endsAt: row.endsAt,
@@ -182,6 +203,7 @@ export class BookingListService {
   async bookings(hotelId: string, filter: BookingList): Promise<BookingView[]> {
     // Không để đơn đã hết 10 phút vẫn hiện là đang giữ chỗ.
     await this.bookingService.releaseExpiredHolds(hotelId);
+    const privacy = await readGuestPrivacy(this.db, hotelId);
     const rows = await this.db.query<BookingRow>(
       // Khách quá giờ vẫn đang ở, nên vẫn thuộc khoảng giờ hiện tại.
       `SELECT ${BOOKING_COLUMNS}
@@ -218,11 +240,12 @@ export class BookingListService {
         filter.awaitingAck,
       ],
     );
-    return this.withStays(rows);
+    return this.withStays(privacy, rows);
   }
 
   async booking(hotelId: string, bookingId: string): Promise<BookingView> {
     await this.bookingService.releaseExpiredHolds(hotelId);
+    const privacy = await readGuestPrivacy(this.db, hotelId);
     const rows = await this.db.query<BookingRow>(
       `SELECT ${BOOKING_COLUMNS}
        FROM ${BOOKING_TABLES}
@@ -232,10 +255,13 @@ export class BookingListService {
     if (rows.length === 0) {
       throw new NotFoundException('Không tìm thấy booking');
     }
-    return (await this.withStays(rows))[0];
+    return (await this.withStays(privacy, rows))[0];
   }
 
-  private async withStays(bookings: BookingRow[]): Promise<BookingView[]> {
+  private async withStays(
+    privacy: GuestPrivacyFlags,
+    bookings: BookingRow[],
+  ): Promise<BookingView[]> {
     if (bookings.length === 0) return [];
     const stays = await this.db.query<StayView & { bookingId: string }>(
       `SELECT br.booking_id AS "bookingId", br.id AS "bookingRoomId",
@@ -252,7 +278,10 @@ export class BookingListService {
       [bookings.map((b) => b.bookingId)],
     );
     const views = new Map(
-      bookings.map((b): [string, BookingView] => [b.bookingId, toView(b)]),
+      bookings.map((b): [string, BookingView] => [
+        b.bookingId,
+        toView(privacy, b),
+      ]),
     );
     for (const { bookingId, ...stay } of stays) {
       views.get(bookingId)?.stays.push(stay);
@@ -261,16 +290,34 @@ export class BookingListService {
   }
 }
 
-function toView({
-  ackStatus,
-  ackWaitingSince,
-  ackAt,
-  ackStaffId,
-  ackStaffName,
-  ...booking
-}: BookingRow): BookingView {
+/** Áp hai nút ẩn danh lên một đơn: đang ẩn thì bỏ họ tên, chỉ giữ biệt danh. */
+export function guestFields(
+  privacy: GuestPrivacyFlags,
+  channelCode: string,
+  guest: Pick<GuestFields, 'guestNickname' | 'guestFullName'>,
+): GuestFields {
+  const visible = guestDetailsVisible(privacy, channelCode);
+  return {
+    guestNickname: guest.guestNickname,
+    guestFullName: visible ? guest.guestFullName : null,
+    guestAnonymous: !visible,
+  };
+}
+
+function toView(
+  privacy: GuestPrivacyFlags,
+  {
+    ackStatus,
+    ackWaitingSince,
+    ackAt,
+    ackStaffId,
+    ackStaffName,
+    ...booking
+  }: BookingRow,
+): BookingView {
   return {
     ...booking,
+    ...guestFields(privacy, booking.channelCode, booking),
     ack: ackStatus && {
       status: ackStatus,
       waitingSince: ackWaitingSince,

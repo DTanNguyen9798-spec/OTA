@@ -5,7 +5,8 @@ export type PlatformAuditAction =
   | 'platform_admin.granted'
   | 'platform_admin.revoked'
   | 'area.created'
-  | 'area.updated';
+  | 'area.updated'
+  | 'guest_app.anonymous_updated';
 
 export interface PlatformAuditEntry {
   /** null khi chạy lệnh trên máy chủ. */

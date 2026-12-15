@@ -83,6 +83,19 @@ export class StaffPolicy {
     return has(user, 'owner');
   }
 
+  /** Xem nút ẩn danh thông tin khách của khách sạn mình (và nút của app Khách). */
+  viewGuestPrivacy(user: StaffUser | null) {
+    return user !== null;
+  }
+
+  /**
+   * Bật/tắt ẩn danh thông tin khách của khách sạn mình (chốt 15/12/2026). Không có trong
+   * bảng chốt, theo mẫu quy tắc nhận khách (chủ và quản lý). Nơi gọi phải ghi nhật ký.
+   */
+  manageGuestPrivacy(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /** Vào được phần quản lý tài khoản. Từng tài khoản còn phải qua `manageRole`. */
   manageStaff(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

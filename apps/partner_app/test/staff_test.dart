@@ -501,6 +501,10 @@ void main() {
   test('nhật ký: có tên cho sửa bảng giá và sửa giờ đơn đã chốt', () {
     expect(auditActionLabels['hotel.room_rate_updated'], 'Sửa bảng giá phòng');
     expect(auditActionLabels['booking.amended'], 'Sửa giờ đơn đã chốt');
+    expect(
+      auditActionLabels['hotel.guest_anonymous_updated'],
+      'Bật/tắt ẩn danh khách',
+    );
   });
 
   Future<void> openShell(WidgetTester tester, String role) async {

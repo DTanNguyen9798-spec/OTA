@@ -29,6 +29,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống được đổi nút ẩn danh của app Khách', () => {
+    expect(policy.manageGuestAppPrivacy(admin)).toBe(true);
+    expect(policy.manageGuestAppPrivacy(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.manageGuestAppPrivacy(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('đối tượng giả mạo thiếu kind đúng bị từ chối', () => {
     for (const fake of [
       { ...admin, kind: 'staff' },

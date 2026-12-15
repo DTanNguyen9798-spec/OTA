@@ -21,6 +21,12 @@ class FakeSettingsApi implements HotelSettingsApi {
   ];
   int cleaning = 15;
   Object? failCleaning;
+  GuestPrivacy privacy = const GuestPrivacy(
+    anonymous: true,
+    guestAppAnonymous: true,
+  );
+  Object? failPrivacy;
+  Object? failPrivacyUpdate;
   int maxContacts = 2;
   bool encryptionAvailable = true;
   Object? failContacts;
@@ -57,6 +63,23 @@ class FakeSettingsApi implements HotelSettingsApi {
   Future<int> updateCleaningMinutes(int minutes) async {
     calls.add('updateCleaning');
     return cleaning = minutes;
+  }
+
+  @override
+  Future<GuestPrivacy> guestPrivacy() async {
+    calls.add('privacy');
+    if (failPrivacy != null) throw failPrivacy!;
+    return privacy;
+  }
+
+  @override
+  Future<GuestPrivacy> updateGuestPrivacy({required bool anonymous}) async {
+    calls.add('updatePrivacy:$anonymous');
+    if (failPrivacyUpdate != null) throw failPrivacyUpdate!;
+    return privacy = GuestPrivacy(
+      anonymous: anonymous,
+      guestAppAnonymous: privacy.guestAppAnonymous,
+    );
   }
 
   @override
@@ -151,6 +174,10 @@ void main() {
         seen.add('${request.method} ${request.url.path}');
         final body = switch (request.url.path) {
           '/hotel/cleaning' => {'cleaningMinutes': 20},
+          '/hotel/guest-privacy' => {
+            'anonymous': false,
+            'guestAppAnonymous': true,
+          },
           '/hotel/booking-rules' => {
             'maxHours': 6,
             'bookableDays': 2,
@@ -179,6 +206,10 @@ void main() {
     );
     expect(await api.cleaningMinutes(), 20);
     expect(await api.updateCleaningMinutes(20), 20);
+    final privacy = await api.guestPrivacy();
+    expect(privacy.anonymous, isFalse);
+    expect(privacy.guestAppAnonymous, isTrue);
+    await api.updateGuestPrivacy(anonymous: false);
     final list = await api.alertContacts();
     expect(list.contacts.single.last3, '123');
     await api.addAlertContact(label: 'Quản lý', phone: '0901234567');
@@ -188,6 +219,8 @@ void main() {
       'PATCH /hotel/booking-rules',
       'GET /hotel/cleaning',
       'PATCH /hotel/cleaning',
+      'GET /hotel/guest-privacy',
+      'PATCH /hotel/guest-privacy',
       'GET /alert-contacts',
       'POST /alert-contacts',
       'DELETE /alert-contacts/x',
@@ -197,7 +230,7 @@ void main() {
   testWidgets('lễ tân chỉ xem quy tắc, không thấy số nhận tin', (tester) async {
     final api = await open(tester, canManage: false);
     expect(find.text('8'), findsOneWidget);
-    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsNWidgets(2));
+    expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsNWidgets(3));
     expect(key('saveRules'), findsNothing);
     expect(key('saveCleaning'), findsNothing);
     expect(find.text('15'), findsOneWidget);
@@ -489,5 +522,92 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'contacts').length, 2);
+  });
+
+  group('ẩn danh thông tin khách', () {
+    // Ô nhập cũng có Scrollable riêng: cuộn đúng danh sách của màn.
+    Future<void> show(WidgetTester tester, Finder finder) =>
+        tester.scrollUntilVisible(
+          finder,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+
+    Future<void> toggle(WidgetTester tester) async {
+      await show(tester, key('guestAnonymous'));
+      await tester.tap(key('guestAnonymous'));
+      await tester.pumpAndSettle();
+    }
+
+    SwitchListTile tile(WidgetTester tester) =>
+        tester.widget<SwitchListTile>(key('guestAnonymous'));
+
+    testWidgets('lễ tân chỉ xem, không bấm được', (tester) async {
+      final api = await open(tester, canManage: false);
+      await show(tester, key('guestAnonymous'));
+      expect(tile(tester).value, isTrue);
+      expect(tile(tester).onChanged, isNull);
+      expect(key('guestAppAnonymous'), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('updatePrivacy')), isEmpty);
+    });
+
+    testWidgets('tắt ẩn danh phải xác nhận; huỷ thì không gửi', (tester) async {
+      final api = await open(tester, canManage: true);
+      await toggle(tester);
+      expect(find.text('Tắt ẩn danh?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Quay lại'));
+      await tester.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('updatePrivacy')), isEmpty);
+      expect(tile(tester).value, isTrue);
+
+      await toggle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Tắt ẩn danh'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('updatePrivacy:false'));
+      expect(tile(tester).value, isFalse);
+      expect(find.text('Đang tắt: quầy thấy họ tên khách.'), findsOneWidget);
+    });
+
+    testWidgets('bật lại ẩn danh không cần xác nhận', (tester) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: false,
+        );
+      final api = await open(tester, canManage: true, fake: fake);
+      await show(tester, key('guestAnonymous'));
+      expect(key('guestAppAnonymous'), findsNothing);
+      await toggle(tester);
+      expect(find.text('Tắt ẩn danh?'), findsNothing);
+      expect(api.calls, contains('updatePrivacy:true'));
+      expect(tile(tester).value, isTrue);
+    });
+
+    testWidgets('máy chủ từ chối thì báo lỗi, giữ nguyên nút', (tester) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: true,
+        )
+        ..failPrivacyUpdate = const ApiException('Không có quyền.');
+      await open(tester, canManage: true, fake: fake);
+      await toggle(tester);
+      expect(find.text('Không có quyền.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+      expect(tile(tester).value, isFalse);
+    });
+
+    testWidgets('tải lỗi thì báo lỗi, thử lại được', (tester) async {
+      final fake = FakeSettingsApi()
+        ..failPrivacy = const ApiException('Máy chủ đang bận.');
+      await open(tester, canManage: false, fake: fake);
+      await show(tester, find.text('Máy chủ đang bận.'));
+      fake.failPrivacy = null;
+      await tester.tap(find.widgetWithText(TextButton, 'Thử lại'));
+      await tester.pumpAndSettle();
+      await show(tester, key('guestAnonymous'));
+      expect(tile(tester).value, isTrue);
+    });
   });
 }

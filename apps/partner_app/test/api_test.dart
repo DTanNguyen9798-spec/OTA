@@ -130,6 +130,20 @@ void main() {
     expect((room.floor, room.type.label, room.active), (3, 'Deluxe', false));
   });
 
+  test('tên khách: biệt danh, rồi họ tên nếu máy chủ gửi, rồi ẩn danh', () {
+    Booking parse(Object? nickname, Object? fullName) => Booking.fromJson({
+      ...bookingJson('a'),
+      'guestNickname': nickname,
+      'guestFullName': fullName,
+      'guestAnonymous': fullName == null,
+    });
+    expect(parse('Mây', 'nguyen van a').guestLabel, 'Mây');
+    expect(parse(null, 'nguyen van a').guestLabel, 'nguyen van a');
+    expect(parse('  ', 'nguyen van a').guestLabel, 'nguyen van a');
+    expect(parse(null, null).guestLabel, 'Khách ẩn danh');
+    expect(parse(null, null).fullName, isNull);
+  });
+
   test(
     'booking: hỏi theo giờ, đơn chưa chốt, đơn chờ nhận, gộp theo id',
     () async {

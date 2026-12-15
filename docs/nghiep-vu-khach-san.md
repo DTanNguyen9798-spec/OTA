@@ -141,7 +141,10 @@ Một booking có thể có nhiều hình thức cùng lúc.
 Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`) khi bán, và ràng buộc loại trừ theo **phòng + khoảng giờ** (`btree_gist`, đã bật) khi gán phòng.
 
 **Đã làm (12/12/2026):** `hotels`, `room_types`, `rooms`, `channels`, `bookings`, `booking_rooms` và lớp chống trùng theo phòng. Xem `backend/db/migrations/`.
-- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn do từng khách sạn tự cấu hình (`hotels.cleaning_minutes`, mặc định 0; chốt 14/12/2026). Chưa có API để khách sạn tự sửa.
+- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn do từng khách sạn tự cấu hình (`hotels.cleaning_minutes`, mặc định 0; chốt 14/12/2026). Xem và sửa bằng `/hotel/cleaning` và màn Cài đặt của app Lễ tân (mục 11).
+  - Mỗi lượt ở chụp lại phút dọn lúc được thêm. Đổi cấu hình **không** làm dịch khoảng chiếm phòng hay tồn phòng của lượt đã có (kể cả khi dời giờ ra, nhận, trả phòng). Lượt thêm mới, lượt mở ra khi chuyển phòng và kết quả tra phòng trống dùng số mới.
+  - Hệ quả: tăng phút dọn thì khách mới vẫn được xếp sát sau lượt cũ theo số phút cũ; giảm thì lượt cũ vẫn giữ phòng lâu hơn. Chủ dự án chưa chốt có cần áp lại cho đơn đã có không.
+  - Tồn theo hạng tính theo block 30 phút, nên phút dọn lẻ (vd 10) vẫn làm hạng bận tới hết block; ràng buộc theo phòng thì tính đúng phút.
 - Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
 - Biệt danh và họ tên không được chứa số điện thoại.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
@@ -308,6 +311,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - **Quy tắc nhận khách** (`backend/src/hotel/`, tự chọn khi làm, chưa có trong bảng chốt): mọi nhân viên xem được `GET /hotel/booking-rules` → `{ maxHours, bookableDays, dayLastStartHour }`; chỉ chủ và quản lý sửa được `PATCH /hotel/booking-rules` (gửi một hoặc nhiều trường), ghi nhật ký `hotel.booking_rules_updated` kèm giá trị cũ và mới (không đổi gì thì không ghi).
   - Khoảng hợp lệ, theo cách app Khách hiểu (`stay_window.dart`): `dayLastStartHour` 14–35 (đếm từ 00:00 ngày đặt: 27 là 03:00, 35 là 11:00 sáng hôm sau, trước giờ trả phòng 12:00); `maxHours` 1–24; `bookableDays` 1–30, tính cả hôm nay. Cận trên 24 và 30 là trần kỹ thuật, chủ dự án chưa chốt. Sai thì `400`.
   - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; app gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó. Chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.
+- **Phút dọn phòng** (`backend/src/hotel/cleaning.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/cleaning` → `{ cleaningMinutes }`; chủ và quản lý sửa `PATCH /hotel/cleaning` `{ cleaningMinutes }`, ghi nhật ký `hotel.cleaning_minutes_updated` kèm giá trị cũ và mới (không đổi thì không ghi). Khoảng 0–1440 phút như CHECK của database; cận trên và bước nhảy chủ dự án chưa chốt. Sai thì `400`.
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.

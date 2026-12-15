@@ -1,0 +1,229 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/admin_api.dart';
+import '../data/api_client.dart';
+
+/// Khu vực chung (quận, khu) để chủ khách sạn chọn. Chỉ thêm và sửa; backend
+/// chưa có xoá khu vực.
+class AreasScreen extends StatefulWidget {
+  const AreasScreen({super.key, required this.api});
+
+  final AdminApi api;
+
+  @override
+  State<AreasScreen> createState() => _AreasScreenState();
+}
+
+class _AreasScreenState extends State<AreasScreen> {
+  List<Area>? _areas;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final areas = await widget.api.areas();
+      if (mounted) setState(() => _areas = areas);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _edit([Area? area]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AreaDialog(api: widget.api, area: area),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final areas = _areas;
+    final theme = Theme.of(context);
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('addArea'),
+        onPressed: _loading ? null : () => _edit(),
+        icon: const Icon(Icons.add),
+        label: const Text('Thêm khu vực'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Khu vực', style: theme.textTheme.headlineSmall),
+              ),
+              IconButton(
+                tooltip: 'Tải lại',
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                _error!,
+                key: const ValueKey('areasError'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          if (areas == null && _loading)
+            const Center(child: CircularProgressIndicator())
+          else if (areas != null && areas.isEmpty)
+            const Text('Chưa có khu vực nào.')
+          else if (areas != null)
+            Card(
+              child: Column(
+                children: [
+                  for (final area in areas)
+                    ListTile(
+                      key: ValueKey('area-${area.id}'),
+                      title: Text(area.name),
+                      subtitle: Text('Thứ tự ${area.sortOrder}'),
+                      trailing: IconButton(
+                        tooltip: 'Sửa',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _edit(area),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Thêm ([area] null) hoặc sửa khu vực. Trả `true` khi máy chủ đã ghi.
+class AreaDialog extends StatefulWidget {
+  const AreaDialog({super.key, required this.api, this.area});
+
+  final AdminApi api;
+  final Area? area;
+
+  @override
+  State<AreaDialog> createState() => _AreaDialogState();
+}
+
+class _AreaDialogState extends State<AreaDialog> {
+  late final _name = TextEditingController(text: widget.area?.name ?? '');
+  late final _order = TextEditingController(
+    text: '${widget.area?.sortOrder ?? 0}',
+  );
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _order.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final order = int.tryParse(_order.text.trim());
+    if (name.isEmpty) return setState(() => _error = 'Nhập tên khu vực.');
+    if (order == null || order < 0 || order > areaSortOrderMax) {
+      return setState(
+        () => _error = 'Thứ tự là số nguyên từ 0 đến $areaSortOrderMax.',
+      );
+    }
+    final area = widget.area;
+    if (area != null && name == area.name && order == area.sortOrder) {
+      return Navigator.pop(context, false);
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (area == null) {
+        await widget.api.createArea(name: name, sortOrder: order);
+      } else {
+        await widget.api.updateArea(
+          area.id,
+          name: name == area.name ? null : name,
+          sortOrder: order == area.sortOrder ? null : order,
+        );
+      }
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.outcomeUnknown
+            ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã lưu chưa.'
+            : error.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.area == null ? 'Thêm khu vực' : 'Sửa khu vực'),
+    content: SizedBox(
+      width: 360,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('areaName'),
+            controller: _name,
+            enabled: !_busy,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Tên khu vực'),
+          ),
+          TextField(
+            key: const ValueKey('areaOrder'),
+            controller: _order,
+            enabled: !_busy,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+              labelText: 'Thứ tự (số nhỏ đứng trước)',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              key: const ValueKey('areaError'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context, false),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('saveArea'),
+        onPressed: _busy ? null : _save,
+        child: const Text('Lưu'),
+      ),
+    ],
+  );
+}

@@ -7,6 +7,11 @@ import { isPlatformAdmin, type PlatformAdmin } from './platform.types.js';
  */
 @Policy()
 export class PlatformPolicy {
+  /** Xem và đăng xuất phiên của chính mình (web quản trị). */
+  useOwnSession(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
   /** Tạo, đổi tên, đổi thứ tự khu vực (phương án B, chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống. */
   manageAreas(user: PlatformAdmin | null) {
     return isPlatformAdmin(user);

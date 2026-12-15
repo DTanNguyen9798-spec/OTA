@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'apps/**'
+      - 'admin_web/**'
       - '.github/workflows/flutter.yml'
   push:
     branches: [main]
     paths:
       - 'apps/**'
+      - 'admin_web/**'
       - '.github/workflows/flutter.yml'
 
 permissions:
@@ -27,10 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [customer_app, partner_app]
+        # Giữ tên job cũ (customer_app, partner_app) để không lệch check bắt buộc.
+        include:
+          - { app: customer_app, dir: apps/customer_app }
+          - { app: partner_app, dir: apps/partner_app }
+          - { app: admin_web, dir: admin_web }
     defaults:
       run:
-        working-directory: apps/${{ matrix.app }}
+        working-directory: ${{ matrix.dir }}
 
     steps:
       - uses: actions/checkout@v7

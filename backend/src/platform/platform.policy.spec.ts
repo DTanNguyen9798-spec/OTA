@@ -39,6 +39,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống dùng được phiên quản trị (xem mình, đăng xuất)', () => {
+    expect(policy.useOwnSession(admin)).toBe(true);
+    expect(policy.useOwnSession(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.useOwnSession(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('đối tượng giả mạo thiếu kind đúng bị từ chối', () => {
     for (const fake of [
       { ...admin, kind: 'staff' },

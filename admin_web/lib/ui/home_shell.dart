@@ -1,0 +1,75 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/admin_api.dart';
+import '../data/session.dart';
+import 'areas_screen.dart';
+import 'settings_screen.dart';
+
+/// Khung sau khi đăng nhập: menu trái (Cài đặt, Khu vực), tên người quản trị
+/// và nút đăng xuất.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.auth, required this.api});
+
+  final AuthController auth;
+  final AdminApi api;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final admin = widget.auth.admin;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Quản trị hệ thống'),
+        actions: [
+          if (admin != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Center(
+                child: Text('${admin.displayName} (${admin.code})'),
+              ),
+            ),
+          IconButton(
+            key: const ValueKey('logout'),
+            tooltip: 'Đăng xuất',
+            icon: const Icon(Icons.logout),
+            onPressed: widget.auth.logout,
+          ),
+        ],
+      ),
+      body: Row(
+        children: [
+          NavigationRail(
+            selectedIndex: _index,
+            labelType: NavigationRailLabelType.all,
+            onDestinationSelected: (i) => setState(() => _index = i),
+            destinations: const [
+              NavigationRailDestination(
+                icon: Icon(Icons.settings_outlined),
+                selectedIcon: Icon(Icons.settings),
+                label: Text('Cài đặt'),
+              ),
+              NavigationRailDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map),
+                label: Text('Khu vực'),
+              ),
+            ],
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: switch (_index) {
+              0 => SettingsScreen(api: widget.api),
+              _ => AreasScreen(api: widget.api),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -32,12 +32,14 @@ class Staff {
     required this.displayName,
     required this.mustChangePassword,
     this.role,
+    this.id,
   });
 
   factory Staff.fromJson(Map<String, Object?> json) => Staff(
     displayName: json['displayName'] as String,
     mustChangePassword: json['mustChangePassword'] as bool,
     role: json['role'] as String?,
+    id: json['id'] as String?,
   );
 
   final String displayName;
@@ -49,6 +51,20 @@ class Staff {
 
   /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
   bool get canManageHotel => role == 'owner' || role == 'manager';
+
+  /// Id nhân viên, để màn nhân viên không cho tự sửa tài khoản mình.
+  final String? id;
+
+  /// Vào màn quản lý nhân viên: chủ và quản lý (`StaffPolicy.manageStaff`).
+  bool get canManageStaff => role == 'owner' || role == 'manager';
+
+  /// Chủ quản lý mọi vai trò, quản lý chỉ quản lý lễ tân (`manageRole`).
+  bool canManageRole(String role) =>
+      this.role == 'owner' ||
+      (this.role == 'manager' && role == 'receptionist');
+
+  /// Xem nhật ký thao tác: chỉ chủ (`viewAuditLog`).
+  bool get canViewAuditLog => role == 'owner';
 }
 
 enum AuthStatus {

@@ -6,12 +6,15 @@ import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
 import '../data/hotel_settings_api.dart';
 import '../data/session.dart';
+import '../data/staff_api.dart';
+import 'audit_log_screen.dart';
 import 'booking_detail.dart';
 import 'booking_list.dart';
 import 'format.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
 import 'room_board.dart';
+import 'staff_screen.dart';
 
 /// Nhịp tự tải lại, dự phòng khi kênh báo đơn đứt. Nhận phòng, trả phòng,
 /// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
@@ -24,6 +27,7 @@ class HomeShell extends StatefulWidget {
     required this.auth,
     this.ring = playAlarm,
     this.settingsApi,
+    this.staffApi,
   });
 
   final FrontDeskStore store;
@@ -32,6 +36,9 @@ class HomeShell extends StatefulWidget {
 
   /// Mặc định gọi máy chủ bằng [AuthController.api]; test truyền bản giả.
   final HotelSettingsApi? settingsApi;
+
+  /// Như [settingsApi], cho màn nhân viên và nhật ký.
+  final StaffApi? staffApi;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -81,6 +88,18 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  StaffApi get _staffApi => widget.staffApi ?? HttpStaffApi(widget.auth.api);
+
+  void _openStaff(Staff me) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => StaffScreen(api: _staffApi, me: me),
+    ),
+  );
+
+  void _openAuditLog() => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => AuditLogScreen(api: _staffApi)),
+  );
+
   Future<void> _logout() async {
     final ok = await confirmAction(
       context,
@@ -119,6 +138,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final wide = MediaQuery.sizeOf(context).width >= 720;
+    final me = widget.auth.staff;
 
     final scaffold = Scaffold(
       appBar: AppBar(
@@ -138,6 +158,20 @@ class _HomeShellState extends State<HomeShell> {
             onPressed: _openSettings,
             icon: const Icon(Icons.tune),
           ),
+          if (me != null && me.canManageStaff)
+            IconButton(
+              key: const ValueKey('staffManage'),
+              tooltip: 'Nhân viên',
+              onPressed: () => _openStaff(me),
+              icon: const Icon(Icons.badge_outlined),
+            ),
+          if (me != null && me.canViewAuditLog)
+            IconButton(
+              key: const ValueKey('auditLog'),
+              tooltip: 'Nhật ký thao tác',
+              onPressed: _openAuditLog,
+              icon: const Icon(Icons.history),
+            ),
           IconButton(
             key: const ValueKey('logout'),
             tooltip: 'Đăng xuất',

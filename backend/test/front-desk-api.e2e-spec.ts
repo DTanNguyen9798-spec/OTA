@@ -608,9 +608,7 @@ describe('gợi ý phòng', () => {
     ).toBeNull();
 
     // Đã xếp phòng thì không gợi ý nữa.
-    await act(a, next.stayId, 'assign', { roomId: a.rooms['202'] }).expect(
-      200,
-    );
+    await act(a, next.stayId, 'assign', { roomId: a.rooms['202'] }).expect(200);
     expect((await suggestions(a, next.stayId).expect(200)).body).toEqual([]);
   });
 

@@ -12,7 +12,8 @@ export interface NoShowLimit {
 
 export const DEFAULT_NO_SHOW_LIMIT: NoShowLimit = { count: 2, days: 90 };
 
-function readInt(
+/** Biến môi trường số nguyên; thiếu thì lấy `fallback`, sai dạng thì báo lỗi. */
+export function readInt(
   env: NodeJS.ProcessEnv,
   name: string,
   fallback: number,

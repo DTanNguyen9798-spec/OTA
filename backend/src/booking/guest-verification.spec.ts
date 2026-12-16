@@ -1,8 +1,13 @@
+import { vi } from 'vitest';
+import type { DatabaseService } from '../database/database.service.js';
 import {
+  DEFAULT_ATTEMPT_LIMIT,
   FAKE_VERIFICATION_PROOF,
   FakeVerificationProvider,
   readGuestVerification,
+  GuestVerifier,
   readProof,
+  type VerificationProvider,
   verificationRequired,
 } from './guest-verification.js';
 
@@ -74,17 +79,51 @@ describe('cọc/OTP cho máy bị chặn', () => {
     }
   });
 
-  it('nhà cung cấp giả chỉ nhận đúng bằng chứng giả', async () => {
+  it('nhà cung cấp giả chỉ nhận bằng chứng giả, mã tham chiếu là chính bằng chứng', async () => {
     const fake = new FakeVerificationProvider();
     const base = {
       mode: 'otp' as const,
       device: Buffer.alloc(32),
       hotelId: 'h',
     };
-    expect(await fake.verify({ ...base, proof: FAKE_VERIFICATION_PROOF })).toBe(
-      true,
-    );
-    expect(await fake.verify({ ...base, proof: 'sai' })).toBe(false);
+    for (const proof of [FAKE_VERIFICATION_PROOF, 'fake-ok-2', 'fake-ok-a_b']) {
+      expect(await fake.check({ ...base, proof })).toEqual({
+        valid: true,
+        reference: proof,
+      });
+    }
+    for (const proof of ['sai', 'fake-ok-', 'fake-okk', 'fake-ok-a b']) {
+      expect(await fake.check({ ...base, proof })).toEqual({ valid: false });
+    }
+  });
+
+  it('số lần thử: mặc định, chỉnh được, sai dạng thì báo lỗi', () => {
+    const env = {
+      GUEST_VERIFICATION_MODE: 'otp',
+      GUEST_VERIFICATION_PROVIDER: 'fake',
+      NODE_ENV: 'test',
+    };
+    expect(readGuestVerification(env)).toMatchObject({
+      attempts: DEFAULT_ATTEMPT_LIMIT,
+    });
+    expect(
+      readGuestVerification({
+        ...env,
+        GUEST_VERIFICATION_MAX_ATTEMPTS: '3',
+        GUEST_VERIFICATION_WINDOW_MINUTES: '15',
+      }),
+    ).toMatchObject({ attempts: { max: 3, windowMinutes: 15 } });
+    for (const bad of [
+      { GUEST_VERIFICATION_MAX_ATTEMPTS: '0' },
+      { GUEST_VERIFICATION_MAX_ATTEMPTS: '1.5' },
+      { GUEST_VERIFICATION_MAX_ATTEMPTS: '1001' },
+      { GUEST_VERIFICATION_WINDOW_MINUTES: '0' },
+      { GUEST_VERIFICATION_WINDOW_MINUTES: '10081' },
+    ]) {
+      expect(() => readGuestVerification({ ...env, ...bad })).toThrow(
+        /GUEST_VERIFICATION_/,
+      );
+    }
   });
 
   it('header rỗng, quá dài hoặc không phải chuỗi thì bỏ qua', () => {
@@ -99,7 +138,9 @@ describe('cọc/OTP cho máy bị chặn', () => {
     const body = verificationRequired({
       mode: 'deposit',
       amountVnd: 50000,
+      providerName: 'fake',
       provider: new FakeVerificationProvider(),
+      attempts: DEFAULT_ATTEMPT_LIMIT,
     }).getResponse();
     expect(body).toMatchObject({
       statusCode: 403,
@@ -109,5 +150,97 @@ describe('cọc/OTP cho máy bị chặn', () => {
     expect((body as { message: string }).message).not.toMatch(
       /không đến|no.?show|\d/i,
     );
+  });
+
+  describe('GuestVerifier: kiểm ngoài transaction, trong transaction chỉ tra kết quả', () => {
+    const device = Buffer.alloc(32, 1);
+    const limit = { count: 2, days: 90 };
+    const setup = (
+      noShows: number,
+      attempts: number,
+      check?: () => unknown,
+    ) => {
+      const providerCheck = vi.fn(
+        check ?? (() => Promise.resolve({ valid: true, reference: 'ref-1' })),
+      );
+      const provider: VerificationProvider = {
+        check: providerCheck as VerificationProvider['check'],
+      };
+      const verifier = new GuestVerifier({
+        mode: 'otp',
+        providerName: 'fake',
+        provider,
+        attempts: { max: 3, windowMinutes: 60 },
+      });
+      const query = vi.fn((sql: string) =>
+        Promise.resolve(
+          sql.includes('guest_verification_attempts')
+            ? [{ attempts }]
+            : [{ n: noShows }],
+        ),
+      );
+      const db = { query } as unknown as DatabaseService;
+      return { verifier, provider: { check: providerCheck }, query, db };
+    };
+
+    it('không có bằng chứng hoặc máy không bị chặn: không gọi nhà cung cấp, không tính lần thử', async () => {
+      const { verifier, provider, query, db } = setup(1, 1);
+      expect(await verifier.check(db, limit, device, 'h', undefined)).toEqual({
+        kind: 'none',
+      });
+      expect(await verifier.check(db, limit, device, 'h', 'x')).toEqual({
+        kind: 'none',
+      });
+      expect(provider.check).not.toHaveBeenCalled();
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('máy bị chặn: gọi nhà cung cấp, trả bản băm mã tham chiếu', async () => {
+      const { verifier, provider, db } = setup(2, 3);
+      const result = await verifier.check(db, limit, device, 'h', 'x');
+      expect(provider.check).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ kind: 'passed', provider: 'fake' });
+      expect(verifier.require(result)).toBe(result);
+    });
+
+    it('quá số lần thử: không gọi nhà cung cấp, coi như sai', async () => {
+      const { verifier, provider, db } = setup(2, 4);
+      const result = await verifier.check(db, limit, device, 'h', 'x');
+      expect(provider.check).not.toHaveBeenCalled();
+      expect(result).toEqual({ kind: 'failed' });
+      expect(() => verifier.require(result)).toThrow(
+        expect.objectContaining({
+          response: expect.objectContaining({
+            errorCode: 'verification_required',
+          }),
+        }),
+      );
+    });
+
+    it('nhà cung cấp lỗi: 503 để app thử lại, không coi là hợp lệ', async () => {
+      const { verifier, db } = setup(2, 1, () =>
+        Promise.reject(new Error('timeout')),
+      );
+      const result = await verifier.check(db, limit, device, 'h', 'x');
+      expect(result).toEqual({ kind: 'unavailable' });
+      expect(() => verifier.require(result)).toThrow(
+        expect.objectContaining({
+          response: expect.objectContaining({
+            errorCode: 'verification_unavailable',
+          }),
+        }),
+      );
+    });
+
+    it('đang tắt: máy bị chặn nhận booking_restricted', () => {
+      const verifier = new GuestVerifier({ mode: 'off' });
+      expect(() => verifier.require({ kind: 'none' })).toThrow(
+        expect.objectContaining({
+          response: expect.objectContaining({
+            errorCode: 'booking_restricted',
+          }),
+        }),
+      );
+    });
   });
 });

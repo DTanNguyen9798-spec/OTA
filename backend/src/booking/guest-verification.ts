@@ -1,4 +1,17 @@
-import { ForbiddenException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import {
+  ForbiddenException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type pg from 'pg';
+import type { DatabaseService } from '../database/database.service.js';
+import {
+  bookingRestricted,
+  NO_SHOW_COUNT,
+  type NoShowLimit,
+  readInt,
+} from './guest-no-show.js';
 
 /**
  * Điểm mở rộng cho máy đã bị chặn vì không đến (`guest-no-show.ts`): thay vì chặn hẳn,
@@ -10,12 +23,14 @@ import { ForbiddenException } from '@nestjs/common';
  * ở máy dev. `fake` chỉ nhận khi NODE_ENV là `development` hoặc `test`; khác hoặc thiếu
  * thì backend không khởi động.
  *
- * Trước khi cắm nhà cung cấp thật, PHẢI làm:
- * 1. Tách bước kiểm bằng chứng khỏi bước tiêu bằng chứng: tiêu (đánh dấu đã dùng, gắn
- *    với đơn giữ chỗ) ghi trong CÙNG transaction tạo chỗ giữ, idempotent (gửi lại cùng
- *    bằng chứng cho đúng chỗ đó không tiêu hai lần, không dùng lại cho chỗ khác).
- * 2. Không gọi mạng chậm khi đang giữ khoá (`hold` gọi `verify` trong transaction có
- *    advisory lock theo máy): xác thực với bên ngoài trước, ở đây chỉ tra kết quả.
+ * Luồng (đã sẵn cho nhà cung cấp thật):
+ * 1. Kiểm (`GuestVerifier.check`): TRƯỚC khi mở transaction giữ chỗ, ngoài mọi khoá.
+ *    Chỉ gọi nhà cung cấp khi máy gửi bằng chứng và đang bị chặn; mỗi lần gọi tính một
+ *    lần thử, quá số lần trong cửa sổ thì không gọi nữa, coi như sai.
+ * 2. Tiêu (`GuestVerifier.consume`): trong CÙNG transaction tạo chỗ giữ, ghi mã tham
+ *    chiếu (bản băm) gắn với chỗ giữ mới. Mã tham chiếu đã gắn với chỗ khác thì từ chối,
+ *    transaction huỷ cả. Gửi lại đúng chỗ đang giữ thì `hold` trả lại chỗ cũ trước khi
+ *    tới bước tiêu, nên không tiêu hai lần.
  */
 export const VERIFICATION_MODES = ['off', 'deposit', 'otp'] as const;
 export type VerificationMode = (typeof VERIFICATION_MODES)[number];
@@ -29,6 +44,22 @@ export const VERIFICATION_HEADER = 'x-guest-verification';
 /** Trần kỹ thuật cho bằng chứng trong header, không phải quy định. */
 const MAX_PROOF_LENGTH = 512;
 
+/**
+ * Số lần thử bằng chứng mỗi máy trong một cửa sổ. Số mặc định là số tự chọn, chủ dự án
+ * chưa chốt. Chỉnh bằng `GUEST_VERIFICATION_MAX_ATTEMPTS` và
+ * `GUEST_VERIFICATION_WINDOW_MINUTES`.
+ */
+export interface AttemptLimit {
+  max: number;
+  windowMinutes: number;
+}
+export const DEFAULT_ATTEMPT_LIMIT: AttemptLimit = {
+  max: 5,
+  windowMinutes: 60,
+};
+/** Trần cửa sổ: 7 ngày. */
+export const MAX_ATTEMPT_WINDOW_MINUTES = 7 * 24 * 60;
+
 export interface VerificationRequest {
   mode: Exclude<VerificationMode, 'off'>;
   /** Bản băm mã máy. Không có tên hay số điện thoại khách. */
@@ -40,19 +71,35 @@ export interface VerificationRequest {
 }
 
 /**
- * Nhà cung cấp thật (cổng thanh toán, SMS/Zalo OTP) sau này cài interface này. Trả
- * `true` khi bằng chứng hợp lệ. Lỗi mạng thì ném lỗi, không coi là hợp lệ.
+ * Kết quả kiểm. `reference`: mã tham chiếu ỔN ĐỊNH của bằng chứng (mã giao dịch cọc,
+ * mã phiên OTP): cùng một lần cọc/OTP luôn ra cùng mã, để database chặn dùng lại.
+ */
+export type VerificationCheck =
+  { valid: true; reference: string } | { valid: false };
+
+/**
+ * Nhà cung cấp thật (cổng thanh toán, SMS/Zalo OTP) sau này cài interface này. Chỉ KIỂM,
+ * không đánh dấu đã dùng ở phía mình (việc đó ở `consume`). Bằng chứng phải gắn với đúng
+ * máy (`device`) và khách sạn. Lỗi mạng thì ném lỗi, không coi là hợp lệ.
  */
 export interface VerificationProvider {
-  verify(request: VerificationRequest): Promise<boolean>;
+  check(request: VerificationRequest): Promise<VerificationCheck>;
 }
 
-/** Bằng chứng duy nhất `fake` chấp nhận. Không gửi, không thu gì. */
+/**
+ * Bằng chứng `fake` chấp nhận: `fake-ok`, hoặc `fake-ok-<chữ, số, -, _>` để có nhiều bằng
+ * chứng khác nhau (mỗi bằng chứng chỉ dùng cho một chỗ giữ). Không gửi, không thu gì.
+ */
 export const FAKE_VERIFICATION_PROOF = 'fake-ok';
+const FAKE_PROOF_PATTERN = /^fake-ok(-[\w-]{1,64})?$/;
 
 export class FakeVerificationProvider implements VerificationProvider {
-  verify(request: VerificationRequest): Promise<boolean> {
-    return Promise.resolve(request.proof === FAKE_VERIFICATION_PROOF);
+  check(request: VerificationRequest): Promise<VerificationCheck> {
+    return Promise.resolve(
+      FAKE_PROOF_PATTERN.test(request.proof)
+        ? { valid: true, reference: request.proof }
+        : { valid: false },
+    );
   }
 }
 
@@ -60,13 +107,19 @@ export type GuestVerification =
   | { mode: 'off' }
   | {
       mode: 'otp';
+      providerName: VerificationProviderName;
       provider: VerificationProvider;
+      attempts: AttemptLimit;
     }
   | {
       mode: 'deposit';
       amountVnd: number;
+      providerName: VerificationProviderName;
       provider: VerificationProvider;
+      attempts: AttemptLimit;
     };
+
+type Enabled = Exclude<GuestVerification, { mode: 'off' }>;
 
 /** Sai dạng thì báo lỗi lúc khởi động, không lặng lẽ tắt hay bật. */
 export function readGuestVerification(
@@ -86,6 +139,7 @@ export function readGuestVerification(
       `GUEST_VERIFICATION_PROVIDER chỉ nhận ${VERIFICATION_PROVIDERS.join(', ')}`,
     );
   }
+  const providerName = name as VerificationProviderName;
   const nodeEnv = env.NODE_ENV?.trim();
   if (name === 'fake' && nodeEnv !== 'development' && nodeEnv !== 'test') {
     // fake nhận bằng chứng giả: ở bản thật thì ai cũng qua được, như không chặn.
@@ -95,7 +149,23 @@ export function readGuestVerification(
     );
   }
   const provider = new FakeVerificationProvider();
-  if (mode === 'otp') return { mode, provider };
+  const attempts: AttemptLimit = {
+    max: readInt(
+      env,
+      'GUEST_VERIFICATION_MAX_ATTEMPTS',
+      DEFAULT_ATTEMPT_LIMIT.max,
+      1,
+      1000,
+    ),
+    windowMinutes: readInt(
+      env,
+      'GUEST_VERIFICATION_WINDOW_MINUTES',
+      DEFAULT_ATTEMPT_LIMIT.windowMinutes,
+      1,
+      MAX_ATTEMPT_WINDOW_MINUTES,
+    ),
+  };
+  if (mode === 'otp') return { mode, providerName, provider, attempts };
 
   // Không có số mặc định: chủ dự án tự đặt số tiền cọc.
   const raw = env.GUEST_DEPOSIT_VND?.trim() ?? '';
@@ -105,7 +175,7 @@ export function readGuestVerification(
       'GUEST_DEPOSIT_VND phải là số nguyên từ 1 đến 100000000 khi bật cọc',
     );
   }
-  return { mode: 'deposit', amountVnd, provider };
+  return { mode: 'deposit', amountVnd, providerName, provider, attempts };
 }
 
 /** Lấy bằng chứng từ header; thiếu, rỗng hoặc quá dài thì coi như không có. */
@@ -118,10 +188,9 @@ export function readProof(header: unknown): string | undefined {
 
 /**
  * Máy bị chặn mà đang bật cọc/OTP. Không nói lý do hay số lần, chỉ nói cần gì để đặt.
+ * Quá số lần thử cũng trả lỗi này: không cho đoán còn mấy lần.
  */
-export const verificationRequired = (
-  verification: Exclude<GuestVerification, { mode: 'off' }>,
-) =>
+export const verificationRequired = (verification: Enabled) =>
   new ForbiddenException({
     statusCode: 403,
     message:
@@ -134,3 +203,121 @@ export const verificationRequired = (
         ? { kind: 'deposit', amountVnd: verification.amountVnd }
         : { kind: 'otp' },
   });
+
+/** Nhà cung cấp lỗi hoặc không trả lời. App gửi lại cùng bằng chứng được. */
+export const verificationUnavailable = () =>
+  new ServiceUnavailableException({
+    statusCode: 503,
+    message: 'Chưa kiểm được xác thực, bạn vui lòng thử lại',
+    errorCode: 'verification_unavailable',
+  });
+
+/** Kết quả bước kiểm, mang vào transaction giữ chỗ. */
+export type ProofCheck =
+  | { kind: 'none' }
+  | { kind: 'passed'; provider: string; reference: Buffer }
+  | { kind: 'failed' }
+  | { kind: 'unavailable' };
+export type PassedProof = Extract<ProofCheck, { kind: 'passed' }>;
+
+const NONE: ProofCheck = { kind: 'none' };
+
+/** Đếm một lần thử, trả số lần trong cửa sổ hiện tại (kể cả lần này). */
+const COUNT_ATTEMPT = `
+  INSERT INTO guest_verification_attempts AS a (device_hash, window_start, attempts)
+  VALUES ($1, now(), 1)
+  ON CONFLICT (device_hash) DO UPDATE SET
+    window_start = CASE WHEN a.window_start <= now() - make_interval(mins => $2)
+      THEN now() ELSE a.window_start END,
+    attempts = CASE WHEN a.window_start <= now() - make_interval(mins => $2)
+      THEN 1 ELSE least(a.attempts + 1, $3 + 1) END
+  RETURNING attempts`;
+
+export class GuestVerifier {
+  private readonly logger = new Logger('GuestVerification');
+
+  constructor(readonly config: GuestVerification) {}
+
+  /**
+   * Bước kiểm, gọi NGOÀI transaction (gọi mạng chậm được ở đây). Không ném lỗi theo kết
+   * quả: `hold` mới quyết, vì gửi lại đúng chỗ đang giữ thì không cần bằng chứng.
+   */
+  async check(
+    db: DatabaseService,
+    noShowLimit: NoShowLimit,
+    device: Buffer,
+    hotelId: string,
+    proof: string | undefined,
+  ): Promise<ProofCheck> {
+    const config = this.config;
+    if (config.mode === 'off' || proof === undefined) return NONE;
+    if (noShowLimit.count === 0) return NONE;
+    // Máy không bị chặn thì không gọi nhà cung cấp, không tính lần thử.
+    const [{ n }] = await db.query<{ n: number }>(NO_SHOW_COUNT, [
+      device,
+      noShowLimit.days,
+    ]);
+    if (n < noShowLimit.count) return NONE;
+
+    const [{ attempts }] = await db.query<{ attempts: number }>(COUNT_ATTEMPT, [
+      device,
+      config.attempts.windowMinutes,
+      config.attempts.max,
+    ]);
+    if (attempts > config.attempts.max) return { kind: 'failed' };
+
+    let result: VerificationCheck;
+    try {
+      result = await config.provider.check({
+        mode: config.mode,
+        device,
+        hotelId,
+        amountVnd: config.mode === 'deposit' ? config.amountVnd : undefined,
+        proof,
+      });
+    } catch (error) {
+      // Không ghi mã máy hay bằng chứng vào log.
+      this.logger.warn(
+        `Nhà cung cấp ${config.providerName} lỗi: ${(error as Error).message}`,
+      );
+      return { kind: 'unavailable' };
+    }
+    if (!result.valid) return { kind: 'failed' };
+    return {
+      kind: 'passed',
+      provider: config.providerName,
+      reference: createHash('sha256').update(result.reference).digest(),
+    };
+  }
+
+  /**
+   * Trong transaction giữ chỗ, khi máy đang bị chặn: chỉ tra kết quả bước kiểm, không gọi
+   * mạng. Không qua thì ném lỗi.
+   */
+  require(check: ProofCheck): PassedProof {
+    const config = this.config;
+    if (config.mode === 'off') throw bookingRestricted();
+    if (check.kind === 'passed') return check;
+    if (check.kind === 'unavailable') throw verificationUnavailable();
+    throw verificationRequired(config);
+  }
+
+  /**
+   * Tiêu bằng chứng: gắn với chỗ giữ mới, trong CÙNG transaction tạo chỗ giữ. Đã gắn với
+   * chỗ khác (kể cả do request song song) thì từ chối, transaction huỷ cả.
+   */
+  async consume(
+    tx: pg.PoolClient,
+    proof: PassedProof,
+    bookingId: string,
+  ): Promise<void> {
+    const { rowCount } = await tx.query(
+      `INSERT INTO guest_verifications (provider, reference_hash, booking_id)
+       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [proof.provider, proof.reference, bookingId],
+    );
+    if (rowCount === 0) {
+      throw verificationRequired(this.config as Enabled);
+    }
+  }
+}

@@ -21,7 +21,8 @@ const bookingMissing = () => new NotFoundException('Không tìm thấy booking')
 const notPayable = () =>
   new ConflictException({
     statusCode: 409,
-    message: 'Booking chưa xác nhận hoặc đã hết hạn giữ chỗ, không ghi tiền được',
+    message:
+      'Booking chưa xác nhận hoặc đã hết hạn giữ chỗ, không ghi tiền được',
     errorCode: 'booking_not_payable',
   });
 const requestReused = () =>
@@ -196,9 +197,12 @@ export class PaymentService {
         [input.correctsId, bookingId, actor.hotelId],
       );
       const original = originals[0];
-      if (!original) throw new NotFoundException('Không tìm thấy khoản thu gốc');
+      if (!original)
+        throw new NotFoundException('Không tìm thấy khoản thu gốc');
       if (original.amountVnd < 0) {
-        throw new BadRequestException('Chỉ sửa được khoản thu gốc, không sửa dòng điều chỉnh');
+        throw new BadRequestException(
+          'Chỉ sửa được khoản thu gốc, không sửa dòng điều chỉnh',
+        );
       }
       let row: PaymentRow;
       try {
@@ -282,15 +286,15 @@ export class PaymentService {
         `INSERT INTO payments
          (hotel_id, booking_id, kind, method, amount_vnd, corrects_id, request_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${PAYMENT_COLUMNS}`,
-      [
-        actor.hotelId,
-        bookingId,
-        p.kind,
-        p.method,
-        p.amountVnd,
-        p.correctsId,
-        p.requestId,
-      ],
+        [
+          actor.hotelId,
+          bookingId,
+          p.kind,
+          p.method,
+          p.amountVnd,
+          p.correctsId,
+          p.requestId,
+        ],
       )
       .catch((error: unknown) => {
         if (error instanceof pg.DatabaseError && error.code === '23505') {

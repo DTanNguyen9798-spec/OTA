@@ -12,6 +12,10 @@ abstract interface class FrontDeskApi {
   /// Kênh bán đang bật, theo tên.
   Future<List<SaleChannel>> channels();
 
+  /// Tin nhắn dự phòng đang tắt vì hết hạn mức hôm nay (`limitReached` của
+  /// `hotel/alert-settings`). Chuông vẫn reo.
+  Future<bool> backupAlertsPaused();
+
   /// Số phòng còn bán được của từng hạng trong suốt khoảng [startsAt, endsAt).
   Future<List<RoomTypeAvailability>> availability(
     DateTime startsAt,
@@ -97,6 +101,12 @@ class HttpFrontDeskApi implements FrontDeskApi {
   @override
   Future<List<SaleChannel>> channels() async =>
       _list(await client.get('channels')).map(SaleChannel.fromJson).toList();
+
+  @override
+  Future<bool> backupAlertsPaused() async =>
+      (await client.get('hotel/alert-settings')
+              as Map<String, Object?>)['limitReached']
+          as bool;
 
   Future<List<Booking>> _allPages(Map<String, String> filter) async {
     final all = <Booking>[];

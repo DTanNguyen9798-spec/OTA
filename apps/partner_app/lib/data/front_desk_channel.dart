@@ -170,6 +170,8 @@ class FrontDeskChannel {
       return onChange();
     }
     _watch();
+    // `alert.daily_limit_reached`: hết hạn mức tin, tải lại để hiện báo cho quầy.
+    if (event.startsWith('alert.')) return onChange();
     if (!event.startsWith('booking.')) return;
     final eventId = data['eventId'];
     if (eventId is String) {

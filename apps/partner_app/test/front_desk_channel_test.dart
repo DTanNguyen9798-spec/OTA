@@ -54,6 +54,17 @@ void main() {
     expect(changes, 1);
   });
 
+  testWidgets('hết hạn mức tin thì tải lại; sự kiện lạ thì bỏ qua', (
+    tester,
+  ) async {
+    await open(tester);
+    links.single
+      ..push('alert.daily_limit_reached', {})
+      ..push('something.else', {});
+    await flush(tester);
+    expect(changes, 1);
+  });
+
   testWidgets('mọi sự kiện đơn đều tải lại, tin gửi lại thì bỏ', (
     tester,
   ) async {

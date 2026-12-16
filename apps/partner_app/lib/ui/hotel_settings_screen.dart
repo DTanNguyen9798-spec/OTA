@@ -34,6 +34,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _cleaningError;
   GuestPrivacy? _privacy;
   String? _privacyError;
+  AlertSettings? _alerts;
+  String? _alertsError;
   bool _busy = false;
 
   /// Lần tải đang chạy của từng phần. Đang tải thì khoá nút sửa và nút Thử lại
@@ -46,6 +48,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   final _bookableDays = TextEditingController();
   final _lastStart = TextEditingController();
   final _cleaningMinutes = TextEditingController();
+  final _dailyLimit = TextEditingController();
 
   @override
   void initState() {
@@ -59,6 +62,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     _bookableDays.dispose();
     _lastStart.dispose();
     _cleaningMinutes.dispose();
+    _dailyLimit.dispose();
     super.dispose();
   }
 
@@ -70,6 +74,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (mounted) await _loadCleaning();
     if (mounted) await _loadPrivacy();
     if (widget.canManage && mounted) await _loadContacts();
+    if (widget.canManage && mounted) await _loadAlerts();
   }
 
   /// Chạy một lần tải của [part]; lỗi đã biết thì trả lời báo, không ném.
@@ -164,6 +169,59 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     final list = await widget.api.alertContacts();
     if (mounted) setState(() => _contacts = list);
   }, (error) => _contactsError = error);
+
+  Future<bool> _loadAlerts() => _fetch(
+    _Part.alerts,
+    () async => _showAlerts(await widget.api.alertSettings()),
+    (error) => _alertsError = error,
+  );
+
+  void _showAlerts(AlertSettings settings) {
+    if (!mounted) return;
+    setState(() {
+      _alerts = settings;
+      _dailyLimit.text = settings.dailyLimit?.toString() ?? '';
+    });
+  }
+
+  /// Bật lên là tốn tiền tin nhắn nên hỏi lại trước.
+  Future<void> _setAlertsEnabled(bool enabled) async {
+    if (enabled) {
+      final ok = await confirmAction(
+        context,
+        title: 'Bật báo lại bằng tin nhắn?',
+        body:
+            'Đơn chưa ai nhận sau 60 giây sẽ được nhắn tới các số nhận tin. '
+            'Mỗi tin có tính phí, tối đa theo hạn mức mỗi ngày. '
+            'Chỉ áp dụng cho đơn tới sau lúc bật.',
+        action: 'Bật',
+      );
+      if (!ok || !mounted) return;
+    }
+    await _run(
+      () async =>
+          _showAlerts(await widget.api.updateAlertEnabled(enabled: enabled)),
+      reload: _loadAlerts,
+    );
+  }
+
+  Future<void> _saveDailyLimit() async {
+    final text = _dailyLimit.text.trim();
+    final limit = text.isEmpty ? null : int.tryParse(text);
+    const b = alertDailyLimitBounds;
+    if (text.isNotEmpty && (limit == null || limit < b.min || limit > b.max)) {
+      await _fail('Hạn mức tin mỗi ngày từ ${b.min} đến ${b.max}');
+      return;
+    }
+    final ok = await _run(
+      () async => _showAlerts(await widget.api.updateAlertDailyLimit(limit)),
+      reload: _loadAlerts,
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã lưu hạn mức tin')));
+    }
+  }
 
   void _showRules(BookingRules rules) {
     if (!mounted) return;
@@ -581,6 +639,92 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _alertsSection() {
+    final settings = _alerts;
+    final error = _alertsError;
+    final title = Text(
+      'Báo lại bằng tin nhắn',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (settings == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.alerts, _loadAlerts),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final locked = _busy || error != null || _loading(_Part.alerts);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        title,
+        SwitchListTile(
+          key: const ValueKey('alertsEnabled'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Nhắn tin khi đơn chưa ai nhận sau 60 giây'),
+          subtitle: Text(
+            settings.enabled
+                ? 'Đang bật. Hôm nay đã dùng ${settings.usedToday}/'
+                      '${settings.effectiveDailyLimit} tin.'
+                : 'Đang tắt: chỉ có chuông và thông báo trên app.',
+          ),
+          value: settings.enabled,
+          onChanged: locked ? null : _setAlertsEnabled,
+        ),
+        if (settings.limitReached)
+          const ListTile(
+            key: ValueKey('alertsLimitReached'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.sms_failed_outlined),
+            title: Text(
+              'Đã hết hạn mức hôm nay: tin nhắn dự phòng đang tắt, chuông vẫn reo.',
+            ),
+          ),
+        if (!settings.providerConfigured)
+          const ListTile(
+            key: ValueKey('alertsNoProvider'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.info_outline),
+            title: Text(
+              'Máy chủ chưa nối nhà cung cấp tin nhắn: bật lên cũng chưa gửi tin.',
+            ),
+          ),
+        TextField(
+          key: const ValueKey('alertDailyLimit'),
+          controller: _dailyLimit,
+          enabled: !locked,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: 'Hạn mức tin mỗi ngày',
+            helperText:
+                'Để trống: theo máy chủ (${settings.defaultDailyLimit} tin). '
+                '${alertDailyLimitBounds.min} đến ${alertDailyLimitBounds.max}.',
+          ),
+        ),
+        if (error != null)
+          _staleNotice('alertsStale', error, _Part.alerts, _loadAlerts),
+        FilledButton(
+          key: const ValueKey('saveDailyLimit'),
+          onPressed: locked ? null : _saveDailyLimit,
+          child: const Text('Lưu hạn mức'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rules = _rules;
@@ -611,6 +755,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           if (widget.canManage) ...[
             const Divider(height: 32),
             _contactsSection(),
+            const Divider(height: 32),
+            _alertsSection(),
           ],
           const Divider(height: 32),
           _privacySection(),
@@ -629,7 +775,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 }
 
-enum _Part { rules, cleaning, privacy, contacts }
+enum _Part { rules, cleaning, privacy, contacts, alerts }
 
 class _AddContactDialog extends StatefulWidget {
   const _AddContactDialog();

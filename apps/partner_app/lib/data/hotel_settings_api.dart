@@ -83,6 +83,48 @@ class AlertContactList {
   final bool encryptionAvailable;
 }
 
+/// Báo lại bằng tin nhắn khi đơn chưa ai nhận sau 60 giây (backend `hotel/alert-settings`).
+class AlertSettings {
+  const AlertSettings({
+    required this.enabled,
+    required this.dailyLimit,
+    required this.defaultDailyLimit,
+    required this.effectiveDailyLimit,
+    required this.usedToday,
+    required this.limitReached,
+    required this.providerConfigured,
+  });
+
+  factory AlertSettings.fromJson(Map<String, Object?> json) => AlertSettings(
+    enabled: json['enabled'] as bool,
+    dailyLimit: json['dailyLimit'] as int?,
+    defaultDailyLimit: json['defaultDailyLimit'] as int,
+    effectiveDailyLimit: json['effectiveDailyLimit'] as int,
+    usedToday: json['usedToday'] as int,
+    limitReached: json['limitReached'] as bool,
+    providerConfigured: json['providerConfigured'] as bool,
+  );
+
+  final bool enabled;
+
+  /// Hạn mức riêng của khách sạn; `null` là theo máy chủ ([defaultDailyLimit]).
+  final int? dailyLimit;
+  final int defaultDailyLimit;
+  final int effectiveDailyLimit;
+
+  /// Tin đã tính vào hạn mức hôm nay, theo múi giờ khách sạn.
+  final int usedToday;
+
+  /// Đang bật mà hết hạn mức hôm nay: tin nhắn dự phòng đang tắt, chuông vẫn reo.
+  final bool limitReached;
+
+  /// false: máy chủ chưa nối nhà cung cấp tin nhắn, bật lên cũng chưa gửi.
+  final bool providerConfigured;
+}
+
+/// Khoảng hạn mức tin mỗi ngày, giống `DAILY_LIMIT_BOUNDS` của backend.
+const alertDailyLimitBounds = (min: 0, max: 1000);
+
 /// Ẩn danh thông tin khách (backend `hotel/guest-privacy`). Hai nút độc lập: của khách
 /// sạn ([anonymous], chủ/quản lý đổi ở đây) và của quản trị app Khách
 /// ([guestAppAnonymous], chỉ xem). Đơn đặt qua app Khách chỉ hiện đủ khi cả hai đều tắt.
@@ -114,6 +156,13 @@ abstract interface class HotelSettingsApi {
   Future<GuestPrivacy> guestPrivacy();
   Future<GuestPrivacy> updateGuestPrivacy({required bool anonymous});
   Future<AlertContactList> alertContacts();
+
+  /// Bật báo lại và hạn mức tin mỗi ngày. Chủ và quản lý sửa được.
+  Future<AlertSettings> alertSettings();
+  Future<AlertSettings> updateAlertEnabled({required bool enabled});
+
+  /// [dailyLimit] `null`: về theo máy chủ.
+  Future<AlertSettings> updateAlertDailyLimit(int? dailyLimit);
 
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
   Future<void> addAlertContact({required String label, required String phone});
@@ -165,6 +214,25 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   Future<AlertContactList> alertContacts() async => AlertContactList.fromJson(
     await client.get('alert-contacts') as Map<String, Object?>,
   );
+
+  @override
+  Future<AlertSettings> alertSettings() async => AlertSettings.fromJson(
+    await client.get('hotel/alert-settings') as Map<String, Object?>,
+  );
+
+  @override
+  Future<AlertSettings> updateAlertEnabled({required bool enabled}) async =>
+      AlertSettings.fromJson(
+        await client.patch('hotel/alert-settings', {'enabled': enabled})
+            as Map<String, Object?>,
+      );
+
+  @override
+  Future<AlertSettings> updateAlertDailyLimit(int? dailyLimit) async =>
+      AlertSettings.fromJson(
+        await client.patch('hotel/alert-settings', {'dailyLimit': dailyLimit})
+            as Map<String, Object?>,
+      );
 
   @override
   Future<void> addAlertContact({

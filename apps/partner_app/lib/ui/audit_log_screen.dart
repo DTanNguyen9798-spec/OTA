@@ -32,6 +32,7 @@ const auditActionLabels = {
   'hotel.area_unassigned': 'Gỡ khu vực',
   'hotel.room_rate_updated': 'Sửa bảng giá phòng',
   'hotel.guest_anonymous_updated': 'Bật/tắt ẩn danh khách',
+  'hotel.alert_settings_updated': 'Sửa báo lại bằng tin nhắn',
   'booking.held': 'Giữ chỗ',
   'booking.confirmed': 'Xác nhận đơn',
   'booking.cancelled': 'Huỷ đơn',

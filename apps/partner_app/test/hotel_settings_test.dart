@@ -44,6 +44,54 @@ class FakeSettingsApi implements HotelSettingsApi {
   Completer<void>? removeGate;
   final List<String> calls = [];
 
+  AlertSettings alerts = const AlertSettings(
+    enabled: false,
+    dailyLimit: null,
+    defaultDailyLimit: 20,
+    effectiveDailyLimit: 20,
+    usedToday: 0,
+    limitReached: false,
+    providerConfigured: true,
+  );
+  Object? failAlerts;
+
+  AlertSettings _alertsWith({
+    bool? enabled,
+    int? limit,
+    bool setLimit = false,
+  }) {
+    final dailyLimit = setLimit ? limit : alerts.dailyLimit;
+    final on = enabled ?? alerts.enabled;
+    final effective = dailyLimit ?? alerts.defaultDailyLimit;
+    return alerts = AlertSettings(
+      enabled: on,
+      dailyLimit: dailyLimit,
+      defaultDailyLimit: alerts.defaultDailyLimit,
+      effectiveDailyLimit: effective,
+      usedToday: alerts.usedToday,
+      limitReached: on && alerts.usedToday >= effective,
+      providerConfigured: alerts.providerConfigured,
+    );
+  }
+
+  @override
+  Future<AlertSettings> alertSettings() async {
+    if (failAlerts != null) throw failAlerts!;
+    return alerts;
+  }
+
+  @override
+  Future<AlertSettings> updateAlertEnabled({required bool enabled}) async {
+    calls.add('alertsEnabled:$enabled');
+    return _alertsWith(enabled: enabled);
+  }
+
+  @override
+  Future<AlertSettings> updateAlertDailyLimit(int? dailyLimit) async {
+    calls.add('dailyLimit:$dailyLimit');
+    return _alertsWith(limit: dailyLimit, setLimit: true);
+  }
+
   @override
   Future<BookingRules> bookingRules() async {
     rulesLoads++;
@@ -214,6 +262,16 @@ void main() {
             'maxContacts': 2,
             'encryptionAvailable': true,
           },
+          '/hotel/alert-settings' => {
+            'enabled': true,
+            'enabledAt': '2026-12-16T02:00:00.000Z',
+            'dailyLimit': null,
+            'defaultDailyLimit': 20,
+            'effectiveDailyLimit': 20,
+            'usedToday': 20,
+            'limitReached': true,
+            'providerConfigured': false,
+          },
           _ => null,
         };
         return http.Response(
@@ -238,6 +296,12 @@ void main() {
     expect(list.contacts.single.last3, '123');
     await api.addAlertContact(label: 'Quản lý', phone: '0901234567');
     await api.removeAlertContact('x');
+    final alerts = await api.alertSettings();
+    expect(alerts.limitReached, isTrue);
+    expect(alerts.dailyLimit, isNull);
+    expect(alerts.providerConfigured, isFalse);
+    await api.updateAlertEnabled(enabled: false);
+    await api.updateAlertDailyLimit(null);
     expect(seen, [
       'GET /hotel/booking-rules',
       'PATCH /hotel/booking-rules',
@@ -248,6 +312,9 @@ void main() {
       'GET /alert-contacts',
       'POST /alert-contacts',
       'DELETE /alert-contacts/x',
+      'GET /hotel/alert-settings',
+      'PATCH /hotel/alert-settings',
+      'PATCH /hotel/alert-settings',
     ]);
   });
 
@@ -321,6 +388,105 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Số giờ tối đa từ 1 đến 24'), findsOneWidget);
     expect(api.calls, isNot(contains('update')));
+  });
+
+  group('báo lại bằng tin nhắn', () {
+    Future<void> reveal(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        key('saveDailyLimit'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('lễ tân không thấy phần này', (tester) async {
+      await open(tester, canManage: false);
+      expect(find.text('Báo lại bằng tin nhắn'), findsNothing);
+    });
+
+    testWidgets('bật phải xác nhận, huỷ thì không gửi', (tester) async {
+      final api = await open(tester, canManage: true);
+      await reveal(tester);
+      await tester.tap(key('alertsEnabled'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bật báo lại bằng tin nhắn?'), findsOneWidget);
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(api.calls, isNot(contains('alertsEnabled:true')));
+
+      await tester.tap(key('alertsEnabled'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Bật'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('alertsEnabled:true'));
+      expect(find.textContaining('Hôm nay đã dùng 0/20 tin'), findsOneWidget);
+
+      // Tắt thì không hỏi lại.
+      await tester.tap(key('alertsEnabled'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('alertsEnabled:false'));
+    });
+
+    testWidgets('lưu hạn mức, để trống là theo máy chủ', (tester) async {
+      final api = await open(tester, canManage: true);
+      await reveal(tester);
+      expect(find.textContaining('theo máy chủ (20 tin)'), findsOneWidget);
+      await tester.enterText(key('alertDailyLimit'), '5');
+      await tester.tap(key('saveDailyLimit'));
+      await tester.pumpAndSettle();
+      expect(api.alerts.dailyLimit, 5);
+      expect(find.text('Đã lưu hạn mức tin'), findsOneWidget);
+
+      await tester.enterText(key('alertDailyLimit'), '');
+      await tester.tap(key('saveDailyLimit'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('dailyLimit:null'));
+    });
+
+    testWidgets('hạn mức quá trần thì không gửi', (tester) async {
+      final api = await open(tester, canManage: true);
+      await reveal(tester);
+      await tester.enterText(key('alertDailyLimit'), '1001');
+      await tester.tap(key('saveDailyLimit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hạn mức tin mỗi ngày từ 0 đến 1000'), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('dailyLimit')), isEmpty);
+    });
+
+    testWidgets('hết hạn mức và chưa có nhà cung cấp thì báo', (tester) async {
+      final fake = FakeSettingsApi()
+        ..alerts = const AlertSettings(
+          enabled: true,
+          dailyLimit: 2,
+          defaultDailyLimit: 20,
+          effectiveDailyLimit: 2,
+          usedToday: 2,
+          limitReached: true,
+          providerConfigured: false,
+        );
+      await open(tester, canManage: true, fake: fake);
+      await reveal(tester);
+      expect(key('alertsLimitReached'), findsOneWidget);
+      expect(key('alertsNoProvider'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('tải lỗi thì báo, thử lại được', (tester) async {
+      final fake = FakeSettingsApi()
+        ..failAlerts = const ApiException('Không tải được', statusCode: 500);
+      await open(tester, canManage: true, fake: fake);
+      await tester.scrollUntilVisible(
+        find.text('Không tải được'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      fake.failAlerts = null;
+      await tester.tap(find.widgetWithText(TextButton, 'Thử lại').last);
+      await tester.pumpAndSettle();
+      await reveal(tester);
+      expect(key('alertsEnabled'), findsOneWidget);
+    });
   });
 
   testWidgets('thêm rồi xoá số nhận tin, chỉ hiện 3 số cuối', (tester) async {

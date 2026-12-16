@@ -289,6 +289,64 @@ void main() {
       }
     });
 
+    test('hồ sơ thiếu trường hoặc giá trị lạ thì sai dạng', () async {
+      final full = {for (final f in stayGuestFields) f: null};
+      Map<String, Object?> guest(Map<String, Object?> profile) => {
+        'id': 'g1',
+        'profile': profile,
+      };
+      for (final body in [
+        guest({}),
+        guest({...full}..remove('phone')),
+        guest({...full, 'gender': 'other'}),
+        guest({...full, 'documentType': 'visa'}),
+      ]) {
+        final (api, _) = server((_) => reply(body));
+        for (final call in <Future<Object?> Function()>[
+          () => api.view('g1'),
+          () => api.create('a1', {'fullName': 'A'}),
+          () => api.update('g1', {'fullName': 'A'}),
+        ]) {
+          await expectLater(
+            call(),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.isInvalidResponse,
+                'invalid',
+                isTrue,
+              ),
+            ),
+            reason: jsonEncode(body),
+          );
+        }
+      }
+
+      final (api, _) = server(
+        (_) => reply(
+          guest({...full, 'gender': 'female', 'documentType': 'passport'}),
+        ),
+      );
+      final ok = await api.view('g1');
+      expect(ok.profile.keys, stayGuestFields);
+      expect(ok.profile['documentType'], 'passport');
+    });
+
+    testWidgets('xem hồ sơ thiếu trường thì không mở form trống', (
+      tester,
+    ) async {
+      final (api, sent) = server(
+        (r) => r.url.path.startsWith('/stay-guests/')
+            ? reply({'id': 'g1', 'profile': <String, Object?>{}})
+            : reply(goodList),
+      );
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, find.text('Xem'));
+      expect(key('stay-guests-error'), findsOneWidget);
+      expect(key('stay-guest-save'), findsNothing);
+      expect(sent.where((s) => s.startsWith('PUT')), isEmpty);
+    });
+
     testWidgets('danh sách sai dạng thì báo lỗi, không kẹt bận', (
       tester,
     ) async {

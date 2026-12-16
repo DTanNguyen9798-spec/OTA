@@ -23,6 +23,13 @@ const stayGuestFieldLabels = {
   'phone': 'Điện thoại',
 };
 
+/// Giá trị hợp lệ của trường chọn, khớp backend `stay-guest.schemas.ts` và các
+/// mục trong hộp thoại.
+const stayGuestChoices = {
+  'gender': {'male', 'female'},
+  'documentType': {'cccd', 'passport', 'other'},
+};
+
 /// Một người đã nhập ở lượt ở. Không có dữ liệu khách, chỉ trường còn thiếu.
 class StayGuestSummary {
   const StayGuestSummary({required this.id, required this.missingFields});
@@ -49,12 +56,21 @@ class StayGuestList {
 class StayGuest {
   const StayGuest({required this.id, required this.profile});
 
+  /// Máy chủ luôn trả đủ mọi trường. Thiếu trường hay giá trị lạ thì coi là sai
+  /// dạng: nếu điền `null` rồi lưu (ghi đè cả hồ sơ) sẽ xoá dữ liệu đang có.
   factory StayGuest.fromJson(Map<String, Object?> json) {
     final profile = json['profile'] as Map<String, Object?>;
-    return StayGuest(
-      id: json['id'] as String,
-      profile: {for (final f in stayGuestFields) f: profile[f] as String?},
-    );
+    final read = <String, String?>{};
+    for (final f in stayGuestFields) {
+      if (!profile.containsKey(f)) throw const FormatException('missing field');
+      final value = profile[f] as String?;
+      final allowed = stayGuestChoices[f];
+      if (value != null && allowed != null && !allowed.contains(value)) {
+        throw const FormatException('unknown value');
+      }
+      read[f] = value;
+    }
+    return StayGuest(id: json['id'] as String, profile: read);
   }
 
   final String id;

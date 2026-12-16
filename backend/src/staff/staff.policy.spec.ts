@@ -1,15 +1,24 @@
 import { StaffPolicy } from './staff.policy.js';
-import { STAFF_ROLES, StaffRole, StaffUser } from './staff.types.js';
+import {
+  STAFF_PERMISSIONS,
+  STAFF_ROLES,
+  StaffPermission,
+  StaffRole,
+  StaffUser,
+} from './staff.types.js';
 
 const policy = new StaffPolicy();
-const as = (role: StaffRole) => ({ role }) as StaffUser;
+const as = (role: StaffRole, permissions: StaffPermission[] = []) =>
+  ({ role, permissions }) as StaffUser;
 
 // Bảng chủ dự án đã chốt (docs/nghiep-vu-khach-san.md, mục 11).
 const TABLE = {
   operateBookings: ['owner', 'manager', 'receptionist'],
   editClosedBookings: ['owner', 'manager', 'receptionist'],
-  // Chốt 15/12/2026: chỉ Chủ duyệt chuyển khoản (mục 11, câu 10).
+  // Chốt 15/12/2026: chỉ Chủ duyệt (mục 11, câu 10), trừ khi Chủ cấp riêng (test dưới).
   approvePayments: ['owner'],
+  approveChannelBookings: ['owner'],
+  grantApprovals: ['owner'],
   viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
   viewPastGuestDocuments: ['owner', 'manager'],
   viewAuditLog: ['owner'],
@@ -47,5 +56,22 @@ describe('StaffPolicy', () => {
     expect(manageable('manager')).toEqual(['receptionist']);
     expect(manageable('receptionist')).toEqual([]);
     expect(manageable('accountant')).toEqual([]);
+  });
+
+  it('quyền duyệt Chủ cấp riêng chỉ mở đúng quyền đó, không mở cấp quyền', () => {
+    const abilities = {
+      approve_payments: 'approvePayments',
+      approve_channel_bookings: 'approveChannelBookings',
+    } as const;
+    for (const role of STAFF_ROLES.filter((r) => r !== 'owner')) {
+      for (const granted of STAFF_PERMISSIONS) {
+        const user = as(role, [granted]);
+        for (const [permission, ability] of Object.entries(abilities)) {
+          expect(policy[ability](user)).toBe(permission === granted);
+        }
+        expect(policy.grantApprovals(user)).toBe(false);
+        expect(policy.viewAuditLog(user)).toBe(false);
+      }
+    }
   });
 });

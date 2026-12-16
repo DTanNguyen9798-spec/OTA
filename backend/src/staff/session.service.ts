@@ -28,11 +28,16 @@ export class SessionService {
     return { token, expiresAt: rows[0].expiresAt };
   }
 
-  /** null khi token sai, hết hạn, đã thu hồi hoặc nhân viên đã bị khoá. */
+  /**
+   * null khi token sai, hết hạn, đã thu hồi hoặc nhân viên đã bị khoá. Đọc cả quyền được
+   * cấp ở mỗi request: thu quyền có hiệu lực từ request kế tiếp, không cần đăng xuất.
+   */
   async findUser(token: string): Promise<StaffUser | null> {
     const rows = await this.db.query<StaffUser>(
       `SELECT s.id, s.hotel_id AS "hotelId", s.code, s.display_name AS "displayName",
-         s.role, s.must_change_password AS "mustChangePassword", ss.id AS "sessionId"
+         s.role, s.must_change_password AS "mustChangePassword", ss.id AS "sessionId",
+         ARRAY(SELECT sp.permission FROM staff_permissions sp
+               WHERE sp.staff_id = s.id ORDER BY sp.permission) AS permissions
        FROM staff_sessions ss JOIN staff s ON s.id = ss.staff_id
        WHERE ss.token_hash = $1 AND ss.revoked_at IS NULL
          AND ss.expires_at > now() AND s.is_active`,

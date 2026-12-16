@@ -37,8 +37,17 @@ export class AuthController {
   @AllowTemporaryPassword()
   @Get('me')
   me(@CurrentUser() user: StaffUser) {
-    const { id, hotelId, code, displayName, role, mustChangePassword } = user;
-    return { id, hotelId, code, displayName, role, mustChangePassword };
+    const { id, hotelId, code, displayName, role, permissions } = user;
+    const { mustChangePassword } = user;
+    return {
+      id,
+      hotelId,
+      code,
+      displayName,
+      role,
+      permissions,
+      mustChangePassword,
+    };
   }
 
   @Can.Anyone()

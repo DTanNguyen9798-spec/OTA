@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STAFF_ROLES } from './staff.types.js';
+import { STAFF_PERMISSIONS, STAFF_ROLES } from './staff.types.js';
 
 export const codeSchema = z
   .string()
@@ -18,6 +18,8 @@ const role = z.enum(STAFF_ROLES);
 
 // PostgreSQL so uuid không phân biệt hoa thường còn JavaScript thì có: chuẩn hoá ngay từ cửa.
 export const idSchema = z.uuid().toLowerCase();
+
+export const permissionSchema = z.enum(STAFF_PERMISSIONS);
 
 export const loginSchema = z.strictObject({
   hotelCode: code,

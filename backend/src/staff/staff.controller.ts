@@ -1,12 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
@@ -19,11 +21,12 @@ import {
   type CreateStaff,
   createStaffSchema,
   idSchema,
+  permissionSchema,
   type UpdateStaff,
   updateStaffSchema,
 } from './staff.schemas.js';
 import { StaffService } from './staff.service.js';
-import type { StaffUser } from './staff.types.js';
+import type { StaffPermission, StaffUser } from './staff.types.js';
 
 @Controller('staff')
 @Can(StaffPolicy, 'manageStaff')
@@ -51,6 +54,30 @@ export class StaffController {
     @Body({ schema: updateStaffSchema }) body: UpdateStaff,
   ) {
     return this.staff.update(user, id, body);
+  }
+
+  /** Chủ cấp quyền duyệt. Cấp lại quyền đã có thì không đổi gì. */
+  @Put(':id/permissions/:permission')
+  @Can(StaffPolicy, 'grantApprovals')
+  grantPermission(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('permission', { schema: permissionSchema })
+    permission: StaffPermission,
+  ) {
+    return this.staff.setPermission(user, id, permission, true);
+  }
+
+  /** Chủ thu quyền duyệt, có hiệu lực từ request kế tiếp của người đó. */
+  @Delete(':id/permissions/:permission')
+  @Can(StaffPolicy, 'grantApprovals')
+  revokePermission(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('permission', { schema: permissionSchema })
+    permission: StaffPermission,
+  ) {
+    return this.staff.setPermission(user, id, permission, false);
   }
 
   @Post(':id/reset-password')

@@ -9,7 +9,12 @@ import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { BookingAckService } from './booking-ack.service.js';
 import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
-import type { AmendStay, WalkIn } from './booking.schemas.js';
+import {
+  type AmendStay,
+  notTooLong,
+  TOO_LONG,
+  type WalkIn,
+} from './booking.schemas.js';
 import {
   assertTypeCapacity,
   EMPTY_TYPE_BLOCKS,
@@ -228,6 +233,12 @@ export class FrontDeskService {
       }
       if (endsAt <= startsAt) {
         throw new BadRequestException('Giờ ra phải sau giờ vào');
+      }
+      // Kiểm trên giờ đã ghép: schema chỉ thấy được khi gửi cả hai giờ. Lượt đang lưu
+      // không thể dài hơn trần (CHECK booking_rooms_max_length), nên chặn ở đây không
+      // làm hỏng việc sửa hợp lệ nào mà database cho qua.
+      if (!notTooLong({ startsAt, endsAt })) {
+        throw new BadRequestException(TOO_LONG);
       }
       if (stay.checkedInAt && endsAt <= stay.checkedInAt) {
         throw new BadRequestException('Giờ ra phải sau giờ nhận phòng thực tế');

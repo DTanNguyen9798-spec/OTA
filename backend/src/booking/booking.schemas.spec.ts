@@ -8,6 +8,7 @@ import {
   guestNickname,
   holdSchema,
   instant,
+  notTooLong,
   walkInSchema,
 } from './booking.schemas.js';
 
@@ -310,6 +311,26 @@ describe('amendStaySchema', () => {
         startsAt: at(12),
         endsAt: new Date(Date.parse(at(12)) + 367 * DAY_MS).toISOString(),
       }).success,
+    ).toBe(false);
+  });
+
+  it('chỉ một giờ thì schema không biết độ dài, để service kiểm sau khi ghép', () => {
+    const far = new Date(Date.parse(at(12)) + 367 * DAY_MS).toISOString();
+    expect(
+      amendStaySchema.safeParse({ reason: 'x', endsAt: far }).success,
+    ).toBe(true);
+    const startsAt = new Date(at(12));
+    expect(
+      notTooLong({
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 366 * DAY_MS),
+      }),
+    ).toBe(true);
+    expect(
+      notTooLong({
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 366 * DAY_MS + 1),
+      }),
     ).toBe(false);
   });
 

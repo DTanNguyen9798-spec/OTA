@@ -16,9 +16,9 @@ export const instant = z.iso
   })
   .transform((value) => new Date(value));
 
-const notTooLong = (period: { startsAt: Date; endsAt: Date }) =>
+export const notTooLong = (period: { startsAt: Date; endsAt: Date }) =>
   period.endsAt.getTime() - period.startsAt.getTime() <= MAX_PERIOD_MS;
-const TOO_LONG = 'Khoảng thời gian quá dài, hãy kiểm tra lại ngày';
+export const TOO_LONG = 'Khoảng thời gian quá dài, hãy kiểm tra lại ngày';
 
 export const availabilityQuerySchema = z
   .strictObject({ startsAt: instant, endsAt: instant })
@@ -114,6 +114,7 @@ export const amendStaySchema = z
     (body) => !body.startsAt || !body.endsAt || body.endsAt > body.startsAt,
     'endsAt phải sau startsAt',
   )
+  // Gửi một giờ thì độ dài chỉ biết sau khi ghép với giá trị đang lưu: service kiểm lại.
   .refine(
     (body) =>
       !body.startsAt ||

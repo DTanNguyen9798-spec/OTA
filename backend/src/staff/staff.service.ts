@@ -337,8 +337,9 @@ export class StaffService {
   }
 
   /**
-   * Gọi đầu transaction. Khoá người thao tác (và người bị thao tác) rồi đọc lại vai trò:
-   * người vừa bị khoá hay hạ quyền không hoàn tất được thao tác đang dở.
+   * Gọi đầu transaction. Khoá người thao tác (và người bị thao tác) rồi đọc lại vai trò và
+   * quyền duyệt: người vừa bị khoá, hạ quyền hay thu quyền không hoàn tất được thao tác
+   * đang dở.
    * Khoá theo thứ tự id để hai người sửa nhau cùng lúc không deadlock.
    */
   private async lockActor(
@@ -351,15 +352,23 @@ export class StaffService {
        ORDER BY id FOR UPDATE`,
       [actor.hotelId, [actor.id, targetId]],
     );
-    const { rows } = await tx.query<{ role: StaffRole }>(
-      `SELECT s.role FROM staff s JOIN staff_sessions ss ON ss.staff_id = s.id
+    // Đọc lại cả quyền duyệt: dòng staff đã khoá ở trên nên không ai cấp, thu xen vào được
+    // (bảng staff_permissions trỏ khoá ngoại tới dòng này).
+    const { rows } = await tx.query<{
+      role: StaffRole;
+      permissions: StaffPermission[];
+    }>(
+      `SELECT s.role,
+         ARRAY(SELECT sp.permission FROM staff_permissions sp
+               WHERE sp.staff_id = s.id ORDER BY sp.permission) AS permissions
+       FROM staff s JOIN staff_sessions ss ON ss.staff_id = s.id
        WHERE s.id = $1 AND s.is_active AND ss.id = $2 AND ss.revoked_at IS NULL`,
       [actor.id, actor.sessionId],
     );
     if (!rows[0]) {
       throw new UnauthorizedException('Phiên đăng nhập không hợp lệ');
     }
-    return { ...actor, role: rows[0].role };
+    return { ...actor, role: rows[0].role, permissions: rows[0].permissions };
   }
 
   /** Dòng đã được lockActor khoá. Người của khách sạn khác coi như không tồn tại. */

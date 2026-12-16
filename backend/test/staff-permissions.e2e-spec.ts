@@ -6,8 +6,10 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { DatabaseService } from '../src/database/database.service.js';
 import { StaffPolicy } from '../src/staff/staff.policy.js';
-import { StaffRole } from '../src/staff/staff.types.js';
+import { StaffService } from '../src/staff/staff.service.js';
+import { StaffRole, StaffUser } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
@@ -279,5 +281,29 @@ describe('quyền duyệt cấp riêng', () => {
       [target],
     );
     expect(rowCount).toBe(0);
+  });
+
+  it('lockActor đọc lại quyền duyệt trong transaction, không tin quyền cũ', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await addStaff(hotelA, 'KT4', 'accountant');
+    const token = await tokenOf('KT4');
+    const me = (await call(token, 'get', '/auth/me').expect(200))
+      .body as StaffUser;
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM staff_sessions WHERE staff_id = $1 AND revoked_at IS NULL',
+      [id],
+    );
+    const actor = { ...me, sessionId: rows[0].id };
+    const staff = app.get(StaffService) as unknown as {
+      lockActor(tx: pg.ClientBase, actor: StaffUser): Promise<StaffUser>;
+    };
+    const db = app.get(DatabaseService);
+    const lock = () => db.transaction((tx) => staff.lockActor(tx, actor));
+
+    await grant(owner, id, 'approve_payments').expect(200);
+    // `actor` vẫn mang quyền cũ (rỗng) lúc đọc /auth/me.
+    expect((await lock()).permissions).toEqual(['approve_payments']);
+    await revoke(owner, id, 'approve_payments').expect(200);
+    expect((await lock()).permissions).toEqual([]);
   });
 });

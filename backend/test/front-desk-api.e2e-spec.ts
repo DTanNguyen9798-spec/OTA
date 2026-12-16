@@ -909,6 +909,76 @@ describe('mã đơn', () => {
   });
 });
 
+describe('bổ sung mã đơn của kênh', () => {
+  const addCode = (token: string, id: string, externalCode: string) =>
+    request(app.getHttpServer())
+      .put(`/bookings/${id}/external-code`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ externalCode });
+  const detail = async (id: string) =>
+    (await get(a.tokens.LT, `/bookings/${id}`)).body as BookingView;
+
+  it('đơn đã xác nhận chưa có mã thì bổ sung được, nhật ký không chứa mã', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    expect(
+      (await addCode(a.tokens.LT, bookingId, ' bx-77 ').expect(200)).body,
+    ).toEqual({ bookingId, status: 'confirmed' });
+    expect(await detail(bookingId)).toMatchObject({
+      status: 'confirmed',
+      externalCode: 'BX-77',
+    });
+    const log = await auditLog();
+    expect(log.at(-1)).toMatchObject({
+      action: 'booking.external_code_added',
+      target_id: bookingId,
+      details: {},
+    });
+    expect(JSON.stringify(log)).not.toContain('BX-77');
+  });
+
+  it('đã có mã thì không sửa được, kể cả gửi lại đúng mã', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    await addCode(a.tokens.LT, bookingId, 'CD-1').expect(200);
+    await addCode(a.tokens.LT, bookingId, 'CD-2').expect(409);
+    await addCode(a.tokens.LT, bookingId, 'CD-1').expect(409);
+    expect(await detail(bookingId)).toMatchObject({ externalCode: 'CD-1' });
+  });
+
+  it('kênh không có mã thì 400, trùng mã thì 409', async () => {
+    const zalo = await booked(a, 60, 120);
+    await addCode(a.tokens.LT, zalo.bookingId, 'EF-1').expect(400);
+    const first = await booked(a, 130, 190, { channel: 'g2j' });
+    const second = await booked(a, 200, 260, { channel: 'g2j' });
+    await addCode(a.tokens.LT, first.bookingId, 'EF-2').expect(200);
+    await addCode(a.tokens.LT, second.bookingId, 'ef-2').expect(409);
+    await addCode(a.tokens.LT, second.bookingId, 'nguyễn').expect(400);
+    expect(await detail(second.bookingId)).toMatchObject({
+      externalCode: null,
+    });
+  });
+
+  it('đơn đang giữ hoặc đã huỷ thì từ chối, kế toán không được bổ sung', async () => {
+    const held = await hold(a, 60, 120, { channel: 'g2j' });
+    await addCode(a.tokens.LT, held, 'GH-1').expect(409);
+    const cancelled = await booked(a, 130, 190, { channel: 'g2j' });
+    await post(a.tokens.LT, `/bookings/${cancelled.bookingId}/cancel`).expect(
+      200,
+    );
+    await addCode(a.tokens.LT, cancelled.bookingId, 'GH-2').expect(409);
+    const other = await booked(a, 200, 260, { channel: 'g2j' });
+    await addCode(a.tokens.KT, other.bookingId, 'GH-3').expect(403);
+    await addCode(b.tokens.LT, other.bookingId, 'GH-3').expect(404);
+    expect(await detail(held)).toMatchObject({ externalCode: null });
+    expect(await detail(cancelled.bookingId)).toMatchObject({
+      externalCode: null,
+    });
+    expect(await detail(other.bookingId)).toMatchObject({
+      externalCode: null,
+    });
+    expect(await actions()).not.toContain('booking.external_code_added');
+  });
+});
+
 describe('danh sách booking', () => {
   it('lọc theo khoảng giờ, trạng thái và chia trang theo giờ vào', async () => {
     const late = await booked(a, 300, 360);

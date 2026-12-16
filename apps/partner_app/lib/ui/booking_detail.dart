@@ -78,6 +78,8 @@ class _BookingDetail extends StatelessWidget {
           Text('${booking.code} · ${booking.channel}'),
           if (booking.externalCode != null)
             Text('Mã của kênh: ${booking.externalCode}'),
+          if (store.canAddExternalCode(booking))
+            _AddExternalCode(store: store, booking: booking),
           if (booking.checkinCode != null &&
               booking.status != BookingStatus.cancelled)
             Text(
@@ -166,6 +168,78 @@ class _BookingDetail extends StatelessWidget {
     if (!ok || !context.mounted) return;
     await runDeskAction(context, () => store.cancel(booking));
   }
+}
+
+/// Đơn đã xác nhận mà quên nhập mã của kênh: nhập bổ sung. Lưu rồi thì không sửa được.
+class _AddExternalCode extends StatefulWidget {
+  const _AddExternalCode({required this.store, required this.booking});
+
+  final FrontDeskStore store;
+  final Booking booking;
+
+  @override
+  State<_AddExternalCode> createState() => _AddExternalCodeState();
+}
+
+class _AddExternalCodeState extends State<_AddExternalCode> {
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    final booking = widget.booking;
+    final ok = await confirmAction(
+      context,
+      title: 'Lưu mã $code?',
+      body:
+          'Mã đơn kênh ${booking.channel} cho đơn ${booking.code}. '
+          'Lưu rồi thì không sửa được.',
+      action: 'Lưu mã',
+    );
+    if (!ok || !mounted) return;
+    await runDeskAction(
+      context,
+      () => widget.store.addExternalCode(booking, code),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Expanded(
+          child: TextField(
+            key: const ValueKey('add-external-code'),
+            controller: _code,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Mã đơn của kênh',
+              helperText: 'Đơn chưa có mã kênh ${widget.booking.channel} cấp',
+            ),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: _code,
+          builder: (context, _) => FilledButton(
+            key: const ValueKey('add-external-code-save'),
+            onPressed: widget.store.busy || _code.text.trim().isEmpty
+                ? null
+                : _save,
+            child: const Text('Bổ sung mã'),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Trả về mã đơn của kênh (có thể rỗng), `null` nếu quay lại.

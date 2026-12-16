@@ -31,6 +31,7 @@ export type AuditAction =
   | 'booking.extended'
   | 'booking.no_show'
   | 'booking.amended'
+  | 'booking.external_code_added'
   | 'alert_contact.created'
   | 'alert_contact.removed';
 

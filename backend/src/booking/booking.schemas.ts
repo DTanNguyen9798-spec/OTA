@@ -58,23 +58,26 @@ export type Hold = z.infer<typeof holdSchema>;
 export const moveGuestSchema = z.strictObject({ roomId: idSchema });
 export type MoveGuest = z.infer<typeof moveGuestSchema>;
 
+// Viết hoa để "ab12" và "AB12" không thành hai đơn khác nhau.
+const externalCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .max(64)
+  .regex(
+    /^[A-Z0-9][A-Z0-9._/#-]*$/,
+    'Mã đơn của kênh chỉ gồm chữ không dấu, số và . _ / # -',
+  );
+
 // .default({}): nhận cả request không có body.
 export const confirmSchema = z
-  .strictObject({
-    // Viết hoa để "ab12" và "AB12" không thành hai đơn khác nhau.
-    externalCode: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .max(64)
-      .regex(
-        /^[A-Z0-9][A-Z0-9._/#-]*$/,
-        'Mã đơn của kênh chỉ gồm chữ không dấu, số và . _ / # -',
-      )
-      .optional(),
-  })
+  .strictObject({ externalCode: externalCode.optional() })
   .default({});
 export type Confirm = z.infer<typeof confirmSchema>;
+
+/** Bổ sung mã đơn của kênh cho booking đã xác nhận mà quên nhập. */
+export const externalCodeSchema = z.strictObject({ externalCode });
+export type ExternalCode = z.infer<typeof externalCodeSchema>;
 
 export const assignRoomSchema = z.strictObject({ roomId: idSchema });
 export type AssignRoom = z.infer<typeof assignRoomSchema>;

@@ -251,6 +251,49 @@ export class BookingService {
     );
   }
 
+  /**
+   * Bổ sung mã đơn của kênh cho booking đã xác nhận mà lúc xác nhận quên nhập.
+   * Chỉ điền khi đang trống, không sửa mã đã có. Không đổi trạng thái, tiền hay phòng.
+   */
+  async addExternalCode(
+    actor: BookingActor,
+    bookingId: string,
+    externalCode: string,
+  ): Promise<BookingState> {
+    return translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
+        if (booking.status !== 'confirmed') {
+          throw new ConflictException(
+            'Chỉ bổ sung mã đơn cho booking đã xác nhận',
+          );
+        }
+        if (!booking.hasExternalCode) {
+          throw new BadRequestException('Kênh này không có mã đơn');
+        }
+        if (booking.externalCode !== null) {
+          throw new ConflictException(
+            'Booking đã có mã đơn của kênh, không sửa được',
+          );
+        }
+        await tx.query(
+          `UPDATE bookings SET external_code = $2
+           WHERE id = $1 AND external_code IS NULL`,
+          [bookingId, externalCode],
+        );
+        // Không ghi mã vào nhật ký.
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.external_code_added',
+          target: { type: 'booking', id: bookingId },
+          details: {},
+        });
+        return { bookingId, status: booking.status };
+      }),
+    );
+  }
+
   /** Huỷ và nhả mọi phòng. Gọi lại thì không đổi gì, trả về trạng thái đang có. */
   async cancel(actor: BookingActor, bookingId: string): Promise<BookingState> {
     return translateErrors(() =>

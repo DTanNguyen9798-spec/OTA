@@ -25,6 +25,9 @@ class Server {
 
   /// Trả 200 nhưng JSON sai dạng: đăng nhập có token mà thiếu staff.
   bool badShape = false;
+
+  /// Trả 200 có token và hạn đúng nhưng thiếu staff.
+  bool missingStaff = false;
   final paths = <String>[];
 
   late final client = ApiClient(
@@ -42,6 +45,12 @@ class Server {
           return reply({'message': 'Sai thông tin đăng nhập'}, 401);
         }
         if (badShape) return reply({'token': 'T', 'expiresAt': 'x'});
+        if (missingStaff) {
+          return reply({
+            'token': 'T',
+            'expiresAt': now.add(const Duration(hours: 12)).toIso8601String(),
+          });
+        }
         return reply({
           'token': 'T',
           'expiresAt': now.add(const Duration(hours: 12)).toIso8601String(),
@@ -166,6 +175,28 @@ void main() {
     'đăng nhập mà máy chủ trả sai dạng: báo lỗi, không nửa đăng nhập',
     () async {
       server.badShape = true;
+      final controller = auth();
+      await expectLater(
+        login(controller),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.isInvalidResponse,
+            'invalid',
+            isTrue,
+          ),
+        ),
+      );
+      expect(controller.status, isNot(AuthStatus.signedIn));
+      expect(controller.staff, isNull);
+      expect(server.client.token, isNull);
+      expect(storage.value, isNull);
+    },
+  );
+
+  test(
+    'đăng nhập có token, hạn đúng mà thiếu staff: không nửa đăng nhập',
+    () async {
+      server.missingStaff = true;
       final controller = auth();
       await expectLater(
         login(controller),

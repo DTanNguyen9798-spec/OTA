@@ -18,6 +18,7 @@ class FakeStayGuestApi implements StayGuestApi {
   final Map<String, Map<String, String?>> saved = {};
   final List<String> calls = [];
   ApiException? viewError;
+  ApiException? listError;
 
   /// Giữ lệnh tạo chưa xong cho tới khi test hoàn tất completer.
   Completer<void>? createGate;
@@ -31,6 +32,7 @@ class FakeStayGuestApi implements StayGuestApi {
   @override
   Future<StayGuestList> list(String bookingRoomId) async {
     calls.add('list $bookingRoomId');
+    if (listError case final error?) throw error;
     return StayGuestList(
       guests: [
         for (final MapEntry(:key, :value) in saved.entries)
@@ -201,6 +203,33 @@ void main() {
     await tap(tester, find.text('Huỷ'));
     expect(api.calls, ['list a1', 'create a1', 'list a1']);
     expect(find.text('Khách 1'), findsOneWidget);
+  });
+
+  testWidgets('Huỷ rồi tải lại lỗi: không còn danh sách cũ, khoá Thêm khách', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..createErrorAfterSave = const ApiException('Mất kết nối');
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    expect(find.text('Chưa nhập khách nào.'), findsOneWidget);
+    await tap(tester, key('stay-guest-add'));
+    await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+    await tap(tester, key('stay-guest-save'));
+
+    fake.listError = const ApiException('Mất kết nối');
+    await tap(tester, find.text('Huỷ'));
+    expect(api.calls, ['list a1', 'create a1', 'list a1']);
+    expect(key('stay-guests-error'), findsOneWidget);
+    // Danh sách cũ (trống) đã sai: không hiện nữa và không cho nhập thêm.
+    expect(find.text('Chưa nhập khách nào.'), findsNothing);
+    final add = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Thêm khách'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      ),
+    );
+    expect(add.onPressed, isNull);
   });
 
   testWidgets('không có quyền xem thì báo lỗi máy chủ trả', (tester) async {
@@ -412,6 +441,32 @@ void main() {
         'GET /booking-rooms/a1/guests',
       ]);
       expect(find.text('Khách 1'), findsOneWidget);
+    });
+
+    testWidgets('tạo khách gặp 504 của proxy: khoá Lưu, không tạo trùng', (
+      tester,
+    ) async {
+      var created = false;
+      final (api, sent) = server((r) {
+        if (r.method == 'POST') {
+          // Backend đã lưu, proxy hết giờ chờ.
+          created = true;
+          return http.Response('<html>Gateway Timeout</html>', 504);
+        }
+        return reply(created ? goodList : {'guests': []});
+      });
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-add'));
+      await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+      await tap(tester, key('stay-guest-save'));
+
+      expect(find.textContaining('Chưa rõ hồ sơ đã được lưu'), findsOneWidget);
+      final save = tester.widget<FilledButton>(key('stay-guest-save'));
+      expect(save.onPressed, isNull);
+      await tester.tap(key('stay-guest-save'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(sent.where((s) => s.startsWith('POST')), hasLength(1));
     });
   });
 

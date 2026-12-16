@@ -356,6 +356,81 @@ void main() {
     await expectLater(proxy.get('rooms'), apiError(502, 'Máy chủ đang lỗi'));
   });
 
+  test('lệnh ghi gặp 502/503/504 của proxy thì chưa rõ kết quả', () async {
+    for (final status in [502, 503, 504]) {
+      for (final body in [
+        http.Response('<html>', status),
+        http.Response('', status),
+        reply({'message': 'upstream timeout'}, status),
+      ]) {
+        final (client, _) = clientWith((_) => body);
+        for (final call in <Future<Object?> Function()>[
+          () => client.post('x', {'a': 1}),
+          () => client.put('x', {'a': 1}),
+          () => client.patch('x', {'a': 1}),
+          () => client.delete('x'),
+        ]) {
+          await expectLater(
+            call(),
+            throwsA(
+              isA<ApiException>()
+                  .having((e) => e.statusCode, 'statusCode', status)
+                  .having((e) => e.isNetwork, 'isNetwork', false)
+                  .having((e) => e.outcomeUnknown, 'outcomeUnknown', true)
+                  .having(
+                    (e) => e.message,
+                    'message',
+                    isNot(contains('thử lại')),
+                  ),
+            ),
+            reason: '$status ${body.body}',
+          );
+        }
+      }
+      // Đọc thì không ghi gì: vẫn là lỗi máy chủ thường.
+      final (reader, _) = clientWith((_) => http.Response('<html>', status));
+      await expectLater(
+        reader.get('x'),
+        throwsA(
+          isA<ApiException>().having((e) => e.outcomeUnknown, 'unknown', false),
+        ),
+      );
+    }
+  });
+
+  test('503 do backend trả (body Nest) là chắc chắn chưa ghi', () async {
+    for (final body in <Map<String, Object?>>[
+      {
+        'statusCode': 503,
+        'message': 'Máy chủ chưa bật mã hoá, chưa thêm số nhận tin được',
+        'errorCode': 'field_encryption_unavailable',
+      },
+      {
+        'statusCode': 503,
+        'message': 'Chưa cấp được mã check-in, hãy thử lại',
+        'error': 'Service Unavailable',
+      },
+    ]) {
+      final (client, _) = clientWith((_) => reply(body, 503));
+      await expectLater(
+        client.post('x', {'a': 1}),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'statusCode', 503)
+              .having((e) => e.outcomeUnknown, 'outcomeUnknown', false),
+        ),
+      );
+    }
+    // 500 vẫn như cũ: backend đã trả lời, transaction đã huỷ.
+    final (failed, _) = clientWith((_) => http.Response('<html>', 500));
+    await expectLater(
+      failed.post('x', {'a': 1}),
+      throwsA(
+        isA<ApiException>().having((e) => e.outcomeUnknown, 'unknown', false),
+      ),
+    );
+  });
+
   test('2xx mà body hỏng là lỗi dữ liệu, không phải lỗi mạng', () async {
     final bodies = <http.Response>[
       http.Response('<html>', 200),

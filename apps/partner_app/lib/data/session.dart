@@ -88,6 +88,11 @@ enum AuthStatus {
 
 const sessionExpiredNotice = 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.';
 
+/// Đổi mật khẩu không rõ kết quả (mất mạng, hết giờ, proxy 502/503/504).
+const passwordMaybeChangedNotice =
+    'Không rõ mật khẩu đã đổi chưa, có thể đã đổi rồi. Hãy đăng xuất và thử '
+    'đăng nhập bằng mật khẩu mới; không được thì dùng mật khẩu cũ.';
+
 /// Máy chủ trả 2xx nhưng JSON sai dạng (thiếu trường, sai kiểu).
 const _badData = ApiException(
   'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
@@ -127,6 +132,9 @@ class AuthController extends ChangeNotifier {
   AuthStatus _status = AuthStatus.starting;
   Staff? _staff;
   String? _notice;
+
+  /// Một lần đổi mật khẩu trước không rõ kết quả: có thể đã đổi.
+  bool _passwordMaybeChanged = false;
 
   AuthStatus get status => _status;
   Staff? get staff => _staff;
@@ -195,11 +203,55 @@ class AuthController extends ChangeNotifier {
     required String current,
     required String next,
   }) async {
-    await api.post('auth/change-password', {
-      'currentPassword': current,
-      'newPassword': next,
-    });
+    try {
+      await api.post('auth/change-password', {
+        'currentPassword': current,
+        'newPassword': next,
+      });
+    } on ApiException catch (error) {
+      if (!error.outcomeUnknown) {
+        // Lần trước có thể đã đổi (proxy 504 trước khi backend ghi xong) nên
+        // mật khẩu cũ bị báo sai: hỏi lại, đã đổi thì vào luôn.
+        if (_passwordMaybeChanged &&
+            error.statusCode == 400 &&
+            await _passwordChanged()) {
+          return;
+        }
+        rethrow;
+      }
+      _passwordMaybeChanged = true;
+      // Máy chủ có thể đã đổi xong. Hỏi lại: đã đổi thì vào luôn. Không chắc
+      // thì không coi là chưa đổi: bấm lại với mật khẩu cũ sẽ bị báo sai và
+      // trừ lượt thử.
+      if (await _passwordChanged()) return;
+      if (_status == AuthStatus.signedOut) {
+        _set(AuthStatus.signedOut, notice: passwordMaybeChangedNotice);
+      }
+      throw ApiException(
+        passwordMaybeChangedNotice,
+        statusCode: error.statusCode,
+        errorCode: error.errorCode,
+        gatewayAfterWrite: error.gatewayAfterWrite,
+      );
+    }
     _set(AuthStatus.signedIn);
+  }
+
+  /// `true` khi máy chủ xác nhận phiên này không còn phải đổi mật khẩu.
+  Future<bool> _passwordChanged() async {
+    final Staff staff;
+    try {
+      final me = await api.get('auth/me');
+      staff = _parse(() => Staff.fromJson(me as Map<String, Object?>));
+    } on ApiException {
+      return false;
+    }
+    // Đã đăng xuất trong lúc chờ thì không vào lại.
+    if (staff.mustChangePassword || _status == AuthStatus.signedOut) {
+      return false;
+    }
+    _enter(staff);
+    return true;
   }
 
   Future<void> logout() async {
@@ -223,6 +275,7 @@ class AuthController extends ChangeNotifier {
   Future<void> expireSession() => _signOut(sessionExpiredNotice);
 
   void _enter(Staff staff) {
+    _passwordMaybeChanged = false;
     _staff = staff;
     _set(
       staff.mustChangePassword
@@ -232,6 +285,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _signOut(String? notice) async {
+    _passwordMaybeChanged = false;
     api.token = null;
     _staff = null;
     _set(AuthStatus.signedOut, notice: notice);

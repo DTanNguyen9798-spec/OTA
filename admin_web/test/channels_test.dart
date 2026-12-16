@@ -166,6 +166,25 @@ void main() {
     },
   );
 
+  testWidgets('lưu ném lỗi khác ApiException: hộp thoại không kẹt bận', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    api.failNext = TypeError();
+    await tester.tap(find.byKey(const ValueKey('addChannel')));
+    await tester.pumpAndSettle();
+    await fill(tester, code: 'agoda', name: 'Agoda');
+    expect(tester.takeException(), isA<TypeError>());
+    expect(find.textContaining('tải lại danh sách'), findsOneWidget);
+    final save = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('saveChannel')),
+    );
+    expect(save.onPressed, isNotNull);
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('saveChannel')), findsNothing);
+  });
+
   testWidgets('bật/tắt bị từ chối: hiện lỗi, công tắc giữ nguyên', (
     tester,
   ) async {

@@ -81,7 +81,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       }
     }
     if (!mounted) return;
-    final saved = await showDialog<bool>(
+    // Không chặn được việc máy chủ đã lưu dù trả lỗi (vd mất mạng giữa chừng),
+    // nên đóng form kiểu gì cũng tải lại để lễ tân thấy đúng danh sách, không
+    // nhập trùng hồ sơ.
+    await showDialog<bool>(
       context: context,
       builder: (_) => StayGuestForm(
         initial: current?.profile,
@@ -90,7 +93,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
             : widget.api.update(current.id, profile),
       ),
     );
-    if (saved == true && mounted) await _load();
+    if (mounted) await _load();
   }
 
   @override
@@ -233,65 +236,71 @@ class _StayGuestFormState extends State<StayGuestForm> {
   );
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.initial == null ? 'Thêm khách' : 'Hồ sơ khách'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          _field('fullName'),
-          _field('birthDate'),
-          DropdownButtonFormField<String?>(
-            key: const ValueKey('stay-guest-gender'),
-            initialValue: _gender,
-            decoration: InputDecoration(
-              labelText: stayGuestFieldLabels['gender'],
+  Widget build(BuildContext context) => PopScope(
+    // Đang lưu thì không cho đóng (chạm ra ngoài, nút quay lại) để kết quả lưu
+    // luôn về tới danh sách.
+    canPop: !_busy,
+    child: AlertDialog(
+      title: Text(widget.initial == null ? 'Thêm khách' : 'Hồ sơ khách'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            _field('fullName'),
+            _field('birthDate'),
+            DropdownButtonFormField<String?>(
+              key: const ValueKey('stay-guest-gender'),
+              initialValue: _gender,
+              decoration: InputDecoration(
+                labelText: stayGuestFieldLabels['gender'],
+              ),
+              items: const [
+                DropdownMenuItem(value: null, child: Text('Chưa nhập')),
+                DropdownMenuItem(value: 'male', child: Text('Nam')),
+                DropdownMenuItem(value: 'female', child: Text('Nữ')),
+              ],
+              onChanged: (value) => setState(() => _gender = value),
             ),
-            items: const [
-              DropdownMenuItem(value: null, child: Text('Chưa nhập')),
-              DropdownMenuItem(value: 'male', child: Text('Nam')),
-              DropdownMenuItem(value: 'female', child: Text('Nữ')),
-            ],
-            onChanged: (value) => setState(() => _gender = value),
-          ),
-          DropdownButtonFormField<String?>(
-            key: const ValueKey('stay-guest-documentType'),
-            initialValue: _documentType,
-            decoration: InputDecoration(
-              labelText: stayGuestFieldLabels['documentType'],
+            DropdownButtonFormField<String?>(
+              key: const ValueKey('stay-guest-documentType'),
+              initialValue: _documentType,
+              decoration: InputDecoration(
+                labelText: stayGuestFieldLabels['documentType'],
+              ),
+              items: const [
+                DropdownMenuItem(value: null, child: Text('Chưa nhập')),
+                DropdownMenuItem(value: 'cccd', child: Text('Căn cước')),
+                DropdownMenuItem(value: 'passport', child: Text('Hộ chiếu')),
+                DropdownMenuItem(value: 'other', child: Text('Khác')),
+              ],
+              onChanged: (value) => setState(() => _documentType = value),
             ),
-            items: const [
-              DropdownMenuItem(value: null, child: Text('Chưa nhập')),
-              DropdownMenuItem(value: 'cccd', child: Text('Căn cước')),
-              DropdownMenuItem(value: 'passport', child: Text('Hộ chiếu')),
-              DropdownMenuItem(value: 'other', child: Text('Khác')),
-            ],
-            onChanged: (value) => setState(() => _documentType = value),
-          ),
-          _field('documentNumber'),
-          _field('nationality'),
-          _field('address'),
-          _field('phone'),
-          if (_error case final error?)
-            Text(
-              error,
-              key: const ValueKey('stay-guest-form-error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-        ],
+            _field('documentNumber'),
+            _field('nationality'),
+            _field('address'),
+            _field('phone'),
+            if (_error case final error?)
+              Text(
+                error,
+                key: const ValueKey('stay-guest-form-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
       ),
+      actions: [
+        TextButton(
+          key: const ValueKey('stay-guest-cancel'),
+          onPressed: _busy ? null : () => Navigator.pop(context, false),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('stay-guest-save'),
+          onPressed: _busy ? null : _save,
+          child: const Text('Lưu'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('Huỷ'),
-      ),
-      FilledButton(
-        key: const ValueKey('stay-guest-save'),
-        onPressed: _busy ? null : _save,
-        child: const Text('Lưu'),
-      ),
-    ],
   );
 }

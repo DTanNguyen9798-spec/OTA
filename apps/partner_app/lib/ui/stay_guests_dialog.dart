@@ -193,6 +193,14 @@ class _StayGuestFormState extends State<StayGuestForm> {
   String? _error;
   bool _busy = false;
 
+  /// Lần lưu trước chưa rõ kết quả (mất mạng, phản hồi sai dạng): máy chủ có thể
+  /// đã ghi. Khoá Lưu để không nhập trùng; đóng form thì danh sách tải lại.
+  bool _outcomeUnknown = false;
+
+  static const _unknownHint =
+      ' Chưa rõ hồ sơ đã được lưu hay chưa. Bấm Huỷ để tải lại danh sách và '
+      'kiểm tra trước khi nhập lại.';
+
   @override
   void dispose() {
     for (final c in _controllers.values) {
@@ -218,7 +226,14 @@ class _StayGuestFormState extends State<StayGuestForm> {
       await widget.save(profile);
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _outcomeUnknown = error.outcomeUnknown;
+          _error = error.outcomeUnknown
+              ? error.message + _unknownHint
+              : error.message;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -297,7 +312,7 @@ class _StayGuestFormState extends State<StayGuestForm> {
         ),
         FilledButton(
           key: const ValueKey('stay-guest-save'),
-          onPressed: _busy ? null : _save,
+          onPressed: _busy || _outcomeUnknown ? null : _save,
           child: const Text('Lưu'),
         ),
       ],

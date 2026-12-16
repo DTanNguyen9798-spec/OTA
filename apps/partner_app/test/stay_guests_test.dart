@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
@@ -79,6 +82,7 @@ void main() {
     WidgetTester tester,
     StayStatus status, {
     FakeStayGuestApi? guests,
+    StayGuestApi? api,
   }) async {
     tester.view
       ..physicalSize = const Size(800, 1600)
@@ -94,7 +98,7 @@ void main() {
         ],
       ),
       clock: () => now,
-      stayGuests: fake,
+      stayGuests: api ?? fake,
     );
     addTearDown(store.dispose);
     await store.refresh();
@@ -208,6 +212,207 @@ void main() {
     await tap(tester, find.text('Xem'));
     expect(key('stay-guests-error'), findsOneWidget);
     expect(find.text('Hồ sơ khách'), findsNothing);
+  });
+
+  group('máy chủ trả dữ liệu sai dạng', () {
+    http.Response reply(Object? body) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+    /// Máy chủ thật qua [HttpStayGuestApi]; [handle] trả phản hồi từng lệnh.
+    (StayGuestApi, List<String>) server(
+      http.Response Function(http.Request request) handle,
+    ) {
+      final sent = <String>[];
+      final client = ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient((request) async {
+          sent.add('${request.method} ${request.url.path}');
+          return handle(request);
+        }),
+      );
+      return (HttpStayGuestApi(client), sent);
+    }
+
+    const goodList = {
+      'guests': [
+        {
+          'id': 'g1',
+          'missingFields': ['phone'],
+        },
+      ],
+    };
+
+    test('mọi lệnh đều ném ApiException chưa rõ kết quả', () async {
+      for (final body in <Object?>[
+        null,
+        [],
+        {'guests': 'x'},
+        {
+          'guests': [
+            {'id': 1, 'missingFields': []},
+          ],
+        },
+        {
+          'guests': [
+            {
+              'id': 'g1',
+              'missingFields': [1],
+            },
+          ],
+        },
+        {'id': 'g1', 'profile': 'x'},
+        {
+          'id': 'g1',
+          'profile': {'fullName': 5},
+        },
+      ]) {
+        final (api, _) = server((_) => reply(body));
+        for (final call in <Future<Object?> Function()>[
+          () => api.list('a1'),
+          () => api.view('g1'),
+          () => api.create('a1', {'fullName': 'A'}),
+          () => api.update('g1', {'fullName': 'A'}),
+        ]) {
+          await expectLater(
+            call(),
+            throwsA(
+              isA<ApiException>()
+                  .having((e) => e.isInvalidResponse, 'invalid', isTrue)
+                  .having((e) => e.outcomeUnknown, 'unknown', isTrue),
+            ),
+            reason: jsonEncode(body),
+          );
+        }
+      }
+    });
+
+    test('hồ sơ thiếu trường hoặc giá trị lạ thì sai dạng', () async {
+      final full = {for (final f in stayGuestFields) f: null};
+      Map<String, Object?> guest(Map<String, Object?> profile) => {
+        'id': 'g1',
+        'profile': profile,
+      };
+      for (final body in [
+        guest({}),
+        guest({...full}..remove('phone')),
+        guest({...full, 'gender': 'other'}),
+        guest({...full, 'documentType': 'visa'}),
+      ]) {
+        final (api, _) = server((_) => reply(body));
+        for (final call in <Future<Object?> Function()>[
+          () => api.view('g1'),
+          () => api.create('a1', {'fullName': 'A'}),
+          () => api.update('g1', {'fullName': 'A'}),
+        ]) {
+          await expectLater(
+            call(),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.isInvalidResponse,
+                'invalid',
+                isTrue,
+              ),
+            ),
+            reason: jsonEncode(body),
+          );
+        }
+      }
+
+      final (api, _) = server(
+        (_) => reply(
+          guest({...full, 'gender': 'female', 'documentType': 'passport'}),
+        ),
+      );
+      final ok = await api.view('g1');
+      expect(ok.profile.keys, stayGuestFields);
+      expect(ok.profile['documentType'], 'passport');
+    });
+
+    testWidgets('xem hồ sơ thiếu trường thì không mở form trống', (
+      tester,
+    ) async {
+      final (api, sent) = server(
+        (r) => r.url.path.startsWith('/stay-guests/')
+            ? reply({'id': 'g1', 'profile': <String, Object?>{}})
+            : reply(goodList),
+      );
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, find.text('Xem'));
+      expect(key('stay-guests-error'), findsOneWidget);
+      expect(key('stay-guest-save'), findsNothing);
+      expect(sent.where((s) => s.startsWith('PUT')), isEmpty);
+    });
+
+    testWidgets('danh sách sai dạng thì báo lỗi, không kẹt bận', (
+      tester,
+    ) async {
+      final (api, _) = server((_) => reply({'guests': null}));
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      expect(key('stay-guests-error'), findsOneWidget);
+      expect(
+        find.text('Dữ liệu từ máy chủ không đúng. Thử lại sau.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('xem hồ sơ sai dạng thì báo lỗi, không mở form', (
+      tester,
+    ) async {
+      final (api, _) = server(
+        (r) => r.url.path.startsWith('/stay-guests/')
+            ? reply({'id': 'g1'})
+            : reply(goodList),
+      );
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, find.text('Xem'));
+      expect(key('stay-guests-error'), findsOneWidget);
+      expect(find.text('Hồ sơ khách'), findsNothing);
+      // Hết bận: bấm Xem lại được.
+      final xem = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, 'Xem'),
+      );
+      expect(xem.onPressed, isNotNull);
+    });
+
+    testWidgets('tạo khách nhận phản hồi sai dạng: khoá Lưu, Huỷ thì tải lại', (
+      tester,
+    ) async {
+      var created = false;
+      final (api, sent) = server((r) {
+        if (r.method == 'POST') {
+          created = true;
+          return reply({'ok': true});
+        }
+        return reply(created ? goodList : {'guests': []});
+      });
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-add'));
+      await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+      await tap(tester, key('stay-guest-save'));
+
+      expect(key('stay-guest-form-error'), findsOneWidget);
+      expect(find.textContaining('Chưa rõ hồ sơ đã được lưu'), findsOneWidget);
+      final save = tester.widget<FilledButton>(key('stay-guest-save'));
+      expect(save.onPressed, isNull);
+      await tester.tap(key('stay-guest-save'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      await tap(tester, find.text('Huỷ'));
+      expect(sent, [
+        'GET /booking-rooms/a1/guests',
+        'POST /booking-rooms/a1/guests',
+        'GET /booking-rooms/a1/guests',
+      ]);
+      expect(find.text('Khách 1'), findsOneWidget);
+    });
   });
 
   testWidgets('lượt không đến thì không có nút hồ sơ', (tester) async {

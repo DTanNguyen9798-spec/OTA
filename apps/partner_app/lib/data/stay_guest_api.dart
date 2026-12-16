@@ -23,6 +23,13 @@ const stayGuestFieldLabels = {
   'phone': 'Điện thoại',
 };
 
+/// Giá trị hợp lệ của trường chọn, khớp backend `stay-guest.schemas.ts` và các
+/// mục trong hộp thoại.
+const stayGuestChoices = {
+  'gender': {'male', 'female'},
+  'documentType': {'cccd', 'passport', 'other'},
+};
+
 /// Một người đã nhập ở lượt ở. Không có dữ liệu khách, chỉ trường còn thiếu.
 class StayGuestSummary {
   const StayGuestSummary({required this.id, required this.missingFields});
@@ -30,9 +37,9 @@ class StayGuestSummary {
   factory StayGuestSummary.fromJson(Map<String, Object?> json) =>
       StayGuestSummary(
         id: json['id'] as String,
-        missingFields: (json['missingFields'] as List<Object?>)
-            .cast<String>()
-            .toList(),
+        missingFields: [
+          for (final f in json['missingFields'] as List<Object?>) f as String,
+        ],
       );
 
   final String id;
@@ -49,19 +56,48 @@ class StayGuestList {
 class StayGuest {
   const StayGuest({required this.id, required this.profile});
 
+  /// Máy chủ luôn trả đủ mọi trường. Thiếu trường hay giá trị lạ thì coi là sai
+  /// dạng: nếu điền `null` rồi lưu (ghi đè cả hồ sơ) sẽ xoá dữ liệu đang có.
   factory StayGuest.fromJson(Map<String, Object?> json) {
     final profile = json['profile'] as Map<String, Object?>;
-    return StayGuest(
-      id: json['id'] as String,
-      profile: {for (final f in stayGuestFields) f: profile[f] as String?},
-    );
+    final read = <String, String?>{};
+    for (final f in stayGuestFields) {
+      if (!profile.containsKey(f)) throw const FormatException('missing field');
+      final value = profile[f] as String?;
+      final allowed = stayGuestChoices[f];
+      if (value != null && allowed != null && !allowed.contains(value)) {
+        throw const FormatException('unknown value');
+      }
+      read[f] = value;
+    }
+    return StayGuest(id: json['id'] as String, profile: read);
   }
 
   final String id;
   final Map<String, String?> profile;
 }
 
-/// Hồ sơ khai lưu trú (backend `stay-guests`). Lỗi ném [ApiException].
+/// Máy chủ trả 2xx nhưng JSON sai dạng (thiếu trường, sai kiểu). Với lệnh ghi
+/// thì chưa rõ máy chủ đã lưu hay chưa ([ApiException.outcomeUnknown]).
+const _badData = ApiException(
+  'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
+  statusCode: 200,
+  errorCode: ApiException.invalidResponseCode,
+);
+
+/// Đọc phản hồi; sai dạng thì ném [_badData]. Không ghi log: có dữ liệu khách.
+T _parse<T>(Object? json, T Function(Map<String, Object?> json) read) {
+  try {
+    return read(json as Map<String, Object?>);
+  } on TypeError {
+    throw _badData;
+  } on FormatException {
+    throw _badData;
+  }
+}
+
+/// Hồ sơ khai lưu trú (backend `stay-guests`). Lỗi ném [ApiException], kể cả
+/// khi phản hồi sai dạng.
 abstract interface class StayGuestApi {
   Future<StayGuestList> list(String bookingRoomId);
 
@@ -79,39 +115,39 @@ class HttpStayGuestApi implements StayGuestApi {
   final ApiClient client;
 
   @override
-  Future<StayGuestList> list(String bookingRoomId) async {
-    final json = await client.get(
+  Future<StayGuestList> list(String bookingRoomId) async => _parse(
+    await client.get(
       'booking-rooms/${Uri.encodeComponent(bookingRoomId)}/guests',
-    ) as Map<String, Object?>;
-    return StayGuestList(
+    ),
+    (json) => StayGuestList(
       guests: (json['guests'] as List<Object?>)
-          .cast<Map<String, Object?>>()
-          .map(StayGuestSummary.fromJson)
+          .map((g) => StayGuestSummary.fromJson(g as Map<String, Object?>))
           .toList(),
-    );
-  }
+    ),
+  );
 
   @override
-  Future<StayGuest> view(String id) async => StayGuest.fromJson(
-    await client.get('stay-guests/${Uri.encodeComponent(id)}')
-        as Map<String, Object?>,
+  Future<StayGuest> view(String id) async => _parse(
+    await client.get('stay-guests/${Uri.encodeComponent(id)}'),
+    StayGuest.fromJson,
   );
 
   @override
   Future<StayGuest> create(
     String bookingRoomId,
     Map<String, String?> profile,
-  ) async => StayGuest.fromJson(
+  ) async => _parse(
     await client.post(
       'booking-rooms/${Uri.encodeComponent(bookingRoomId)}/guests',
       profile,
-    ) as Map<String, Object?>,
+    ),
+    StayGuest.fromJson,
   );
 
   @override
   Future<StayGuest> update(String id, Map<String, String?> profile) async =>
-      StayGuest.fromJson(
-        await client.put('stay-guests/${Uri.encodeComponent(id)}', profile)
-            as Map<String, Object?>,
+      _parse(
+        await client.put('stay-guests/${Uri.encodeComponent(id)}', profile),
+        StayGuest.fromJson,
       );
 }

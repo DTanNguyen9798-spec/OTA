@@ -1,0 +1,419 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_store.dart';
+import 'package:partner_app/data/models.dart';
+import 'package:partner_app/data/session.dart';
+import 'package:partner_app/ui/channel_booking_dialog.dart';
+import 'package:partner_app/ui/home_shell.dart';
+
+import 'fake_api.dart';
+
+const walkInChannel = SaleChannel(
+  code: 'walk_in',
+  name: 'Tại quầy',
+  hasExternalCode: false,
+);
+const directChannel = SaleChannel(
+  code: 'direct',
+  name: 'App',
+  hasExternalCode: false,
+);
+
+void main() {
+  final now = DateTime(2026, 12, 12, 15);
+  late FakeApi api;
+  late FrontDeskStore store;
+  Finder key(String value) => find.byKey(ValueKey(value));
+  const network = ApiException('Mất kết nối');
+  const conflict = ApiException(
+    'Mã đơn của kênh đã có ở một booking khác',
+    statusCode: 409,
+  );
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> open(WidgetTester tester, {List<SaleChannel>? channels}) async {
+    tester.view
+      ..physicalSize = const Size(800, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    api = FakeApi(
+      channels:
+          channels ?? [g2jChannel, zaloChannel, walkInChannel, directChannel],
+    );
+    store = FrontDeskStore(api, clock: () => now);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const ValueKey('open'),
+              onPressed: () => showChannelBookingDialog(context, store),
+              child: const Text('mở'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tap(tester, key('open'));
+  }
+
+  Future<void> fill(WidgetTester tester, {String channel = 'zalo'}) async {
+    await tap(tester, key('channel-$channel'));
+    await tap(tester, key('type-STANDARD'));
+  }
+
+  List<String> writes() =>
+      api.calls.where((c) => !c.startsWith('acknowledge')).toList();
+
+  const window =
+      '2026-12-12T15:30:00.000 2026-12-12T17:30:00.000'; // 15:30 + 2 giờ
+
+  group('store', () {
+    test(
+      'kênh nhập tay: bỏ walk_in và direct; chưa tải được thì null',
+      () async {
+        api = FakeApi(
+          channels: [g2jChannel, walkInChannel, zaloChannel, directChannel],
+        );
+        store = FrontDeskStore(api, clock: () => now);
+        expect(store.entryChannels, isNull);
+        await store.refresh();
+        expect(store.entryChannels!.map((c) => c.code), ['g2j', 'zalo']);
+        store.dispose();
+      },
+    );
+
+    test('giờ ra: theo giờ cộng số giờ, qua đêm và theo ngày trả 12:00', () {
+      store = FrontDeskStore(FakeApi(), clock: () => now);
+      final evening = DateTime(2026, 12, 20, 21);
+      expect(
+        store.stayEnd(StayType.hour, evening, hours: 3),
+        DateTime(2026, 12, 21),
+      );
+      expect(
+        store.stayEnd(StayType.night, evening),
+        DateTime(2026, 12, 21, 12),
+      );
+      expect(
+        store.stayEnd(StayType.night, DateTime(2026, 12, 21, 1)),
+        DateTime(2026, 12, 21, 12),
+      );
+      expect(
+        store.stayEnd(StayType.day, DateTime(2026, 12, 20, 14), nights: 3),
+        DateTime(2026, 12, 23, 12),
+      );
+      // Khách vãng lai giữ nguyên cách tính cũ.
+      expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
+      store.dispose();
+    });
+  });
+
+  testWidgets(
+    'kênh nhắn tin: không có ô mã, giữ chỗ rồi xác nhận, đóng và báo mã',
+    (tester) async {
+      await open(tester);
+      expect(key('channel-walk_in'), findsNothing);
+      expect(key('channel-direct'), findsNothing);
+      expect(find.text('Trả phòng lúc 17:30'), findsOneWidget);
+
+      await fill(tester);
+      expect(key('externalCode'), findsNothing);
+      await tester.enterText(key('nickname'), '  Bé Na ');
+      await tap(tester, key('save'));
+
+      expect(writes(), [
+        'hold zalo rt-std hour $window Bé Na',
+        'confirm h1 null',
+      ]);
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+      expect(find.text('Đã lưu đơn MA-h1'), findsOneWidget);
+    },
+  );
+
+  testWidgets('kênh cấp mã: nhập mã, gửi kèm lúc xác nhận', (tester) async {
+    await open(tester);
+    await fill(tester, channel: 'g2j');
+    await tester.enterText(key('externalCode'), ' ab-12 ');
+    await tap(tester, key('save'));
+    expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 ab-12']);
+  });
+
+  testWidgets('hạng hết phòng không chọn được; đổi khung giờ thì hỏi lại', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, key('channel-zalo'));
+    await tap(tester, key('type-DELUXE'));
+    expect(
+      tester.widget<FilledButton>(key('save')).onPressed,
+      isNull,
+      reason: 'chưa chọn được hạng',
+    );
+    expect(find.text('Deluxe · hết'), findsOneWidget);
+
+    await tap(tester, find.text('Qua đêm'));
+    expect(api.availabilityAsked.last, (
+      DateTime(2026, 12, 12, 15, 30),
+      DateTime(2026, 12, 13, 12),
+    ));
+    await tap(tester, find.text('Theo ngày'));
+    await tap(tester, key('moreNights'));
+    expect(find.text('Trả phòng lúc 12:00 14/12'), findsOneWidget);
+  });
+
+  testWidgets('bấm hai lần liền chỉ giữ chỗ một lần', (tester) async {
+    await open(tester);
+    await fill(tester);
+    final slow = Completer<void>();
+    api.holdGate = slow.future;
+    await tester.tap(key('save'));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+    await tester.tap(key('save'), warnIfMissed: false);
+    await tester.pump();
+    expect(writes(), ['hold zalo rt-std hour $window null']);
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(writes(), ['hold zalo rt-std hour $window null', 'confirm h1 null']);
+  });
+
+  testWidgets(
+    'mã trùng: giữ nguyên đơn đang giữ, sửa mã rồi xác nhận lại đúng đơn đó',
+    (tester) async {
+      await open(tester);
+      await fill(tester, channel: 'g2j');
+      await tester.enterText(key('externalCode'), 'AB-12');
+      api.confirmFailure = conflict;
+      await tap(tester, key('save'));
+      expect(find.text('Chưa thực hiện được'), findsOneWidget);
+      await tap(tester, find.text('Đã hiểu'));
+
+      expect(key('held'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(key('nickname')).enabled,
+        isFalse,
+        reason: 'đã giữ chỗ thì không sửa được nội dung đơn',
+      );
+      api.confirmFailure = null;
+      await tester.enterText(key('externalCode'), 'AB-13');
+      await tap(tester, key('save'));
+      expect(writes(), [
+        'hold g2j rt-std hour $window null',
+        'confirm h1 AB-12',
+        'confirm h1 AB-13',
+      ]);
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'mất mạng lúc giữ chỗ mà máy chủ đã ghi: dùng lại đơn đó, không giữ lần hai',
+    (tester) async {
+      await open(tester);
+      await fill(tester);
+      api
+        ..holdFailure = network
+        ..failAfterWrite = true;
+      await tap(tester, key('save'));
+      expect(writes(), [
+        'hold zalo rt-std hour $window null',
+        'confirm h1 null',
+      ]);
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'mất mạng lúc giữ chỗ mà máy chủ chưa ghi: báo lỗi, bấm lại thì giữ chỗ',
+    (tester) async {
+      await open(tester);
+      await fill(tester);
+      api.holdFailure = network;
+      await tap(tester, key('save'));
+      expect(find.textContaining('Chưa rõ thao tác'), findsOneWidget);
+      await tap(tester, find.text('Đã hiểu'));
+      expect(key('held'), findsNothing);
+
+      api.holdFailure = null;
+      await tap(tester, key('save'));
+      expect(writes(), [
+        'hold zalo rt-std hour $window null',
+        'hold zalo rt-std hour $window null',
+        'confirm h1 null',
+      ]);
+    },
+  );
+
+  testWidgets('mất mạng lúc xác nhận mà máy chủ đã ghi: coi như xong', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester);
+    api
+      ..confirmFailure = network
+      ..failAfterWrite = true;
+    await tap(tester, key('save'));
+    expect(find.text('Chưa thực hiện được'), findsNothing);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+    expect(store.booking('h1')!.status, BookingStatus.confirmed);
+  });
+
+  testWidgets('xác nhận chưa rõ kết quả thì "Bỏ đơn" không huỷ', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester);
+    api.confirmFailure = network;
+    await tap(tester, key('save'));
+    await tap(tester, find.text('Đã hiểu'));
+    await tap(tester, key('close'));
+    expect(writes(), ['hold zalo rt-std hour $window null', 'confirm h1 null']);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+  });
+
+  testWidgets('xác nhận bị từ chối rõ ràng thì "Bỏ đơn" nhả giữ chỗ', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester, channel: 'g2j');
+    api.confirmFailure = conflict;
+    await tap(tester, key('save'));
+    await tap(tester, find.text('Đã hiểu'));
+    await tap(tester, key('close'));
+    expect(writes().last, 'cancel h1');
+    expect(store.booking('h1')!.status, BookingStatus.cancelled);
+  });
+
+  testWidgets('giữ chỗ đã hết hạn: lần bấm sau giữ chỗ lại', (tester) async {
+    await open(tester);
+    await fill(tester);
+    api.confirmFailure = const ApiException(
+      'Đã hết thời gian giữ chỗ',
+      statusCode: 409,
+    );
+    // Máy chủ đã nhả giữ chỗ trước khi xác nhận tới.
+    api.beforeConfirm = (id) => api.setStatus(id, BookingStatus.expired);
+    await tap(tester, key('save'));
+    expect(find.textContaining('Bấm "Lưu đơn" để giữ chỗ lại'), findsOneWidget);
+    await tap(tester, find.text('Đã hiểu'));
+    expect(key('held'), findsNothing);
+
+    api
+      ..confirmFailure = null
+      ..beforeConfirm = null;
+    await tap(tester, key('save'));
+    expect(writes(), [
+      'hold zalo rt-std hour $window null',
+      'confirm h1 null',
+      'hold zalo rt-std hour $window null',
+      'confirm h2 null',
+    ]);
+  });
+
+  testWidgets('chưa tải được danh sách kênh: không lưu được, có nút tải lại', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(800, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    api = FakeApi()..channelFailure = network;
+    store = FrontDeskStore(api, clock: () => now);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ChannelBookingDialog(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa tải được danh sách kênh.'), findsOneWidget);
+    await tap(tester, key('type-STANDARD'));
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+
+    api.channelFailure = null;
+    await tap(tester, find.text('Tải lại'));
+    expect(key('channel-zalo'), findsOneWidget);
+  });
+
+  testWidgets('không tải được phòng trống: báo lỗi, thử lại được', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(800, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    api = FakeApi()..availabilityFailure = network;
+    store = FrontDeskStore(api, clock: () => now);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ChannelBookingDialog(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mất kết nối'), findsOneWidget);
+    api.availabilityFailure = null;
+    await tap(tester, find.text('Thử lại'));
+    expect(key('type-STANDARD'), findsOneWidget);
+  });
+
+  Future<void> openShell(WidgetTester tester, String role) async {
+    final auth = AuthController(
+      api: ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'id': 'me',
+              'displayName': 'A',
+              'mustChangePassword': false,
+              'role': role,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ),
+      storage: MemoryStorage(
+        jsonEncode({'token': 't', 'expiresAt': '2999-01-01T00:00:00Z'}),
+      ),
+    );
+    await auth.restore();
+    final desk = FrontDeskStore(FakeApi(), clock: () => now);
+    addTearDown(desk.dispose);
+    await desk.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(store: desk, auth: auth, ring: () {}),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('nút "Nhập đơn kênh": kế toán không thấy, lễ tân mở được', (
+    tester,
+  ) async {
+    await openShell(tester, 'accountant');
+    expect(key('channelBooking'), findsNothing);
+    await openShell(tester, 'receptionist');
+    expect(key('channelBooking'), findsOneWidget);
+    await tester.tap(key('channelBooking'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChannelBookingDialog), findsOneWidget);
+  });
+}

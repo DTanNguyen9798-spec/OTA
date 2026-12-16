@@ -12,6 +12,7 @@ import '../push/push_service.dart';
 import 'audit_log_screen.dart';
 import 'booking_detail.dart';
 import 'booking_list.dart';
+import 'channel_booking_dialog.dart';
 import 'format.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
@@ -186,6 +187,14 @@ class _HomeShellState extends State<HomeShell> {
             onPressed: store.refresh,
             icon: const Icon(Icons.refresh),
           ),
+          // Kế toán không có quyền tạo đơn (`operateBookings`), máy chủ cũng chặn.
+          if (me != null && me.receivesBookings)
+            IconButton(
+              key: const ValueKey('channelBooking'),
+              tooltip: 'Nhập đơn kênh',
+              onPressed: () => showChannelBookingDialog(context, store),
+              icon: const Icon(Icons.post_add),
+            ),
           IconButton(
             key: const ValueKey('hotelSettings'),
             tooltip: 'Cài đặt khách sạn',

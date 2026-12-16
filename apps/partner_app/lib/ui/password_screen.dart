@@ -21,6 +21,9 @@ class _PasswordScreenState extends State<PasswordScreen> {
   bool _sending = false;
   String? _error;
 
+  /// Một lần gửi trước không rõ kết quả: mật khẩu có thể đã đổi.
+  bool _maybeChanged = false;
+
   @override
   void dispose() {
     _current.dispose();
@@ -49,6 +52,12 @@ class _PasswordScreenState extends State<PasswordScreen> {
       );
     } on ApiException catch (e) {
       error = e.message;
+      // Lần trước có thể đã đổi xong, nên "sai mật khẩu hiện tại" lúc này
+      // không có nghĩa là nhập sai.
+      if (_maybeChanged && !e.outcomeUnknown) {
+        error = '$error\n$passwordMaybeChangedNotice';
+      }
+      if (e.outcomeUnknown) _maybeChanged = true;
     }
     if (mounted) {
       setState(() {

@@ -24,9 +24,11 @@ abstract interface class FrontDeskApi {
 
   /// Giữ chỗ một phòng cho đơn nhập tay (`POST /bookings`), hết hạn sau 10 phút
   /// nếu không xác nhận. Gửi lại sẽ tạo giữ chỗ thứ hai: máy chủ không chống trùng.
+  /// Giữ chỗ một đơn, mỗi phần tử [roomTypeIds] là một phòng (lặp hạng để giữ nhiều
+  /// phòng cùng hạng). Mọi phòng chung loại khách và khung giờ.
   Future<HeldBooking> hold({
     required String channelCode,
-    required String roomTypeId,
+    required List<String> roomTypeIds,
     required StayType stayType,
     required DateTime startsAt,
     required DateTime endsAt,
@@ -151,7 +153,7 @@ class HttpFrontDeskApi implements FrontDeskApi {
   @override
   Future<HeldBooking> hold({
     required String channelCode,
-    required String roomTypeId,
+    required List<String> roomTypeIds,
     required StayType stayType,
     required DateTime startsAt,
     required DateTime endsAt,
@@ -161,12 +163,13 @@ class HttpFrontDeskApi implements FrontDeskApi {
       'channelCode': channelCode,
       'guestNickname': ?nickname,
       'rooms': [
-        {
-          'roomTypeId': roomTypeId,
-          'stayType': stayType.wire,
-          'startsAt': _instant(startsAt),
-          'endsAt': _instant(endsAt),
-        },
+        for (final roomTypeId in roomTypeIds)
+          {
+            'roomTypeId': roomTypeId,
+            'stayType': stayType.wire,
+            'startsAt': _instant(startsAt),
+            'endsAt': _instant(endsAt),
+          },
       ],
     }) as Map<String, Object?>,
   );

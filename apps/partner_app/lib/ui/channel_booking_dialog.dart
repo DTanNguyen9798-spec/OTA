@@ -9,6 +9,10 @@ import 'format.dart';
 
 /// Nhập tay đơn khách đặt qua kênh (Zalo, điện thoại, G2J, EZ...).
 ///
+/// Một đơn có thể gồm nhiều phòng, khác hạng được (vd "2 phòng Standard + 1 phòng
+/// Deluxe"), mọi phòng chung loại khách và khung giờ. Máy chủ giữ đủ mọi phòng hoặc
+/// không giữ phòng nào.
+///
 /// Hai bước như máy chủ: giữ chỗ (`POST /bookings`) rồi xác nhận kèm mã đơn của kênh
 /// (`POST /bookings/:id/confirm`). Đã giữ chỗ thì bấm lại chỉ xác nhận lại đúng đơn đó,
 /// không giữ chỗ mới; xác nhận gửi lại nhiều lần vẫn là một đơn.
@@ -37,7 +41,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   int _hours = 2;
   int _nights = 1;
   late DateTime _start;
-  String? _roomTypeId;
+
+  /// Số phòng chọn theo từng hạng (`roomTypeId`), chỉ giữ hạng có ít nhất một phòng.
+  final _rooms = <String, int>{};
   List<RoomTypeAvailability>? _types;
   String? _typesError;
   int _typesSequence = 0;
@@ -51,6 +57,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
 
   /// Số đêm tối đa của "Theo ngày": trần chống gõ nhầm, không phải quy định khách sạn.
   static const maxNights = 30;
+
+  /// Số phòng tối đa một đơn, bằng giới hạn của máy chủ (`holdSchema`).
+  static const maxRooms = 20;
 
   /// Qua đêm, theo ngày mà ở ngắn hơn chừng này thì nhắc kiểm lại giờ vào. Chỉ là
   /// cảnh báo trên màn hình, không chặn, không đổi cách tính giờ ra.
@@ -144,8 +153,42 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
       _heldChannel ??
       _store.entryChannels?.where((c) => c.code == _channelCode).firstOrNull;
 
-  RoomTypeAvailability? get _roomType =>
-      _types?.where((t) => t.roomTypeId == _roomTypeId).firstOrNull;
+  int get _roomCount => _rooms.values.fold(0, (sum, n) => sum + n);
+
+  /// Hạng đã chọn nhiều phòng hơn số còn trống (khung giờ đổi, hoặc tải lại).
+  /// Không tự bớt: lễ tân phải thấy và tự sửa, để không lưu thiếu phòng.
+  String? get _roomsError {
+    final types = _types;
+    if (types == null) return null;
+    for (final t in types) {
+      final n = _rooms[t.roomTypeId] ?? 0;
+      if (n > t.available) {
+        return t.available > 0
+            ? 'Hạng ${t.name} chỉ còn ${t.available} phòng, hãy bớt lại.'
+            : 'Hạng ${t.name} đã hết phòng ở khung giờ này, hãy bỏ chọn.';
+      }
+    }
+    return null;
+  }
+
+  /// Mỗi phần tử một phòng, theo thứ tự hạng. `null` khi chưa chọn phòng nào hoặc
+  /// số phòng không hợp lệ.
+  List<String>? get _roomTypeIds {
+    final types = _types;
+    if (types == null || _roomCount == 0 || _roomsError != null) return null;
+    return [
+      for (final t in types)
+        for (var i = 0; i < (_rooms[t.roomTypeId] ?? 0); i++) t.roomTypeId,
+    ];
+  }
+
+  void _setRooms(RoomTypeAvailability type, int count) => setState(() {
+    if (count <= 0) {
+      _rooms.remove(type.roomTypeId);
+    } else {
+      _rooms[type.roomTypeId] = count;
+    }
+  });
 
   Future<void> _loadTypes() async {
     final sequence = ++_typesSequence;
@@ -155,15 +198,15 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
       if (!mounted || sequence != _typesSequence) return;
       setState(() {
         _types = types;
-        // Hạng đã chọn hết phòng ở khung giờ mới thì bỏ chọn.
-        if (_roomType case final type? when type.available > 0) return;
-        _roomTypeId = null;
+        // Hạng không còn trong danh sách thì bỏ; hạng còn mà thiếu phòng thì giữ số
+        // đã chọn và báo ở [_roomsError].
+        _rooms.removeWhere((id, _) => !types.any((t) => t.roomTypeId == id));
       });
     } on FrontDeskException catch (error) {
       if (!mounted || sequence != _typesSequence) return;
       setState(() {
+        // Giữ số phòng đã chọn; chưa tải lại được thì không lưu được.
         _types = null;
-        _roomTypeId = null;
         _typesError = error.message;
       });
     }
@@ -220,7 +263,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   bool get _canSubmit =>
       !_sending &&
       !_store.busy &&
-      (_held != null || (_channel != null && _roomType != null));
+      (_held != null || (_channel != null && _roomTypeIds != null));
 
   Future<void> _submit() async {
     if (!_canSubmit) return;
@@ -233,6 +276,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     }
     final route = ModalRoute.of(context)!;
     final channel = _channel;
+    final roomsNote = _roomCount > 1 ? ' ($_roomCount phòng)' : '';
     setState(() => _sending = true);
     try {
       var held = _held;
@@ -240,7 +284,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
         try {
           held = await _store.holdChannelBooking(
             channel: channel!,
-            roomType: _roomType!,
+            roomTypeIds: _roomTypeIds!,
             stayType: _stayType,
             startsAt: _start,
             endsAt: _end,
@@ -298,8 +342,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
 
       if (route.isActive) navigator.removeRoute(route);
       if (navigator.mounted) {
-        ScaffoldMessenger.maybeOf(navigator.context)
-            ?.showSnackBar(SnackBar(content: Text('Đã lưu đơn ${held.code}')));
+        ScaffoldMessenger.maybeOf(navigator.context)?.showSnackBar(
+          SnackBar(content: Text('Đã lưu đơn ${held.code}$roomsNote')),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -355,6 +400,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                   Text(
                     key: const ValueKey('held'),
                     'Đang giữ chỗ đơn ${held.code}'
+                    '${_roomCount > 1 ? ' ($_roomCount phòng)' : ''}'
                     '${held.expiresAt == null ? '' : ' tới ${formatTime(held.expiresAt!)}'}'
                     '. Sửa mã đơn rồi bấm "Lưu đơn" lại, hoặc "Bỏ đơn".',
                   ),
@@ -497,28 +543,29 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                   const LinearProgressIndicator()
                 else if (_types!.isEmpty)
                   const Text('Khách sạn chưa có hạng phòng.')
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final t in _types!)
-                        ChoiceChip(
-                          key: ValueKey('type-${t.code}'),
-                          showCheckmark: false,
-                          label: Text(
-                            t.available > 0
-                                ? '${t.name} · còn ${t.available}'
-                                : '${t.name} · hết',
-                          ),
-                          selected: _roomTypeId == t.roomTypeId,
-                          onSelected: locked || t.available <= 0
-                              ? null
-                              : (_) =>
-                                    setState(() => _roomTypeId = t.roomTypeId),
-                        ),
-                    ],
-                  ),
+                else ...[
+                  for (final t in _types!)
+                    _RoomTypeRow(
+                      key: ValueKey('type-${t.code}'),
+                      type: t,
+                      count: _rooms[t.roomTypeId] ?? 0,
+                      onChanged: locked ? null : (count) => _setRooms(t, count),
+                      canAdd: _roomCount < maxRooms,
+                    ),
+                  if (_roomsError != null)
+                    Text(
+                      _roomsError!,
+                      key: const ValueKey('roomsError'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    )
+                  else if (_roomCount > 1)
+                    Text(
+                      'Tổng $_roomCount phòng',
+                      key: const ValueKey('roomCount'),
+                    ),
+                ],
                 TextField(
                   key: const ValueKey('nickname'),
                   controller: _nickname,
@@ -562,6 +609,59 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Một hạng phòng: số còn trống và nút bớt, thêm phòng.
+class _RoomTypeRow extends StatelessWidget {
+  const _RoomTypeRow({
+    super.key,
+    required this.type,
+    required this.count,
+    required this.onChanged,
+    required this.canAdd,
+  });
+
+  final RoomTypeAvailability type;
+  final int count;
+
+  /// `null` khi đã khoá (đang gửi hoặc đã giữ chỗ).
+  final ValueChanged<int>? onChanged;
+
+  /// Còn dưới số phòng tối đa của một đơn.
+  final bool canAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final change = onChanged;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            type.available > 0
+                ? '${type.name} · còn ${type.available}'
+                : '${type.name} · hết',
+          ),
+        ),
+        IconButton(
+          key: ValueKey('less-${type.code}'),
+          tooltip: 'Bớt một phòng ${type.name}',
+          onPressed: change == null || count <= 0
+              ? null
+              : () => change(count - 1),
+          icon: const Icon(Icons.remove),
+        ),
+        SizedBox(width: 24, child: Text('$count', textAlign: TextAlign.center)),
+        IconButton(
+          key: ValueKey('more-${type.code}'),
+          tooltip: 'Thêm một phòng ${type.name}',
+          onPressed: change == null || !canAdd || count >= type.available
+              ? null
+              : () => change(count + 1),
+          icon: const Icon(Icons.add),
+        ),
+      ],
     );
   }
 }

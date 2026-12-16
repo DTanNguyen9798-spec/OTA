@@ -350,14 +350,15 @@ class FrontDeskStore extends ChangeNotifier {
     }
   }
 
-  /// Bước 1 của nhập đơn kênh: giữ chỗ một phòng.
+  /// Bước 1 của nhập đơn kênh: giữ chỗ một đơn, mỗi phần tử
+  /// [roomTypeIds] là một phòng. Máy chủ giữ đủ mọi phòng hoặc không giữ phòng nào.
   ///
   /// Mất mạng thì không biết máy chủ đã giữ chưa. App không tự đoán đơn nào là của
   /// mình (quầy khác có thể vừa nhập đơn giống hệt): báo lễ tân xem danh sách. Giữ chỗ
   /// thừa (nếu có) tự hết hạn sau 10 phút.
   Future<HeldBooking> holdChannelBooking({
     required SaleChannel channel,
-    required RoomTypeAvailability roomType,
+    required List<String> roomTypeIds,
     required StayType stayType,
     required DateTime startsAt,
     required DateTime endsAt,
@@ -368,7 +369,7 @@ class FrontDeskStore extends ChangeNotifier {
     await _act(() async {
       held = await api.hold(
         channelCode: channel.code,
-        roomTypeId: roomType.roomTypeId,
+        roomTypeIds: roomTypeIds,
         stayType: stayType,
         startsAt: startsAt,
         endsAt: endsAt,

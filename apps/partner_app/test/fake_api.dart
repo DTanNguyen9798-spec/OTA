@@ -204,21 +204,20 @@ class FakeApi implements FrontDeskApi {
   @override
   Future<HeldBooking> hold({
     required String channelCode,
-    required String roomTypeId,
+    required List<String> roomTypeIds,
     required StayType stayType,
     required DateTime startsAt,
     required DateTime endsAt,
     String? nickname,
   }) async {
     calls.add(
-      'hold $channelCode $roomTypeId ${stayType.wire} '
+      'hold $channelCode ${roomTypeIds.join('+')} ${stayType.wire} '
       '${startsAt.toIso8601String()} ${endsAt.toIso8601String()} $nickname',
     );
     if (holdGate case final gate?) await gate;
     final failure = holdFailure ?? actionFailure;
     if (failure != null && !failAfterWrite) throw failure;
     final id = 'h${++_holds}';
-    final type = availabilityList.firstWhere((t) => t.roomTypeId == roomTypeId);
     bookingList.add(
       Booking(
         id: id,
@@ -229,13 +228,18 @@ class FakeApi implements FrontDeskApi {
         status: BookingStatus.held,
         nickname: nickname,
         stays: [
-          Stay(
-            id: '$id-1',
-            type: RoomType(type.code),
-            stayType: stayType,
-            startsAt: startsAt,
-            endsAt: endsAt,
-          ),
+          for (final (i, roomTypeId) in roomTypeIds.indexed)
+            Stay(
+              id: '$id-${i + 1}',
+              type: RoomType(
+                availabilityList
+                    .firstWhere((t) => t.roomTypeId == roomTypeId)
+                    .code,
+              ),
+              stayType: stayType,
+              startsAt: startsAt,
+              endsAt: endsAt,
+            ),
         ],
       ),
     );

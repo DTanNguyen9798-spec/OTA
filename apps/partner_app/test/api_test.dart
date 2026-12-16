@@ -242,7 +242,7 @@ void main() {
 
     final held = await api.hold(
       channelCode: 'g2j',
-      roomTypeId: 't1',
+      roomTypeIds: ['t1', 't1', 't2'],
       stayType: StayType.hour,
       startsAt: start,
       endsAt: end,
@@ -258,12 +258,13 @@ void main() {
     expect(jsonDecode(sent.last.body), {
       'channelCode': 'g2j',
       'rooms': [
-        {
-          'roomTypeId': 't1',
-          'stayType': 'hour',
-          'startsAt': '2026-12-12T05:00:00.000Z',
-          'endsAt': '2026-12-12T07:00:00.000Z',
-        },
+        for (final id in ['t1', 't1', 't2'])
+          {
+            'roomTypeId': id,
+            'stayType': 'hour',
+            'startsAt': '2026-12-12T05:00:00.000Z',
+            'endsAt': '2026-12-12T07:00:00.000Z',
+          },
       ],
     });
   });

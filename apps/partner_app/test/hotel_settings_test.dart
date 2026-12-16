@@ -33,6 +33,8 @@ class FakeSettingsApi implements HotelSettingsApi {
   Object? failUpdate;
   ApiException? failAdd;
   Object? failRules;
+  Object? failCleaningUpdate;
+  int rulesLoads = 0;
   Completer<BookingRules>? rulesGate;
   Completer<void>? addGate;
   Completer<void>? removeGate;
@@ -40,6 +42,7 @@ class FakeSettingsApi implements HotelSettingsApi {
 
   @override
   Future<BookingRules> bookingRules() async {
+    rulesLoads++;
     if (failRules != null) throw failRules!;
     if (rulesGate != null) return rulesGate!.future;
     return rules;
@@ -62,7 +65,9 @@ class FakeSettingsApi implements HotelSettingsApi {
   @override
   Future<int> updateCleaningMinutes(int minutes) async {
     calls.add('updateCleaning');
-    return cleaning = minutes;
+    cleaning = minutes;
+    if (failCleaningUpdate != null) throw failCleaningUpdate!;
+    return minutes;
   }
 
   @override
@@ -433,6 +438,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('lưu quy tắc nhận dữ liệu sai dạng: chưa rõ, tải lại quy tắc', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failUpdate = TypeError();
+    await open(tester, canManage: true, fake: fake);
+    expect(fake.rulesLoads, 1);
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa rõ máy chủ đã lưu chưa'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.rulesLoads, 2);
+  });
+
+  testWidgets('lưu phút dọn nhận dữ liệu sai dạng: chưa rõ, tải lại', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failCleaningUpdate = TypeError();
+    await open(tester, canManage: true, fake: fake);
+    await tester.enterText(key('cleaningMinutes'), '20');
+    await tester.tap(key('saveCleaning'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa rõ máy chủ đã lưu chưa'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'cleaning').length, 2);
+    expect(find.text('Đã lưu phút dọn phòng'), findsNothing);
+  });
+
   testWidgets('màn bị gỡ lúc đang thêm số thì không tải lại danh sách', (
     tester,
   ) async {
@@ -596,6 +630,26 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
       await tester.pumpAndSettle();
       expect(tile(tester).value, isFalse);
+    });
+
+    testWidgets('dữ liệu trả về sai dạng: chưa rõ kết quả, tải lại', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: true,
+        )
+        ..failPrivacyUpdate = const FormatException('x');
+      await open(tester, canManage: true, fake: fake);
+      await toggle(tester);
+      expect(
+        find.textContaining('Chưa rõ máy chủ đã lưu chưa'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+      expect(fake.calls.where((c) => c == 'privacy').length, 2);
     });
 
     testWidgets('tải lỗi thì báo lỗi, thử lại được', (tester) async {

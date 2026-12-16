@@ -48,6 +48,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } on ApiException catch (e) {
       error = e.message;
+    } catch (_) {
+      // Lỗi lạ cũng phải mở lại nút, không để kẹt.
+      error = 'Có lỗi không mong đợi, thử lại sau.';
     }
     if (mounted) {
       setState(() {

@@ -15,6 +15,9 @@ const goodToken = 'pa_dung';
 class Server {
   bool offline = false;
   bool revoked = false;
+
+  /// Trả 200 nhưng JSON sai dạng.
+  bool badShape = false;
   final requests = <String>[];
 
   late final client = ApiClient(
@@ -30,6 +33,7 @@ class Server {
       final ok = request.headers['authorization'] == 'Bearer $goodToken';
       if (!ok || revoked) return reply({'message': 'Unauthorized'}, 401);
       if (request.url.path == '/platform/me') {
+        if (badShape) return reply({'code': 1});
         return reply({
           'code': 'QTHT',
           'displayName': 'Quản trị',
@@ -150,5 +154,47 @@ void main() {
     );
     expect(a.status, AuthStatus.signedOut);
     expect(a.notice, sessionExpiredNotice);
+  });
+
+  test('đăng nhập mà máy chủ trả sai dạng: báo lỗi, không giữ token', () async {
+    final a = auth();
+    await a.restore();
+    server.badShape = true;
+    await expectLater(
+      a.login(goodToken),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.isInvalidResponse,
+          'invalid',
+          isTrue,
+        ),
+      ),
+    );
+    expect(a.status, AuthStatus.signedOut);
+    expect(server.client.token, isNull);
+    expect(storage.value, isNull);
+  });
+
+  test('mở lại mà máy chủ trả sai dạng: giữ phiên, thử lại được', () async {
+    server.badShape = true;
+    final a = auth(saved(goodToken));
+    await a.restore();
+    expect(a.status, AuthStatus.unreachable);
+    expect(a.notice, contains('Dữ liệu từ máy chủ không đúng'));
+    expect(storage.value, isNotNull);
+
+    server.badShape = false;
+    await a.restore();
+    expect(a.status, AuthStatus.signedIn);
+  });
+
+  test('mở lại sai dạng rồi tự đăng xuất được', () async {
+    server.badShape = true;
+    final a = auth(saved(goodToken));
+    await a.restore();
+    await a.logout();
+    expect(a.status, AuthStatus.signedOut);
+    expect(server.client.token, isNull);
+    expect(storage.value, isNull);
   });
 }

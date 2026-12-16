@@ -84,6 +84,24 @@ enum AuthStatus {
 
 const sessionExpiredNotice = 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.';
 
+/// Máy chủ trả 2xx nhưng JSON sai dạng (thiếu trường, sai kiểu).
+const _badData = ApiException(
+  'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
+  statusCode: 200,
+  errorCode: ApiException.invalidResponseCode,
+);
+
+/// Đọc phản hồi; sai dạng thì ném [ApiException] để màn báo lỗi như lỗi mạng.
+T _parse<T>(T Function() read) {
+  try {
+    return read();
+  } on TypeError {
+    throw _badData;
+  } on FormatException {
+    throw _badData;
+  }
+}
+
 class AuthController extends ChangeNotifier {
   AuthController({
     required this.api,
@@ -128,10 +146,11 @@ class AuthController extends ChangeNotifier {
       return await _signOut(null);
     }
     try {
-      final me = await api.get('auth/me') as Map<String, Object?>;
-      _enter(Staff.fromJson(me));
+      final me = await api.get('auth/me');
+      _enter(_parse(() => Staff.fromJson(me as Map<String, Object?>)));
     } on ApiException catch (error) {
-      // 401 thì `onUnauthorized` đã đưa về màn đăng nhập.
+      // 401 thì `onUnauthorized` đã đưa về màn đăng nhập. Sai dạng thì như
+      // lỗi mạng: giữ phiên, cho thử lại hoặc tự đăng xuất.
       if (_status == AuthStatus.signedOut) return;
       _set(AuthStatus.unreachable, notice: error.message);
     }
@@ -143,21 +162,29 @@ class AuthController extends ChangeNotifier {
     required String password,
   }) async {
     api.token = null;
-    final result = await api.post('auth/login', {
+    final body = await api.post('auth/login', {
       'hotelCode': hotelCode.trim(),
       'staffCode': staffCode.trim(),
       'password': password,
-    }) as Map<String, Object?>;
-    final token = result['token'] as String;
+    });
+    // Đọc hết trước khi đặt hay lưu token: sai dạng thì không nửa đăng nhập.
+    final (token, expiresAt, staff) = _parse(() {
+      final result = body as Map<String, Object?>;
+      final expiresAt = result['expiresAt'] as String;
+      DateTime.parse(expiresAt);
+      return (
+        result['token'] as String,
+        expiresAt,
+        Staff.fromJson(result['staff'] as Map<String, Object?>),
+      );
+    });
     api.token = token;
     try {
-      await storage.write(
-        jsonEncode({'token': token, 'expiresAt': result['expiresAt']}),
-      );
+      await storage.write(jsonEncode({'token': token, 'expiresAt': expiresAt}));
     } catch (_) {
       // Không lưu được thì vẫn làm việc, chỉ phải đăng nhập lại lần sau.
     }
-    _enter(Staff.fromJson(result['staff'] as Map<String, Object?>));
+    _enter(staff);
   }
 
   Future<void> changePassword({

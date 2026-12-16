@@ -58,6 +58,10 @@ class Staff {
   /// Vào màn quản lý nhân viên: chủ và quản lý (`StaffPolicy.manageStaff`).
   bool get canManageStaff => role == 'owner' || role == 'manager';
 
+  /// Cấp, thu quyền duyệt cho từng nhân viên: chỉ chủ
+  /// (`StaffPolicy.grantApprovals`).
+  bool get canGrantApprovals => role == 'owner';
+
   /// Chủ quản lý mọi vai trò, quản lý chỉ quản lý lễ tân (`manageRole`).
   bool canManageRole(String role) =>
       this.role == 'owner' ||

@@ -73,7 +73,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 ### Duyệt chuyển khoản [Có]
 - Áp dụng cho booking có tiền chuyển khoản, theo dõi từ 16/11/2026.
-- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11); Chủ cấp quyền cho người khác ở màn phân quyền, chưa làm.
+- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026; chưa có API duyệt tiền).
 - Người duyệt nhập **thực nhận**. Kết quả: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`, `Không nhận tiền – Đã hủy booking`.
 - Lễ tân sửa số tiền sau khi đã duyệt thì booking về `Chờ duyệt lại`.
 - Nhật ký chỉ thêm, có mã yêu cầu để bấm hai lần không ghi trùng. Duyệt hàng loạt được.
@@ -329,8 +329,8 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 | Xem nhật ký thao tác | ✓ | | | |
 
 - Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. 
-- **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (chưa làm). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.
-- Hàng "Duyệt tiền chuyển khoản" đã sửa theo chốt 15/12/2026: chỉ Chủ (bảng 14/12/2026 cho cả Quản lý và Kế toán). `StaffPolicy.approvePayments` chỉ cho `owner`. Màn phân quyền để Chủ cấp quyền duyệt cho người khác chưa làm.
+- **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (đã làm khung quyền 16/12/2026, xem "Quyền duyệt cấp riêng" dưới). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.
+- Hàng "Duyệt tiền chuyển khoản" đã sửa theo chốt 15/12/2026: chỉ Chủ (bảng 14/12/2026 cho cả Quản lý và Kế toán). `StaffPolicy.approvePayments` cho `owner` và người được Chủ cấp riêng.
 - Mỗi nhân viên thuộc một khách sạn và có một vai trò. Đăng nhập bằng mã khách sạn + mã nhân viên + mật khẩu (tối thiểu 8 ký tự).
 - Phiên dài 12 giờ. Sai mật khẩu 5 lần thì tạm khoá 15 phút.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.
@@ -346,6 +346,12 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
   - Khoảng hợp lệ: `hourFirstHours` 1–24 như CHECK của database; tiền là số nguyên VND 0–1.000.000.000. Cận trên tiền là trần kỹ thuật, chủ dự án chưa chốt mức tối đa hay bước làm tròn. Sai thì `400`; hạng của khách sạn khác hoặc không có thì `404`.
   - Giá chỉ là giá tham khảo app Khách hiện, chưa chụp vào đơn, nên đổi giá không ảnh hưởng đơn đã có. Chưa có API xoá giá của hạng (đưa hạng về "chưa có giá").
 - Màn nhật ký thao tác trong app Đối tác (`apps/partner_app/lib/ui/audit_log_screen.dart`) hiện tên tiếng Việt cho `hotel.room_rate_updated` ("Sửa bảng giá phòng") và `booking.amended` ("Sửa giờ đơn đã chốt"); mã chưa có tên thì hiện nguyên mã.
+- **Quyền duyệt cấp riêng** (`staff_permissions`, migration `1797600000000`, làm 16/12/2026): hai quyền `approve_payments` (duyệt chuyển khoản, mục 3) và `approve_channel_bookings` (duyệt tay booking từ kênh, mục 2). Chủ luôn có; **mặc định không ai khác có**. `StaffPolicy.approvePayments`/`approveChannelBookings` = Chủ hoặc người được cấp; `grantApprovals` (cấp/thu) chỉ Chủ.
+  - API: `PUT /staff/:id/permissions/:permission` cấp, `DELETE` cùng đường dẫn thu; trả tài khoản kèm `permissions`. Gọi lại cùng giá trị thì không đổi, không ghi nhật ký. Ghi `staff.permission_granted`/`staff.permission_revoked` (`details.permission`). `GET /staff` và `GET /auth/me` trả thêm `permissions`.
+  - Không cấp cho Chủ (`409`, database cũng chặn), cho chính mình (`403`), cho tài khoản đang khoá (`409`); khách sạn khác `404`. Quản lý gọi thì `403`.
+  - Hiệu lực ngay: quyền đọc lại từ database ở mỗi request, nên thu quyền có hiệu lực từ request kế tiếp, không cần đăng xuất. **Đổi vai trò hoặc khoá tài khoản thì thu hết quyền duyệt** (tự chọn bên an toàn, chưa hỏi chủ dự án), ghi vào `staff.updated` (`details.permissionsRevoked`, các quyền nối bằng dấu phẩy); Chủ phải cấp lại.
+  - App Lễ tân: màn Nhân viên, Chủ thấy hai công tắc dưới mỗi nhân viên không phải Chủ. Bật phải xác nhận, tắt làm ngay; tài khoản khoá thì không bật được. Hộp xác nhận đổi vai trò/khoá báo trước quyền sẽ bị thu. Nhật ký hiện "Cấp quyền duyệt"/"Thu quyền duyệt".
+  - **Chưa có API duyệt nào dùng hai quyền này** (chưa làm duyệt chuyển khoản, chưa có bảng kê booking từ kênh). Khi làm, route khai `@Can(StaffPolicy, 'approvePayments')` hoặc `'approveChannelBookings'`, và phải đọc lại quyền trong transaction (như `StaffService.lockActor`) để người vừa bị thu quyền không hoàn tất thao tác đang dở.
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.

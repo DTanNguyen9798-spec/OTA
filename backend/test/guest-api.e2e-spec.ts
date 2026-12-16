@@ -1133,7 +1133,7 @@ describe('chặn máy hay không đến', () => {
       (
         await pool.query<{ from: string; to: string }>(
           `SELECT from_booking_id AS "from", to_booking_id AS "to"
-           FROM guest_verification_moves ORDER BY created_at`,
+           FROM guest_verification_moves ORDER BY seq`,
         )
       ).rows;
     /** Chỗ giữ còn sống hoặc đơn đã xác nhận của máy (không tính đơn không đến). */

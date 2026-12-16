@@ -6,11 +6,18 @@ import 'package:partner_app/ui/payments_dialog.dart';
 
 class _FakeApi implements PaymentsApi {
   final calls = <String>[];
+  final requestIds = <String>[];
   ApiException? failRecord;
+  ApiException? failList;
   int collected = 0;
 
   @override
-  Future<BookingPayments> list(String bookingId) async => BookingPayments(
+  Future<BookingPayments> list(String bookingId) async {
+    if (failList case final e?) throw e;
+    return _list();
+  }
+
+  BookingPayments _list() => BookingPayments(
     price: const BookingPrice(
       listPriceVnd: 500000,
       hotelDiscountVnd: null,
@@ -52,6 +59,7 @@ class _FakeApi implements PaymentsApi {
     required int amountVnd,
   }) async {
     calls.add('record $kind $method $amountVnd');
+    requestIds.add(requestId);
     collected += amountVnd;
     if (failRecord case final e?) throw e;
     return null;
@@ -95,6 +103,10 @@ void main() {
   test('đọc số VND gõ tay', () {
     expect(parseVnd('500.000'), 500000);
     expect(parseVnd(' '), isNull);
+    expect(parseVnd('1 500 000'), 1500000);
+    expect(parseVnd('1,5'), -1);
+    expect(parseVnd('1.5'), -1);
+    expect(parseVnd('1.5000'), -1);
   });
 
   testWidgets('Kế toán thấy giá, không có nút ghi', (tester) async {
@@ -150,5 +162,69 @@ void main() {
     // Máy chủ thực ra đã ghi: danh sách tải lại cho thấy khoản đó.
     expect(find.textContaining('Đã thu tiền phòng: '), findsOneWidget);
     expect(find.text('Hoàn/sửa'), findsOneWidget);
+  });
+
+  testWidgets('lệnh treo: gửi lại cùng requestId, khoá ghi mới', (
+    tester,
+  ) async {
+    final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    final record = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Ghi khoản thu'),
+    );
+    expect(record.onPressed, isNull);
+    api.failRecord = null;
+    await tester.tap(find.byKey(const ValueKey('resend-pending')));
+    await tester.pumpAndSettle();
+    expect(api.requestIds, hasLength(2));
+    expect(api.requestIds[0], api.requestIds[1]);
+    expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+  });
+
+  testWidgets('không tải lại được: báo rõ và khoá ghi', (tester) async {
+    final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    await _pump(tester, api, true);
+    api.failList = const ApiException('Mất mạng.');
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CHƯA tải lại được'), findsOneWidget);
+    expect(find.textContaining('Danh sách đã được tải lại'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('resend-pending')))
+          .onPressed,
+      isNull,
+    );
+    expect(find.byKey(const ValueKey('reload')), findsOneWidget);
+  });
+
+  testWidgets('bấm Lưu hai lần chỉ ghi một lần', (tester) async {
+    final api = _FakeApi();
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.tap(find.text('Lưu'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(api.calls, ['record booking cash 50000']);
+    expect(find.byType(PaymentsPanel), findsOneWidget);
   });
 }

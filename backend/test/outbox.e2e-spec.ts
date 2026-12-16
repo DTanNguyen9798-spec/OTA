@@ -136,6 +136,44 @@ describe('ghi sự kiện cùng transaction với booking', () => {
     await expect(hold()).rejects.toThrow('Hạng phòng đã hết');
     expect(await pending()).toHaveLength(3);
   });
+
+  it('nhận, trả, chuyển phòng có sự kiện; đổi khác thì không', async () => {
+    const id = await hold();
+    await bookings.confirm(ACTOR, id);
+    await pool.query('DELETE FROM outbox_events');
+    const rooms = await pool.query<{ id: string }>(
+      `SELECT id FROM rooms WHERE hotel_id = $1 ORDER BY code`,
+      [HOTEL],
+    );
+    // Xếp phòng chỉ đổi room_id: không báo.
+    await pool.query(`UPDATE booking_rooms SET room_id = $2 WHERE booking_id = $1`, [
+      id,
+      rooms.rows[0].id,
+    ]);
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at
+       WHERE booking_id = $1`,
+      [id],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = checked_in_at + interval '1 hour'
+       WHERE booking_id = $1`,
+      [id],
+    );
+    await pool.query(
+      `INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, room_id, moved_from_id,
+         stay_type, status, starts_at, ends_at, checked_in_at, cleaning_minutes)
+       SELECT hotel_id, booking_id, room_type_id, $2, id, stay_type, 'checked_in',
+         checked_out_at, ends_at, checked_out_at, cleaning_minutes
+       FROM booking_rooms WHERE booking_id = $1`,
+      [id, rooms.rows[1].id],
+    );
+    expect(await pending()).toEqual([
+      'booking.checked_in',
+      'booking.checked_out',
+      'booking.room_moved',
+    ]);
+  });
 });
 
 describe('đẩy sự kiện', () => {

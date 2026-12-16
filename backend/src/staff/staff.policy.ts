@@ -1,8 +1,17 @@
 import { Policy } from '@nestjs/authorization';
-import type { StaffRole, StaffUser } from './staff.types.js';
+import type { StaffPermission, StaffRole, StaffUser } from './staff.types.js';
 
 const has = (user: StaffUser | null, ...roles: StaffRole[]) =>
   user !== null && roles.includes(user.role);
+
+/**
+ * Chủ luôn có; người khác chỉ khi Chủ đã cấp (bảng `staff_permissions`). Kiểm mảng vì
+ * policy còn có thể nhận người dùng không phải nhân viên (quản trị hệ thống).
+ */
+const ownerOrGranted = (user: StaffUser | null, permission: StaffPermission) =>
+  user !== null &&
+  (user.role === 'owner' ||
+    (Array.isArray(user.permissions) && user.permissions.includes(permission)));
 
 /** Bảng quyền chủ dự án chốt ngày 14/12/2026. Xem docs/nghiep-vu-khach-san.md, mục 11. */
 @Policy()
@@ -18,10 +27,26 @@ export class StaffPolicy {
   }
 
   /**
-   * Duyệt tiền chuyển khoản: chỉ Chủ (chốt 15/12/2026, "admin = Chủ", mục 11). Chủ cấp
-   * quyền cho người khác qua màn phân quyền là việc sau, chưa làm.
+   * Duyệt tiền chuyển khoản (lệch tiền, chưa thấy tiền...): Chủ, hoặc người Chủ cấp quyền
+   * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Chưa có API duyệt nào
+   * dùng quyền này. Nơi gọi phải đọc lại quyền trong transaction (xem
+   * `StaffService.lockActor`) để người vừa bị thu quyền không hoàn tất thao tác đang dở.
    */
   approvePayments(user: StaffUser | null) {
+    return ownerOrGranted(user, 'approve_payments');
+  }
+
+  /**
+   * Duyệt tay booking từ kênh về (mục 2): Chủ, hoặc người Chủ cấp quyền
+   * `approve_channel_bookings`. Chưa có API duyệt nào dùng quyền này; cùng lưu ý như
+   * `approvePayments`.
+   */
+  approveChannelBookings(user: StaffUser | null) {
+    return ownerOrGranted(user, 'approve_channel_bookings');
+  }
+
+  /** Cấp, thu quyền duyệt cho từng nhân viên: chỉ Chủ. Nơi gọi phải ghi nhật ký. */
+  grantApprovals(user: StaffUser | null) {
     return has(user, 'owner');
   }
 

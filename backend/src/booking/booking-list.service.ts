@@ -61,12 +61,16 @@ interface BookingInfo extends GuestFields {
   externalCode: string | null;
   /** Chỉ đơn khách đặt trên app mới có; khách đọc mã này khi nhận phòng. */
   checkinCode: string | null;
+  /** Giá đã báo cho khách trên app lúc giữ chỗ, chỉ để tham khảo. null: không có. */
+  quotedPriceVnd: number | null;
   status: BookingStatus;
   holdExpiresAt: Date | null;
   createdAt: Date;
 }
 /** Đơn không có dòng chờ nhận thì `ackStatus` và các cột ack khác đều null. */
-interface BookingRow extends BookingInfo {
+interface BookingRow extends Omit<BookingInfo, 'quotedPriceVnd'> {
+  /** bigint, pg trả chuỗi. */
+  quotedPriceVnd: string | null;
   ackStatus: AckView['status'] | null;
   ackWaitingSince: Date;
   ackAt: Date | null;
@@ -113,7 +117,7 @@ interface RoomRow extends RoomInfo, RoomStay {
 const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channelCode",
   c.name AS "channelName", b.external_code AS "externalCode",
   b.guest_nickname AS "guestNickname", b.guest_full_name AS "guestFullName",
-  b.checkin_code AS "checkinCode", b.status,
+  b.checkin_code AS "checkinCode", b.quoted_price_vnd AS "quotedPriceVnd", b.status,
   b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
   k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
   k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;
@@ -312,11 +316,13 @@ function toView(
     ackAt,
     ackStaffId,
     ackStaffName,
+    quotedPriceVnd,
     ...booking
   }: BookingRow,
 ): BookingView {
   return {
     ...booking,
+    quotedPriceVnd: quotedPriceVnd === null ? null : Number(quotedPriceVnd),
     ...guestFields(privacy, booking.channelCode, booking),
     ack: ackStatus && {
       status: ackStatus,

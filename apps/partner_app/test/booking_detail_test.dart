@@ -228,6 +228,24 @@ void main() {
     expect(find.text('MA-a · G2J'), findsOneWidget);
     expect(find.text('Mã của kênh: G2J-77'), findsOneWidget);
     expect(find.text('Mã check-in: 012345'), findsOneWidget);
+    // Đơn không qua app Khách: không có giá đã báo.
+    expect(find.textContaining('Giá đã báo'), findsNothing);
+  });
+
+  testWidgets('đơn app Khách: hiện giá đã báo khách', (tester) async {
+    await open(tester, [
+      Booking(
+        id: 'a',
+        code: 'MA-a',
+        channel: 'App',
+        createdAt: at(0),
+        stays: [stay('a1', at(30), at(90))],
+        checkinCode: '012345',
+        quotedPriceVnd: 130000,
+      ),
+    ]);
+
+    expect(find.text('Giá đã báo khách: 130.000 đ'), findsOneWidget);
   });
 
   testWidgets('khách trễ: hiện thời gian trễ, bấm Không đến sau khi xác nhận', (

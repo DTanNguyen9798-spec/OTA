@@ -27,18 +27,18 @@ import {
 import type { GuestHold } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import {
-  bookingRestricted,
   NO_SHOW_COUNT,
   type NoShowLimit,
   readNoShowLimit,
 } from './guest-no-show.js';
 import {
-  type GuestVerification,
+  GuestVerifier,
+  type PassedProof,
   readGuestVerification,
-  verificationRequired,
 } from './guest-verification.js';
 import { isGuestWindow } from './guest-window.js';
 import { assertTypeCapacity, EMPTY_TYPE_BLOCKS } from './overstay.js';
+import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
 const LIST_LIMIT = 100;
@@ -48,7 +48,7 @@ export interface GuestHoldView {
   expiresAt: Date;
   /** Để app đếm ngược đúng khi giờ máy khách lệch. */
   serverTime: Date;
-  /** null: chưa có bảng giá. */
+  /** Giá chụp lúc giữ chỗ, xác nhận giữ nguyên. null: hạng chưa có giá lúc giữ. */
   priceVnd: number | null;
 }
 
@@ -131,8 +131,8 @@ async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
 export class GuestBookingService {
   private readonly noShowLimit: NoShowLimit = readNoShowLimit(process.env);
   /** Mặc định `off`: máy bị chặn nhận 403 như trước. Xem `guest-verification.ts`. */
-  private readonly verification: GuestVerification = readGuestVerification(
-    process.env,
+  private readonly verifier = new GuestVerifier(
+    readGuestVerification(process.env),
   );
 
   constructor(
@@ -167,6 +167,14 @@ export class GuestBookingService {
     const { stayType, startsAt, endsAt } = request;
     const { timezone, now, eligible, rules } = hotels[0];
     await this.bookings.releaseExpiredHolds(request.hotelId);
+    // Kiểm cọc/OTP với bên ngoài ở đây, trước khi khoá: trong transaction chỉ tra kết quả.
+    const checked = await this.verifier.check(
+      this.db,
+      this.noShowLimit,
+      device,
+      request.hotelId,
+      proof,
+    );
 
     return guestErrors(() =>
       this.db.transaction(async (tx) => {
@@ -201,27 +209,14 @@ export class GuestBookingService {
           throw invalidWindow();
         }
         if (!eligible) throw hotelNotFound();
+        let passed: PassedProof | undefined;
         if (this.noShowLimit.count > 0) {
           const { rows: noShows } = await tx.query<{ n: number }>(
             NO_SHOW_COUNT,
             [device, this.noShowLimit.days],
           );
           if (noShows[0].n >= this.noShowLimit.count) {
-            const verification = this.verification;
-            if (verification.mode === 'off') throw bookingRestricted();
-            const verified =
-              proof !== undefined &&
-              (await verification.provider.verify({
-                mode: verification.mode,
-                device,
-                hotelId: request.hotelId,
-                amountVnd:
-                  verification.mode === 'deposit'
-                    ? verification.amountVnd
-                    : undefined,
-                proof,
-              }));
-            if (!verified) throw verificationRequired(verification);
+            passed = this.verifier.require(checked);
           }
         }
 
@@ -247,14 +242,24 @@ export class GuestBookingService {
           }
         }
 
+        // Chụp giá đang hiện cho khách (cùng cách tính với tìm phòng). Hạng chưa có giá thì null.
+        const { rows: rates } = await tx.query<{ rate: RoomRate | null }>(
+          `SELECT ${ROOM_RATE_JSON} AS rate
+           FROM room_types rt WHERE rt.id = $1 AND rt.hotel_id = $2`,
+          [request.roomTypeId, request.hotelId],
+        );
+        const rate = rates[0]?.rate ?? null;
+        const quoted = rate && quoteVnd(rate, stayType, startsAt, endsAt);
         const { rows } = await tx.query<{ id: string; expiresAt: Date }>(
           // needs_ack: quầy phải bấm nhận đơn này. Máy chủ tự đặt, không nhận từ app.
           `INSERT INTO bookings
-             (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack)
-           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true)
+             (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack,
+              quoted_price_vnd)
+           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true, $4)
            RETURNING id, hold_expires_at AS "expiresAt"`,
-          [request.hotelId, HOLD_MINUTES, device],
+          [request.hotelId, HOLD_MINUTES, device, quoted],
         );
+        if (passed) await this.verifier.consume(tx, passed, rows[0].id);
         const { rows: stay } = await tx.query<{ id: string }>(
           `INSERT INTO booking_rooms
              (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
@@ -379,7 +384,7 @@ export class GuestBookingService {
       `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
          h.id AS "hotelId", h.name AS "hotelName",
          rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
-         s.first_start AS "startsAt", s.ends_at AS "endsAt", s.price_vnd AS "priceVnd",
+         s.first_start AS "startsAt", s.ends_at AS "endsAt", b.quoted_price_vnd AS "priceVnd",
          b.guest_nickname AS nickname, b.status, s.status AS "stayStatus"
        FROM bookings b
        JOIN hotels h ON h.id = b.hotel_id
@@ -406,10 +411,18 @@ export class GuestBookingService {
     holdId: string,
     expiresAt: Date,
   ): Promise<GuestHoldView> {
-    const { rows } = await tx.query<{ now: Date }>(
-      'SELECT clock_timestamp() AS now',
+    const { rows } = await tx.query<{ now: Date; priceVnd: string | null }>(
+      `SELECT clock_timestamp() AS now, quoted_price_vnd AS "priceVnd"
+       FROM bookings WHERE id = $1`,
+      [holdId],
     );
-    return { holdId, expiresAt, serverTime: rows[0].now, priceVnd: null };
+    const { now, priceVnd } = rows[0];
+    return {
+      holdId,
+      expiresAt,
+      serverTime: now,
+      priceVnd: priceVnd === null ? null : Number(priceVnd),
+    };
   }
 
   private async lockOwn(

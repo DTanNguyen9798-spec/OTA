@@ -136,6 +136,7 @@ class Booking {
     this.externalCode,
     this.waitingSince,
     this.checkinCode,
+    this.quotedPriceVnd,
   });
 
   factory Booking.fromJson(Map<String, Object?> json) {
@@ -160,6 +161,7 @@ class Booking {
         _ => null,
       },
       checkinCode: json['checkinCode'] as String?,
+      quotedPriceVnd: (json['quotedPriceVnd'] as num?)?.toInt(),
       stays: [
         for (final s in stays)
           if (!movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
@@ -194,6 +196,10 @@ class Booking {
   /// 6 số khách đọc khi nhận phòng. Chỉ đơn khách đặt trên app, từ lúc xác nhận.
   /// Đơn huỷ vẫn giữ mã cũ nhưng mã đó có thể đã cấp cho đơn khác.
   final String? checkinCode;
+
+  /// Giá app Khách đã báo lúc giữ chỗ, chỉ để tham khảo (chưa gồm giờ thêm, phụ thu).
+  /// `null`: đơn không qua app Khách hoặc hạng chưa có giá.
+  final int? quotedPriceVnd;
 
   /// Có biệt danh thì lấy biệt danh, không thì họ tên (nếu được thấy).
   String get guestLabel =>

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/room_rates_api.dart';
+import 'package:partner_app/ui/format.dart';
 import 'package:partner_app/ui/room_rates_screen.dart';
 
 const _rate = RoomRate(

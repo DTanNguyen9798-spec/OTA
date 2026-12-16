@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/room_rates_api.dart';
+import 'format.dart';
 
 /// Bảng giá thường theo hạng phòng. Mọi nhân viên xem được; chỉ chủ và quản lý
 /// sửa được (máy chủ cũng chặn).
@@ -18,17 +19,6 @@ class RoomRatesScreen extends StatefulWidget {
 
   @override
   State<RoomRatesScreen> createState() => _RoomRatesScreenState();
-}
-
-/// 150000 -> "150.000 đ".
-String formatVnd(int vnd) {
-  final digits = vnd.toString();
-  final out = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) out.write('.');
-    out.write(digits[i]);
-  }
-  return '$out đ';
 }
 
 class _RoomRatesScreenState extends State<RoomRatesScreen> {

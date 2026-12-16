@@ -1372,6 +1372,27 @@ describe('chặn máy hay không đến', () => {
         expect(await moves()).toEqual([]);
       });
 
+      it.each(['cancel', 'release-hold'])(
+        'quầy %s chỗ giữ đã quá hạn mà chưa dọn: thành expired, không đánh dấu, cọc vẫn dùng lại được',
+        async (action) => {
+          const device = await blocked();
+          const proof = `fake-ok-qua-han-chua-don-${action}`;
+          const id = await held(device, proof);
+          await expire(id);
+          expect(await statusOf(id)).toBe('held');
+          const response = await desk(`/bookings/${id}/${action}`).expect(200);
+          expect(response.body).toEqual({ bookingId: id, status: 'expired' });
+          expect(await refund(proof)).toMatchObject({ reason: null });
+          // Gọi lại: không đổi gì.
+          await desk(`/bookings/${id}/${action}`).expect(200);
+          const next = await held(device, proof, { endsAt: time(2) });
+          expect(await owner(proof)).toEqual([
+            { id: next, status: 'held', amount: 50000 },
+          ]);
+          expect(await moves()).toEqual([{ from: id, to: next }]);
+        },
+      );
+
       it('chỗ giữ hết hạn hoặc khách tự nhả: không đánh dấu, cọc vẫn chờ dùng lại', async () => {
         const device = await blocked();
         const first = await held(device, 'fake-ok-nha');

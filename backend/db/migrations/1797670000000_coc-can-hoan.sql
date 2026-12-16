@@ -25,6 +25,10 @@ CREATE INDEX guest_verifications_refund_idx
 
 -- Down Migration
 
+-- CẢNH BÁO: rollback xoá hai cột trên, làm MẤT danh sách cọc cần hoàn (lý do, giờ đánh
+-- dấu). Chưa có nơi nào khác lưu danh sách này. Muốn rollback trên dữ liệu thật thì xuất
+-- trước: SELECT * FROM guest_verifications WHERE refund_reason IS NOT NULL.
+
 DROP INDEX guest_verifications_refund_idx;
 ALTER TABLE guest_verifications
   DROP CONSTRAINT guest_verifications_refund_deposit_only,

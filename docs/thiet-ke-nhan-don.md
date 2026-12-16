@@ -187,7 +187,7 @@ export type SendResult =
 - Chỉ nhắn cho đơn cần nhận và quá 60 giây chưa ai nhận. Mỗi đơn mỗi số tối đa một tin.
 - Giới hạn số người nhận mỗi khách sạn và số tin mỗi ngày **[Q8]**. Khoá dòng `hotel_alert_settings` khi đếm, nên nhiều worker không vượt hạn mức. `accepted`, `sending` và `unknown` đều tính vào hạn mức.
 - Chạm hạn mức thì ghi `skipped` (`error_code = 'daily_limit'`), và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo. **Đã làm:** sau khi commit, worker gửi `alert.daily_limit_reached` qua kênh `/front-desk` cho khách sạn đó (chỉ là gõ cửa, không qua outbox); app Lễ tân tải lại và đọc `limitReached` của `GET /hotel/alert-settings` (cũng đọc ở mỗi lần tải lại, nên tin lỡ lúc mất kết nối vẫn hiện). Dòng báo tự tắt khi sang ngày mới hoặc nâng hạn mức. Mỗi tin bị bỏ gửi một tin báo; chưa gộp.
-- Đo từ `booking_acks`: tỷ lệ đơn nhận trong 60 giây và số tin mỗi ngày. Tỷ lệ thấp thì sửa chuông hoặc FCM trước, không tăng hạn mức.
+- Đo từ `booking_acks`: tỷ lệ đơn nhận trong 60 giây và số tin mỗi ngày. Tỷ lệ thấp thì sửa chuông hoặc FCM trước, không tăng hạn mức. **Đã làm:** `GET /hotel/ack-stats` (chủ, quản lý; tự chọn vì tài liệu chưa ghi), hiện ở màn Cài đặt app Lễ tân. Chi tiết ở docs/nghiep-vu-khach-san.md mục 8.
 
 ### Test
 

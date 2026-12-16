@@ -125,6 +125,61 @@ class AlertSettings {
 /// Khoảng hạn mức tin mỗi ngày, giống `DAILY_LIMIT_BOUNDS` của backend.
 const alertDailyLimitBounds = (min: 0, max: 1000);
 
+/// Số đo nhận đơn trong một ngày (backend `hotel/ack-stats`), ngày theo múi giờ khách sạn.
+class AckStatsDay {
+  const AckStatsDay({
+    required this.day,
+    required this.orders,
+    required this.acknowledgedInTime,
+    required this.acknowledgedLate,
+    required this.notAcknowledged,
+    required this.messages,
+  });
+
+  factory AckStatsDay.fromJson(Map<String, Object?> json) => AckStatsDay(
+    day: json['day'] as String? ?? '',
+    orders: json['orders'] as int,
+    acknowledgedInTime: json['acknowledgedInTime'] as int,
+    acknowledgedLate: json['acknowledgedLate'] as int,
+    notAcknowledged: json['notAcknowledged'] as int,
+    messages: json['messages'] as int,
+  );
+
+  /// `YYYY-MM-DD`; rỗng ở dòng tổng.
+  final String day;
+
+  /// Đơn cần nhận đã có kết quả (đã nhận, hoặc đã quá 60 giây).
+  final int orders;
+  final int acknowledgedInTime;
+  final int acknowledgedLate;
+
+  /// Quá 60 giây chưa ai nhận, hoặc huỷ/hết hạn khi chưa ai nhận.
+  final int notAcknowledged;
+
+  /// Tin nhắn dự phòng đã tính vào hạn mức (tốn tiền).
+  final int messages;
+
+  /// Phần trăm nhận trong 60 giây, làm tròn; `null` khi chưa có đơn.
+  int? get inTimePercent =>
+      orders == 0 ? null : (acknowledgedInTime * 100 / orders).round();
+}
+
+class AckStats {
+  const AckStats({required this.daily, required this.totals});
+
+  factory AckStats.fromJson(Map<String, Object?> json) => AckStats(
+    daily: (json['daily'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .map(AckStatsDay.fromJson)
+        .toList(),
+    totals: AckStatsDay.fromJson(json['totals'] as Map<String, Object?>),
+  );
+
+  /// Từ cũ tới mới, ngày cuối là hôm nay.
+  final List<AckStatsDay> daily;
+  final AckStatsDay totals;
+}
+
 /// Ẩn danh thông tin khách (backend `hotel/guest-privacy`). Hai nút độc lập: của khách
 /// sạn ([anonymous], chủ/quản lý đổi ở đây) và của quản trị app Khách
 /// ([guestAppAnonymous], chỉ xem). Đơn đặt qua app Khách chỉ hiện đủ khi cả hai đều tắt.
@@ -187,6 +242,10 @@ abstract interface class HotelSettingsApi {
 
   /// [dailyLimit] `null`: về theo máy chủ.
   Future<AlertSettings> updateAlertDailyLimit(int? dailyLimit);
+
+  /// Tỷ lệ đơn nhận trong 60 giây và số tin nhắn mỗi ngày, [days] ngày gần nhất tính cả
+  /// hôm nay (1 đến 30). Chỉ chủ và quản lý.
+  Future<AckStats> ackStats({int days = 7});
 
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
   Future<void> addAlertContact({required String label, required String phone});
@@ -263,6 +322,12 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
         await client.patch('hotel/alert-settings', {'dailyLimit': dailyLimit})
             as Map<String, Object?>,
       );
+
+  @override
+  Future<AckStats> ackStats({int days = 7}) async => AckStats.fromJson(
+    await client.get('hotel/ack-stats', {'days': '$days'})
+        as Map<String, Object?>,
+  );
 
   @override
   Future<void> addAlertContact({

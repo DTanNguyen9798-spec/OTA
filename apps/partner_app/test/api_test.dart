@@ -56,6 +56,7 @@ Map<String, Object?> bookingJson(String id, [List<Object?>? stays]) => {
   'externalCode': null,
   'guestNickname': 'Mây',
   'checkinCode': '012345',
+  'quotedPriceVnd': 130000,
   'status': 'confirmed',
   'holdExpiresAt': null,
   'createdAt': '2026-12-12T04:00:00.000Z',
@@ -157,6 +158,7 @@ void main() {
 
       expect(bookings.single.nickname, 'Mây');
       expect(bookings.single.checkinCode, '012345');
+      expect(bookings.single.quotedPriceVnd, 130000);
       expect(bookings.single.stays.single.status, StayStatus.checkedIn);
       expect(sent.map((r) => r.url.queryParameters), [
         {

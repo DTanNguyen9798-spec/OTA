@@ -39,6 +39,7 @@ import {
 } from './guest-verification.js';
 import { isGuestWindow } from './guest-window.js';
 import { assertTypeCapacity, EMPTY_TYPE_BLOCKS } from './overstay.js';
+import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
 const LIST_LIMIT = 100;
@@ -48,7 +49,7 @@ export interface GuestHoldView {
   expiresAt: Date;
   /** Để app đếm ngược đúng khi giờ máy khách lệch. */
   serverTime: Date;
-  /** null: chưa có bảng giá. */
+  /** Giá chụp lúc giữ chỗ, xác nhận giữ nguyên. null: hạng chưa có giá lúc giữ. */
   priceVnd: number | null;
 }
 
@@ -247,13 +248,22 @@ export class GuestBookingService {
           }
         }
 
+        // Chụp giá đang hiện cho khách (cùng cách tính với tìm phòng). Hạng chưa có giá thì null.
+        const { rows: rates } = await tx.query<{ rate: RoomRate | null }>(
+          `SELECT ${ROOM_RATE_JSON} AS rate
+           FROM room_types rt WHERE rt.id = $1 AND rt.hotel_id = $2`,
+          [request.roomTypeId, request.hotelId],
+        );
+        const rate = rates[0]?.rate ?? null;
+        const quoted = rate && quoteVnd(rate, stayType, startsAt, endsAt);
         const { rows } = await tx.query<{ id: string; expiresAt: Date }>(
           // needs_ack: quầy phải bấm nhận đơn này. Máy chủ tự đặt, không nhận từ app.
           `INSERT INTO bookings
-             (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack)
-           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true)
+             (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack,
+              quoted_price_vnd)
+           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true, $4)
            RETURNING id, hold_expires_at AS "expiresAt"`,
-          [request.hotelId, HOLD_MINUTES, device],
+          [request.hotelId, HOLD_MINUTES, device, quoted],
         );
         const { rows: stay } = await tx.query<{ id: string }>(
           `INSERT INTO booking_rooms
@@ -379,7 +389,7 @@ export class GuestBookingService {
       `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
          h.id AS "hotelId", h.name AS "hotelName",
          rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
-         s.first_start AS "startsAt", s.ends_at AS "endsAt", s.price_vnd AS "priceVnd",
+         s.first_start AS "startsAt", s.ends_at AS "endsAt", b.quoted_price_vnd AS "priceVnd",
          b.guest_nickname AS nickname, b.status, s.status AS "stayStatus"
        FROM bookings b
        JOIN hotels h ON h.id = b.hotel_id
@@ -406,10 +416,18 @@ export class GuestBookingService {
     holdId: string,
     expiresAt: Date,
   ): Promise<GuestHoldView> {
-    const { rows } = await tx.query<{ now: Date }>(
-      'SELECT clock_timestamp() AS now',
+    const { rows } = await tx.query<{ now: Date; priceVnd: string | null }>(
+      `SELECT clock_timestamp() AS now, quoted_price_vnd AS "priceVnd"
+       FROM bookings WHERE id = $1`,
+      [holdId],
     );
-    return { holdId, expiresAt, serverTime: rows[0].now, priceVnd: null };
+    const { now, priceVnd } = rows[0];
+    return {
+      holdId,
+      expiresAt,
+      serverTime: now,
+      priceVnd: priceVnd === null ? null : Number(priceVnd),
+    };
   }
 
   private async lockOwn(

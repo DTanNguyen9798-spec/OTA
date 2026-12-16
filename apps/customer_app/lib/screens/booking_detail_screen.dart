@@ -31,6 +31,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   /// Đơn không còn trên máy chủ: không cho huỷ nữa.
   bool _gone = false;
 
+  /// Lệnh huỷ không có câu trả lời chắc chắn và tải lại cũng lỗi.
+  bool _cancelUnknown = false;
+
   Future<void> _cancel() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -56,7 +59,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    setState(() => _cancelling = true);
+    setState(() {
+      _cancelling = true;
+      _cancelUnknown = false;
+    });
     final repo = AppScope.of(context).repository;
     try {
       final updated = await repo.cancelBooking(_booking.id);
@@ -70,6 +76,26 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _cancelling = false);
+      if (outcomeUnknown(e)) {
+        // Mất mạng hoặc 5xx (ví dụ proxy 504 sau khi máy chủ đã huỷ): không
+        // biết đơn đã huỷ chưa, hỏi lại máy chủ thay vì hiện đơn còn hiệu lực.
+        final loaded = await _refresh(repo, missingMeansGone: true);
+        if (!mounted) return;
+        if (!loaded) {
+          // Tải lại cũng lỗi: ghi chú trên màn hình, không hiện thêm snackbar.
+          setState(() => _cancelUnknown = true);
+          return;
+        }
+        if (_gone) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _booking.isCancelled ? 'Đã huỷ đơn.' : errorMessage(e),
+            ),
+          ),
+        );
+        return;
+      }
       // Máy chủ từ chối vì đơn đã đổi (quầy đã nhận khách...): hiện lại cho đúng.
       if (e is BookingNotCancellableException) {
         await _refresh(repo);
@@ -84,21 +110,24 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
-  Future<void> _refresh(
+  /// Tải lại đơn từ máy chủ. Trả về `false` nếu không tải được.
+  Future<bool> _refresh(
     BookingRepository repo, {
     bool missingMeansGone = false,
   }) async {
     try {
       final list = await repo.bookings();
       final latest = list.where((b) => b.id == _booking.id).firstOrNull;
-      if (!mounted) return;
+      if (!mounted) return true;
       if (latest != null) {
         setState(() => _booking = latest);
       } else if (missingMeansGone) {
         setState(() => _gone = true);
       }
+      return true;
     } on BookingException {
       // Không tải được thì giữ thông tin đang có.
+      return false;
     }
   }
 
@@ -200,13 +229,22 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            cancelled
-                ? 'Đơn đã huỷ, mã không còn dùng được.'
-                : 'Đưa mã check-in và mã đơn cho lễ tân khi đến.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: c.onSurfaceVariant),
-          ),
+          if (_cancelUnknown && !cancelled && !_gone)
+            Text(
+              'Chưa rõ đơn đã huỷ chưa do mạng hoặc máy chủ lỗi. '
+              'Hãy xem lại trong Đơn của tôi hoặc bấm Huỷ đơn lần nữa.',
+              key: const Key('cancel-unknown-notice'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.error),
+            )
+          else
+            Text(
+              cancelled
+                  ? 'Đơn đã huỷ, mã không còn dùng được.'
+                  : 'Đưa mã check-in và mã đơn cho lễ tân khi đến.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.onSurfaceVariant),
+            ),
           if (widget.justBooked && !cancelled) ...[
             const SizedBox(height: 8),
             Text(

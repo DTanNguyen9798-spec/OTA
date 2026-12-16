@@ -1,4 +1,6 @@
 // Trạng thái đổi ở máy chủ hoặc theo thời gian trong lúc app đang mở.
+import 'dart:async';
+
 import 'package:customer_app/data/fake_booking_repository.dart';
 import 'package:customer_app/domain/exceptions.dart';
 import 'package:customer_app/domain/models.dart';
@@ -16,8 +18,15 @@ class DeskRepository extends FakeBookingRepository {
   bool checkedIn = false;
   bool cancelNotFound = false;
 
+  /// Proxy trả lỗi này cho lệnh huỷ; [cancelApplied] thì máy chủ đã huỷ trước đó.
+  BookingException? cancelError;
+  bool cancelApplied = false;
+
   /// Tải danh sách đơn gặp lỗi mạng.
   bool listOffline = false;
+
+  /// Có thì tải danh sách chờ tới khi hoàn tất.
+  Completer<void>? listGate;
 
   /// Đơn đã biến mất khỏi máy chủ.
   final Set<String> removed = {};
@@ -26,6 +35,7 @@ class DeskRepository extends FakeBookingRepository {
 
   @override
   Future<List<Booking>> bookings() async {
+    if (listGate case final gate?) await gate.future;
     if (listOffline) throw const NetworkException();
     final list = [
       for (final b in await super.bookings())
@@ -37,6 +47,10 @@ class DeskRepository extends FakeBookingRepository {
 
   @override
   Future<Booking> cancelBooking(String bookingId) async {
+    if (cancelError case final error?) {
+      if (cancelApplied) await super.cancelBooking(bookingId);
+      throw error;
+    }
     if (cancelNotFound) throw const BookingNotFoundException();
     if (checkedIn) throw const BookingNotCancellableException();
     return super.cancelBooking(bookingId);
@@ -179,6 +193,96 @@ void main() {
     expect(find.byKey(const Key('booking-gone-notice')), findsNothing);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.text('Không tìm thấy đơn.'), findsOneWidget);
+  });
+
+  Future<void> openNewBooking(WidgetTester tester) async {
+    final held = await repo.createHold(
+      hotel: hotel('h1'),
+      roomType: standard,
+      window: defaultWindowFor(StayType.hour, clock.now),
+    );
+    final booking = await repo.confirmHold(
+      holdId: held.id,
+      nickname: 'Mây Trắng',
+    );
+    await pumpApp(tester, clock, repo);
+    await tapText(tester, 'Đơn của tôi');
+    await tapText(tester, 'Mã đơn ${booking.code}');
+  }
+
+  Future<void> cancelOnDetail(WidgetTester tester) async {
+    await tapText(tester, 'Huỷ đơn');
+    await tester.tap(find.text('Huỷ đơn').last);
+    await settle(tester);
+  }
+
+  final cancelButton = find.widgetWithText(OutlinedButton, 'Huỷ đơn');
+  final unknownNotice = find.byKey(const Key('cancel-unknown-notice'));
+
+  testWidgets('proxy 504 sau khi máy chủ đã huỷ: tải lại thấy đơn đã huỷ', (
+    tester,
+  ) async {
+    await openNewBooking(tester);
+    repo.cancelError = const ServerException(504);
+    repo.cancelApplied = true;
+    await cancelOnDetail(tester);
+    expect(find.text('Đơn đã huỷ, mã không còn dùng được.'), findsOneWidget);
+    expect(cancelButton, findsNothing);
+    expect(unknownNotice, findsNothing);
+    expect(find.text('Đã huỷ đơn.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'proxy 503 khi máy chủ chưa huỷ: đơn còn, báo lỗi, huỷ lại được',
+    (tester) async {
+      await openNewBooking(tester);
+      repo.cancelError = const ServerException(503);
+      await cancelOnDetail(tester);
+      expect(cancelButton, findsOneWidget);
+      expect(unknownNotice, findsNothing);
+      expect(find.text('Máy chủ đang lỗi, hãy thử lại sau.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('proxy 504 và tải lại cũng lỗi: nói rõ chưa rõ đã huỷ chưa', (
+    tester,
+  ) async {
+    await openNewBooking(tester);
+    repo.cancelError = const ServerException(504);
+    repo.cancelApplied = true;
+    repo.listOffline = true;
+    await cancelOnDetail(tester);
+    expect(unknownNotice, findsOneWidget);
+    expect(
+      find.text('Đưa mã check-in và mã đơn cho lễ tân khi đến.'),
+      findsNothing,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+
+    // Mạng trở lại, bấm huỷ lần nữa: backend trả 200 kèm đơn đã huỷ.
+    repo.cancelError = null;
+    repo.listOffline = false;
+    await cancelOnDetail(tester);
+    expect(unknownNotice, findsNothing);
+    expect(find.text('Đơn đã huỷ, mã không còn dùng được.'), findsOneWidget);
+    expect(find.text('Đã huỷ đơn.'), findsOneWidget);
+  });
+
+  testWidgets('đang tải lại sau 504 thì nút Huỷ vẫn khoá', (tester) async {
+    await openNewBooking(tester);
+    repo.cancelError = const ServerException(504);
+    repo.cancelApplied = true;
+    final gate = repo.listGate = Completer<void>();
+    await cancelOnDetail(tester);
+    final busy = find.widgetWithText(OutlinedButton, 'Đang huỷ...');
+    expect(busy, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(busy).onPressed, isNull);
+
+    gate.complete();
+    repo.listGate = null;
+    await settle(tester);
+    expect(find.text('Đơn đã huỷ, mã không còn dùng được.'), findsOneWidget);
+    expect(cancelButton, findsNothing);
   });
 
   testWidgets('đóng ô chọn giờ không chọn: danh sách theo khung giờ mới', (

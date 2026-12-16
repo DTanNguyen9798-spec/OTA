@@ -252,6 +252,8 @@ class FakeBookingRepository implements BookingRepository {
     final i = _bookings.indexWhere((b) => b.id == bookingId);
     if (i < 0) throw const BookingNotFoundException();
     final b = _bookings[i];
+    // Như backend: huỷ đơn đã huỷ trả về đơn (200), không báo lỗi.
+    if (b.isCancelled) return b;
     if (!b.canCancel(clock())) throw const BookingNotCancellableException();
     final cancelled = b.copyWith(status: BookingStatus.cancelled);
     _bookings[i] = cancelled;

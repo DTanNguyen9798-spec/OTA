@@ -73,7 +73,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 ### Duyệt chuyển khoản [Có]
 - Áp dụng cho booking có tiền chuyển khoản, theo dõi từ 16/11/2026.
-- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026; chưa có API duyệt tiền).
+- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026). API: `GET /payment-reviews` (hàng chờ), `POST /payment-reviews` (duyệt hàng loạt); bảng `payment_reviews` và nhật ký chỉ thêm `payment_review_log` (`backend/src/payment/payment-review.service.ts`). Sửa bớt bằng chuyển khoản mới đổi số phải nhận; hoàn bằng tiền mặt không đưa khoản đã duyệt về chờ duyệt lại.
 - Người duyệt nhập **thực nhận**. Kết quả: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`, `Không nhận tiền – Đã hủy booking`.
 - Lễ tân sửa số tiền sau khi đã duyệt thì booking về `Chờ duyệt lại`.
 - Nhật ký chỉ thêm, có mã yêu cầu để bấm hai lần không ghi trùng. Duyệt hàng loạt được.

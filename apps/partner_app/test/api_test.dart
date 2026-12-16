@@ -90,6 +90,13 @@ void main() {
     await api.confirm('b1', externalCode: 'AB1');
     await api.cancel('b1');
     await api.addExternalCode('b1', 'AB2');
+    await api.amend('s1', reason: 'Khách báo nhầm giờ', endsAt: end);
+    await api.amend(
+      's1',
+      reason: 'Sửa cả hai',
+      startsAt: DateTime.utc(2026, 12, 12, 5),
+      endsAt: end,
+    );
 
     expect(sent.map((r) => '${r.method} ${r.url.path}'), [
       'POST /bookings/walk-in',
@@ -102,6 +109,8 @@ void main() {
       'POST /bookings/b1/confirm',
       'POST /bookings/b1/cancel',
       'PUT /bookings/b1/external-code',
+      'POST /booking-rooms/s1/amend',
+      'POST /booking-rooms/s1/amend',
     ]);
     expect(sent.first.headers['authorization'], 'Bearer T');
     // Backend dùng strictObject: không có biệt danh thì không gửi khoá đó.
@@ -112,6 +121,16 @@ void main() {
     });
     expect(jsonDecode(sent[7].body), {'externalCode': 'AB1'});
     expect(jsonDecode(sent[9].body), {'externalCode': 'AB2'});
+    // Giờ không đổi thì không gửi khoá đó.
+    expect(jsonDecode(sent[10].body), {
+      'reason': 'Khách báo nhầm giờ',
+      'endsAt': '2026-12-12T07:00:00.000Z',
+    });
+    expect(jsonDecode(sent[11].body), {
+      'reason': 'Sửa cả hai',
+      'startsAt': '2026-12-12T05:00:00.000Z',
+      'endsAt': '2026-12-12T07:00:00.000Z',
+    });
   });
 
   test('đọc phòng, kể cả phòng ngừng dùng', () async {

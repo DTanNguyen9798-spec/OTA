@@ -143,6 +143,30 @@ class GuestPrivacy {
   final bool guestAppAnonymous;
 }
 
+/// Khu vực dùng chung cả hệ thống (backend `areas`). Chỉ quản trị hệ thống tạo, sửa.
+class Area {
+  const Area({required this.id, required this.name});
+
+  factory Area.fromJson(Map<String, Object?> json) =>
+      Area(id: json['id'] as String, name: json['name'] as String);
+
+  final String id;
+  final String name;
+}
+
+/// Khu vực của khách sạn (backend `hotel/area`). Chưa gán thì cả hai `null`.
+class HotelArea {
+  const HotelArea({required this.areaId, required this.areaName});
+
+  factory HotelArea.fromJson(Map<String, Object?> json) => HotelArea(
+    areaId: json['areaId'] as String?,
+    areaName: json['areaName'] as String?,
+  );
+
+  final String? areaId;
+  final String? areaName;
+}
+
 /// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
@@ -167,6 +191,12 @@ abstract interface class HotelSettingsApi {
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
   Future<void> addAlertContact({required String label, required String phone});
   Future<void> removeAlertContact(String id);
+
+  /// Danh sách khu vực để chọn, đã xếp theo thứ tự của máy chủ. Chỉ chủ.
+  Future<List<Area>> areas();
+  Future<HotelArea> hotelArea();
+  Future<HotelArea> assignHotelArea(String areaId);
+  Future<HotelArea> unassignHotelArea();
 }
 
 class HttpHotelSettingsApi implements HotelSettingsApi {
@@ -243,4 +273,26 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   @override
   Future<void> removeAlertContact(String id) =>
       client.delete('alert-contacts/$id');
+
+  @override
+  Future<List<Area>> areas() async =>
+      (await client.get('areas') as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .map(Area.fromJson)
+          .toList();
+
+  @override
+  Future<HotelArea> hotelArea() async => HotelArea.fromJson(
+    await client.get('hotel/area') as Map<String, Object?>,
+  );
+
+  @override
+  Future<HotelArea> assignHotelArea(String areaId) async => HotelArea.fromJson(
+    await client.put('hotel/area', {'areaId': areaId}) as Map<String, Object?>,
+  );
+
+  @override
+  Future<HotelArea> unassignHotelArea() async => HotelArea.fromJson(
+    await client.delete('hotel/area') as Map<String, Object?>,
+  );
 }

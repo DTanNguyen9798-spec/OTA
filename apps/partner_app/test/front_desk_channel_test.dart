@@ -76,11 +76,15 @@ void main() {
       ..order('booking.cancelled', '3')
       ..order('booking.expired', '4')
       ..order('booking.acknowledged', '5')
+      // Quầy khác cho nhận, trả, chuyển phòng: tải lại để thấy phòng đổi.
+      ..order('booking.checked_in', '7')
+      ..order('booking.checked_out', '8')
+      ..order('booking.room_moved', '9')
       // Đơn cũ outbox gửi bù: máy chủ còn chờ nhận thì tải lại sẽ reo.
       ..order('booking.confirmed', '6', age: 3600);
     await flush(tester);
 
-    expect(changes, 6);
+    expect(changes, 9);
   });
 
   testWidgets('tin lạ hoặc hỏng thì bỏ qua', (tester) async {

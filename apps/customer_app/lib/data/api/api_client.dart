@@ -98,16 +98,22 @@ class ApiClient {
       throw const NetworkException();
     }
 
-    final Object? body;
+    final status = response.statusCode;
+    // Xét mã trạng thái trước: proxy/CDN có thể trả 429 hoặc 4xx bằng HTML.
+    Object? body;
+    var jsonOk = true;
     try {
       body = response.bodyBytes.isEmpty
           ? null
           : jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
-      throw ServerException(response.statusCode);
+      body = null;
+      jsonOk = false;
     }
-    final status = response.statusCode;
-    if (status >= 200 && status < 300) return body;
+    if (status >= 200 && status < 300) {
+      if (!jsonOk) throw ServerException(status);
+      return body;
+    }
     // Giới hạn tần suất do thư viện chặn, câu báo là tiếng Anh.
     if (status == 429) {
       throw const ServerException(
@@ -115,6 +121,11 @@ class ApiClient {
         'Bạn thao tác quá nhanh, đợi một phút rồi thử lại.',
       );
     }
+    // 4xx không phải JSON (proxy/CDN): báo lỗi yêu cầu, không báo máy chủ lỗi.
+    if (!jsonOk && status >= 400 && status < 500) {
+      throw ServerException(status, 'Yêu cầu không hợp lệ, vui lòng thử lại.');
+    }
+    if (!jsonOk) throw ServerException(status);
     // Lỗi 4xx khác của backend là câu tiếng Việt viết cho người dùng; 5xx thì không.
     final message = body is Map ? body['message'] : null;
     final errorCode = body is Map ? body['errorCode'] : null;

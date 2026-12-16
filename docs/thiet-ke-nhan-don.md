@@ -16,7 +16,7 @@ Nghĩa: *một nhân viên đã thấy đơn này*. Nó không nói gì về ph�
 
 Đây là trục riêng, **không thêm trạng thái vào `bookings.status`**: cột đó quyết định tồn phòng, và đơn chưa ai nhận vẫn phải giữ phòng. `POST /bookings/:id/confirm` cũng không phải nhận đơn.
 
-**Đơn nào cần nhận:** chỉ đơn không do nhân viên của khách sạn tạo. Đơn nhân viên tự nhập (kể cả khách tại quầy) thì người nhập đã biết, báo lại chỉ tốn tiền. Hiện mọi đơn đều do nhân viên tạo, nên phần này chỉ có tác dụng khi app Khách tạo được đơn qua backend. Không suy ra từ kênh được, vì nhân viên cũng chọn được kênh `direct`; cần cờ riêng (mục 2).
+**Đơn nào cần nhận:** chỉ đơn không do nhân viên của khách sạn tạo. Đơn nhân viên tự nhập (kể cả khách tại quầy) thì người nhập đã biết, báo lại chỉ tốn tiền. Đơn từ app Khách (`POST /public/holds`) đặt `needs_ack=true`; đơn nhân viên nhập hoặc khách tại quầy đặt `false`. Không suy ra từ kênh được, vì nhân viên cũng chọn được kênh `direct`; cần cờ riêng (mục 2).
 
 **Bắt đầu tính 60 giây:** lúc đơn chuyển sang `confirmed`.
 

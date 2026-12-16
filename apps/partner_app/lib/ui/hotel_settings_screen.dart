@@ -7,19 +7,24 @@ import '../data/front_desk_store.dart';
 import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
-/// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng và nút ẩn danh
-/// thông tin khách.
+/// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, nút ẩn danh
+/// thông tin khách và khu vực của khách sạn.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
+/// Khu vực chỉ chủ xem và gán, gỡ được.
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
 class HotelSettingsScreen extends StatefulWidget {
   const HotelSettingsScreen({
     super.key,
     required this.api,
     required this.canManage,
+    this.canAssignArea = false,
   });
 
   final HotelSettingsApi api;
   final bool canManage;
+
+  /// `StaffPolicy.assignHotelArea`. Không có quyền thì không hiện, không gọi API.
+  final bool canAssignArea;
 
   @override
   State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
@@ -36,6 +41,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _privacyError;
   AlertSettings? _alerts;
   String? _alertsError;
+  List<Area>? _areas;
+  HotelArea? _area;
+  String? _areaChoice;
+  String? _areaError;
   bool _busy = false;
 
   /// Lần tải đang chạy của từng phần. Đang tải thì khoá nút sửa và nút Thử lại
@@ -75,6 +84,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (mounted) await _loadPrivacy();
     if (widget.canManage && mounted) await _loadContacts();
     if (widget.canManage && mounted) await _loadAlerts();
+    if (widget.canAssignArea && mounted) await _loadArea();
   }
 
   /// Chạy một lần tải của [part]; lỗi đã biết thì trả lời báo, không ném.
@@ -220,6 +230,55 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã lưu hạn mức tin')));
+    }
+  }
+
+  Future<bool> _loadArea() => _fetch(_Part.area, () async {
+    final areas = await widget.api.areas();
+    if (!mounted) return;
+    final current = await widget.api.hotelArea();
+    if (!mounted) return;
+    setState(() => _areas = areas);
+    _showArea(current);
+  }, (error) => _areaError = error);
+
+  void _showArea(HotelArea area) {
+    if (!mounted) return;
+    setState(() {
+      _area = area;
+      _areaChoice = area.areaId;
+    });
+  }
+
+  Future<void> _saveArea() async {
+    final choice = _areaChoice;
+    if (choice == null) return;
+    final ok = await _run(
+      () async => _showArea(await widget.api.assignHotelArea(choice)),
+      reload: _loadArea,
+    );
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã lưu khu vực')));
+    }
+  }
+
+  /// Gỡ là khách sạn biến khỏi app Khách nên hỏi lại trước.
+  Future<void> _removeArea() async {
+    final ok = await confirmAction(
+      context,
+      title: 'Gỡ khu vực?',
+      body: 'Khách sạn sẽ không còn hiện trên app Khách tới khi gán lại.',
+      action: 'Gỡ',
+    );
+    if (!ok || !mounted) return;
+    final removed = await _run(
+      () async => _showArea(await widget.api.unassignHotelArea()),
+      reload: _loadArea,
+    );
+    if (removed && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã gỡ khu vực')));
     }
   }
 
@@ -725,6 +784,83 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _areaSection() {
+    final areas = _areas;
+    final current = _area;
+    final error = _areaError;
+    final title = Text(
+      'Khu vực',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (areas == null || current == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.area, _loadArea),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final locked = _busy || error != null || _loading(_Part.area);
+    final currentId = current.areaId;
+    // Khu vực đang gán có thể chưa có trong danh sách (vừa tạo): vẫn phải hiện.
+    final names = {
+      for (final a in areas) a.id: a.name,
+      ?currentId: current.areaName ?? '$currentId',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        title,
+        Text(
+          currentId == null
+              ? 'Chưa gán khu vực: khách sạn không hiện trên app Khách.'
+              : 'Đang gán: ${names[currentId]}.',
+          key: const ValueKey('currentArea'),
+        ),
+        if (names.isEmpty)
+          const Text('Chưa có khu vực nào. Quản trị hệ thống tạo khu vực.')
+        else
+          DropdownButton<String>(
+            key: const ValueKey('areaChoice'),
+            isExpanded: true,
+            hint: const Text('Chọn khu vực'),
+            value: _areaChoice,
+            items: [
+              for (final MapEntry(:key, :value) in names.entries)
+                DropdownMenuItem(value: key, child: Text(value)),
+            ],
+            onChanged: locked ? null : (id) => setState(() => _areaChoice = id),
+          ),
+        if (error != null)
+          _staleNotice('areaStale', error, _Part.area, _loadArea),
+        FilledButton(
+          key: const ValueKey('saveArea'),
+          onPressed: locked || _areaChoice == null || _areaChoice == currentId
+              ? null
+              : _saveArea,
+          child: const Text('Lưu khu vực'),
+        ),
+        if (currentId != null)
+          OutlinedButton(
+            key: const ValueKey('removeArea'),
+            onPressed: locked ? null : _removeArea,
+            child: const Text('Gỡ khu vực'),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rules = _rules;
@@ -760,6 +896,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           ],
           const Divider(height: 32),
           _privacySection(),
+          if (widget.canAssignArea) ...[
+            const Divider(height: 32),
+            _areaSection(),
+          ],
         ],
       );
     }
@@ -775,7 +915,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 }
 
-enum _Part { rules, cleaning, privacy, contacts, alerts }
+enum _Part { rules, cleaning, privacy, contacts, alerts, area }
 
 class _AddContactDialog extends StatefulWidget {
   const _AddContactDialog();

@@ -131,6 +131,16 @@ export class BookingController {
   ) {
     return this.bookings.cancel(actorOf(user), id);
   }
+
+  /** Bỏ giữ chỗ: chỉ huỷ đơn còn đang giữ, đơn đã xác nhận thì không đổi gì. */
+  @Post(':id/release-hold')
+  @HttpCode(200)
+  releaseHold(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.bookings.releaseHold(actorOf(user), id);
+  }
 }
 
 /** `id` là lượt ở (booking_rooms), không phải booking: một booking có thể có nhiều phòng. */

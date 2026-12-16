@@ -274,6 +274,35 @@ export class BookingService {
   }
 
   /**
+   * Bỏ giữ chỗ: chỉ huỷ khi đơn còn đang giữ (kiểm trong transaction, sau khi khoá đơn).
+   * Đơn đã xác nhận, đã huỷ hay đã hết hạn thì không đổi gì, trả về trạng thái đang có,
+   * để quầy bấm "Bỏ đơn" sau một lần xác nhận chưa rõ kết quả không huỷ nhầm đơn đã thành.
+   */
+  async releaseHold(
+    actor: BookingActor,
+    bookingId: string,
+  ): Promise<BookingState> {
+    return translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
+        if (booking.status !== 'held') {
+          return { bookingId, status: booking.status };
+        }
+        await this.lockRoomTypes(tx, [bookingId]);
+        await this.setStatus(tx, bookingId, 'cancelled');
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.cancelled',
+          target: { type: 'booking', id: bookingId },
+          details: { fromStatus: 'held' },
+        });
+        return { bookingId, status: 'cancelled' };
+      }),
+    );
+  }
+
+  /**
    * Chuyển khách đang ở sang phòng khác: đóng lượt cũ, mở lượt mới từ bây giờ tới
    * giờ ra đã hẹn. Phòng mới không trống thì khách vẫn ở nguyên phòng cũ.
    */

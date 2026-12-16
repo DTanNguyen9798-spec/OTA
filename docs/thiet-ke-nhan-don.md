@@ -59,7 +59,7 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 - Nhãn không được chứa số điện thoại (cùng luật với biệt danh). Số đã xoá không bật lại được, muốn dùng lại thì thêm mới.
 
 **`hotel_alert_settings`**: mỗi khách sạn một dòng gồm `enabled_at` (NULL = tắt, mặc định tắt) và `daily_limit`. Đã làm ở PR 4:
-- Không có dòng cũng là tắt. Bật/tắt và sửa hạn mức qua `GET/PATCH /hotel/alert-settings` (chủ, quản lý sửa; lễ tân chỉ xem), ghi nhật ký; chi tiết ở docs/nghiep-vu-khach-san.md mục 8. API chỉ khoá dòng `hotel_alert_settings` (đứng cuối thứ tự khoá của worker), nên không deadlock với worker.
+- Không có dòng cũng là tắt. Bật/tắt và sửa hạn mức qua `GET/PATCH /hotel/alert-settings` (chủ, quản lý sửa; lễ tân chỉ xem), ghi nhật ký; chi tiết ở docs/nghiep-vu-khach-san.md mục 8. API chỉ khoá dòng `hotel_alert_settings` (đứng cuối thứ tự khoá của worker), nên không deadlock với worker. Worker kiểm lại `enabled_at IS NOT NULL` trên dòng đã khoá khi đếm hạn mức, nên bấm Tắt đúng lúc worker đang gửi thì tin chưa gọi nhà cung cấp thành `skipped` (`disabled`).
 - `daily_limit` NULL thì theo `ALERT_DAILY_LIMIT` (mặc định 20). Ngày tính theo múi giờ khách sạn.
 - `booking_acks.escalated_at` nghĩa là worker **đã xét** đơn này, kể cả khi không lập tin nào (tính năng tắt, quá giờ ra, chưa có số). Bật tính năng hay thêm số sau đó không làm nhắn muộn cho đơn đã xét.
 

@@ -378,6 +378,42 @@ describe('test 4: nhan sau khi lap tin, truoc khi gui', () => {
     ]);
     expect(provider.sent).toEqual([]);
   });
+
+  it('tat dung luc worker dang doi khoa han muc: khong gui them tin nao', async () => {
+    const worker = await buildWorker(provider);
+    await enable(a);
+    const bookingId = await guestOrder(a);
+    await makeDue();
+    expect(await worker.planDue()).toBe(2);
+    // Quầy bấm Tắt: giữ khoá dòng cài đặt, chưa commit. Worker đọc trạng thái đơn vẫn thấy
+    // đang bật, rồi phải chờ khoá ở bước đếm hạn mức.
+    const desk = await pool.connect();
+    try {
+      await desk.query('BEGIN');
+      await desk.query(
+        'UPDATE hotel_alert_settings SET enabled_at = NULL WHERE hotel_id = $1',
+        [a.id],
+      );
+      const sending = worker.sendDue();
+      for (let i = 0; i < 200; i++) {
+        const { rows } = await pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (rows[0].n > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      await desk.query('COMMIT');
+      expect(await sending).toBe(0);
+    } finally {
+      desk.release();
+    }
+    expect(provider.sent).toEqual([]);
+    expect(await messages(bookingId)).toEqual([
+      expect.objectContaining({ status: 'skipped', errorCode: 'disabled' }),
+      expect.objectContaining({ status: 'skipped', errorCode: 'disabled' }),
+    ]);
+  });
 });
 
 describe('test 5: hai worker song song', () => {

@@ -370,8 +370,8 @@ export class EscalationWorker implements OnModuleDestroy {
     let reason = skipReason(state);
     if (!reason && !phoneEncrypted) reason = 'contact_removed';
     if (!reason && !state.hotelCode) reason = 'hotel_code_missing';
-    if (!reason && !(await this.withinDailyLimit(tx, hotelId))) {
-      reason = 'daily_limit';
+    if (!reason) reason = await this.checkDailyLimit(tx, hotelId);
+    if (reason === 'daily_limit') {
       this.logger.warn(`Khach san ${hotelId} het han muc tin trong ngay`);
       onDailyLimit(hotelId);
     }
@@ -411,27 +411,31 @@ export class EscalationWorker implements OnModuleDestroy {
    * Khoá dòng cấu hình khách sạn khi đếm, nên nhiều worker không vượt hạn mức. Tin đang gửi
    * và chưa rõ kết quả cũng tính, vì có thể đã tốn tiền. Ngày theo múi giờ khách sạn.
    */
-  private async withinDailyLimit(
+  private async checkDailyLimit(
     tx: pg.PoolClient,
     hotelId: string,
-  ): Promise<boolean> {
+  ): Promise<'disabled' | 'daily_limit' | null> {
     const { rows: settings } = await tx.query<{
+      enabled: boolean;
       limit: number;
       timezone: string;
     }>(
-      `SELECT coalesce(s.daily_limit, $2) AS "limit", h.timezone
+      `SELECT s.enabled_at IS NOT NULL AS enabled,
+         coalesce(s.daily_limit, $2) AS "limit", h.timezone
        FROM hotel_alert_settings s JOIN hotels h ON h.id = s.hotel_id
        WHERE s.hotel_id = $1 FOR UPDATE OF s`,
       [hotelId, this.config.dailyLimit],
     );
-    if (!settings[0]) return false;
+    // Kiểm lại trên dòng đã khoá: quầy vừa bấm Tắt (PATCH đã commit sau lúc đọc trạng thái
+    // đơn) thì không gửi thêm tin nào.
+    if (!settings[0]?.enabled) return 'disabled';
     // Phải là câu lệnh riêng, SAU khi đã khoá: câu lệnh mới mới thấy tin worker khác vừa
     // chuyển sang `sending`. Đếm chung một câu với khoá thì vẫn dùng ảnh chụp cũ.
     const { rows } = await tx.query<{ used: number }>(USED_TODAY_SQL, [
       hotelId,
       settings[0].timezone,
     ]);
-    return rows[0].used < settings[0].limit;
+    return rows[0].used < settings[0].limit ? null : 'daily_limit';
   }
 
   private reportDailyLimit(hotelId: string): void {

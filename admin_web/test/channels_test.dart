@@ -198,4 +198,63 @@ void main() {
     expect(find.text('Máy chủ đang lỗi'), findsOneWidget);
     expect(switchOf(tester, 'g2j').value, isTrue);
   });
+
+  testWidgets(
+    'tải danh sách ném lỗi khác ApiException: báo lỗi, tải lại được',
+    (tester) async {
+      final api = FakeAdminApi()
+        ..channelList.add(g2j)
+        ..failNext = TypeError();
+      await pump(tester, api);
+      expect(tester.takeException(), isA<TypeError>());
+      expect(find.textContaining('Có lỗi không mong đợi.'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Chưa có kênh nào.'), findsNothing);
+
+      await tester.tap(find.byTooltip('Tải lại'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('channelsError')), findsNothing);
+      expect(find.text('G2J'), findsOneWidget);
+    },
+  );
+
+  for (final written in [false, true]) {
+    for (final active in [false, true]) {
+      testWidgets('${active ? 'bật' : 'tắt'} ném lỗi khác ApiException '
+          '(máy chủ ${written ? 'đã' : 'chưa'} ghi): báo lỗi, không kẹt bận', (
+        tester,
+      ) async {
+        final api = FakeAdminApi()
+          ..channelList.add(
+            Channel(
+              code: 'g2j',
+              name: 'G2J',
+              hasExternalCode: true,
+              isActive: !active,
+              system: false,
+            ),
+          );
+        await pump(tester, api);
+        api
+          ..failNext = TypeError()
+          ..failAfterWrite = written;
+        await tester.tap(find.byKey(const ValueKey('active-g2j')));
+        await tester.pumpAndSettle();
+        if (!active) {
+          await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isA<TypeError>());
+        expect(find.textContaining('xem đã lưu chưa'), findsOneWidget);
+        // Không tự coi là thành công: công tắc giữ giá trị cũ, bấm lại được.
+        expect(switchOf(tester, 'g2j').value, !active);
+        expect(switchOf(tester, 'g2j').onChanged, isNotNull);
+
+        await tester.tap(find.byTooltip('Tải lại'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('channelsError')), findsNothing);
+        expect(switchOf(tester, 'g2j').value, written ? active : !active);
+      });
+    }
+  }
 }

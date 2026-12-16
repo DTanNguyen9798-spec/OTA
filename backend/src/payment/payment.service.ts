@@ -10,6 +10,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
+import { PaymentReviewService } from './payment-review.service.js';
 import type {
   BookingPayments,
   BookingPrice,
@@ -49,8 +50,8 @@ const PAYABLE = new Set(['confirmed', 'cancelled']);
 
 /**
  * Quầy ghi giá thật và khoản khách sạn thu (tiền mặt, chuyển khoản, thu thêm). Bảng
- * `payments` chỉ thêm; hoàn hoặc sửa bớt là một dòng âm trỏ về khoản gốc. Chưa có duyệt
- * chuyển khoản (mục 3): khoản `banking` ghi ở đây chưa qua ai duyệt.
+ * `payments` chỉ thêm; hoàn hoặc sửa bớt là một dòng âm trỏ về khoản gốc. Khoản `banking`
+ * gốc vào hàng chờ duyệt (mục 3, `PaymentReviewService`) trong cùng transaction.
  *
  * Luôn khoá dòng `bookings` trước (cùng thứ tự với code đổi trạng thái lượt ở) và lọc theo
  * khách sạn của người đăng nhập.
@@ -60,6 +61,7 @@ export class PaymentService {
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly reviews: PaymentReviewService,
   ) {}
 
   private readonly policy = new StaffPolicy();
@@ -173,6 +175,12 @@ export class PaymentService {
         amountVnd: input.amountVnd,
         correctsId: null,
       });
+      const reviewStatus = await this.reviews.onRecorded(
+        tx,
+        actor.hotelId,
+        bookingId,
+        row,
+      );
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
@@ -183,6 +191,7 @@ export class PaymentService {
           kind: row.kind,
           method: row.method,
           amountVnd: row.amountVnd,
+          ...(reviewStatus ? { reviewStatus } : {}),
         },
       });
       return row;
@@ -261,6 +270,7 @@ export class PaymentService {
           amountVnd: row.amountVnd,
         },
       });
+      await this.reviews.onCorrected(tx, actor, bookingId, row);
       return row;
     });
   }

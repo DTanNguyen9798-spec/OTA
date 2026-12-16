@@ -6,7 +6,12 @@ import { MAX_VND } from './payment.js';
  * Hàng chờ duyệt chuyển khoản (docs/nghiep-vu-khach-san.md, mục 3 "Duyệt chuyển khoản").
  * Chỉ Chủ hoặc người được cấp `approve_payments` duyệt (StaffPolicy.approvePayments).
  */
-export const REVIEW_OUTCOMES = ['matched', 'mismatched', 'not_received', 'cancelled'] as const;
+export const REVIEW_OUTCOMES = [
+  'matched',
+  'mismatched',
+  'not_received',
+  'cancelled',
+] as const;
 export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
 
 /** Nhãn hiển thị đúng theo tài liệu nghiệp vụ. */
@@ -17,7 +22,12 @@ export const REVIEW_OUTCOME_LABELS: Record<ReviewOutcome, string> = {
   cancelled: 'Không nhận tiền – Đã hủy booking',
 };
 
-export const REVIEW_STATUSES = ['pending', 'reviewed', 'reconciled_direct', 're_review'] as const;
+export const REVIEW_STATUSES = [
+  'pending',
+  'reviewed',
+  'reconciled_direct',
+  're_review',
+] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
 /**
@@ -38,9 +48,68 @@ export function statusAfterAmountChange(current: ReviewStatus): ReviewStatus {
 }
 
 /** Kết quả suy từ thực nhận khi người duyệt không chọn huỷ/chưa thấy tiền. */
-export function outcomeFromReceived(expectedVnd: number, receivedVnd: number): ReviewOutcome {
+export function outcomeFromReceived(
+  expectedVnd: number,
+  receivedVnd: number,
+): ReviewOutcome {
   if (receivedVnd === 0) return 'not_received';
   return receivedVnd === expectedVnd ? 'matched' : 'mismatched';
+}
+
+/**
+ * Duyệt được khi đang chờ, chờ duyệt lại, hoặc duyệt lại khoản đã duyệt (vd. "Chưa thấy
+ * tiền" rồi tiền về). Khoản vào thẳng đối soát thì không qua hàng chờ.
+ */
+export function canReview(status: ReviewStatus): boolean {
+  return status !== 'reconciled_direct';
+}
+
+/**
+ * Kết quả người duyệt chọn phải khớp với thực nhận: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`
+ * suy được từ số; `Không nhận tiền – Đã hủy booking` là quyết định của người duyệt, nhận
+ * mọi số.
+ */
+export function outcomeAgrees(
+  outcome: ReviewOutcome,
+  expectedVnd: number,
+  receivedVnd: number,
+): boolean {
+  if (outcome === 'cancelled') return true;
+  return outcomeFromReceived(expectedVnd, receivedVnd) === outcome;
+}
+
+/** Hàng chờ mặc định: chờ duyệt và chờ duyệt lại. */
+export const reviewQueueSchema = z.strictObject({
+  status: z.enum(REVIEW_STATUSES).optional(),
+});
+export type ReviewQueueQuery = z.infer<typeof reviewQueueSchema>;
+
+export interface ReviewQueueItem {
+  paymentId: string;
+  bookingId: string;
+  bookingCode: string;
+  channelCode: string;
+  externalCode: string | null;
+  kind: 'booking' | 'extra';
+  status: ReviewStatus;
+  /** Số ghi lúc thu. */
+  amountVnd: number;
+  /** Số phải nhận bây giờ: khoản gốc + các lần sửa bớt bằng chuyển khoản. */
+  expectedVnd: number;
+  recordedAt: Date;
+  /** Lần duyệt gần nhất, null nếu chưa duyệt lần nào. */
+  outcome: ReviewOutcome | null;
+  receivedVnd: number | null;
+  reviewedAt: Date | null;
+}
+
+export interface ReviewResult {
+  paymentId: string;
+  bookingId: string;
+  outcome: ReviewOutcome;
+  receivedVnd: number;
+  expectedVnd: number;
+  reviewedAt: Date;
 }
 
 const reviewItem = z

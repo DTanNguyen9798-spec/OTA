@@ -1232,13 +1232,21 @@ describe('chặn máy hay không đến', () => {
       expect(await owner('fake-ok-cung-luc')).toEqual([
         { id: alive[0], status: 'held', amount: 50000 },
       ]);
-      // Mỗi lần chuyển đi từ đúng chỗ đang gắn cọc: chuỗi liền, không rẽ nhánh.
+      // Mỗi lần chuyển đi từ đúng chỗ đang gắn cọc: chuỗi liền, không rẽ nhánh. Lần theo
+      // from -> to thay vì xếp theo created_at: created_at = now() là lúc transaction BẮT
+      // ĐẦU, request đến trước nhưng chờ khoá của máy lâu hơn có thể chuyển cọc sau.
       const chain = await moves();
-      expect(chain[0].from).toBe(first);
-      for (let i = 1; i < chain.length; i++) {
-        expect(chain[i].from).toBe(chain[i - 1].to);
+      const next = new Map(chain.map((move) => [move.from, move.to]));
+      expect(next.size).toBe(chain.length); // không chỗ nào chuyển cọc đi hai lần
+      const visited = new Set<string>();
+      let at = first;
+      for (let to = next.get(at); to !== undefined; to = next.get(at)) {
+        expect(visited.has(at)).toBe(false); // không vòng
+        visited.add(at);
+        at = to;
       }
-      expect(chain.at(-1)?.to).toBe(alive[0]);
+      expect(visited.size).toBe(chain.length); // đi qua hết mọi lần chuyển, từ chỗ đầu
+      expect(at).toBe(alive[0]); // dừng đúng ở chỗ còn sống
     });
   });
 });

@@ -147,6 +147,112 @@ class FakeApi implements FrontDeskApi {
     }
   }
 
+  /// Hạng phòng và số phòng còn trống mà máy chủ trả cho mọi khung giờ.
+  List<RoomTypeAvailability> availabilityList = [
+    const RoomTypeAvailability(
+      roomTypeId: 'rt-std',
+      code: 'STANDARD',
+      name: 'Standard',
+      available: 2,
+    ),
+    const RoomTypeAvailability(
+      roomTypeId: 'rt-dlx',
+      code: 'DELUXE',
+      name: 'Deluxe',
+      available: 0,
+    ),
+  ];
+  ApiException? availabilityFailure;
+
+  /// Khung giờ đã hỏi phòng trống. Tách khỏi [calls] vì đây chỉ là đọc.
+  final availabilityAsked = <(DateTime, DateTime)>[];
+
+  /// Lỗi riêng của giữ chỗ, xác nhận (ưu tiên hơn [actionFailure]).
+  ApiException? holdFailure;
+  ApiException? confirmFailure;
+
+  /// Khác `null` thì giữ chỗ chờ tới khi future này xong (mạng chậm).
+  Future<void>? holdGate;
+
+  /// Chạy trước khi máy chủ giả xử lý xác nhận.
+  void Function(String bookingId)? beforeConfirm;
+
+  /// Máy chủ vẫn ghi dù trả lỗi (mất mạng sau khi đã ghi).
+  bool failAfterWrite = false;
+  int _holds = 0;
+
+  @override
+  Future<List<RoomTypeAvailability>> availability(
+    DateTime startsAt,
+    DateTime endsAt,
+  ) async {
+    availabilityAsked.add((startsAt, endsAt));
+    if (availabilityFailure case final failure?) throw failure;
+    return [...availabilityList];
+  }
+
+  @override
+  Future<HeldBooking> hold({
+    required String channelCode,
+    required String roomTypeId,
+    required StayType stayType,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    String? nickname,
+  }) async {
+    calls.add(
+      'hold $channelCode $roomTypeId ${stayType.wire} '
+      '${startsAt.toIso8601String()} ${endsAt.toIso8601String()} $nickname',
+    );
+    if (holdGate case final gate?) await gate;
+    final failure = holdFailure ?? actionFailure;
+    if (failure != null && !failAfterWrite) throw failure;
+    final id = 'h${++_holds}';
+    final type = availabilityList.firstWhere((t) => t.roomTypeId == roomTypeId);
+    bookingList.add(
+      Booking(
+        id: id,
+        code: 'MA-$id',
+        channel: channelCode,
+        channelCode: channelCode,
+        createdAt: startsAt,
+        status: BookingStatus.held,
+        nickname: nickname,
+        stays: [
+          Stay(
+            id: '$id-1',
+            type: RoomType(type.code),
+            stayType: stayType,
+            startsAt: startsAt,
+            endsAt: endsAt,
+          ),
+        ],
+      ),
+    );
+    if (failure != null) throw failure;
+    return HeldBooking(
+      bookingId: id,
+      code: 'MA-$id',
+      expiresAt: DateTime(2026, 12, 12, 15, 10),
+    );
+  }
+
+  /// Đổi trạng thái đơn như máy chủ.
+  void setStatus(String bookingId, BookingStatus status) {
+    final i = bookingList.indexWhere((b) => b.id == bookingId);
+    final b = bookingList[i];
+    bookingList[i] = Booking(
+      id: b.id,
+      code: b.code,
+      channel: b.channel,
+      channelCode: b.channelCode,
+      createdAt: b.createdAt,
+      status: status,
+      nickname: b.nickname,
+      stays: b.stays,
+    );
+  }
+
   @override
   Future<void> walkIn({
     required String roomId,
@@ -186,11 +292,35 @@ class FakeApi implements FrontDeskApi {
   }
 
   @override
-  Future<void> confirm(String bookingId, {String? externalCode}) =>
-      _record('confirm $bookingId $externalCode');
+  Future<void> confirm(String bookingId, {String? externalCode}) async {
+    calls.add('confirm $bookingId $externalCode');
+    beforeConfirm?.call(bookingId);
+    final failure = confirmFailure ?? actionFailure;
+    if (failure != null && !failAfterWrite) throw failure;
+    if (bookingList.any((b) => b.id == bookingId)) {
+      setStatus(bookingId, BookingStatus.confirmed);
+    }
+    if (failure != null) throw failure;
+  }
 
   @override
-  Future<void> cancel(String bookingId) => _record('cancel $bookingId');
+  Future<void> cancel(String bookingId) => _record('cancel $bookingId', () {
+    if (bookingList.any((b) => b.id == bookingId)) {
+      setStatus(bookingId, BookingStatus.cancelled);
+    }
+  });
+
+  ApiException? releaseFailure;
+
+  @override
+  Future<BookingStatus> releaseHold(String bookingId) async {
+    calls.add('release $bookingId');
+    if (releaseFailure case final failure?) throw failure;
+    final b = bookingList.firstWhere((b) => b.id == bookingId);
+    if (b.status != BookingStatus.held) return b.status;
+    setStatus(bookingId, BookingStatus.cancelled);
+    return BookingStatus.cancelled;
+  }
 
   @override
   Future<void> assign(String stayId, String roomId) => _record(

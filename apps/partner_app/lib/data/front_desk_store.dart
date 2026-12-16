@@ -10,8 +10,11 @@ enum RoomState { free, awaiting, occupied, overdue, inactive }
 
 /// Thao tác không làm được. [message] hiển thị thẳng cho lễ tân.
 class FrontDeskException implements Exception {
-  const FrontDeskException(this.message);
+  const FrontDeskException(this.message, {this.outcomeUnknown = false});
   final String message;
+
+  /// Mất mạng hoặc máy chủ trả lời lạ: thao tác có thể đã được ghi.
+  final bool outcomeUnknown;
 }
 
 /// Trạng thái quầy lễ tân, đọc từ máy chủ.
@@ -23,6 +26,9 @@ class FrontDeskStore extends ChangeNotifier {
 
   final FrontDeskApi api;
   final DateTime Function() clock;
+
+  /// Danh sách đơn tải tới bây giờ cộng khoảng này (máy chủ cho tối đa 366 ngày).
+  static const listAhead = Duration(days: 360);
 
   List<Room> _rooms = const [];
   List<Booking> _bookings = const [];
@@ -62,6 +68,16 @@ class FrontDeskStore extends ChangeNotifier {
       .firstOrNull
       ?.hasExternalCode;
 
+  /// Kênh không nhập tay ở màn "Nhập đơn kênh": `walk_in` đã có luồng khách vãng lai
+  /// (tạo đơn và nhận phòng một bước), `direct` là đơn khách tự đặt trên app Khách
+  /// (mã check-in, nút ẩn danh của app Khách áp theo kênh này).
+  static const handEntryExcluded = {'walk_in', 'direct'};
+
+  /// Kênh chọn được khi nhập đơn tay. `null` là chưa tải được danh sách kênh.
+  List<SaleChannel>? get entryChannels => _channels
+      ?.where((c) => !handEntryExcluded.contains(c.code))
+      .toList(growable: false);
+
   /// Đang gửi một thao tác, khoá nút để không gửi hai lần.
   bool get busy => _busy;
 
@@ -75,11 +91,7 @@ class FrontDeskStore extends ChangeNotifier {
     try {
       final (rooms, bookings) = await (
         api.rooms(),
-        api.bookings(
-          now.subtract(const Duration(days: 1)),
-          // Máy chủ cho tối đa 366 ngày một lần hỏi.
-          now.add(const Duration(days: 360)),
-        ),
+        api.bookings(now.subtract(const Duration(days: 1)), now.add(listAhead)),
       ).wait;
       // Lần tải cũ về muộn không được đè lên lần mới. Nhưng không bỏ lần này chỉ vì
       // đã có lần sau đang chạy: tin dồn dập trên mạng chậm thì sẽ không bao giờ hiện.
@@ -253,11 +265,86 @@ class FrontDeskStore extends ChangeNotifier {
   }
 
   /// Giờ ra mặc định của khách vào ngay. Qua đêm và theo ngày trả lúc 12:00.
-  DateTime walkInEnd(StayType type, {int hours = 2}) {
-    if (type == StayType.hour) return now.add(Duration(hours: hours));
+  DateTime walkInEnd(StayType type, {int hours = 2}) =>
+      stayEnd(type, now, hours: hours);
+
+  /// Giờ ra mặc định khi vào lúc [start], cùng cách tính với khách vãng lai.
+  /// Theo ngày ở [nights] đêm, trả lúc 12:00.
+  DateTime stayEnd(
+    StayType type,
+    DateTime start, {
+    int hours = 2,
+    int nights = 1,
+  }) {
+    if (type == StayType.hour) return start.add(Duration(hours: hours));
     final switchHour = type == StayType.night ? 12 : 6;
-    final days = now.hour < switchHour ? 0 : 1;
-    return DateTime(now.year, now.month, now.day + days, 12);
+    var days = start.hour < switchHour ? 0 : 1;
+    if (type == StayType.day) days += nights - 1;
+    return DateTime(start.year, start.month, start.day + days, 12);
+  }
+
+  /// Số phòng còn bán được của từng hạng, máy chủ tính.
+  Future<List<RoomTypeAvailability>> availability(
+    DateTime startsAt,
+    DateTime endsAt,
+  ) async {
+    try {
+      return await api.availability(startsAt, endsAt);
+    } catch (error) {
+      throw FrontDeskException(_describe(error));
+    }
+  }
+
+  /// Bước 1 của nhập đơn kênh: giữ chỗ một phòng.
+  ///
+  /// Mất mạng thì không biết máy chủ đã giữ chưa. App không tự đoán đơn nào là của
+  /// mình (quầy khác có thể vừa nhập đơn giống hệt): báo lễ tân xem danh sách. Giữ chỗ
+  /// thừa (nếu có) tự hết hạn sau 10 phút.
+  Future<HeldBooking> holdChannelBooking({
+    required SaleChannel channel,
+    required RoomTypeAvailability roomType,
+    required StayType stayType,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    String nickname = '',
+  }) async {
+    final name = nickname.trim();
+    HeldBooking? held;
+    await _act(() async {
+      held = await api.hold(
+        channelCode: channel.code,
+        roomTypeId: roomType.roomTypeId,
+        stayType: stayType,
+        startsAt: startsAt,
+        endsAt: endsAt,
+        nickname: name.isEmpty ? null : name,
+      );
+    });
+    return held!;
+  }
+
+  /// Bước 2: xác nhận giữ chỗ, kèm mã đơn của kênh nếu có. Gửi lại an toàn: máy chủ
+  /// coi đơn đã xác nhận với cùng mã là thành công.
+  Future<void> confirmHeld(String bookingId, {String externalCode = ''}) {
+    final code = externalCode.trim();
+    return _act(
+      () => api.confirm(bookingId, externalCode: code.isEmpty ? null : code),
+    );
+  }
+
+  /// Bỏ giữ chỗ để nhả phòng ngay, không chờ 10 phút. Máy chủ chỉ huỷ khi đơn còn đang
+  /// giữ (`POST /bookings/:id/release-hold`), đơn đã xác nhận thì giữ nguyên.
+  /// Trả về trạng thái máy chủ báo; `null` là không biết (lỗi mạng hay lỗi khác), khi
+  /// đó giữ chỗ tự hết hạn.
+  Future<BookingStatus?> releaseHold(String bookingId) async {
+    BookingStatus? status;
+    try {
+      status = await api.releaseHold(bookingId);
+    } catch (_) {
+      // Không biết kết quả: không đoán.
+    }
+    await refresh();
+    return status;
   }
 
   /// Khách vãng lai: tạo đơn tại quầy và nhận phòng luôn.
@@ -336,6 +423,7 @@ class FrontDeskStore extends ChangeNotifier {
             ? '${error.message}\nChưa rõ thao tác đã được ghi hay chưa, '
                   'hãy xem lại danh sách trước khi bấm lại.'
             : error.message,
+        outcomeUnknown: error.outcomeUnknown,
       );
     } finally {
       // Lỗi cũng tải lại: thường là do màn hình đang cũ.

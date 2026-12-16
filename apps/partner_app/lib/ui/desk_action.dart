@@ -14,20 +14,25 @@ Future<bool> runDeskAction(
     await action();
     return true;
   } on FrontDeskException catch (error) {
-    if (!navigator.mounted) return false;
-    await showDialog<void>(
-      context: navigator.context,
-      builder: (context) => AlertDialog(
-        title: const Text('Chưa thực hiện được'),
-        content: Text(error.message),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Đã hiểu'),
-          ),
-        ],
-      ),
-    );
+    await showDeskError(navigator, error.message);
     return false;
   }
+}
+
+/// Hộp thoại "Chưa thực hiện được" của thao tác quầy.
+Future<void> showDeskError(NavigatorState navigator, String message) async {
+  if (!navigator.mounted) return;
+  await showDialog<void>(
+    context: navigator.context,
+    builder: (context) => AlertDialog(
+      title: const Text('Chưa thực hiện được'),
+      content: Text(message),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Đã hiểu'),
+        ),
+      ],
+    ),
+  );
 }

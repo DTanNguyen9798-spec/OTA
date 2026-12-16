@@ -225,3 +225,48 @@ class SaleChannel {
   /// Kênh cấp mã đơn riêng (G2J, EZ...): lễ tân nhập mã lúc xác nhận.
   final bool hasExternalCode;
 }
+
+/// Một hạng phòng trong `GET /bookings/availability`: số phòng còn bán được trong
+/// suốt khoảng giờ đã hỏi. Máy chủ đã tính cả phút dọn và khách quá giờ.
+class RoomTypeAvailability {
+  const RoomTypeAvailability({
+    required this.roomTypeId,
+    required this.code,
+    required this.name,
+    required this.available,
+  });
+
+  factory RoomTypeAvailability.fromJson(Map<String, Object?> json) =>
+      RoomTypeAvailability(
+        roomTypeId: json['roomTypeId'] as String,
+        code: json['code'] as String,
+        name: json['name'] as String,
+        available: json['available'] as int,
+      );
+
+  final String roomTypeId;
+  final String code;
+  final String name;
+  final int available;
+}
+
+/// Giữ chỗ vừa tạo (`POST /bookings`): phải xác nhận trước [expiresAt].
+class HeldBooking {
+  const HeldBooking({
+    required this.bookingId,
+    required this.code,
+    this.expiresAt,
+  });
+
+  factory HeldBooking.fromJson(Map<String, Object?> json) => HeldBooking(
+    bookingId: json['bookingId'] as String,
+    code: json['code'] as String,
+    expiresAt: _time(json['holdExpiresAt']),
+  );
+
+  final String bookingId;
+  final String code;
+
+  /// `null` khi không biết (đơn tìm lại sau khi mất mạng).
+  final DateTime? expiresAt;
+}

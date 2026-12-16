@@ -175,6 +175,7 @@ describe('phân quyền', () => {
     ['giữ chỗ', (t) => post(t, '/bookings', order(a))],
     ['xác nhận', (t) => post(t, `/bookings/${UNKNOWN}/confirm`)],
     ['huỷ', (t) => post(t, `/bookings/${UNKNOWN}/cancel`)],
+    ['bỏ giữ chỗ', (t) => post(t, `/bookings/${UNKNOWN}/release-hold`)],
     [
       'chuyển phòng',
       (t) =>
@@ -269,6 +270,47 @@ describe('giữ chỗ, xác nhận, huỷ', () => {
       'booking.held',
       'booking.confirmed',
       'booking.cancelled',
+    ]);
+  });
+
+  it('bỏ giữ chỗ chỉ huỷ đơn đang giữ; đơn đã xác nhận giữ nguyên, không ghi nhật ký', async () => {
+    const held = await hold(a);
+    const confirmed = await hold(a);
+    await post(a.tokens.LT, `/bookings/${confirmed}/confirm`).expect(200);
+
+    const release = (id: string) =>
+      post(a.tokens.LT, `/bookings/${id}/release-hold`).expect(200);
+    expect((await release(held)).body).toEqual({
+      bookingId: held,
+      status: 'cancelled',
+    });
+    expect((await release(held)).body).toMatchObject({ status: 'cancelled' });
+    expect((await release(confirmed)).body).toEqual({
+      bookingId: confirmed,
+      status: 'confirmed',
+    });
+    // Giữ chỗ đã quá hạn mà chưa nhả thì vẫn bỏ được, nhả phòng ngay.
+    const overdue = await hold(a);
+    await pool.query(
+      `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+      [overdue],
+    );
+    await release(overdue);
+
+    const { rows } = await pool.query<{ id: string; status: string }>(
+      'SELECT id, status FROM bookings',
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({
+      [held]: 'cancelled',
+      [confirmed]: 'confirmed',
+      [overdue]: 'cancelled',
+    });
+    const log = (await auditLog()).filter(
+      (r) => r.action === 'booking.cancelled',
+    );
+    expect(log.map((r) => [r.target_id, r.details])).toEqual([
+      [held, { fromStatus: 'held' }],
+      [overdue, { fromStatus: 'held' }],
     ]);
   });
 

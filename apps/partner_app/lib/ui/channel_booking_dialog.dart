@@ -1,0 +1,567 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../data/front_desk_store.dart';
+import '../data/models.dart';
+import 'desk_action.dart';
+import 'format.dart';
+
+/// Nhập tay đơn khách đặt qua kênh (Zalo, điện thoại, G2J, EZ...).
+///
+/// Hai bước như máy chủ: giữ chỗ (`POST /bookings`) rồi xác nhận kèm mã đơn của kênh
+/// (`POST /bookings/:id/confirm`). Đã giữ chỗ thì bấm lại chỉ xác nhận lại đúng đơn đó,
+/// không giữ chỗ mới; xác nhận gửi lại nhiều lần vẫn là một đơn.
+Future<void> showChannelBookingDialog(
+  BuildContext context,
+  FrontDeskStore store,
+) => showDialog<void>(
+  context: context,
+  // Đang giữ chỗ thì phải bấm "Bỏ đơn" để nhả phòng, không lỡ tay chạm ra ngoài.
+  barrierDismissible: false,
+  builder: (_) => ChannelBookingDialog(store: store),
+);
+
+class ChannelBookingDialog extends StatefulWidget {
+  const ChannelBookingDialog({super.key, required this.store});
+
+  final FrontDeskStore store;
+
+  @override
+  State<ChannelBookingDialog> createState() => _ChannelBookingDialogState();
+}
+
+class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
+  String? _channelCode;
+  StayType _stayType = StayType.hour;
+  int _hours = 2;
+  int _nights = 1;
+  late DateTime _start;
+  String? _roomTypeId;
+  List<RoomTypeAvailability>? _types;
+  String? _typesError;
+  int _typesSequence = 0;
+  final _nickname = TextEditingController();
+  final _externalCode = TextEditingController();
+
+  /// Giữ chỗ đã tạo, chưa xác nhận xong, và kênh của nó.
+  HeldBooking? _held;
+  SaleChannel? _heldChannel;
+  bool _sending = false;
+
+  /// Số đêm tối đa của "Theo ngày": trần chống gõ nhầm, không phải quy định khách sạn.
+  static const maxNights = 30;
+
+  /// Qua đêm, theo ngày mà ở ngắn hơn chừng này thì nhắc kiểm lại giờ vào. Chỉ là
+  /// cảnh báo trên màn hình, không chặn, không đổi cách tính giờ ra.
+  static const shortStayWarning = Duration(hours: 6);
+
+  /// Giờ vào mặc định của "Theo ngày" (phòng ngày 14:00 tới 12:00 hôm sau, mục 12).
+  static const dayCheckInHour = 14;
+
+  FrontDeskStore get _store => widget.store;
+
+  @override
+  void initState() {
+    super.initState();
+    // Nửa giờ tròn kế tiếp.
+    final now = _store.now;
+    final minutes = now.minute < 30 ? 30 : 60;
+    _start = DateTime(now.year, now.month, now.day, now.hour, minutes);
+    _store.addListener(_onStore);
+    unawaited(_loadTypes());
+  }
+
+  /// Danh sách kênh và trạng thái bận của quầy đổi thì vẽ lại.
+  void _onStore() => setState(() {});
+
+  @override
+  void dispose() {
+    _store.removeListener(_onStore);
+    _nickname.dispose();
+    _externalCode.dispose();
+    super.dispose();
+  }
+
+  /// Ngày vào xa nhất chọn được: giờ ra vẫn nằm trong khoảng danh sách đơn đã tải
+  /// ([FrontDeskStore.listAhead]), để app thấy lại được đơn vừa nhập.
+  DateTime get _lastDate {
+    final now = _store.now;
+    return DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(FrontDeskStore.listAhead - const Duration(days: maxNights + 1));
+  }
+
+  /// Lỗi khung giờ, kiểm cả lúc vẽ lẫn lúc bấm gửi (màn có thể mở lâu).
+  String? get _windowError {
+    final now = _store.now;
+    final thisMinute = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute,
+    );
+    if (_start.isBefore(thisMinute)) {
+      return 'Giờ vào đã qua, hãy chọn lại ngày giờ vào.';
+    }
+    if (_end.isAfter(now.add(FrontDeskStore.listAhead))) {
+      return 'Ngày ra quá xa, hãy chọn ngày gần hơn.';
+    }
+    return null;
+  }
+
+  /// Qua đêm, theo ngày mà giờ ra quá gần giờ vào (vd qua đêm vào 11:30 ra 12:00).
+  String? get _shortStayWarning {
+    if (_stayType == StayType.hour) return null;
+    final length = _end.difference(_start);
+    if (length >= shortStayWarning) return null;
+    return 'Giờ ra ${formatMoment(_end, _start)} chỉ cách giờ vào '
+        '${formatDuration(length)}. Kiểm tra lại ngày giờ vào.';
+  }
+
+  void _selectStayType(StayType type) => _changeWindow(() {
+    _stayType = type;
+    // Theo ngày: mặc định vào lúc 14:00 cùng ngày nếu giờ đó chưa qua.
+    if (type == StayType.day && _start.hour < dayCheckInHour) {
+      final checkIn = DateTime(
+        _start.year,
+        _start.month,
+        _start.day,
+        dayCheckInHour,
+      );
+      if (!checkIn.isBefore(_store.now)) _start = checkIn;
+    }
+  });
+
+  DateTime get _end =>
+      _store.stayEnd(_stayType, _start, hours: _hours, nights: _nights);
+
+  /// Đã giữ chỗ thì giữ nguyên kênh lúc giữ, kể cả khi danh sách kênh tải lại.
+  SaleChannel? get _channel =>
+      _heldChannel ??
+      _store.entryChannels?.where((c) => c.code == _channelCode).firstOrNull;
+
+  RoomTypeAvailability? get _roomType =>
+      _types?.where((t) => t.roomTypeId == _roomTypeId).firstOrNull;
+
+  Future<void> _loadTypes() async {
+    final sequence = ++_typesSequence;
+    if (_typesError != null) setState(() => _typesError = null);
+    try {
+      final types = await _store.availability(_start, _end);
+      if (!mounted || sequence != _typesSequence) return;
+      setState(() {
+        _types = types;
+        // Hạng đã chọn hết phòng ở khung giờ mới thì bỏ chọn.
+        if (_roomType case final type? when type.available > 0) return;
+        _roomTypeId = null;
+      });
+    } on FrontDeskException catch (error) {
+      if (!mounted || sequence != _typesSequence) return;
+      setState(() {
+        _types = null;
+        _roomTypeId = null;
+        _typesError = error.message;
+      });
+    }
+  }
+
+  void _changeWindow(void Function() change) {
+    setState(change);
+    unawaited(_loadTypes());
+  }
+
+  Future<void> _pickDate() async {
+    final now = _store.now;
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _start.isBefore(today)
+          ? today
+          : _start.isAfter(_lastDate)
+          ? _lastDate
+          : _start,
+      firstDate: today,
+      lastDate: _lastDate,
+      currentDate: now,
+    );
+    if (picked == null || !mounted) return;
+    _changeWindow(
+      () => _start = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        _start.hour,
+        _start.minute,
+      ),
+    );
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_start),
+    );
+    if (picked == null || !mounted) return;
+    _changeWindow(
+      () => _start = DateTime(
+        _start.year,
+        _start.month,
+        _start.day,
+        picked.hour,
+        picked.minute,
+      ),
+    );
+  }
+
+  bool get _canSubmit =>
+      !_sending &&
+      !_store.busy &&
+      (_held != null || (_channel != null && _roomType != null));
+
+  Future<void> _submit() async {
+    if (!_canSubmit) return;
+    final navigator = Navigator.of(context);
+    final windowError = _held == null ? _windowError : null;
+    if (windowError != null) {
+      setState(() {});
+      await showDeskError(navigator, windowError);
+      return;
+    }
+    final route = ModalRoute.of(context)!;
+    final channel = _channel;
+    setState(() => _sending = true);
+    try {
+      var held = _held;
+      if (held == null) {
+        try {
+          held = await _store.holdChannelBooking(
+            channel: channel!,
+            roomType: _roomType!,
+            stayType: _stayType,
+            startsAt: _start,
+            endsAt: _end,
+            nickname: _nickname.text,
+          );
+        } on FrontDeskException catch (error) {
+          unawaited(_loadTypes());
+          await showDeskError(
+            navigator,
+            error.outcomeUnknown
+                ? '${error.message}\nNếu danh sách đơn có đơn đang giữ giống hệt '
+                      'đơn này, hãy xác nhận hoặc huỷ đơn đó trong danh sách thay vì '
+                      'bấm "Lưu đơn" lại. Giữ chỗ không ai xác nhận tự hết hạn sau '
+                      '10 phút.'
+                : error.message,
+          );
+          return;
+        }
+        if (!mounted) return;
+        setState(() {
+          _held = held;
+          _heldChannel = channel;
+        });
+      }
+
+      // Kênh không cấp mã (hoặc chưa biết) thì không gửi mã.
+      final code = (channel?.hasExternalCode ?? false)
+          ? _externalCode.text
+          : '';
+      try {
+        await _store.confirmHeld(held.bookingId, externalCode: code);
+      } on FrontDeskException catch (error) {
+        final seen = _store.booking(held.bookingId)?.status;
+        // Mất mạng nhưng máy chủ đã ghi: coi như xong.
+        if (!(error.outcomeUnknown && seen == BookingStatus.confirmed)) {
+          final expired =
+              seen == BookingStatus.expired || seen == BookingStatus.cancelled;
+          if (expired && mounted) {
+            // Giữ chỗ đã mất: lần bấm sau giữ chỗ lại từ đầu.
+            setState(() {
+              _held = null;
+              _heldChannel = null;
+            });
+            unawaited(_loadTypes());
+          }
+          await showDeskError(
+            navigator,
+            expired
+                ? '${error.message}\nBấm "Lưu đơn" để giữ chỗ lại.'
+                : error.message,
+          );
+          return;
+        }
+      }
+
+      if (route.isActive) navigator.removeRoute(route);
+      if (navigator.mounted) {
+        ScaffoldMessenger.maybeOf(navigator.context)
+            ?.showSnackBar(SnackBar(content: Text('Đã lưu đơn ${held.code}')));
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _close() async {
+    final held = _held;
+    final navigator = Navigator.of(context);
+    if (held == null) {
+      navigator.pop();
+      return;
+    }
+    // Máy chủ chỉ huỷ khi đơn còn đang giữ, nên bấm sau một lần xác nhận chưa rõ kết
+    // quả cũng không huỷ nhầm đơn đã thành.
+    setState(() => _sending = true);
+    final status = await _store.releaseHold(held.bookingId);
+    if (!mounted) return;
+    navigator.pop();
+    final message = switch (status) {
+      BookingStatus.cancelled || BookingStatus.expired => null,
+      BookingStatus.confirmed =>
+        'Đơn ${held.code} đã được xác nhận trước đó nên không bỏ. '
+            'Muốn huỷ thì huỷ trong danh sách đơn.',
+      _ =>
+        'Chưa bỏ được giữ chỗ đơn ${held.code}. Giữ chỗ tự hết hạn sau '
+            '10 phút; hãy xem lại danh sách đơn.',
+    };
+    if (message != null) await showDeskError(navigator, message);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = _store;
+    final channels = store.entryChannels;
+    final channel = _channel;
+    final held = _held;
+    final locked = held != null || _sending;
+
+    return PopScope(
+      canPop: held == null && !_sending,
+      child: AlertDialog(
+        title: const Text('Nhập đơn kênh'),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                if (held != null)
+                  Text(
+                    key: const ValueKey('held'),
+                    'Đang giữ chỗ đơn ${held.code}'
+                    '${held.expiresAt == null ? '' : ' tới ${formatTime(held.expiresAt!)}'}'
+                    '. Sửa mã đơn rồi bấm "Lưu đơn" lại, hoặc "Bỏ đơn".',
+                  ),
+                const Text('Kênh'),
+                if (channels == null)
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Chưa tải được danh sách kênh.'),
+                      ),
+                      TextButton(
+                        onPressed: store.refresh,
+                        child: const Text('Tải lại'),
+                      ),
+                    ],
+                  )
+                else if (channels.isEmpty)
+                  const Text('Chưa có kênh nào nhập tay được.')
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final c in channels)
+                        ChoiceChip(
+                          key: ValueKey('channel-${c.code}'),
+                          showCheckmark: false,
+                          label: Text(c.name),
+                          selected: _channelCode == c.code,
+                          onSelected: locked
+                              ? null
+                              : (_) => setState(() => _channelCode = c.code),
+                        ),
+                    ],
+                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final type in StayType.values)
+                      ChoiceChip(
+                        showCheckmark: false,
+                        label: Text(type.label),
+                        selected: _stayType == type,
+                        onSelected: locked
+                            ? null
+                            : (_) => _selectStayType(type),
+                      ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Vào lúc'),
+                    OutlinedButton(
+                      key: const ValueKey('pickDate'),
+                      onPressed: locked ? null : _pickDate,
+                      child: Text(
+                        '${_start.day.toString().padLeft(2, '0')}/'
+                        '${_start.month.toString().padLeft(2, '0')}/'
+                        '${_start.year}',
+                      ),
+                    ),
+                    OutlinedButton(
+                      key: const ValueKey('pickTime'),
+                      onPressed: locked ? null : _pickTime,
+                      child: Text(formatTime(_start)),
+                    ),
+                  ],
+                ),
+                if (_stayType == StayType.hour)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final hours in const [1, 2, 3, 4, 6])
+                        ChoiceChip(
+                          showCheckmark: false,
+                          label: Text('$hours giờ'),
+                          selected: _hours == hours,
+                          onSelected: locked
+                              ? null
+                              : (_) => _changeWindow(() => _hours = hours),
+                        ),
+                    ],
+                  ),
+                if (_stayType == StayType.day)
+                  Row(
+                    children: [
+                      IconButton(
+                        key: const ValueKey('fewerNights'),
+                        tooltip: 'Bớt một đêm',
+                        onPressed: locked || _nights <= 1
+                            ? null
+                            : () => _changeWindow(() => _nights--),
+                        icon: const Icon(Icons.remove),
+                      ),
+                      Text('$_nights đêm'),
+                      IconButton(
+                        key: const ValueKey('moreNights'),
+                        tooltip: 'Thêm một đêm',
+                        onPressed: locked || _nights >= maxNights
+                            ? null
+                            : () => _changeWindow(() => _nights++),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                Text('Trả phòng lúc ${formatMoment(_end, _start)}'),
+                if (held == null && _windowError != null)
+                  Text(
+                    _windowError!,
+                    key: const ValueKey('windowError'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  )
+                else if (held == null && _shortStayWarning != null)
+                  Text(
+                    _shortStayWarning!,
+                    key: const ValueKey('shortStay'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                const Text('Hạng phòng'),
+                if (_typesError != null)
+                  Row(
+                    children: [
+                      Expanded(child: Text(_typesError!)),
+                      TextButton(
+                        onPressed: locked ? null : _loadTypes,
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  )
+                else if (_types == null)
+                  const LinearProgressIndicator()
+                else if (_types!.isEmpty)
+                  const Text('Khách sạn chưa có hạng phòng.')
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in _types!)
+                        ChoiceChip(
+                          key: ValueKey('type-${t.code}'),
+                          showCheckmark: false,
+                          label: Text(
+                            t.available > 0
+                                ? '${t.name} · còn ${t.available}'
+                                : '${t.name} · hết',
+                          ),
+                          selected: _roomTypeId == t.roomTypeId,
+                          onSelected: locked || t.available <= 0
+                              ? null
+                              : (_) =>
+                                    setState(() => _roomTypeId = t.roomTypeId),
+                        ),
+                    ],
+                  ),
+                TextField(
+                  key: const ValueKey('nickname'),
+                  controller: _nickname,
+                  enabled: !locked,
+                  maxLength: 50,
+                  decoration: const InputDecoration(
+                    labelText: 'Biệt danh (không bắt buộc)',
+                    helperText: 'Không ghi họ tên, số điện thoại',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (channel?.hasExternalCode ?? false)
+                  TextField(
+                    key: const ValueKey('externalCode'),
+                    controller: _externalCode,
+                    enabled: !_sending,
+                    maxLength: 64,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: InputDecoration(
+                      labelText: 'Mã đơn ${channel!.name} (không bắt buộc)',
+                      helperText: 'Có mã thì máy chủ chặn nhập trùng đơn',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('close'),
+            onPressed: _sending ? null : _close,
+            child: Text(held == null ? 'Quay lại' : 'Bỏ đơn'),
+          ),
+          FilledButton(
+            key: const ValueKey('save'),
+            onPressed: _canSubmit && (held != null || _windowError == null)
+                ? _submit
+                : null,
+            child: const Text('Lưu đơn'),
+          ),
+        ],
+      ),
+    );
+  }
+}

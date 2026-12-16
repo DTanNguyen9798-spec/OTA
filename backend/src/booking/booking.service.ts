@@ -12,6 +12,13 @@ import {
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
 import { translateErrors } from './booking.errors.js';
+import {
+  assertTypeCapacity,
+  EMPTY_TYPE_BLOCKS,
+  overstayBlocksSql,
+  readOverstayHoldMinutes,
+  snapshotTypeBlocks,
+} from './overstay.js';
 
 export const HOLD_MINUTES = 10;
 
@@ -76,6 +83,9 @@ export interface RoomTypeAvailability {
  */
 @Injectable()
 export class BookingService {
+  /** Khách quá giờ: giữ trước bao nhiêu phút (overstay.ts). Đọc một lần lúc khởi động. */
+  readonly overstayMinutes = readOverstayHoldMinutes(process.env);
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -90,21 +100,26 @@ export class BookingService {
     this.checkPeriod(startsAt, endsAt);
     await this.releaseExpiredHolds(hotelId);
     return this.db.query<RoomTypeAvailability>(
-      // Cộng thêm phút dọn để kết quả khớp với lúc giữ chỗ thật.
-      `SELECT rt.id AS "roomTypeId", rt.code, rt.name,
-         GREATEST(0, LEAST(
-           (SELECT count(*) FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active),
-           (SELECT min(a.total_rooms - a.booked - a.held - a.blocked)
-              FROM room_availability a
-             WHERE a.room_type_id = rt.id
-               AND a.block_start IN (SELECT blocks_of(tstzrange(
-                 $2, $3::timestamptz + make_interval(mins => h.cleaning_minutes))))
-           )
-         ))::int AS available
+      // Cộng thêm phút dọn để kết quả khớp với lúc giữ chỗ thật. Đi qua mọi block của
+      // khoảng giờ: block chưa có dòng tồn phòng vẫn có thể bận vì khách quá giờ.
+      `WITH overstay AS MATERIALIZED (${overstayBlocksSql('br.hotel_id = $1', '$4')})
+       SELECT rt.id AS "roomTypeId", rt.code, rt.name,
+         GREATEST(0, LEAST(n.active, (
+           SELECT min(COALESCE(a.total_rooms, n.active)
+               - COALESCE(a.booked + a.held + a.blocked, 0) - COALESCE(o.n, 0))
+           FROM blocks_of(tstzrange(
+             $2, $3::timestamptz + make_interval(mins => h.cleaning_minutes))) AS s (blk)
+           LEFT JOIN room_availability a
+             ON a.room_type_id = rt.id AND a.block_start = s.blk
+           LEFT JOIN overstay o ON o.room_type_id = rt.id AND o.block_start = s.blk
+         )))::int AS available
        FROM room_types rt JOIN hotels h ON h.id = rt.hotel_id
+       CROSS JOIN LATERAL (
+         SELECT count(*) AS active FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active
+       ) n
        WHERE rt.hotel_id = $1
        ORDER BY rt.sort_order, rt.code`,
-      [hotelId, startsAt, endsAt],
+      [hotelId, startsAt, endsAt, this.overstayMinutes],
     );
   }
 
@@ -147,11 +162,12 @@ export class BookingService {
             HOLD_MINUTES,
           ],
         );
+        const stayIds: string[] = [];
         for (const room of rooms) {
-          await tx.query(
+          const { rows: stay } = await tx.query<{ id: string }>(
             `INSERT INTO booking_rooms
                (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
             [
               actor.hotelId,
               rows[0].bookingId,
@@ -161,7 +177,15 @@ export class BookingService {
               room.endsAt,
             ],
           );
+          stayIds.push(stay[0].id);
         }
+        await assertTypeCapacity(
+          tx,
+          actor.hotelId,
+          EMPTY_TYPE_BLOCKS,
+          stayIds,
+          this.overstayMinutes,
+        );
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
           actorId: actor.staffId,
@@ -287,6 +311,7 @@ export class BookingService {
           [bookingRoomId, newRoomId],
         );
 
+        const before = await snapshotTypeBlocks(tx, [bookingRoomId]);
         // Lấy giờ sau khi đã có khoá: now() là lúc mở transaction, có thể sớm hơn lúc khách
         // trước trả phòng mới, khi đó phòng đã trống vẫn bị báo trùng.
         const { rows: closed } = await tx.query<{
@@ -320,6 +345,14 @@ export class BookingService {
         await tx.query(
           `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
           [opened[0].bookingRoomId],
+        );
+        // Sang phòng khác hạng là bán thêm ở hạng mới; cùng hạng thì không đổi gì.
+        await assertTypeCapacity(
+          tx,
+          actor.hotelId,
+          before,
+          [bookingRoomId, opened[0].bookingRoomId],
+          this.overstayMinutes,
         );
         await this.audit.record(tx, {
           hotelId: actor.hotelId,

@@ -38,6 +38,7 @@ import {
   verificationRequired,
 } from './guest-verification.js';
 import { isGuestWindow } from './guest-window.js';
+import { assertTypeCapacity, EMPTY_TYPE_BLOCKS } from './overstay.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
 const LIST_LIMIT = 100;
@@ -254,10 +255,10 @@ export class GuestBookingService {
            RETURNING id, hold_expires_at AS "expiresAt"`,
           [request.hotelId, HOLD_MINUTES, device],
         );
-        await tx.query(
+        const { rows: stay } = await tx.query<{ id: string }>(
           `INSERT INTO booking_rooms
              (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
           [
             request.hotelId,
             rows[0].id,
@@ -266,6 +267,13 @@ export class GuestBookingService {
             startsAt,
             endsAt,
           ],
+        );
+        await assertTypeCapacity(
+          tx,
+          request.hotelId,
+          EMPTY_TYPE_BLOCKS,
+          [stay[0].id],
+          this.bookings.overstayMinutes,
         );
         await this.record(tx, request.hotelId, rows[0].id, 'booking.held', {
           channel: 'direct',

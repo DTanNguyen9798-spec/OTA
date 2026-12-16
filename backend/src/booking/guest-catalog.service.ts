@@ -9,6 +9,7 @@ import { STAY_TYPES, type StayType } from './booking.service.js';
 import type { HotelSearch, OffersQuery } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { isGuestWindow } from './guest-window.js';
+import { overstayBlocksSql, readOverstayHoldMinutes } from './overstay.js';
 import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 
 const HOTEL_SELECT = `
@@ -74,6 +75,8 @@ interface TypeRow {
  */
 @Injectable()
 export class GuestCatalogService {
+  private readonly overstayMinutes = readOverstayHoldMinutes(process.env);
+
   constructor(private readonly db: DatabaseService) {}
 
   /** Khu vực đang có ít nhất một khách sạn nhận đặt. */
@@ -200,23 +203,30 @@ export class GuestCatalogService {
          WHERE b.status = 'held' AND b.hold_expires_at <= now()
            AND br.counted_as = 'held' AND br.occupied && span.blocks
          GROUP BY br.room_type_id, blk
-       )
+       ),
+       -- Phòng khách quá giờ chưa trả: coi như còn bận (overstay.ts).
+       overstay AS MATERIALIZED (${overstayBlocksSql('br.hotel_id = ANY ($1::uuid[])', '$4')})
        SELECT rt.hotel_id AS "hotelId", rt.id AS "roomTypeId", rt.name,
-         GREATEST(0, LEAST(
-           (SELECT count(*) FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active),
-           (SELECT min(a.total_rooms - a.booked - a.held - a.blocked + COALESCE(o.n, 0))
-              FROM room_availability a
-              LEFT JOIN overdue o
-                ON o.room_type_id = a.room_type_id AND o.block_start = a.block_start
-             WHERE a.room_type_id = rt.id AND a.block_start <@ span.blocks
-           )
-         ))::int AS "roomsLeft",
+         GREATEST(0, LEAST(n.active, (
+           -- Mọi block trong khung: block chưa có dòng tồn phòng vẫn có thể bận vì quá giờ.
+           SELECT min(COALESCE(a.total_rooms, n.active)
+               - COALESCE(a.booked + a.held + a.blocked, 0)
+               + COALESCE(o.n, 0) - COALESCE(ov.n, 0))
+             FROM blocks_of(span.blocks) AS s (blk)
+             LEFT JOIN room_availability a
+               ON a.room_type_id = rt.id AND a.block_start = s.blk
+             LEFT JOIN overdue o ON o.room_type_id = rt.id AND o.block_start = s.blk
+             LEFT JOIN overstay ov ON ov.room_type_id = rt.id AND ov.block_start = s.blk
+         )))::int AS "roomsLeft",
          ${ROOM_RATE_JSON} AS rate
        FROM room_types rt JOIN span ON span.hotel_id = rt.hotel_id
+       CROSS JOIN LATERAL (
+         SELECT count(*) AS active FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active
+       ) n
        WHERE rt.hotel_id = ANY ($1::uuid[])
          AND EXISTS (SELECT 1 FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active)
        ORDER BY rt.hotel_id, rt.sort_order, rt.code`,
-      [hotelIds, query.startsAt, query.endsAt],
+      [hotelIds, query.startsAt, query.endsAt, this.overstayMinutes],
     );
   }
 }

@@ -160,6 +160,8 @@ beforeAll(async () => {
   database = await createTestDatabase();
   pool = database.pool;
   process.env.DATABASE_URL = database.url;
+  // Khách quá giờ giữ trước 2 giờ, để chạm tới khung giờ test (bắt đầu sau 1 giờ nữa).
+  process.env.OVERSTAY_HOLD_MINUTES = '120';
   const { AppModule } = await import('../src/app.module.js');
   app = (
     await Test.createTestingModule({ imports: [AppModule] }).compile()
@@ -232,6 +234,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  delete process.env.OVERSTAY_HOLD_MINUTES;
   await app?.close();
   await database?.drop();
 });
@@ -413,6 +416,44 @@ describe('GET /public/hotels/:id/offers', () => {
       [holdId],
     );
     expect(rows).toEqual([{ status: 'held', held: 1 }]);
+  });
+
+  it('phòng khách quá giờ chưa trả phòng coi như còn bận, không bán vượt', async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'walk_in') RETURNING id`,
+      [beta.id],
+    );
+    const { rows: stay } = await pool.query<{ id: string }>(
+      `INSERT INTO booking_rooms
+         (hotel_id, booking_id, room_type_id, room_id, stay_type, starts_at, ends_at)
+       SELECT $1, $2, r.room_type_id, r.id, 'hour',
+         now() - interval '3 hours', now() - interval '10 minutes'
+       FROM rooms r WHERE r.hotel_id = $1 AND r.code = '102'
+       RETURNING id`,
+      [beta.id, rows[0].id],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
+      [stay[0].id],
+    );
+    expect(await left(beta, 'STANDARD')).toBe(1);
+    expect(
+      (await search(areas.q1)).find((h) => h.id === beta.id)?.roomsLeft,
+    ).toBe(2);
+
+    await hold(beta, 'STANDARD');
+    expect(await left(beta, 'STANDARD')).toBe(0);
+    const response = await request(app.getHttpServer())
+      .post('/public/holds')
+      .set('x-forwarded-for', newIp())
+      .set('x-device-key', newDevice())
+      .send({
+        hotelId: beta.id,
+        roomTypeId: beta.types.STANDARD,
+        ...hourWindow,
+      })
+      .expect(409);
+    expect(code(response)).toBe('sold_out');
   });
 
   it('phút dọn phòng tính vào khung giờ, như lúc giữ chỗ', async () => {

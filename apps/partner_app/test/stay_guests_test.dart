@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
@@ -13,6 +15,12 @@ class FakeStayGuestApi implements StayGuestApi {
   final Map<String, Map<String, String?>> saved = {};
   final List<String> calls = [];
   ApiException? viewError;
+
+  /// Giữ lệnh tạo chưa xong cho tới khi test hoàn tất completer.
+  Completer<void>? createGate;
+
+  /// Máy chủ đã lưu nhưng client vẫn nhận lỗi (vd mất mạng khi chờ phản hồi).
+  ApiException? createErrorAfterSave;
 
   List<String> _missing(Map<String, String?> p) =>
       stayGuestFields.where((f) => p[f] == null).toList();
@@ -41,8 +49,10 @@ class FakeStayGuestApi implements StayGuestApi {
     Map<String, String?> profile,
   ) async {
     calls.add('create $bookingRoomId');
+    if (createGate case final gate?) await gate.future;
     final id = 'g${saved.length + 1}';
     saved[id] = profile;
+    if (createErrorAfterSave case final error?) throw error;
     return StayGuest(id: id, profile: profile);
   }
 
@@ -143,6 +153,50 @@ void main() {
     expect(api.calls.last, 'list a1');
     expect(api.calls, contains('update g1'));
     expect(api.saved['g1'], containsPair('nationality', 'VN'));
+  });
+
+  testWidgets('đang lưu thì không đóng được form, lưu xong danh sách tải lại', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final fake = FakeStayGuestApi()..createGate = gate;
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    await tap(tester, key('stay-guest-add'));
+    await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+    await tester.tap(key('stay-guest-save'));
+    await tester.pump();
+
+    // Bấm Huỷ và chạm ra ngoài khi đang lưu: form vẫn mở.
+    await tester.tap(find.text('Huỷ'), warnIfMissed: false);
+    await tester.pump();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump();
+    expect(find.text('Thêm khách'), findsWidgets);
+    expect(key('stay-guest-save'), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(key('stay-guest-save'), findsNothing);
+    expect(api.calls, ['list a1', 'create a1', 'list a1']);
+    expect(find.text('Khách 1'), findsOneWidget);
+  });
+
+  testWidgets('lưu báo lỗi nhưng máy chủ đã ghi, bấm Huỷ vẫn tải lại', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..createErrorAfterSave = const ApiException('Mất kết nối');
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    await tap(tester, key('stay-guest-add'));
+    await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+    await tap(tester, key('stay-guest-save'));
+    expect(key('stay-guest-form-error'), findsOneWidget);
+
+    await tap(tester, find.text('Huỷ'));
+    expect(api.calls, ['list a1', 'create a1', 'list a1']);
+    expect(find.text('Khách 1'), findsOneWidget);
   });
 
   testWidgets('không có quyền xem thì báo lỗi máy chủ trả', (tester) async {

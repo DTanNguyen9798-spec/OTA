@@ -175,6 +175,29 @@ void main() {
     },
   );
 
+  testWidgets(
+    'bấm Back khi đang xác nhận: không trả phòng, không lỗi, trả lời về sau vẫn êm',
+    (tester) async {
+      final repo = SlowConfirmRepository(clock);
+      await pumpApp(tester, clock, repo);
+      await openHold(tester);
+      await typeNickname(tester, 'Mây Trắng');
+      await tapText(tester, 'Xác nhận đặt phòng');
+      expect(find.text('Đang xác nhận...'), findsOneWidget);
+
+      await goBack(tester);
+      expect(find.byKey(const Key('countdown')), findsNothing);
+      expect(repo.released, 0);
+      expectNoOverflow(tester);
+
+      // Máy chủ trả lời sau khi màn đã đóng: không lỗi, không trả phòng.
+      repo.reply.complete();
+      await settle(tester);
+      expect(repo.released, 0);
+      expectNoOverflow(tester);
+    },
+  );
+
   testWidgets('mất mạng khi xác nhận: báo lỗi và bấm lại được', (tester) async {
     final repo = SlowConfirmRepository(clock);
     await pumpApp(tester, clock, repo);

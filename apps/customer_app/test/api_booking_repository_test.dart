@@ -406,6 +406,21 @@ void main() {
     expect(await repo.bookings(), hasLength(1));
   });
 
+  test(
+    'đơn có trạng thái lượt ở lạ bị bỏ qua, không hiện trong danh sách',
+    () async {
+      server.reply = (_) async =>
+          json([bookingJson(stayStatus: 'trang_thai_la'), bookingJson()]);
+      final list = await repo.bookings();
+      expect(list, hasLength(1));
+      expect(list.single.stayStatus, StayStatus.reserved);
+
+      server.reply = (_) async =>
+          json([bookingJson(stayStatus: 'trang_thai_la')]);
+      expect(await repo.bookings(), isEmpty);
+    },
+  );
+
   test('lỗi không lộ mã máy hay biệt danh', () async {
     final errors = <Object>[];
     for (final reply in <Future<http.Response> Function(http.Request)>[

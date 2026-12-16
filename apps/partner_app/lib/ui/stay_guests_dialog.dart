@@ -61,7 +61,14 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       final list = await widget.api.list(widget.bookingRoomId);
       if (mounted) setState(() => _list = list);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      // Tải lại lỗi thì bỏ danh sách cũ: có thể thiếu hồ sơ vừa lưu, giữ lại
+      // sẽ cho bấm Thêm khách và nhập trùng.
+      if (mounted) {
+        setState(() {
+          _list = null;
+          _error = error.message;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

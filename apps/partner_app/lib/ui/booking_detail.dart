@@ -4,6 +4,7 @@ import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'desk_action.dart';
 import 'format.dart';
+import 'payments_dialog.dart';
 import 'room_picker.dart';
 import 'stay_guests_dialog.dart';
 
@@ -95,6 +96,18 @@ class _BookingDetail extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (store.payments case final api?
+                  when canViewPayments(store.role?.call()))
+                OutlinedButton(
+                  key: ValueKey('payments-${booking.id}'),
+                  onPressed: () => showPayments(
+                    context,
+                    api,
+                    booking.id,
+                    canRecord: canRecordPayments(store.role?.call()),
+                  ),
+                  child: const Text('Giá và khoản thu'),
+                ),
               if (store.isNew(booking))
                 FilledButton(
                   onPressed: store.busy

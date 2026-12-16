@@ -134,4 +134,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Quận 1'), findsOneWidget);
   });
+
+  testWidgets(
+    'tải danh sách ném lỗi khác ApiException: báo lỗi, tải lại được',
+    (tester) async {
+      final api = FakeAdminApi()
+        ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1))
+        ..failNext = TypeError();
+      await pump(tester, api);
+      expect(tester.takeException(), isA<TypeError>());
+      expect(find.textContaining('Có lỗi không mong đợi.'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Chưa có khu vực nào.'), findsNothing);
+
+      await tester.tap(find.byTooltip('Tải lại'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('areasError')), findsNothing);
+      expect(find.text('Quận 1'), findsOneWidget);
+    },
+  );
 }

@@ -38,6 +38,16 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       if (mounted) setState(() => _channels = channels);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (error, stack) {
+      // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted) {
+        setState(
+          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -91,6 +101,16 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
           () => _error = error.outcomeUnknown
               ? '${error.message}\nTải lại danh sách để xem đã lưu chưa.'
               : error.message,
+        );
+      }
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted) {
+        setState(
+          () => _error =
+              'Có lỗi không mong đợi.\nTải lại danh sách để xem đã lưu chưa.',
         );
       }
     } finally {

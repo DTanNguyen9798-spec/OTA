@@ -11,6 +11,11 @@ import { BookingAckService } from './booking-ack.service.js';
 import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
 import type { AmendStay, WalkIn } from './booking.schemas.js';
 import {
+  assertTypeCapacity,
+  EMPTY_TYPE_BLOCKS,
+  snapshotTypeBlocks,
+} from './overstay.js';
+import {
   type BookingActor,
   BookingService,
   type BookingStatus,
@@ -328,6 +333,13 @@ export class FrontDeskService {
            WHERE id = $1`,
           [stays[0].bookingRoomId],
         );
+        await assertTypeCapacity(
+          tx,
+          actor.hotelId,
+          EMPTY_TYPE_BLOCKS,
+          [stays[0].bookingRoomId],
+          this.bookings.overstayMinutes,
+        );
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
           actorId: actor.staffId,
@@ -361,8 +373,18 @@ export class FrontDeskService {
           bookingRoomId,
           newRoomId,
         );
+        const before = await snapshotTypeBlocks(tx, [bookingRoomId]);
         const change = await work(tx, stay);
         if (change) {
+          // Nhận phòng sớm, xếp khác hạng, gia hạn, sửa giờ: phần bán thêm phải còn chỗ
+          // sau khi trừ phòng khách quá giờ. Trả phòng, không đến thì chỉ nhả, không chặn.
+          await assertTypeCapacity(
+            tx,
+            actor.hotelId,
+            before,
+            [bookingRoomId],
+            this.bookings.overstayMinutes,
+          );
           await this.audit.record(tx, {
             hotelId: actor.hotelId,
             actorId: actor.staffId,

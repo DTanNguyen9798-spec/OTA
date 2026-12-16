@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/payments_api.dart';
+import 'package:partner_app/ui/format.dart';
 import 'package:partner_app/ui/payments_dialog.dart';
 
 class _FakeApi implements PaymentsApi {
@@ -107,6 +108,14 @@ void main() {
     expect(parseVnd('1,5'), -1);
     expect(parseVnd('1.5'), -1);
     expect(parseVnd('1.5000'), -1);
+  });
+
+  test('formatVnd đặt dấu nghìn đúng cho số âm', () {
+    expect(formatVnd(-500000), '-500.000 đ');
+    expect(formatVnd(-50000), '-50.000 đ');
+    expect(formatVnd(-1000), '-1.000 đ');
+    expect(formatVnd(1500000), '1.500.000 đ');
+    expect(formatVnd(0), '0 đ');
   });
 
   testWidgets('Kế toán thấy giá, không có nút ghi', (tester) async {

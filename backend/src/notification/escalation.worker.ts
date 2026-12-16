@@ -8,6 +8,7 @@ import {
   type BookingWaitingParams,
   type SendResult,
 } from '../alert/alert-provider.js';
+import { USED_TODAY_SQL } from '../alert/alert-settings.js';
 import { ALERT_CONFIG, type AlertConfig } from '../alert/alert.config.js';
 import { FieldCrypto } from '../crypto/field-crypto.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -62,6 +63,7 @@ export class EscalationWorker implements OnModuleDestroy {
   private readonly logger = new Logger(EscalationWorker.name);
   private readonly stopping = new AbortController();
   private loop?: Promise<void>;
+  private limitListener: ((hotelId: string) => void) | null = null;
 
   constructor(
     private readonly db: DatabaseService,
@@ -79,6 +81,15 @@ export class EscalationWorker implements OnModuleDestroy {
     if (this.loop) throw new Error('EscalationWorker da chay');
     this.logger.log(`Bao lai bang tin nhan qua ${this.provider.name}`);
     this.loop = this.run();
+  }
+
+  /**
+   * Gọi sau khi một tin bị bỏ vì hết hạn mức trong ngày (đã commit), để báo cho quầy biết
+   * tin nhắn dự phòng đang tắt. Chỉ là báo nhanh, mất cũng không sao: app tự hỏi lại
+   * `GET /hotel/alert-settings` mỗi lần nối kênh.
+   */
+  onDailyLimit(listener: (hotelId: string) => void): void {
+    this.limitListener = listener;
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -245,14 +256,18 @@ export class EscalationWorker implements OnModuleDestroy {
     // Đang tắt máy chủ: để nguyên `pending`, tiến trình sau gửi.
     if (this.stopping.signal.aborted) return false;
     let job: SendJob | null;
+    let limitHotel: string | null = null;
     try {
       job = await this.db.transaction((tx) =>
-        this.prepare(tx, provider, message.id, message.bookingId),
+        this.prepare(tx, provider, message.id, message.bookingId, (hotelId) => {
+          limitHotel = hotelId;
+        }),
       );
     } catch (error) {
       await this.prepareFailed(message.id, error);
       return false;
     }
+    if (limitHotel) this.reportDailyLimit(limitHotel);
     if (!job) return false;
     if (this.stopping.signal.aborted) {
       // Chưa gọi nhà cung cấp nên chắc chắn chưa gửi: trả nguyên về `pending`, không tính là
@@ -325,6 +340,7 @@ export class EscalationWorker implements OnModuleDestroy {
     provider: AlertProvider,
     id: string,
     bookingId: string,
+    onDailyLimit: (hotelId: string) => void,
   ): Promise<SendJob | null> {
     // Thứ tự khoá: bookings -> booking_acks -> alert_messages -> hotel_alert_settings.
     await tx.query('SELECT 1 FROM bookings WHERE id = $1 FOR UPDATE', [
@@ -357,6 +373,7 @@ export class EscalationWorker implements OnModuleDestroy {
     if (!reason && !(await this.withinDailyLimit(tx, hotelId))) {
       reason = 'daily_limit';
       this.logger.warn(`Khach san ${hotelId} het han muc tin trong ngay`);
+      onDailyLimit(hotelId);
     }
     if (reason) {
       await tx.query(
@@ -410,13 +427,19 @@ export class EscalationWorker implements OnModuleDestroy {
     if (!settings[0]) return false;
     // Phải là câu lệnh riêng, SAU khi đã khoá: câu lệnh mới mới thấy tin worker khác vừa
     // chuyển sang `sending`. Đếm chung một câu với khoá thì vẫn dùng ảnh chụp cũ.
-    const { rows } = await tx.query<{ used: number }>(
-      `SELECT count(*)::int AS used FROM alert_messages
-       WHERE hotel_id = $1 AND status IN ('sending', 'accepted', 'unknown')
-         AND sending_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`,
-      [hotelId, settings[0].timezone],
-    );
+    const { rows } = await tx.query<{ used: number }>(USED_TODAY_SQL, [
+      hotelId,
+      settings[0].timezone,
+    ]);
     return rows[0].used < settings[0].limit;
+  }
+
+  private reportDailyLimit(hotelId: string): void {
+    try {
+      this.limitListener?.(hotelId);
+    } catch (error) {
+      this.logger.error(`Khong bao duoc het han muc: ${errorCode(error)}`);
+    }
   }
 
   /** Gọi nhà cung cấp ngoài transaction, có hạn chờ. Ném lỗi hay hết giờ đều là `unknown`. */

@@ -40,6 +40,19 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /**
+   * Xem bật báo lại và hạn mức tin mỗi ngày. Không có trong bảng chốt: ai nhận đơn cũng xem
+   * được, để quầy biết tin nhắn dự phòng đang tắt vì hết hạn mức.
+   */
+  viewAlertSettings(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /** Bật/tắt báo lại và sửa hạn mức tin (tốn tiền), theo quyền số nhận tin. Nơi gọi phải ghi nhật ký. */
+  manageAlertSettings(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   viewAuditLog(user: StaffUser | null) {
     return has(user, 'owner');
   }

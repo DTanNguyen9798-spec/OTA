@@ -103,6 +103,23 @@ export class FrontDeskGateway
     }
   }
 
+  /**
+   * Tin báo không qua outbox (không `eventId`, không gửi lại), cho mọi quầy đang nối của
+   * khách sạn. App phải tự hỏi lại trạng thái khi nối kênh, vì tin lúc mất kết nối bị mất.
+   */
+  async notifyHotel(
+    hotelId: string,
+    event: string,
+    data: object = {},
+  ): Promise<void> {
+    const clients = [...this.desks]
+      .filter(([, desk]) => desk.hotelId === hotelId)
+      .map(([client]) => client);
+    for (const client of await this.closeRevoked(clients)) {
+      send(client, event, data);
+    }
+  }
+
   private async join(client: WebSocket, data: RawData): Promise<void> {
     const message = authSchema.safeParse(parseJson(data));
     const user = message.success

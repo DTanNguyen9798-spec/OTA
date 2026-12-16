@@ -609,7 +609,11 @@ describe('test 8: han muc ngay', () => {
     await worker.runOnce(); // accepted
     await guestOrder(a);
     await makeDue();
+    const limitHit = vi.fn();
+    worker.onDailyLimit(limitHit);
     await worker.runOnce(); // hết hạn mức
+    // Báo cho quầy (sau khi commit) để biết tin nhắn dự phòng đang tắt.
+    expect(limitHit.mock.calls).toEqual([[a.id]]);
     expect(provider.sent).toHaveLength(2);
     expect((await messages()).map((m) => m.status).sort()).toEqual([
       'accepted',

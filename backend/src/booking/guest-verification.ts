@@ -31,6 +31,10 @@ import {
  *    chiếu (bản băm) gắn với chỗ giữ mới. Mã tham chiếu đã gắn với chỗ khác thì từ chối,
  *    transaction huỷ cả. Gửi lại đúng chỗ đang giữ thì `hold` trả lại chỗ cũ trước khi
  *    tới bước tiêu, nên không tiêu hai lần.
+ * 3. Dùng lại cọc (`GuestVerifier.move`): bằng chứng CỌC đã gắn với chỗ giữ của cùng máy,
+ *    cùng khách sạn mà chỗ đó đã `expired` (hết 10 phút, khách nhả, hoặc `hold` vừa nhả để
+ *    đổi chỗ trong cùng transaction) thì chuyển sang chỗ giữ mới. Một bằng chứng luôn chỉ
+ *    gắn với một chỗ, nên không bao giờ nuôi hai chỗ giữ còn sống hay đơn đã xác nhận.
  */
 export const VERIFICATION_MODES = ['off', 'deposit', 'otp'] as const;
 export type VerificationMode = (typeof VERIFICATION_MODES)[number];
@@ -304,20 +308,70 @@ export class GuestVerifier {
 
   /**
    * Tiêu bằng chứng: gắn với chỗ giữ mới, trong CÙNG transaction tạo chỗ giữ. Đã gắn với
-   * chỗ khác (kể cả do request song song) thì từ chối, transaction huỷ cả.
+   * chỗ khác (kể cả do request song song) thì chỉ nhận khi dùng lại được cọc (`move`),
+   * không thì từ chối, transaction huỷ cả. Gọi SAU khi `hold` đã nhả mọi chỗ đang giữ của
+   * máy (sang `expired`) trong cùng transaction.
    */
   async consume(
     tx: pg.PoolClient,
     proof: PassedProof,
     bookingId: string,
   ): Promise<void> {
+    const config = this.config as Enabled;
+    const amountVnd = config.mode === 'deposit' ? config.amountVnd : null;
     const { rowCount } = await tx.query(
-      `INSERT INTO guest_verifications (provider, reference_hash, booking_id)
-       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-      [proof.provider, proof.reference, bookingId],
+      `INSERT INTO guest_verifications
+         (provider, reference_hash, booking_id, amount_vnd)
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+      [proof.provider, proof.reference, bookingId, amountVnd],
     );
-    if (rowCount === 0) {
-      throw verificationRequired(this.config as Enabled);
+    if (rowCount !== 0) return;
+    if (amountVnd !== null) {
+      if (await this.move(tx, proof, bookingId, amountVnd)) return;
     }
+    throw verificationRequired(config);
+  }
+
+  /**
+   * Dùng lại cọc (chủ dự án chọn phương án A): chuyển bằng chứng đã tiêu sang chỗ giữ mới
+   * khi chỗ giữ cũ hết hạn hoặc bị nhả (`expired`, trạng thái cuối, chưa từng xác nhận),
+   * cùng máy, cùng khách sạn, và số cọc lúc tiêu vẫn đủ số cọc đang yêu cầu. Chỉ cọc, không
+   * OTP. Chỗ cũ đã xác nhận, bị huỷ (`cancelled`) hay còn giữ thì không. Khoá dòng bằng
+   * chứng (`FOR UPDATE`) nên hai chỗ giữ không cùng nhận một bằng chứng. Không hoàn cọc.
+   */
+  private async move(
+    tx: pg.PoolClient,
+    proof: PassedProof,
+    bookingId: string,
+    amountVnd: number,
+  ): Promise<boolean> {
+    const { rows } = await tx.query<{ from: string }>(
+      `SELECT v.booking_id AS "from"
+       FROM guest_verifications v
+       JOIN bookings old ON old.id = v.booking_id
+       JOIN bookings new ON new.id = $3
+       WHERE v.provider = $1 AND v.reference_hash = $2
+         AND old.status = 'expired'
+         AND old.device_hash = new.device_hash AND old.hotel_id = new.hotel_id
+         AND new.status = 'held' AND new.id <> old.id
+         AND v.amount_vnd >= $4
+       FOR UPDATE OF v`,
+      [proof.provider, proof.reference, bookingId, amountVnd],
+    );
+    if (rows.length === 0) return false;
+    // Khoá xong mới đổi, điều kiện vẫn đúng: chỗ cũ `expired` không đổi trạng thái được.
+    const moved = await tx.query(
+      `UPDATE guest_verifications SET booking_id = $3
+       WHERE provider = $1 AND reference_hash = $2 AND booking_id = $4`,
+      [proof.provider, proof.reference, bookingId, rows[0].from],
+    );
+    if (moved.rowCount !== 1) return false;
+    await tx.query(
+      `INSERT INTO guest_verification_moves
+         (provider, reference_hash, from_booking_id, to_booking_id)
+       VALUES ($1, $2, $3, $4)`,
+      [proof.provider, proof.reference, rows[0].from, bookingId],
+    );
+    return true;
   }
 }

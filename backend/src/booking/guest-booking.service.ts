@@ -27,15 +27,14 @@ import {
 import type { GuestHold } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import {
-  bookingRestricted,
   NO_SHOW_COUNT,
   type NoShowLimit,
   readNoShowLimit,
 } from './guest-no-show.js';
 import {
-  type GuestVerification,
+  GuestVerifier,
+  type PassedProof,
   readGuestVerification,
-  verificationRequired,
 } from './guest-verification.js';
 import { isGuestWindow } from './guest-window.js';
 import { assertTypeCapacity, EMPTY_TYPE_BLOCKS } from './overstay.js';
@@ -132,8 +131,8 @@ async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
 export class GuestBookingService {
   private readonly noShowLimit: NoShowLimit = readNoShowLimit(process.env);
   /** Mặc định `off`: máy bị chặn nhận 403 như trước. Xem `guest-verification.ts`. */
-  private readonly verification: GuestVerification = readGuestVerification(
-    process.env,
+  private readonly verifier = new GuestVerifier(
+    readGuestVerification(process.env),
   );
 
   constructor(
@@ -168,6 +167,14 @@ export class GuestBookingService {
     const { stayType, startsAt, endsAt } = request;
     const { timezone, now, eligible, rules } = hotels[0];
     await this.bookings.releaseExpiredHolds(request.hotelId);
+    // Kiểm cọc/OTP với bên ngoài ở đây, trước khi khoá: trong transaction chỉ tra kết quả.
+    const checked = await this.verifier.check(
+      this.db,
+      this.noShowLimit,
+      device,
+      request.hotelId,
+      proof,
+    );
 
     return guestErrors(() =>
       this.db.transaction(async (tx) => {
@@ -202,27 +209,14 @@ export class GuestBookingService {
           throw invalidWindow();
         }
         if (!eligible) throw hotelNotFound();
+        let passed: PassedProof | undefined;
         if (this.noShowLimit.count > 0) {
           const { rows: noShows } = await tx.query<{ n: number }>(
             NO_SHOW_COUNT,
             [device, this.noShowLimit.days],
           );
           if (noShows[0].n >= this.noShowLimit.count) {
-            const verification = this.verification;
-            if (verification.mode === 'off') throw bookingRestricted();
-            const verified =
-              proof !== undefined &&
-              (await verification.provider.verify({
-                mode: verification.mode,
-                device,
-                hotelId: request.hotelId,
-                amountVnd:
-                  verification.mode === 'deposit'
-                    ? verification.amountVnd
-                    : undefined,
-                proof,
-              }));
-            if (!verified) throw verificationRequired(verification);
+            passed = this.verifier.require(checked);
           }
         }
 
@@ -265,6 +259,7 @@ export class GuestBookingService {
            RETURNING id, hold_expires_at AS "expiresAt"`,
           [request.hotelId, HOLD_MINUTES, device, quoted],
         );
+        if (passed) await this.verifier.consume(tx, passed, rows[0].id);
         const { rows: stay } = await tx.query<{ id: string }>(
           `INSERT INTO booking_rooms
              (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)

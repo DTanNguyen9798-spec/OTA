@@ -880,6 +880,8 @@ describe('chặn máy hay không đến', () => {
       main = app;
       process.env.GUEST_VERIFICATION_MODE = 'otp';
       process.env.GUEST_VERIFICATION_PROVIDER = 'fake';
+      process.env.GUEST_VERIFICATION_MAX_ATTEMPTS = '5';
+      process.env.GUEST_VERIFICATION_WINDOW_MINUTES = '60';
       try {
         const { AppModule } = await import('../src/app.module.js');
         app = (
@@ -890,6 +892,8 @@ describe('chặn máy hay không đến', () => {
       } finally {
         process.env.GUEST_VERIFICATION_MODE = 'off';
         delete process.env.GUEST_VERIFICATION_PROVIDER;
+        delete process.env.GUEST_VERIFICATION_MAX_ATTEMPTS;
+        delete process.env.GUEST_VERIFICATION_WINDOW_MINUTES;
       }
     }, 60_000);
     afterAll(async () => {
@@ -912,8 +916,83 @@ describe('chặn máy hay không đến', () => {
       await holdCall(device).set('x-guest-verification', 'fake-ok').expect(201);
     });
 
-    it('máy không bị chặn thì không cần OTP', async () => {
-      await hold(newDevice());
+    const blocked = async () => {
+      const device = newDevice();
+      await noShow(device);
+      await noShow(device);
+      return device;
+    };
+    const withProof = (device: string, proof: string, change?: object) =>
+      holdCall(device, change).set('x-guest-verification', proof);
+    const needsOtp = async (call: request.Test) =>
+      expect(code(await call.expect(403))).toBe('verification_required');
+    const attempts = async (device: string) =>
+      (
+        await pool.query<{ attempts: number }>(
+          'SELECT attempts FROM guest_verification_attempts WHERE device_hash = $1',
+          [hash(device)],
+        )
+      ).rows[0]?.attempts;
+
+    it('máy không bị chặn thì không cần OTP, gửi kèm cũng không tính lần thử', async () => {
+      const device = newDevice();
+      await hold(device);
+      await withProof(device, 'fake-ok-khong-chan', {
+        roomTypeId: hotel.deluxe,
+      }).expect(201);
+      expect(await attempts(device)).toBeUndefined();
+    });
+
+    it('bằng chứng tiêu một lần: gửi lại đúng chỗ thì nhận lại chỗ cũ, chỗ khác hay máy khác thì không', async () => {
+      const device = await blocked();
+      const first = (await withProof(device, 'fake-ok-a').expect(201))
+        .body as Hold;
+      // Mất mạng, app gửi lại y hệt: cùng chỗ, không tiêu thêm.
+      const again = (await withProof(device, 'fake-ok-a').expect(201))
+        .body as Hold;
+      expect(again.holdId).toBe(first.holdId);
+      const used = await pool.query<{ booking_id: string }>(
+        'SELECT booking_id FROM guest_verifications',
+      );
+      expect(used.rows).toEqual([{ booking_id: first.holdId }]);
+
+      // Dùng lại cho chỗ khác: từ chối, chỗ cũ còn nguyên.
+      const before = await statuses();
+      await needsOtp(withProof(device, 'fake-ok-a', { endsAt: time(2) }));
+      expect(await statuses()).toEqual(before);
+      await needsOtp(withProof(await blocked(), 'fake-ok-a'));
+      expect(
+        (await pool.query('SELECT 1 FROM guest_verifications')).rowCount,
+      ).toBe(1);
+
+      // Bằng chứng mới thì đổi chỗ được, chỗ cũ được nhả.
+      const next = (
+        await withProof(device, 'fake-ok-b', { endsAt: time(2) }).expect(201)
+      ).body as Hold;
+      expect(next.holdId).not.toBe(first.holdId);
+      await confirm(device, next.holdId).expect(200);
+    });
+
+    it('quá số lần thử trong cửa sổ thì bằng chứng đúng cũng bị từ chối, hết cửa sổ thì thử lại được', async () => {
+      const device = await blocked();
+      for (const proof of ['sai-1', 'sai-2', 'sai-3', 'sai-4', 'sai-5']) {
+        await needsOtp(withProof(device, proof));
+      }
+      expect(await attempts(device)).toBe(5);
+      const response = await withProof(device, 'fake-ok-c').expect(403);
+      expect(code(response)).toBe('verification_required');
+      expect(response.text).not.toMatch(/lần|\d+ ?phút|attempt/i);
+      expect(
+        (await pool.query('SELECT 1 FROM guest_verifications')).rowCount,
+      ).toBe(0);
+
+      await pool.query(
+        `UPDATE guest_verification_attempts
+         SET window_start = now() - interval '61 minutes' WHERE device_hash = $1`,
+        [hash(device)],
+      );
+      await withProof(device, 'fake-ok-c').expect(201);
+      expect(await attempts(device)).toBe(1);
     });
   });
 });

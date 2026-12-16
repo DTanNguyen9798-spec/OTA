@@ -442,6 +442,32 @@ void main() {
       ]);
       expect(find.text('Khách 1'), findsOneWidget);
     });
+
+    testWidgets('tạo khách gặp 504 của proxy: khoá Lưu, không tạo trùng', (
+      tester,
+    ) async {
+      var created = false;
+      final (api, sent) = server((r) {
+        if (r.method == 'POST') {
+          // Backend đã lưu, proxy hết giờ chờ.
+          created = true;
+          return http.Response('<html>Gateway Timeout</html>', 504);
+        }
+        return reply(created ? goodList : {'guests': []});
+      });
+      await open(tester, StayStatus.checkedIn, api: api);
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-add'));
+      await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+      await tap(tester, key('stay-guest-save'));
+
+      expect(find.textContaining('Chưa rõ hồ sơ đã được lưu'), findsOneWidget);
+      final save = tester.widget<FilledButton>(key('stay-guest-save'));
+      expect(save.onPressed, isNull);
+      await tester.tap(key('stay-guest-save'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(sent.where((s) => s.startsWith('POST')), hasLength(1));
+    });
   });
 
   testWidgets('lượt không đến thì không có nút hồ sơ', (tester) async {

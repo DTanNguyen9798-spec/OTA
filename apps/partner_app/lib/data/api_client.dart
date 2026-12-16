@@ -5,7 +5,12 @@ import 'package:http/http.dart' as http;
 
 /// Lỗi gọi API. [message] hiển thị thẳng cho lễ tân.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode, this.errorCode});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.errorCode,
+    this.gatewayAfterWrite = false,
+  });
 
   final String message;
 
@@ -20,8 +25,13 @@ class ApiException implements Exception {
   /// thao tác đã tới backend thật hay chưa.
   bool get isInvalidResponse => errorCode == invalidResponseCode;
 
+  /// Lệnh ghi (không phải GET) nhận 502/503/504 không phải do backend trả:
+  /// proxy có thể đã chuyển yêu cầu tới backend và backend đã ghi xong.
+  final bool gatewayAfterWrite;
+
   /// Không biết thao tác đã được ghi hay chưa: nên tải lại trước khi bấm lại.
-  bool get outcomeUnknown => isNetwork || isInvalidResponse;
+  bool get outcomeUnknown =>
+      isNetwork || isInvalidResponse || gatewayAfterWrite;
 
   static const invalidResponseCode = 'invalid_response';
 
@@ -108,6 +118,13 @@ class ApiClient {
 
     final fields = data is Map<String, Object?> ? data : const {};
     final errorCode = fields['errorCode'] as String?;
+    // 502/503/504 của backend (NestJS) luôn có body JSON mang `statusCode`
+    // trùng mã HTTP, và đều ném trước khi ghi hoặc trong transaction đã huỷ.
+    // Không có body đó thì là proxy: lệnh ghi có thể đã chạy xong.
+    final gatewayAfterWrite =
+        method != 'GET' &&
+        (status == 502 || status == 503 || status == 504) &&
+        fields['statusCode'] != status;
     // Phản hồi muộn của phiên cũ không được đá phiên mới ra.
     if (sentToken != null && sentToken == token) {
       if (status == 401) onUnauthorized?.call();
@@ -116,9 +133,12 @@ class ApiClient {
       }
     }
     throw ApiException(
-      _messageOf(status, fields['message']),
+      gatewayAfterWrite
+          ? 'Máy chủ không trả kết quả (mã $status).'
+          : _messageOf(status, fields['message']),
       statusCode: status,
       errorCode: errorCode,
+      gatewayAfterWrite: gatewayAfterWrite,
     );
   }
 

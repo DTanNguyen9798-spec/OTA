@@ -610,6 +610,9 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
   }
 
   Future<void> _save() async {
+    // Hai lần bấm trong cùng một khung hình: lần sau không được ghi đè lỗi hay mở
+    // khoá nút khi lần đầu còn đang gửi.
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;

@@ -6,6 +6,7 @@ import 'booking_detail.dart';
 import 'format.dart';
 
 enum BookingFilter {
+  unsettled('Chưa chốt', 'Không có đơn quá giờ chưa chốt'),
   arriving('Sắp đến', 'Không có khách sắp đến'),
   inHouse('Đang ở', 'Không có khách đang ở'),
   done('Đã xong', 'Chưa có đơn nào hoàn tất');
@@ -14,8 +15,17 @@ enum BookingFilter {
   final String label;
   final String emptyText;
 
-  /// Booking nhiều phòng nằm ở nhóm còn việc phải làm.
-  static BookingFilter of(Booking booking) {
+  /// Booking nhiều phòng nằm ở nhóm còn việc phải làm. Mỗi đơn chỉ thuộc một nhóm,
+  /// và chỉ cần một lượt đã hết giờ mà chưa nhận hoặc chưa trả phòng là đơn vào
+  /// [unsettled] (cùng nghĩa với `unsettled=true` của `GET /bookings`).
+  static BookingFilter of(Booking booking, DateTime now) {
+    final overdue = booking.stays.any(
+      (s) =>
+          (s.status == StayStatus.reserved ||
+              s.status == StayStatus.checkedIn) &&
+          now.isAfter(s.endsAt),
+    );
+    if (overdue) return unsettled;
     final statuses = booking.stays.map((s) => s.status);
     if (statuses.contains(StayStatus.reserved)) return arriving;
     if (statuses.contains(StayStatus.checkedIn)) return inHouse;
@@ -50,13 +60,14 @@ class _BookingListState extends State<BookingList> {
   @override
   Widget build(BuildContext context) {
     final all = widget.store.bookings;
+    final now = widget.store.now;
     final query = _query.trim().toLowerCase();
     // Khi tìm thì tìm trong mọi nhóm, lễ tân không cần biết đơn nằm ở đâu.
     final bookings =
         all
             .where(
               (b) => query.isEmpty
-                  ? BookingFilter.of(b) == _filter
+                  ? BookingFilter.of(b, now) == _filter
                   : _matches(b, query),
             )
             .toList()
@@ -89,7 +100,7 @@ class _BookingListState extends State<BookingList> {
                     showCheckmark: false,
                     label: Text(
                       '${filter.label} '
-                      '(${all.where((b) => BookingFilter.of(b) == filter).length})',
+                      '(${all.where((b) => BookingFilter.of(b, now) == filter).length})',
                     ),
                     selected: _filter == filter,
                     onSelected: (_) => setState(() => _filter = filter),

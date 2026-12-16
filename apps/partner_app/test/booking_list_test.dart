@@ -45,6 +45,7 @@ void main() {
           stay('1', at(0), at(60), status: StayStatus.checkedIn),
           stay('2', at(0), at(60)),
         ]),
+        now,
       ),
       BookingFilter.arriving,
     );
@@ -54,14 +55,48 @@ void main() {
           stay('1', at(0), at(60), status: StayStatus.checkedIn),
           stay('2', at(0), at(60), status: StayStatus.checkedOut),
         ]),
+        now,
       ),
       BookingFilter.inHouse,
     );
     expect(
       BookingFilter.of(
         booking('m', [stay('1', at(0), at(60), status: StayStatus.noShow)]),
+        now,
       ),
       BookingFilter.done,
+    );
+  });
+
+  test('BookingFilter.of: hết giờ mà chưa nhận hoặc chưa trả là Chưa chốt', () {
+    BookingFilter of(List<Stay> stays) =>
+        BookingFilter.of(booking('m', stays), now);
+
+    for (final status in [StayStatus.reserved, StayStatus.checkedIn]) {
+      expect(
+        of([stay('1', at(-120), at(-1), status: status)]),
+        BookingFilter.unsettled,
+      );
+    }
+    // Đúng giờ ra thì chưa quá giờ, cùng cách tính với sơ đồ phòng.
+    expect(of([stay('1', at(-60), now)]), BookingFilter.arriving);
+    // Tới trễ nhưng còn trong giờ.
+    expect(of([stay('1', at(-5), at(60))]), BookingFilter.arriving);
+    // Lượt đã chốt thì hết giờ cũng không tính.
+    for (final status in [
+      StayStatus.checkedOut,
+      StayStatus.cancelled,
+      StayStatus.noShow,
+    ]) {
+      expect(
+        of([stay('1', at(-120), at(-1), status: status)]),
+        BookingFilter.done,
+      );
+    }
+    // Đơn nhiều phòng: một lượt quá giờ là đủ.
+    expect(
+      of([stay('1', at(-120), at(-1)), stay('2', at(60), at(120))]),
+      BookingFilter.unsettled,
     );
   });
 
@@ -98,6 +133,23 @@ void main() {
     expect(find.textContaining('MA-xong'), findsNothing);
   });
 
+  testWidgets('nhóm Chưa chốt đếm và hiện đơn quá giờ', (tester) async {
+    final missed = booking('tre', [stay('t1', at(-120), at(-60))]);
+    final overstay = booking('lo', [
+      stay('l1', at(-180), at(-10), room: r101, status: StayStatus.checkedIn),
+    ]);
+    await open(tester, [arriving, staying, missed, overstay]);
+
+    expect(find.text('Sắp đến (1)'), findsOneWidget);
+    expect(find.text('Đang ở (1)'), findsOneWidget);
+    expect(find.textContaining('MA-tre'), findsNothing);
+
+    await tap(tester, find.text('Chưa chốt (2)'));
+    expect(find.textContaining('MA-tre'), findsOneWidget);
+    expect(find.textContaining('MA-lo'), findsOneWidget);
+    expect(find.textContaining('MA-den'), findsNothing);
+  });
+
   testWidgets('đổi nhóm thì danh sách đổi theo', (tester) async {
     await open(tester, [arriving, staying, done]);
 
@@ -113,6 +165,8 @@ void main() {
   testWidgets('nhóm rỗng hiện câu riêng của nhóm', (tester) async {
     await open(tester, [arriving]);
 
+    await tap(tester, find.text('Chưa chốt (0)'));
+    expect(find.text('Không có đơn quá giờ chưa chốt'), findsOneWidget);
     await tap(tester, find.text('Đang ở (0)'));
     expect(find.text('Không có khách đang ở'), findsOneWidget);
     await tap(tester, find.text('Đã xong (0)'));

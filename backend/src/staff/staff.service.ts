@@ -18,7 +18,7 @@ import type {
   ProvisionOwner,
   UpdateStaff,
 } from './staff.schemas.js';
-import type { StaffRole, StaffUser } from './staff.types.js';
+import type { StaffPermission, StaffRole, StaffUser } from './staff.types.js';
 
 export interface StaffAccount {
   id: string;
@@ -27,10 +27,14 @@ export interface StaffAccount {
   role: StaffRole;
   isActive: boolean;
   mustChangePassword: boolean;
+  /** Quyền duyệt Chủ đã cấp riêng. Chủ luôn có mọi quyền duyệt nên danh sách này rỗng. */
+  permissions: StaffPermission[];
 }
 
 const ACCOUNT = `id, code, display_name AS "displayName", role,
-  is_active AS "isActive", must_change_password AS "mustChangePassword"`;
+  is_active AS "isActive", must_change_password AS "mustChangePassword",
+  ARRAY(SELECT sp.permission FROM staff_permissions sp
+        WHERE sp.staff_id = staff.id ORDER BY sp.permission) AS permissions`;
 
 // Bỏ các ký tự dễ đọc nhầm (0/O, 1/l/I) vì mật khẩu tạm thường được đọc miệng.
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -99,7 +103,10 @@ export class StaffService {
     }
   }
 
-  /** Đổi vai trò hoặc khoá tài khoản thì đăng xuất mọi máy của người đó. */
+  /**
+   * Đổi vai trò hoặc khoá tài khoản thì đăng xuất mọi máy của người đó và thu mọi quyền
+   * duyệt đã cấp: Chủ phải cấp lại nếu vẫn muốn người đó duyệt.
+   */
   async update(
     actor: StaffUser,
     staffId: string,
@@ -109,6 +116,12 @@ export class StaffService {
       const current = await this.lockActor(tx, actor, staffId);
       const target = await this.findTarget(tx, current, staffId);
       if (input.role) await this.authorizeRole(current, input.role);
+      // Thu trước UPDATE để RETURNING trả đúng danh sách quyền còn lại.
+      const permissionsRevoked =
+        (input.role !== undefined && input.role !== target.role) ||
+        (input.isActive === false && target.isActive)
+          ? await this.revokeAllPermissions(tx, staffId)
+          : [];
       const { rows } = await tx.query<StaffAccount>(
         `UPDATE staff SET display_name = COALESCE($2, display_name),
            role = COALESCE($3, role), is_active = COALESCE($4, is_active)
@@ -138,9 +151,75 @@ export class StaffService {
           ...(updated.displayName !== target.displayName && {
             displayNameChanged: true,
           }),
+          // Nhật ký chỉ nhận giá trị đơn: nối các quyền bằng dấu phẩy.
+          ...(permissionsRevoked.length > 0 && {
+            permissionsRevoked: permissionsRevoked.join(','),
+          }),
         },
       });
       return updated;
+    });
+  }
+
+  /**
+   * Chủ cấp (`granted = true`) hoặc thu quyền duyệt của một nhân viên. Gọi lại với cùng giá
+   * trị thì không đổi gì và không ghi nhật ký. Không cần đăng xuất: quyền được đọc lại ở mỗi
+   * request (`SessionService.findUser`).
+   */
+  async setPermission(
+    actor: StaffUser,
+    staffId: string,
+    permission: StaffPermission,
+    granted: boolean,
+  ): Promise<StaffAccount> {
+    return this.db.transaction(async (tx) => {
+      const current = await this.lockActor(tx, actor, staffId);
+      // Đọc lại vai trò trong transaction: Chủ vừa bị hạ quyền không cấp tiếp được.
+      await this.authorization.authorize(
+        StaffPolicy,
+        'grantApprovals',
+        current,
+      );
+      const target = await this.findTarget(tx, current, staffId);
+      if (target.role === 'owner') {
+        throw new ConflictException('Chủ đã có mọi quyền duyệt');
+      }
+      let changed: boolean;
+      if (granted) {
+        if (!target.isActive) {
+          throw new ConflictException(
+            'Tài khoản đang khoá, mở khoá rồi mới cấp quyền',
+          );
+        }
+        const { rowCount } = await tx.query(
+          `INSERT INTO staff_permissions (staff_id, hotel_id, permission, granted_by)
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+          [staffId, actor.hotelId, permission, actor.id],
+        );
+        changed = rowCount === 1;
+      } else {
+        const { rowCount } = await tx.query(
+          'DELETE FROM staff_permissions WHERE staff_id = $1 AND permission = $2',
+          [staffId, permission],
+        );
+        changed = rowCount === 1;
+      }
+      if (changed) {
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.id,
+          action: granted
+            ? 'staff.permission_granted'
+            : 'staff.permission_revoked',
+          target: { type: 'staff', id: staffId },
+          details: { permission },
+        });
+      }
+      const { rows } = await tx.query<StaffAccount>(
+        `SELECT ${ACCOUNT} FROM staff WHERE id = $1`,
+        [staffId],
+      );
+      return rows[0];
     });
   }
 
@@ -300,6 +379,18 @@ export class StaffService {
     }
     await this.authorizeRole(actor, rows[0].role);
     return rows[0];
+  }
+
+  /** Trả về các quyền vừa thu, để ghi vào nhật ký của thao tác gây ra. */
+  private async revokeAllPermissions(
+    tx: pg.ClientBase,
+    staffId: string,
+  ): Promise<StaffPermission[]> {
+    const { rows } = await tx.query<{ permission: StaffPermission }>(
+      `DELETE FROM staff_permissions WHERE staff_id = $1 RETURNING permission`,
+      [staffId],
+    );
+    return rows.map((row) => row.permission).sort();
   }
 
   private async setTemporaryPassword(

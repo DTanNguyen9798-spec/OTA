@@ -77,6 +77,8 @@ describe('StaffPolicy với quản trị hệ thống', () => {
     for (const ability of [
       'operateBookings',
       'approvePayments',
+      'approveChannelBookings',
+      'grantApprovals',
       'viewAuditLog',
       'manageStaff',
       'manageBookingRules',

@@ -1,0 +1,283 @@
+import { Controller, Get, INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { StaffPolicy } from '../src/staff/staff.policy.js';
+import { StaffRole } from '../src/staff/staff.types.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const PASSWORD = 'mat-khau-dung-1';
+
+// Chưa có API duyệt thật: hai route thử đứng chỗ cho hai quyền duyệt.
+@Controller('probe')
+class ProbeController {
+  @Can(StaffPolicy, 'approvePayments')
+  @Get('payments')
+  payments() {
+    return 'ok';
+  }
+
+  @Can(StaffPolicy, 'approveChannelBookings')
+  @Get('channel-bookings')
+  channelBookings() {
+    return 'ok';
+  }
+}
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let passwordHash: string;
+let hotelA: string;
+let hotelB: string;
+
+async function addStaff(
+  hotelId: string,
+  code: string,
+  role: StaffRole,
+): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+     VALUES ($1, $2, $2, $3, $4, false) RETURNING id`,
+    [hotelId, code, role, passwordHash],
+  );
+  return rows[0].id;
+}
+
+const http = () => request(app.getHttpServer());
+
+async function tokenOf(staffCode: string, hotelCode = 'KSA'): Promise<string> {
+  const response = await http()
+    .post('/auth/login')
+    .send({ hotelCode, staffCode, password: PASSWORD })
+    .expect(200);
+  return (response.body as { token: string }).token;
+}
+
+const call = (
+  token: string,
+  method: 'get' | 'put' | 'delete' | 'patch',
+  path: string,
+  body?: object,
+) => http()[method](path).set('Authorization', `Bearer ${token}`).send(body);
+
+const grant = (token: string, id: string, permission: string) =>
+  call(token, 'put', `/staff/${id}/permissions/${permission}`);
+const revoke = (token: string, id: string, permission: string) =>
+  call(token, 'delete', `/staff/${id}/permissions/${permission}`);
+
+const audit = async (targetId: string) =>
+  (
+    await pool.query<{ action: string; details: Record<string, unknown> }>(
+      `SELECT action, details FROM audit_log
+       WHERE target_id = $1 AND action LIKE 'staff.%' ORDER BY id`,
+      [targetId],
+    )
+  ).rows;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  passwordHash = await new PasswordHasher({ logN: 10 }).hash(PASSWORD);
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO hotels (name, code) VALUES ('A', 'KSA'), ('B', 'KSB') RETURNING id`,
+  );
+  [hotelA, hotelB] = rows.map((r) => r.id);
+  await addStaff(hotelA, 'CHU', 'owner');
+  await addStaff(hotelA, 'QL', 'manager');
+  await addStaff(hotelB, 'CHU', 'owner');
+
+  const { AppModule } = await import('../src/app.module.js');
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers: [ProbeController],
+  })
+    .overrideProvider(PasswordHasher)
+    .useValue(new PasswordHasher({ logN: 10 }))
+    .overrideGuard(ThrottlerGuard)
+    .useValue({ canActivate: () => true })
+    .compile();
+  app = moduleRef.createNestApplication<INestApplication<App>>();
+  await app.init();
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+describe('quyền duyệt cấp riêng', () => {
+  it('mặc định không ai ngoài Chủ duyệt được', async () => {
+    await addStaff(hotelA, 'MD1', 'receptionist');
+    await addStaff(hotelA, 'MD2', 'accountant');
+    const owner = await tokenOf('CHU');
+    const list = (await call(owner, 'get', '/staff').expect(200)).body as {
+      code: string;
+      permissions: string[];
+    }[];
+    expect(list.every((s) => s.permissions.length === 0)).toBe(true);
+    for (const code of ['QL', 'MD1', 'MD2']) {
+      const token = await tokenOf(code);
+      await call(token, 'get', '/probe/payments').expect(403);
+      await call(token, 'get', '/probe/channel-bookings').expect(403);
+    }
+    await call(owner, 'get', '/probe/payments').expect(200);
+    await call(owner, 'get', '/probe/channel-bookings').expect(200);
+  });
+
+  it('Chủ cấp thì có ngay, thu thì mất ngay, không cần đăng nhập lại', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await addStaff(hotelA, 'KT1', 'accountant');
+    const token = await tokenOf('KT1');
+
+    const granted = await grant(owner, id, 'approve_payments').expect(200);
+    expect(granted.body).toMatchObject({
+      id,
+      permissions: ['approve_payments'],
+    });
+    await call(token, 'get', '/probe/payments').expect(200);
+    await call(token, 'get', '/probe/channel-bookings').expect(403);
+    const me = await call(token, 'get', '/auth/me').expect(200);
+    expect((me.body as { permissions: string[] }).permissions).toEqual([
+      'approve_payments',
+    ]);
+    // Người được cấp quyền duyệt vẫn không cấp tiếp được cho ai.
+    await grant(token, id, 'approve_channel_bookings').expect(403);
+
+    // Cấp lại quyền đã có: không đổi, không ghi thêm nhật ký.
+    await grant(owner, id, 'approve_payments').expect(200);
+    await grant(owner, id, 'approve_channel_bookings').expect(200);
+    await call(token, 'get', '/probe/channel-bookings').expect(200);
+
+    const revoked = await revoke(owner, id, 'approve_payments').expect(200);
+    expect((revoked.body as { permissions: string[] }).permissions).toEqual([
+      'approve_channel_bookings',
+    ]);
+    await call(token, 'get', '/probe/payments').expect(403);
+    await call(token, 'get', '/probe/channel-bookings').expect(200);
+    await revoke(owner, id, 'approve_payments').expect(200);
+
+    expect(await audit(id)).toEqual([
+      {
+        action: 'staff.permission_granted',
+        details: { permission: 'approve_payments' },
+      },
+      {
+        action: 'staff.permission_granted',
+        details: { permission: 'approve_channel_bookings' },
+      },
+      {
+        action: 'staff.permission_revoked',
+        details: { permission: 'approve_payments' },
+      },
+    ]);
+    const { rows } = await pool.query<{ actor: string }>(
+      `SELECT a.code AS actor FROM audit_log l JOIN staff a ON a.id = l.actor_id
+       WHERE l.target_id = $1`,
+      [id],
+    );
+    expect(rows.every((r) => r.actor === 'CHU')).toBe(true);
+  });
+
+  it('chỉ Chủ cấp/thu; không cấp cho Chủ, cho mình, cho khách sạn khác', async () => {
+    const owner = await tokenOf('CHU');
+    const manager = await tokenOf('QL');
+    const id = await addStaff(hotelA, 'LT1', 'receptionist');
+    await grant(manager, id, 'approve_payments').expect(403);
+    await grant(owner, id, 'approve_payments').expect(200);
+    await revoke(manager, id, 'approve_payments').expect(403);
+
+    const otherOwner = await addStaff(hotelA, 'CHU2', 'owner');
+    await grant(owner, otherOwner, 'approve_payments').expect(409);
+    const me = (await call(owner, 'get', '/auth/me').expect(200)).body as {
+      id: string;
+    };
+    await grant(owner, me.id, 'approve_payments').expect(403);
+    await grant(owner, id, 'duyet_het').expect(400);
+    await grant(await tokenOf('CHU', 'KSB'), id, 'approve_payments').expect(
+      404,
+    );
+    // Database cũng chặn cấp cho Chủ.
+    await expect(
+      pool.query(
+        `INSERT INTO staff_permissions (staff_id, hotel_id, permission)
+         VALUES ($1, $2, 'approve_payments')`,
+        [otherOwner, hotelA],
+      ),
+    ).rejects.toMatchObject({ constraint: 'staff_permissions_not_owner' });
+    // Người cấp phải cùng khách sạn.
+    const ownerB = (
+      await pool.query<{ id: string }>(
+        `SELECT id FROM staff WHERE hotel_id = $1 AND code = 'CHU'`,
+        [hotelB],
+      )
+    ).rows[0].id;
+    await expect(
+      pool.query(
+        `INSERT INTO staff_permissions (staff_id, hotel_id, permission, granted_by)
+         VALUES ($1, $2, 'approve_channel_bookings', $3)`,
+        [id, hotelA, ownerB],
+      ),
+    ).rejects.toBeInstanceOf(pg.DatabaseError);
+  });
+
+  it('đổi vai trò hoặc khoá tài khoản thì thu mọi quyền duyệt, có nhật ký', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await addStaff(hotelA, 'LT2', 'receptionist');
+    await grant(owner, id, 'approve_payments').expect(200);
+    await grant(owner, id, 'approve_channel_bookings').expect(200);
+
+    // Đổi tên không đụng quyền.
+    const renamed = await call(owner, 'patch', `/staff/${id}`, {
+      displayName: 'Tên mới',
+    }).expect(200);
+    expect((renamed.body as { permissions: string[] }).permissions).toEqual([
+      'approve_channel_bookings',
+      'approve_payments',
+    ]);
+
+    const promoted = await call(owner, 'patch', `/staff/${id}`, {
+      role: 'manager',
+    }).expect(200);
+    expect((promoted.body as { permissions: string[] }).permissions).toEqual(
+      [],
+    );
+    const token = await tokenOf('LT2');
+    await call(token, 'get', '/probe/payments').expect(403);
+
+    await grant(owner, id, 'approve_payments').expect(200);
+    await call(owner, 'patch', `/staff/${id}`, { isActive: false }).expect(200);
+    await grant(owner, id, 'approve_payments').expect(409);
+    await call(owner, 'patch', `/staff/${id}`, { isActive: true }).expect(200);
+    await call(await tokenOf('LT2'), 'get', '/probe/payments').expect(403);
+
+    const updates = (await audit(id)).filter(
+      (r) => r.action === 'staff.updated',
+    );
+    expect(updates.map((r) => r.details.permissionsRevoked)).toEqual([
+      undefined,
+      'approve_channel_bookings,approve_payments',
+      'approve_payments',
+      undefined,
+    ]);
+  });
+
+  it('Chủ bị hạ vai trò thì không cấp được nữa, kể cả bằng phiên mới', async () => {
+    const boss = await addStaff(hotelA, 'CHU3', 'owner');
+    const target = await addStaff(hotelA, 'LT3', 'receptionist');
+    const token = await tokenOf('CHU3');
+    await pool.query(`UPDATE staff SET role = 'manager' WHERE id = $1`, [boss]);
+    await grant(token, target, 'approve_payments').expect(403);
+    await grant(await tokenOf('CHU3'), target, 'approve_payments').expect(403);
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM staff_permissions WHERE staff_id = $1',
+      [target],
+    );
+    expect(rowCount).toBe(0);
+  });
+});

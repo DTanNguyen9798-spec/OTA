@@ -146,6 +146,8 @@ function user(device: Device): StaffUser {
     id: device.staffId,
     hotelId: device.hotelId,
     role: device.role,
+    // Báo đơn chỉ xét vai trò; quyền duyệt riêng không liên quan.
+    permissions: [],
     sessionId: device.sessionId,
     mustChangePassword: false,
     code: '',

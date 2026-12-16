@@ -47,6 +47,7 @@ void main() {
     WidgetTester tester, {
     List<SaleChannel>? channels,
     DateTime? clock,
+    List<RoomTypeAvailability>? availability,
   }) async {
     current = clock ?? now;
     tester.view
@@ -57,6 +58,7 @@ void main() {
       channels:
           channels ?? [g2jChannel, zaloChannel, walkInChannel, directChannel],
     );
+    if (availability != null) api.availabilityList = availability;
     store = FrontDeskStore(api, clock: () => current);
     addTearDown(store.dispose);
     await store.refresh();
@@ -78,7 +80,7 @@ void main() {
 
   Future<void> fill(WidgetTester tester, {String channel = 'zalo'}) async {
     await tap(tester, key('channel-$channel'));
-    await tap(tester, key('type-STANDARD'));
+    await tap(tester, key('more-STANDARD'));
   }
 
   List<String> writes() =>
@@ -162,7 +164,7 @@ void main() {
   ) async {
     await open(tester);
     await tap(tester, key('channel-zalo'));
-    await tap(tester, key('type-DELUXE'));
+    await tap(tester, key('more-DELUXE'));
     expect(
       tester.widget<FilledButton>(key('save')).onPressed,
       isNull,
@@ -178,6 +180,79 @@ void main() {
     await tap(tester, find.text('Theo ngày'));
     await tap(tester, key('moreNights'));
     expect(find.text('Trả phòng lúc 12:00 14/12'), findsOneWidget);
+  });
+
+  RoomTypeAvailability roomType(String code, int available) =>
+      RoomTypeAvailability(
+        roomTypeId: 'rt-${code.toLowerCase()}',
+        code: code,
+        name: code[0] + code.substring(1).toLowerCase(),
+        available: available,
+      );
+
+  testWidgets('nhiều phòng: 2 Standard + 1 Luxury là một đơn', (tester) async {
+    await open(
+      tester,
+      availability: [
+        roomType('STANDARD', 2),
+        roomType('DELUXE', 0),
+        roomType('LUXURY', 3),
+      ],
+    );
+    await tap(tester, key('channel-zalo'));
+    await tap(tester, key('more-STANDARD'));
+    await tap(tester, key('more-STANDARD'));
+    await tap(tester, key('more-LUXURY'));
+    expect(
+      tester.widget<IconButton>(key('more-STANDARD')).onPressed,
+      isNull,
+      reason: 'Standard chỉ còn 2',
+    );
+    expect(find.text('Tổng 3 phòng'), findsOneWidget);
+
+    await tap(tester, key('save'));
+    expect(writes(), [
+      'hold zalo rt-standard+rt-standard+rt-luxury hour $window null',
+      'confirm h1 null',
+    ]);
+    expect(store.booking('h1')!.stays, hasLength(3));
+    expect(find.text('Đã lưu đơn MA-h1 (3 phòng)'), findsOneWidget);
+  });
+
+  testWidgets(
+    'đổi khung giờ làm hạng thiếu phòng: không tự bớt, báo và chặn lưu',
+    (tester) async {
+      await open(tester);
+      await tap(tester, key('channel-zalo'));
+      await tap(tester, key('more-STANDARD'));
+      await tap(tester, key('more-STANDARD'));
+      api.availabilityList = [
+        const RoomTypeAvailability(
+          roomTypeId: 'rt-std',
+          code: 'STANDARD',
+          name: 'Standard',
+          available: 1,
+        ),
+      ];
+      await tap(tester, find.text('Qua đêm'));
+      expect(find.textContaining('chỉ còn 1 phòng'), findsOneWidget);
+      expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+
+      await tap(tester, key('less-STANDARD'));
+      expect(key('roomsError'), findsNothing);
+      await tap(tester, key('save'));
+      expect(writes().first, startsWith('hold zalo rt-std night '));
+      expect(find.text('Đã lưu đơn MA-h1'), findsOneWidget);
+    },
+  );
+
+  testWidgets('một đơn tối đa 20 phòng như máy chủ', (tester) async {
+    await open(tester, availability: [roomType('STANDARD', 30)]);
+    for (var i = 0; i < 20; i++) {
+      await tap(tester, key('more-STANDARD'));
+    }
+    expect(find.text('Tổng 20 phòng'), findsOneWidget);
+    expect(tester.widget<IconButton>(key('more-STANDARD')).onPressed, isNull);
   });
 
   testWidgets('bấm hai lần liền chỉ giữ chỗ một lần', (tester) async {
@@ -424,7 +499,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Chưa tải được danh sách kênh.'), findsOneWidget);
-    await tap(tester, key('type-STANDARD'));
+    await tap(tester, key('more-STANDARD'));
     expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
 
     api.channelFailure = null;

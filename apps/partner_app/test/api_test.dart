@@ -186,6 +186,64 @@ void main() {
     expect(sent.map((r) => r.url.queryParameters['after']), contains('p199'));
   });
 
+  test('nhập đơn kênh: hỏi phòng trống và giữ chỗ đúng dạng máy chủ', () async {
+    final (client, sent) = clientWith(
+      (request) => request.method == 'GET'
+          ? reply([
+              {
+                'roomTypeId': 't1',
+                'code': 'STANDARD',
+                'name': 'Standard',
+                'available': 3,
+              },
+            ])
+          : reply({
+              'bookingId': 'b1',
+              'code': 'K7M2QX',
+              'holdExpiresAt': '2026-12-12T05:10:00.000Z',
+            }, 201),
+    );
+    final api = HttpFrontDeskApi(client);
+    final start = DateTime.utc(2026, 12, 12, 5);
+    final end = DateTime.utc(2026, 12, 12, 7);
+
+    final types = await api.availability(start, end);
+    expect(types.single.roomTypeId, 't1');
+    expect(types.single.available, 3);
+    expect(sent.first.url.path, endsWith('/bookings/availability'));
+    expect(sent.first.url.queryParameters, {
+      'startsAt': '2026-12-12T05:00:00.000Z',
+      'endsAt': '2026-12-12T07:00:00.000Z',
+    });
+
+    final held = await api.hold(
+      channelCode: 'g2j',
+      roomTypeId: 't1',
+      stayType: StayType.hour,
+      startsAt: start,
+      endsAt: end,
+    );
+    expect(held.bookingId, 'b1');
+    expect(held.code, 'K7M2QX');
+    expect(
+      held.expiresAt!.isAtSameMomentAs(DateTime.utc(2026, 12, 12, 5, 10)),
+      isTrue,
+    );
+    expect(sent.last.url.path, endsWith('/bookings'));
+    // Không có biệt danh thì không gửi khoá đó (strictObject).
+    expect(jsonDecode(sent.last.body), {
+      'channelCode': 'g2j',
+      'rooms': [
+        {
+          'roomTypeId': 't1',
+          'stayType': 'hour',
+          'startsAt': '2026-12-12T05:00:00.000Z',
+          'endsAt': '2026-12-12T07:00:00.000Z',
+        },
+      ],
+    });
+  });
+
   test('gợi ý phòng đọc id phòng từ GET của lượt ở', () async {
     final (client, sent) = clientWith(
       (_) => reply([

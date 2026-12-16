@@ -12,6 +12,23 @@ abstract interface class FrontDeskApi {
   /// Kênh bán đang bật, theo tên.
   Future<List<SaleChannel>> channels();
 
+  /// Số phòng còn bán được của từng hạng trong suốt khoảng [startsAt, endsAt).
+  Future<List<RoomTypeAvailability>> availability(
+    DateTime startsAt,
+    DateTime endsAt,
+  );
+
+  /// Giữ chỗ một phòng cho đơn nhập tay (`POST /bookings`), hết hạn sau 10 phút
+  /// nếu không xác nhận. Gửi lại sẽ tạo giữ chỗ thứ hai: máy chủ không chống trùng.
+  Future<HeldBooking> hold({
+    required String channelCode,
+    required String roomTypeId,
+    required StayType stayType,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    String? nickname,
+  });
+
   Future<void> walkIn({
     required String roomId,
     required StayType stayType,
@@ -89,6 +106,40 @@ class HttpFrontDeskApi implements FrontDeskApi {
     }
     return all;
   }
+
+  @override
+  Future<List<RoomTypeAvailability>> availability(
+    DateTime startsAt,
+    DateTime endsAt,
+  ) async => _list(
+    await client.get('bookings/availability', {
+      'startsAt': _instant(startsAt),
+      'endsAt': _instant(endsAt),
+    }),
+  ).map(RoomTypeAvailability.fromJson).toList();
+
+  @override
+  Future<HeldBooking> hold({
+    required String channelCode,
+    required String roomTypeId,
+    required StayType stayType,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    String? nickname,
+  }) async => HeldBooking.fromJson(
+    await client.post('bookings', {
+      'channelCode': channelCode,
+      'guestNickname': ?nickname,
+      'rooms': [
+        {
+          'roomTypeId': roomTypeId,
+          'stayType': stayType.wire,
+          'startsAt': _instant(startsAt),
+          'endsAt': _instant(endsAt),
+        },
+      ],
+    }) as Map<String, Object?>,
+  );
 
   @override
   Future<void> walkIn({

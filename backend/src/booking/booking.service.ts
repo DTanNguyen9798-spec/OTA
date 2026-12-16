@@ -346,7 +346,8 @@ export class BookingService {
           `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
           [opened[0].bookingRoomId],
         );
-        // Sang phòng khác hạng là bán thêm ở hạng mới; cùng hạng thì không đổi gì.
+        // Sang hạng khác là bán thêm ở hạng mới. Cùng hạng thì block đang chạy (tới hết phút
+        // dọn của phòng cũ) vẫn tăng một phòng, nên hạng đầy thì vẫn bị chặn như database.
         await assertTypeCapacity(
           tx,
           actor.hotelId,

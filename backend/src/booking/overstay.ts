@@ -87,8 +87,10 @@ export const EMPTY_TYPE_BLOCKS: TypeBlocks = { types: [], blocks: [] };
  * Gọi SAU khi đã ghi `booking_rooms`, trong cùng transaction. Ở mỗi (hạng, block) mà các
  * lượt `after` chiếm nhiều hơn `before` (bán thêm), số phòng còn lại trừ cả phòng khách
  * quá giờ phải không âm; không thì ném lỗi cùng tên ràng buộc `room_availability_capacity`
- * để báo "hết phòng" như database. Chỗ chỉ giảm hoặc giữ nguyên (trả phòng, huỷ, chuyển
- * phòng cùng hạng) thì không kiểm, để không chặn việc nhả phòng khi đang thiếu.
+ * để báo "hết phòng" như database. Chỗ chỉ giảm hoặc giữ nguyên (trả phòng, huỷ, không
+ * đến) thì không kiểm, để không chặn việc nhả phòng khi đang thiếu. Chuyển phòng cùng hạng
+ * VẪN có thể bị chặn: phòng cũ còn tính bận tới hết phút dọn (block đang chạy), phòng mới
+ * bận từ bây giờ, nên block đó tăng một phòng, giống ràng buộc của database.
  *
  * Đồng thời: trigger đã khoá `FOR UPDATE` đúng các dòng `room_availability` vừa tăng,
  * nên hai transaction bán cùng block xếp hàng; câu này chạy sau, ở READ COMMITTED thấy

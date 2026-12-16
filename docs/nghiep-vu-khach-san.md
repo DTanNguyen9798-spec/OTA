@@ -183,7 +183,8 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Lượt `checked_in` đã qua giờ ra mà quầy chưa bấm trả phòng thì phòng coi như **còn bận tới khi bấm trả phòng**: tính từ bây giờ, giữ trước thêm 30 phút cộng phút dọn của lượt đó, làm tròn lên trọn block 30 phút. Thời gian trôi thì phần giữ trước dịch theo, từng block một.
   - 30 phút là số tự chọn, chỉnh bằng `OVERSTAY_HOLD_MINUTES` (0 đến 1440; 0 = chỉ giữ tới hết block đang chạy cộng phút dọn). Sai dạng thì backend không khởi động.
 - Áp cho tra phòng trống của nhân viên (`GET /bookings/availability`) và app Khách (`roomsLeft`), và chặn mọi thao tác bán thêm của hạng: giữ chỗ (nhân viên, app Khách: `409 sold_out`), khách tại quầy, nhận phòng sớm hoặc vào phòng khác hạng, xếp phòng khác hạng, gia hạn, sửa giờ, chuyển phòng sang hạng khác. Báo lỗi như hết phòng.
-- Chỉ chặn phần **bán thêm**. Trả phòng, huỷ, không đến, chuyển phòng cùng hạng không bao giờ bị chặn, kể cả khi hạng đang thiếu phòng.
+- Chỉ chặn phần **bán thêm**. Trả phòng, huỷ, không đến không bao giờ bị chặn, kể cả khi hạng đang thiếu phòng.
+- Chuyển phòng **cùng hạng** vẫn có thể bị chặn khi hạng đầy (tính cả phòng quá giờ): phòng cũ còn tính bận tới hết phút dọn ở block đang chạy, phòng mới bận từ bây giờ, nên block đó cần thêm một phòng. Database cũng chặn như vậy khi không có khách quá giờ.
 - Không cần migration: không sửa `occupied` hay `room_availability`. Phần bận thêm được trừ lúc tra, và kiểm lại sau khi ghi trong cùng transaction (các dòng tồn phòng vừa tăng đã bị khoá, nên hai người bán cùng block vẫn xếp hàng như cũ).
 - Chỉ tính lượt `checked_in`: lượt đã trả phòng, không đến, đã huỷ thì không giữ trước. Khách chưa tới giờ ra thì không giữ trước.
 - Phòng khách quá giờ mà đã xếp cho lượt sau thì đếm cả hai (khách sau cần phòng khác cùng hạng), nên có thể báo hết sớm hơn thực tế.

@@ -237,6 +237,27 @@ describe('chặn bán vượt', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('chuyển phòng cùng hạng khi hạng đầy (tính cả quá giờ) vẫn bị chặn, như database', async () => {
+    const { rows: added } = await pool.query<{ id: string }>(
+      `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '302') RETURNING id`,
+      [HOTEL, standard],
+    );
+    const late = await overstay('102');
+    const guest = await checkedIn(
+      '202',
+      new Date(Date.now() - 60 * MINUTE),
+      block(2),
+    );
+    // 3 phòng Standard: 102 quá giờ, 202 có khách, 1 chỗ giữ. Block đang chạy đã đầy.
+    await holdStandard(block(0), block(2));
+    // Phòng 202 còn tính bận ở block đang chạy, phòng 302 bận từ bây giờ: cần thêm 1 phòng.
+    await expect(
+      bookings.moveGuest(ACTOR, guest, added[0].id),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await desk.checkOut(ACTOR, late);
+    await bookings.moveGuest(ACTOR, guest, added[0].id);
+  });
+
   it('đang thiếu phòng vẫn trả phòng, huỷ được', async () => {
     // Bán đủ 2 phòng trước, rồi khách 102 mới quá giờ: hạng đang thiếu một phòng.
     const { bookingId } = await holdStandard(block(1), block(2));

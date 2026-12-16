@@ -6,7 +6,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 
 ## Cấu trúc
 - `backend/` NestJS 12, TypeScript, ESM (modular monolith). Chi tiết framework: `backend/AGENTS.md`.
-- `apps/customer_app/` Flutter, app Khách. `apps/partner_app/` Flutter, app Đối tác/lễ tân. (chưa tạo, xem `apps/README.md`)
+- `apps/customer_app/` Flutter, app Khách. `apps/partner_app/` Flutter, app Đối tác/lễ tân (đã nối backend, xem `apps/README.md`).
 - `admin_web/` Flutter Web, web quản trị toàn hệ thống (chốt H1: Flutter Web). Đăng nhập bằng token `npm run platform:admin grant`; màn Cài đặt (nút ẩn danh app Khách), Khu vực và Kênh. Xem `admin_web/README.md`.
 - `infra/` Docker Compose: PostgreSQL 16 + PostGIS, Redis 7, MongoDB (tuỳ chọn, `--profile mongo`).
 

@@ -238,6 +238,17 @@ class _HomeShellState extends State<HomeShell> {
                 leading: Icon(Icons.notifications_off),
                 title: Text('Chuông đang tắt. Chạm vào màn hình để bật.'),
               ),
+            if (store.backupAlertsPaused)
+              const ListTile(
+                key: ValueKey('backupAlertsPaused'),
+                leading: Icon(Icons.sms_failed_outlined),
+                title: Text(
+                  'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
+                ),
+                subtitle: Text(
+                  'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
+                ),
+              ),
             if (store.busy) const LinearProgressIndicator(),
             if (store.loadedAt != null && store.loadError != null)
               ListTile(

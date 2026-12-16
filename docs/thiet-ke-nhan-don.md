@@ -59,7 +59,7 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 - Nhãn không được chứa số điện thoại (cùng luật với biệt danh). Số đã xoá không bật lại được, muốn dùng lại thì thêm mới.
 
 **`hotel_alert_settings`**: mỗi khách sạn một dòng gồm `enabled_at` (NULL = tắt, mặc định tắt) và `daily_limit`. Đã làm ở PR 4:
-- Không có dòng cũng là tắt. Chưa có API bật/tắt: bật bằng tay ở database (`INSERT ... (hotel_id, enabled_at) VALUES (..., now())`).
+- Không có dòng cũng là tắt. Bật/tắt và sửa hạn mức qua `GET/PATCH /hotel/alert-settings` (chủ, quản lý sửa; lễ tân chỉ xem), ghi nhật ký; chi tiết ở docs/nghiep-vu-khach-san.md mục 8. API chỉ khoá dòng `hotel_alert_settings` (đứng cuối thứ tự khoá của worker), nên không deadlock với worker. Worker kiểm lại `enabled_at IS NOT NULL` trên dòng đã khoá khi đếm hạn mức, nên bấm Tắt đúng lúc worker đang gửi thì tin chưa gọi nhà cung cấp thành `skipped` (`disabled`).
 - `daily_limit` NULL thì theo `ALERT_DAILY_LIMIT` (mặc định 20). Ngày tính theo múi giờ khách sạn.
 - `booking_acks.escalated_at` nghĩa là worker **đã xét** đơn này, kể cả khi không lập tin nào (tính năng tắt, quá giờ ra, chưa có số). Bật tính năng hay thêm số sau đó không làm nhắn muộn cho đơn đã xét.
 
@@ -134,7 +134,7 @@ Trigger chặn đi lùi: tin đã kết thúc (`accepted`, `failed`, `unknown`, 
 **Giới hạn cần biết:**
 - Không hệ thống nào bảo đảm "đúng một lần" khi gọi dịch vụ ngoài. Thiết kế chọn **thà sót một tin còn hơn gửi trùng**; chuông ở quầy vẫn reo. Nếu nhà cung cấp chống trùng theo mã tin thì `unknown` được gửi lại an toàn.
 - Nhận đơn **trước** khi tin chuyển sang `sending` thì chắc chắn không gửi. Nhận trong lúc đang gọi nhà cung cấp (thường dưới vài giây) thì tin vẫn có thể tới, không thu hồi được.
-- Bộ hẹn chạy được nhiều tiến trình, nhưng WebSocket ở PR 13 vẫn chỉ cho phép **một tiến trình**.
+- Bộ hẹn chạy được nhiều tiến trình, nhưng WebSocket ở PR 13 vẫn chỉ cho phép **một tiến trình**. Tin `alert.daily_limit_reached` cũng chỉ tới quầy nối cùng tiến trình với worker; app vẫn thấy qua lần tải định kỳ.
 
 ## 5. Nội dung tin và riêng tư
 
@@ -186,7 +186,7 @@ export type SendResult =
 
 - Chỉ nhắn cho đơn cần nhận và quá 60 giây chưa ai nhận. Mỗi đơn mỗi số tối đa một tin.
 - Giới hạn số người nhận mỗi khách sạn và số tin mỗi ngày **[Q8]**. Khoá dòng `hotel_alert_settings` khi đếm, nên nhiều worker không vượt hạn mức. `accepted`, `sending` và `unknown` đều tính vào hạn mức.
-- Chạm hạn mức thì ghi `skipped`, và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo. **Chưa làm** phần báo cho quầy (PR 4 chỉ ghi `skipped` với `error_code = 'daily_limit'` và log cảnh báo); cần thêm cách cho app biết, ngoài thiết kế API hiện tại, chờ chủ dự án.
+- Chạm hạn mức thì ghi `skipped` (`error_code = 'daily_limit'`), và app báo cho quầy biết tin nhắn dự phòng đang tắt. Chuông vẫn reo. **Đã làm:** sau khi commit, worker gửi `alert.daily_limit_reached` qua kênh `/front-desk` cho khách sạn đó (chỉ là gõ cửa, không qua outbox); app Lễ tân tải lại và đọc `limitReached` của `GET /hotel/alert-settings` (cũng đọc ở mỗi lần tải lại, nên tin lỡ lúc mất kết nối vẫn hiện). Dòng báo tự tắt khi sang ngày mới hoặc nâng hạn mức. Mỗi tin bị bỏ gửi một tin báo; chưa gộp.
 - Đo từ `booking_acks`: tỷ lệ đơn nhận trong 60 giây và số tin mỗi ngày. Tỷ lệ thấp thì sửa chuông hoặc FCM trước, không tăng hạn mức.
 
 ### Test

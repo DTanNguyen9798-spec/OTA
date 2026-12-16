@@ -36,6 +36,22 @@ void main() {
 
   setUp(() => now = noon);
 
+  test('tin nhắn dự phòng hết hạn mức: tải lỗi thì giữ giá trị cũ', () async {
+    final (store, api) = await load([]);
+    expect(store.backupAlertsPaused, isFalse);
+    api.limitReached = true;
+    await store.refresh();
+    expect(store.backupAlertsPaused, isTrue);
+    api.alertStatusFailure = const ApiException('403', statusCode: 403);
+    api.limitReached = false;
+    await store.refresh();
+    expect(store.backupAlertsPaused, isTrue);
+    expect(store.loadError, isNull);
+    api.alertStatusFailure = null;
+    await store.refresh();
+    expect(store.backupAlertsPaused, isFalse);
+  });
+
   test('trạng thái phòng theo giờ hiện tại', () async {
     const closed = Room(id: 'r303', code: '303', type: standard, active: false);
     final (store, _) = await load(

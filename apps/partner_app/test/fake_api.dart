@@ -107,6 +107,16 @@ class FakeApi implements FrontDeskApi {
     return [...bookingList];
   }
 
+  /// `limitReached` của máy chủ; [alertStatusFailure] khác `null` thì tải hỏng.
+  bool limitReached = false;
+  Object? alertStatusFailure;
+
+  @override
+  Future<bool> backupAlertsPaused() async {
+    if (alertStatusFailure case final failure?) throw failure;
+    return limitReached;
+  }
+
   @override
   Future<List<SaleChannel>> channels() async {
     if (channelFailure case final failure?) throw failure;

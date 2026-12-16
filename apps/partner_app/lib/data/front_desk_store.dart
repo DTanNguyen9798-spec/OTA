@@ -48,6 +48,9 @@ class FrontDeskStore extends ChangeNotifier {
   List<SaleChannel>? _channels;
   int _channelSequence = 0;
   int _appliedChannelSequence = 0;
+  bool _backupAlertsPaused = false;
+  int _alertSequence = 0;
+  int _appliedAlertSequence = 0;
 
   DateTime get now => clock();
   List<Room> get rooms => _rooms;
@@ -82,6 +85,10 @@ class FrontDeskStore extends ChangeNotifier {
       ?.where((c) => !handEntryExcluded.contains(c.code))
       .toList(growable: false);
 
+  /// Tin nhắn dự phòng đang tắt vì hết hạn mức hôm nay; chuông vẫn reo. Tải hỏng thì
+  /// giữ giá trị cũ (lúc đầu là false): báo nhầm "đang tắt" còn tệ hơn không báo.
+  bool get backupAlertsPaused => _backupAlertsPaused;
+
   /// Đang gửi một thao tác, khoá nút để không gửi hai lần.
   bool get busy => _busy;
 
@@ -92,6 +99,7 @@ class FrontDeskStore extends ChangeNotifier {
     final sequence = ++_refreshSequence;
     // Tải riêng: danh sách kênh hỏng không được làm hỏng sơ đồ phòng và danh sách đơn.
     final channels = _refreshChannels();
+    final alerts = _refreshAlertStatus();
     try {
       final (rooms, bookings) = await (
         api.rooms(),
@@ -111,7 +119,21 @@ class FrontDeskStore extends ChangeNotifier {
       _loadError = _describe(error);
     }
     notifyListeners();
-    await channels;
+    await (channels, alerts).wait;
+  }
+
+  Future<void> _refreshAlertStatus() async {
+    final sequence = ++_alertSequence;
+    try {
+      final paused = await api.backupAlertsPaused();
+      if (_disposed || sequence < _appliedAlertSequence) return;
+      _appliedAlertSequence = sequence;
+      if (paused == _backupAlertsPaused) return;
+      _backupAlertsPaused = paused;
+      notifyListeners();
+    } catch (_) {
+      // Giữ giá trị cũ; lần tải sau thử lại.
+    }
   }
 
   Future<void> _refreshChannels() async {

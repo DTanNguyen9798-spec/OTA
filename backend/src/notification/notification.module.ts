@@ -30,6 +30,12 @@ export class NotificationModule implements OnApplicationBootstrap {
       // Sau WebSocket, và chỉ khi WebSocket xong: outbox gửi lại thì không thành hai thông báo.
       this.push.dispatch(event);
     });
+    // Hết hạn mức tin trong ngày: báo quầy biết tin nhắn dự phòng đang tắt (chuông vẫn reo).
+    this.escalation.onDailyLimit((hotelId) => {
+      this.frontDesk
+        .notifyHotel(hotelId, 'alert.daily_limit_reached')
+        .catch(() => {});
+    });
     this.escalation.start();
   }
 }

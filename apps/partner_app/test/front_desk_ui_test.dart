@@ -203,6 +203,20 @@ void main() {
     expect(key('room-101'), findsOneWidget);
   });
 
+  testWidgets('hết hạn mức tin: báo quầy tin nhắn dự phòng đang tắt', (
+    tester,
+  ) async {
+    final fake = FakeApi()..limitReached = true;
+    await open(tester, fake: fake);
+    expect(key('backupAlertsPaused'), findsOneWidget);
+    expect(find.textContaining('Chuông vẫn reo'), findsOneWidget);
+  });
+
+  testWidgets('chưa hết hạn mức thì không báo', (tester) async {
+    await open(tester);
+    expect(key('backupAlertsPaused'), findsNothing);
+  });
+
   testWidgets('khách sạn chưa có phòng', (tester) async {
     await open(tester, fake: FakeApi(rooms: []));
     expect(find.text('Khách sạn chưa có phòng nào'), findsOneWidget);

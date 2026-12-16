@@ -168,13 +168,32 @@ export class GuestBookingService {
     const { stayType, startsAt, endsAt } = request;
     const { timezone, now, eligible, rules } = hotels[0];
     await this.bookings.releaseExpiredHolds(request.hotelId);
+    // Gửi lại đúng chỗ đang giữ thì không cần bằng chứng (transaction dưới trả lại chỗ cũ
+    // mà không tra kết quả kiểm), nên không gọi nhà cung cấp, không tốn lần thử. Chỉ là
+    // đoán trước, không khoá: chỗ cũ vừa hết hạn hay vừa đổi thì transaction không thấy
+    // chỗ cũ, máy bị chặn nhận 403 (`verification_required`) như thiếu bằng chứng, gửi
+    // lại thì được kiểm bình thường. Không bao giờ để bằng chứng chưa kiểm lọt qua.
+    const resend =
+      proof !== undefined &&
+      (
+        await this.db.query<{ same: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM bookings b JOIN booking_rooms br ON br.booking_id = b.id
+             WHERE b.device_hash = $1 AND b.status = 'held'
+               AND b.hold_expires_at > clock_timestamp()
+               AND br.room_type_id = $2 AND br.stay_type = $3
+               AND br.starts_at = $4 AND br.ends_at = $5
+           ) AS same`,
+          [device, request.roomTypeId, stayType, startsAt, endsAt],
+        )
+      )[0].same;
     // Kiểm cọc/OTP với bên ngoài ở đây, trước khi khoá: trong transaction chỉ tra kết quả.
     const checked = await this.verifier.check(
       this.db,
       this.noShowLimit,
       device,
       request.hotelId,
-      proof,
+      resend ? undefined : proof,
     );
 
     return guestErrors(() =>

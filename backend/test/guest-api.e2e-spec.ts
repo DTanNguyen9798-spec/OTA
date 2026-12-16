@@ -999,6 +999,15 @@ describe('chặn máy hay không đến', () => {
       const again = (await withProof(device, 'fake-ok-a').expect(201))
         .body as Hold;
       expect(again.holdId).toBe(first.holdId);
+      // Gửi lại đúng chỗ: không gọi nhà cung cấp, không tốn lần thử (kể cả bằng chứng
+      // khác hay nhà cung cấp đang lỗi: chỗ cũ không cần bằng chứng).
+      expect(await attempts(device)).toBe(1);
+      for (const proof of ['sai', 'fake-loi']) {
+        const resent = (await withProof(device, proof).expect(201))
+          .body as Hold;
+        expect(resent.holdId).toBe(first.holdId);
+      }
+      expect(await attempts(device)).toBe(1);
       const used = await pool.query<{ booking_id: string }>(
         'SELECT booking_id FROM guest_verifications',
       );
@@ -1124,7 +1133,7 @@ describe('chặn máy hay không đến', () => {
       (
         await pool.query<{ from: string; to: string }>(
           `SELECT from_booking_id AS "from", to_booking_id AS "to"
-           FROM guest_verification_moves ORDER BY created_at`,
+           FROM guest_verification_moves ORDER BY seq`,
         )
       ).rows;
     /** Chỗ giữ còn sống hoặc đơn đã xác nhận của máy (không tính đơn không đến). */

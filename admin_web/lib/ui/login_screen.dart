@@ -35,6 +35,10 @@ class _LoginScreenState extends State<LoginScreen> {
       await widget.auth.login(_token.text);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Có lỗi không mong đợi, thử lại sau.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

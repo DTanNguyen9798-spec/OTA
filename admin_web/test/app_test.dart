@@ -75,4 +75,33 @@ void main() {
       expect(auth.status, AuthStatus.signedOut);
     },
   );
+
+  testWidgets('đăng nhập mà máy chủ trả sai dạng: báo lỗi, bấm lại được', (
+    tester,
+  ) async {
+    final client = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient(
+        (request) async => http.Response.bytes(utf8.encode('{"code":1}'), 200),
+      ),
+    );
+    final auth = AuthController(api: client, storage: MemoryStorage());
+    await auth.restore();
+    await tester.pumpWidget(AdminApp(auth: auth, api: FakeAdminApi()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('token')), 'pa_dung');
+    await tester.tap(find.text('Đăng nhập'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Dữ liệu từ máy chủ không đúng. Thử lại sau.'),
+      findsOneWidget,
+    );
+    expect(client.token, isNull);
+    expect(auth.status, AuthStatus.signedOut);
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Đăng nhập'),
+    );
+    expect(button.onPressed, isNotNull);
+  });
 }

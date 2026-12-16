@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/session.dart';
+import 'package:partner_app/ui/login_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fake_api.dart';
 
@@ -20,6 +22,12 @@ class Server {
   bool temporary = false;
   bool offline = false;
   bool revoked = false;
+
+  /// Trả 200 nhưng JSON sai dạng: đăng nhập có token mà thiếu staff.
+  bool badShape = false;
+
+  /// Trả 200 có token và hạn đúng nhưng thiếu staff.
+  bool missingStaff = false;
   final paths = <String>[];
 
   late final client = ApiClient(
@@ -36,6 +44,13 @@ class Server {
         if (body['password'] != 'dung') {
           return reply({'message': 'Sai thông tin đăng nhập'}, 401);
         }
+        if (badShape) return reply({'token': 'T', 'expiresAt': 'x'});
+        if (missingStaff) {
+          return reply({
+            'token': 'T',
+            'expiresAt': now.add(const Duration(hours: 12)).toIso8601String(),
+          });
+        }
         return reply({
           'token': 'T',
           'expiresAt': now.add(const Duration(hours: 12)).toIso8601String(),
@@ -43,7 +58,9 @@ class Server {
         });
       }
       if (revoked) return reply({'message': 'x'}, 401);
-      if (path == '/auth/me') return reply(staff);
+      if (path == '/auth/me') {
+        return reply(badShape ? {'displayName': 1} : staff);
+      }
       return http.Response('', 204);
     }),
   );
@@ -152,5 +169,95 @@ void main() {
     expect(controller.status, AuthStatus.signedOut);
     expect(server.client.token, isNull);
     expect(storage.value, isNull);
+  });
+
+  test(
+    'đăng nhập mà máy chủ trả sai dạng: báo lỗi, không nửa đăng nhập',
+    () async {
+      server.badShape = true;
+      final controller = auth();
+      await expectLater(
+        login(controller),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.isInvalidResponse,
+            'invalid',
+            isTrue,
+          ),
+        ),
+      );
+      expect(controller.status, isNot(AuthStatus.signedIn));
+      expect(controller.staff, isNull);
+      expect(server.client.token, isNull);
+      expect(storage.value, isNull);
+    },
+  );
+
+  test(
+    'đăng nhập có token, hạn đúng mà thiếu staff: không nửa đăng nhập',
+    () async {
+      server.missingStaff = true;
+      final controller = auth();
+      await expectLater(
+        login(controller),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.isInvalidResponse,
+            'invalid',
+            isTrue,
+          ),
+        ),
+      );
+      expect(controller.status, isNot(AuthStatus.signedIn));
+      expect(controller.staff, isNull);
+      expect(server.client.token, isNull);
+      expect(storage.value, isNull);
+    },
+  );
+
+  test('mở lại mà máy chủ trả sai dạng: giữ phiên, thử lại được', () async {
+    server.badShape = true;
+    final controller = auth(saved());
+    await controller.restore();
+    expect(controller.status, AuthStatus.unreachable);
+    expect(controller.notice, contains('Dữ liệu từ máy chủ không đúng'));
+    expect(storage.value, isNotNull);
+
+    server.badShape = false;
+    await controller.restore();
+    expect(controller.status, AuthStatus.signedIn);
+  });
+
+  test('mở lại sai dạng rồi tự đăng xuất được', () async {
+    server.badShape = true;
+    final controller = auth(saved());
+    await controller.restore();
+    await controller.logout();
+    expect(controller.status, AuthStatus.signedOut);
+    expect(storage.value, isNull);
+  });
+
+  testWidgets('màn đăng nhập: máy chủ trả sai dạng thì báo lỗi, mở lại nút', (
+    tester,
+  ) async {
+    server.badShape = true;
+    final controller = auth();
+    await tester.pumpWidget(MaterialApp(home: LoginScreen(auth: controller)));
+    await tester.enterText(find.byKey(const ValueKey('hotel-code')), 'MAU');
+    await tester.enterText(find.byKey(const ValueKey('staff-code')), 'LAN');
+    await tester.enterText(find.byKey(const ValueKey('password')), 'dung');
+    await tester.tap(find.byKey(const ValueKey('login')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Dữ liệu từ máy chủ không đúng. Thử lại sau.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('login')))
+          .onPressed,
+      isNotNull,
+    );
+    expect(server.client.token, isNull);
   });
 }

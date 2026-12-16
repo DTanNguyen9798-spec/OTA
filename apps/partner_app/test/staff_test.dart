@@ -448,6 +448,43 @@ void main() {
     expect(find.textContaining('Chưa rõ'), findsNothing);
   });
 
+  testWidgets('thêm nhận dữ liệu sai dạng: chưa rõ kết quả, tải lại', (
+    tester,
+  ) async {
+    final api = FakeStaffApi()..failCreate = TypeError();
+    await open(tester, api: api);
+    api.calls.clear();
+    await tester.tap(key('addStaff'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('staffCode'), 'LT2');
+    await tester.enterText(key('staffName'), 'Hoa');
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['create LT2 receptionist', 'list']);
+    expect(
+      find.textContaining('Dữ liệu từ máy chủ không đúng'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Danh sách đã được tải lại'), findsOneWidget);
+    expect(find.textContaining('"Đặt lại mật khẩu" cho LT2'), findsOneWidget);
+  });
+
+  testWidgets('đặt lại mật khẩu nhận dữ liệu sai dạng: báo đặt lại lần nữa', (
+    tester,
+  ) async {
+    final api = FakeStaffApi()..failReset = const FormatException('x');
+    await open(tester, api: api);
+    api.calls.clear();
+    await menu(tester, 'r1', 'Đặt lại mật khẩu');
+    await tester.tap(find.text('Đặt lại'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['reset r1', 'list']);
+    expect(find.textContaining('Danh sách đã được tải lại'), findsOneWidget);
+    expect(find.textContaining('có thể đã được đặt lại'), findsOneWidget);
+    expect(find.textContaining('cho LT1 lần nữa'), findsOneWidget);
+  });
+
   testWidgets('tải danh sách lỗi thì thử lại được; dữ liệu hỏng không vỡ', (
     tester,
   ) async {

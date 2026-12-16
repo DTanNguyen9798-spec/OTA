@@ -59,51 +59,55 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
 
   Future<void> _load() async {
-    setState(() => _error = null);
-    try {
-      _showRules(await widget.api.bookingRules());
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } on TypeError {
-      if (mounted) setState(() => _error = _badData);
-    } on FormatException {
-      if (mounted) setState(() => _error = _badData);
-    }
+    await _loadRules();
     // Màn đã đóng trong lúc chờ thì thôi, không gọi tiếp máy chủ.
     if (mounted) await _loadCleaning();
     if (mounted) await _loadPrivacy();
     if (widget.canManage && mounted) await _loadContacts();
   }
 
-  Future<void> _loadCleaning() async {
+  /// Chạy một lần tải; lỗi thì trả lời báo, không ném.
+  Future<String?> _fetch(Future<void> Function() load) async {
     try {
-      _showCleaning(await widget.api.cleaningMinutes());
-      if (mounted) setState(() => _cleaningError = null);
+      await load();
+      return null;
     } on ApiException catch (e) {
-      if (mounted) setState(() => _cleaningError = e.message);
+      return e.message;
     } on TypeError {
-      if (mounted) setState(() => _cleaningError = _badData);
+      return _badData;
     } on FormatException {
-      if (mounted) setState(() => _cleaningError = _badData);
+      return _badData;
     }
   }
 
-  Future<void> _loadPrivacy() async {
-    try {
+  /// Các hàm tải trả true khi tải được. Lỗi lúc đã có dữ liệu thì giữ dữ liệu
+  /// cũ nhưng hiện dòng báo có thể cũ và khoá sửa phần đó tới khi tải lại được.
+  Future<bool> _loadRules() async {
+    setState(() => _error = null);
+    final error = await _fetch(
+      () async => _showRules(await widget.api.bookingRules()),
+    );
+    if (error != null && mounted) setState(() => _error = error);
+    return error == null;
+  }
+
+  Future<bool> _loadCleaning() async {
+    setState(() => _cleaningError = null);
+    final error = await _fetch(
+      () async => _showCleaning(await widget.api.cleaningMinutes()),
+    );
+    if (error != null && mounted) setState(() => _cleaningError = error);
+    return error == null;
+  }
+
+  Future<bool> _loadPrivacy() async {
+    setState(() => _privacyError = null);
+    final error = await _fetch(() async {
       final privacy = await widget.api.guestPrivacy();
-      if (mounted) {
-        setState(() {
-          _privacy = privacy;
-          _privacyError = null;
-        });
-      }
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _privacyError = e.message);
-    } on TypeError {
-      if (mounted) setState(() => _privacyError = _badData);
-    } on FormatException {
-      if (mounted) setState(() => _privacyError = _badData);
-    }
+      if (mounted) setState(() => _privacy = privacy);
+    });
+    if (error != null && mounted) setState(() => _privacyError = error);
+    return error == null;
   }
 
   /// Tắt ẩn danh là mở thông tin khách cho quầy nên hỏi lại trước.
@@ -119,12 +123,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       );
       if (!ok || !mounted) return;
     }
-    final ok = await _run(() async {
+    await _run(() async {
       final next = await widget.api.updateGuestPrivacy(anonymous: anonymous);
       if (mounted) setState(() => _privacy = next);
-    });
-    // Lỗi mạng thì chưa biết máy chủ đã lưu chưa, tải lại để thấy đúng.
-    if (!ok && _networkFailure && mounted) await _loadPrivacy();
+    }, reload: _loadPrivacy);
   }
 
   void _showCleaning(int minutes) {
@@ -135,22 +137,14 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     });
   }
 
-  Future<void> _loadContacts() async {
-    try {
+  Future<bool> _loadContacts() async {
+    setState(() => _contactsError = null);
+    final error = await _fetch(() async {
       final list = await widget.api.alertContacts();
-      if (mounted) {
-        setState(() {
-          _contacts = list;
-          _contactsError = null;
-        });
-      }
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _contactsError = e.message);
-    } on TypeError {
-      if (mounted) setState(() => _contactsError = _badData);
-    } on FormatException {
-      if (mounted) setState(() => _contactsError = _badData);
-    }
+      if (mounted) setState(() => _contacts = list);
+    });
+    if (error != null && mounted) setState(() => _contactsError = error);
+    return error == null;
   }
 
   void _showRules(BookingRules rules) {
@@ -165,29 +159,55 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
 
   /// Chạy thao tác, báo lỗi bằng hộp thoại như các thao tác quầy.
   /// Thanh tiến trình chỉ chạy lúc chờ máy chủ, tắt trước khi hiện lỗi.
-  Future<bool> _run(Future<void> Function() action) async {
+  /// Lỗi chưa rõ kết quả (mạng, dữ liệu trả về sai dạng) thì chạy [reload]
+  /// trước rồi mới báo, lời báo nói đúng là đã tải lại được hay chưa.
+  Future<bool> _run(
+    Future<void> Function() action, {
+    required Future<bool> Function() reload,
+  }) async {
     String? failure;
-    _networkFailure = false;
+    var outcomeUnknown = false;
     setState(() => _busy = true);
     try {
       await action();
     } on ApiException catch (e) {
       failure = e.message;
-      _networkFailure = e.outcomeUnknown;
+      outcomeUnknown = e.outcomeUnknown;
     } on TypeError {
+      // Máy chủ trả 2xx nhưng sai dạng: có thể đã lưu rồi.
       failure = _badData;
+      outcomeUnknown = true;
     } on FormatException {
       failure = _badData;
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      outcomeUnknown = true;
     }
+    // Giữ bận (khoá nút, thanh tiến trình) cả lúc tải lại: chưa biết giá trị
+    // thật thì chưa cho bấm lại.
+    if (failure != null && outcomeUnknown && mounted) {
+      final reloaded = await reload();
+      failure += reloaded ? _unknownReloaded : _unknownNotReloaded;
+    }
+    if (mounted) setState(() => _busy = false);
     if (failure == null) return true;
     if (mounted) await _fail(failure);
     return false;
   }
 
-  /// Lần `_run` gần nhất lỗi do mạng (chưa biết máy chủ đã lưu chưa).
-  bool _networkFailure = false;
+  static const _unknownReloaded =
+      '\n\nChưa rõ máy chủ đã lưu chưa. Đã tải lại, giá trị đang hiện là '
+      'của máy chủ: kiểm tra trước khi làm lại.';
+  static const _unknownNotReloaded =
+      '\n\nChưa rõ máy chủ đã lưu chưa, và tải lại cũng không được. Giá trị '
+      'đang hiện có thể cũ: bấm Thử lại khi có mạng rồi kiểm tra.';
+
+  /// Dòng báo khi tải lại lỗi mà vẫn còn dữ liệu cũ trên màn.
+  Widget _staleNotice(String key, String error, VoidCallback retry) => ListTile(
+    key: ValueKey(key),
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.warning_amber),
+    title: Text('$error\nGiá trị đang hiện có thể cũ.'),
+    trailing: TextButton(onPressed: retry, child: const Text('Thử lại')),
+  );
 
   Future<void> _fail(String message) =>
       runDeskAction(context, () async => throw FrontDeskException(message));
@@ -223,6 +243,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
     final ok = await _run(
       () async => _showRules(await widget.api.updateBookingRules(rules)),
+      reload: _loadRules,
     );
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
@@ -240,6 +261,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     final ok = await _run(
       () async =>
           _showCleaning(await widget.api.updateCleaningMinutes(minutes)),
+      reload: _loadCleaning,
     );
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
@@ -255,9 +277,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (input == null || !mounted) return;
     final ok = await _run(
       () => widget.api.addAlertContact(label: input.label, phone: input.phone),
+      reload: _loadContacts,
     );
-    // Lỗi mạng thì chưa biết máy chủ đã lưu chưa, tải lại để thấy đúng.
-    if ((ok || _networkFailure) && mounted) await _loadContacts();
+    if (ok && mounted) await _loadContacts();
   }
 
   Future<void> _removeContact(AlertContact contact) async {
@@ -269,10 +291,11 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       action: 'Xoá',
     );
     if (!ok || !mounted) return;
-    final removed = await _run(() => widget.api.removeAlertContact(contact.id));
-    if (removed && mounted) {
-      await _loadContacts();
-    }
+    final removed = await _run(
+      () => widget.api.removeAlertContact(contact.id),
+      reload: _loadContacts,
+    );
+    if (removed && mounted) await _loadContacts();
   }
 
   /// Hiện giờ dạng 03:00 (hôm sau) cho dễ hiểu.
@@ -322,10 +345,12 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
               ? '${describeHour(last)} (14 đến 35, 27 là 03:00 hôm sau)'
               : '14 đến 35, 27 là 03:00 hôm sau',
         ),
+        if (_error case final error?)
+          _staleNotice('rulesStale', error, _loadRules),
         if (widget.canManage)
           FilledButton(
             key: const ValueKey('saveRules'),
-            onPressed: _busy ? null : _saveRules,
+            onPressed: _busy || _error != null ? null : _saveRules,
             child: const Text('Lưu quy tắc'),
           )
         else
@@ -376,10 +401,12 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           'Phút dọn phòng',
           '${cleaningMinuteLimits.min} đến ${cleaningMinuteLimits.max}',
         ),
+        if (_cleaningError case final error?)
+          _staleNotice('cleaningStale', error, _loadCleaning),
         if (widget.canManage)
           FilledButton(
             key: const ValueKey('saveCleaning'),
-            onPressed: _busy ? null : _saveCleaning,
+            onPressed: _busy || _cleaningError != null ? null : _saveCleaning,
             child: const Text('Lưu phút dọn phòng'),
           )
         else
@@ -430,8 +457,12 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
                 : 'Đang tắt: quầy thấy họ tên khách.',
           ),
           value: privacy.anonymous,
-          onChanged: widget.canManage && !_busy ? _setAnonymous : null,
+          onChanged: widget.canManage && !_busy && _privacyError == null
+              ? _setAnonymous
+              : null,
         ),
+        if (_privacyError case final error?)
+          _staleNotice('privacyStale', error, _loadPrivacy),
         if (privacy.guestAppAnonymous)
           const ListTile(
             key: ValueKey('guestAppAnonymous'),
@@ -488,12 +519,15 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             subtitle: Text('…${c.last3}'),
             trailing: IconButton(
               tooltip: 'Xoá',
-              onPressed: _busy ? null : () => _removeContact(c),
+              onPressed: _busy || error != null
+                  ? null
+                  : () => _removeContact(c),
               icon: const Icon(Icons.delete_outline),
             ),
           ),
         if (list.contacts.isEmpty)
           const ListTile(title: Text('Chưa có số nào.')),
+        if (error != null) _staleNotice('contactsStale', error, _loadContacts),
         if (!list.encryptionAvailable)
           const ListTile(
             leading: Icon(Icons.lock_outline),
@@ -503,7 +537,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             key: const ValueKey('addContact'),
-            onPressed: _busy || full || !list.encryptionAvailable
+            onPressed:
+                _busy || full || !list.encryptionAvailable || error != null
                 ? null
                 : _addContact,
             icon: const Icon(Icons.add),

@@ -33,13 +33,20 @@ class FakeSettingsApi implements HotelSettingsApi {
   Object? failUpdate;
   ApiException? failAdd;
   Object? failRules;
+  Object? failCleaningUpdate;
+
+  /// Máy chủ đã lưu ẩn danh nhưng phản hồi hỏng.
+  Object? failPrivacyUpdateAfterSave;
+  int rulesLoads = 0;
   Completer<BookingRules>? rulesGate;
   Completer<void>? addGate;
+  Completer<GuestPrivacy>? privacyGate;
   Completer<void>? removeGate;
   final List<String> calls = [];
 
   @override
   Future<BookingRules> bookingRules() async {
+    rulesLoads++;
     if (failRules != null) throw failRules!;
     if (rulesGate != null) return rulesGate!.future;
     return rules;
@@ -62,13 +69,16 @@ class FakeSettingsApi implements HotelSettingsApi {
   @override
   Future<int> updateCleaningMinutes(int minutes) async {
     calls.add('updateCleaning');
-    return cleaning = minutes;
+    cleaning = minutes;
+    if (failCleaningUpdate != null) throw failCleaningUpdate!;
+    return minutes;
   }
 
   @override
   Future<GuestPrivacy> guestPrivacy() async {
     calls.add('privacy');
     if (failPrivacy != null) throw failPrivacy!;
+    if (privacyGate != null) return privacyGate!.future;
     return privacy;
   }
 
@@ -76,10 +86,12 @@ class FakeSettingsApi implements HotelSettingsApi {
   Future<GuestPrivacy> updateGuestPrivacy({required bool anonymous}) async {
     calls.add('updatePrivacy:$anonymous');
     if (failPrivacyUpdate != null) throw failPrivacyUpdate!;
-    return privacy = GuestPrivacy(
+    privacy = GuestPrivacy(
       anonymous: anonymous,
       guestAppAnonymous: privacy.guestAppAnonymous,
     );
+    if (failPrivacyUpdateAfterSave != null) throw failPrivacyUpdateAfterSave!;
+    return privacy;
   }
 
   @override
@@ -433,6 +445,110 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('lưu quy tắc nhận dữ liệu sai dạng: chưa rõ, tải lại quy tắc', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failUpdate = TypeError();
+    await open(tester, canManage: true, fake: fake);
+    expect(fake.rulesLoads, 1);
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    // Tải lại xong trước khi báo, lời báo nói đã tải lại.
+    expect(fake.rulesLoads, 2);
+    expect(find.textContaining('Đã tải lại'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(key('rulesStale'), findsNothing);
+  });
+
+  testWidgets('lưu phút dọn nhận dữ liệu sai dạng: chưa rõ, tải lại', (
+    tester,
+  ) async {
+    final fake = FakeSettingsApi()..failCleaningUpdate = TypeError();
+    await open(tester, canManage: true, fake: fake);
+    await tester.enterText(key('cleaningMinutes'), '20');
+    await tester.tap(key('saveCleaning'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa rõ máy chủ đã lưu chưa'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'cleaning').length, 2);
+    expect(find.text('Đã lưu phút dọn phòng'), findsNothing);
+  });
+
+  testWidgets('đang tải lại sau lỗi chưa rõ: vẫn bận, không bấm lưu được', (
+    tester,
+  ) async {
+    final fake = await open(tester, canManage: true);
+    fake
+      ..failUpdate = const ApiException('Không kết nối được máy chủ.')
+      ..rulesGate = Completer<BookingRules>();
+    await tester.tap(key('saveRules'));
+    await tester.pump();
+    await tester.pump();
+    expect(fake.rulesLoads, 2);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('saveRules')).onPressed, isNull);
+    await tester.tap(key('saveRules'), warnIfMissed: false);
+    await tester.pump();
+    expect(fake.calls.where((c) => c == 'update').length, 1);
+
+    fake.rulesGate!.complete(fake.rules);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đã tải lại'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('lưu quy tắc chưa rõ và tải lại cũng lỗi: báo có thể cũ', (
+    tester,
+  ) async {
+    final fake = await open(tester, canManage: true);
+    fake
+      ..failUpdate = const ApiException('Không kết nối được máy chủ.')
+      ..failRules = const ApiException('Không kết nối được máy chủ.');
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('tải lại cũng không được'), findsOneWidget);
+    expect(find.textContaining('Đã tải lại'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(key('rulesStale'), findsOneWidget);
+    expect(find.textContaining('có thể cũ'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('saveRules')).onPressed, isNull);
+
+    fake
+      ..failRules = null
+      ..failUpdate = null;
+    await tester.tap(
+      find.descendant(of: key('rulesStale'), matching: find.text('Thử lại')),
+    );
+    await tester.pumpAndSettle();
+    expect(key('rulesStale'), findsNothing);
+    expect(tester.widget<FilledButton>(key('saveRules')).onPressed, isNotNull);
+  });
+
+  testWidgets('thêm số chưa rõ và tải lại cũng lỗi: giữ danh sách, báo cũ', (
+    tester,
+  ) async {
+    final fake = await open(tester, canManage: true);
+    fake
+      ..failAdd = const ApiException('Không kết nối được máy chủ.')
+      ..failContacts = const ApiException('Không kết nối được máy chủ.');
+    await tester.tap(key('addContact'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('contactLabel'), 'Mới');
+    await tester.enterText(key('contactPhone'), '0909888321');
+    await tester.pump();
+    await tester.tap(key('contactSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('tải lại cũng không được'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(find.text('…567'), findsOneWidget);
+    expect(key('contactsStale'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(key('addContact')).onPressed, isNull);
+  });
+
   testWidgets('màn bị gỡ lúc đang thêm số thì không tải lại danh sách', (
     tester,
   ) async {
@@ -495,7 +611,8 @@ void main() {
     await tester.pump();
     await tester.tap(key('contactSubmit'));
     await tester.pumpAndSettle();
-    expect(find.text('Không kết nối được máy chủ.'), findsOneWidget);
+    expect(find.textContaining('Không kết nối được máy chủ.'), findsOneWidget);
+    expect(find.textContaining('Đã tải lại'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'contacts').length, 2);
@@ -589,13 +706,120 @@ void main() {
           anonymous: false,
           guestAppAnonymous: true,
         )
-        ..failPrivacyUpdate = const ApiException('Không có quyền.');
+        ..failPrivacyUpdate = const ApiException(
+          'Không có quyền.',
+          statusCode: 403,
+        );
       await open(tester, canManage: true, fake: fake);
       await toggle(tester);
       expect(find.text('Không có quyền.'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
       await tester.pumpAndSettle();
       expect(tile(tester).value, isFalse);
+    });
+
+    testWidgets('dữ liệu trả về sai dạng: chưa rõ kết quả, tải lại', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: true,
+        )
+        ..failPrivacyUpdate = const FormatException('x');
+      await open(tester, canManage: true, fake: fake);
+      await toggle(tester);
+      expect(
+        find.textContaining('Chưa rõ máy chủ đã lưu chưa'),
+        findsOneWidget,
+      );
+      expect(fake.calls.where((c) => c == 'privacy').length, 2);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('đang tải lại ẩn danh: công tắc khoá, bấm không gửi lại', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: true,
+        );
+      await open(tester, canManage: true, fake: fake);
+      fake
+        ..failPrivacyUpdate = const ApiException('Không kết nối được máy chủ.')
+        ..privacyGate = Completer<GuestPrivacy>();
+      // Thanh tiến trình chạy mãi lúc chờ: không dùng pumpAndSettle.
+      await show(tester, key('guestAnonymous'));
+      await tester.tap(key('guestAnonymous'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(fake.calls.where((c) => c == 'privacy').length, 2);
+      expect(tile(tester).onChanged, isNull);
+      await tester.tap(key('guestAnonymous'), warnIfMissed: false);
+      await tester.pump();
+      expect(fake.calls.where((c) => c.startsWith('updatePrivacy')).length, 1);
+
+      fake.privacyGate!.complete(fake.privacy);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Đã tải lại'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+      expect(tile(tester).onChanged, isNotNull);
+    });
+
+    testWidgets('máy chủ đã lưu mà trả sai dạng: công tắc theo máy chủ', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: true,
+        )
+        ..failPrivacyUpdateAfterSave = TypeError();
+      await open(tester, canManage: true, fake: fake);
+      await toggle(tester);
+      expect(find.textContaining('Đã tải lại'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+      await show(tester, key('guestAnonymous'));
+      expect(tile(tester).value, isTrue);
+      expect(tile(tester).onChanged, isNotNull);
+      expect(key('privacyStale'), findsNothing);
+    });
+
+    testWidgets('chưa rõ và tải lại cũng lỗi: báo có thể cũ, khoá công tắc', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..privacy = const GuestPrivacy(
+          anonymous: false,
+          guestAppAnonymous: true,
+        );
+      await open(tester, canManage: true, fake: fake);
+      fake
+        ..failPrivacyUpdate = const ApiException('Không kết nối được máy chủ.')
+        ..failPrivacy = const ApiException('Không kết nối được máy chủ.');
+      await toggle(tester);
+      expect(find.textContaining('tải lại cũng không được'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+      await tester.pumpAndSettle();
+      await show(tester, key('privacyStale'));
+      expect(find.textContaining('có thể cũ'), findsOneWidget);
+      expect(tile(tester).onChanged, isNull);
+
+      fake.failPrivacy = null;
+      await tester.tap(
+        find.descendant(
+          of: key('privacyStale'),
+          matching: find.text('Thử lại'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(key('privacyStale'), findsNothing);
+      expect(tile(tester).onChanged, isNotNull);
     });
 
     testWidgets('tải lỗi thì báo lỗi, thử lại được', (tester) async {

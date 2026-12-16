@@ -134,6 +134,10 @@ class AuthController extends ChangeNotifier {
         );
       }
       rethrow;
+    } catch (_) {
+      // Lỗi nào cũng không được giữ token vừa nhập.
+      api.token = null;
+      rethrow;
     } finally {
       api.onUnauthorized = onUnauthorized;
     }
@@ -162,8 +166,23 @@ class AuthController extends ChangeNotifier {
     await _signOut(null);
   }
 
-  Future<PlatformAdmin> _me() async => PlatformAdmin.fromJson(
-    await api.get('platform/me') as Map<String, Object?>,
+  /// Máy chủ trả 2xx mà JSON sai dạng thì ném [ApiException] như lỗi mạng:
+  /// màn báo lỗi được, phiên đã lưu không bị xoá.
+  Future<PlatformAdmin> _me() async {
+    final body = await api.get('platform/me');
+    try {
+      return PlatformAdmin.fromJson(body as Map<String, Object?>);
+    } on TypeError {
+      throw _badData;
+    } on FormatException {
+      throw _badData;
+    }
+  }
+
+  static const _badData = ApiException(
+    'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
+    statusCode: 200,
+    errorCode: ApiException.invalidResponseCode,
   );
 
   void _enter(PlatformAdmin admin) {

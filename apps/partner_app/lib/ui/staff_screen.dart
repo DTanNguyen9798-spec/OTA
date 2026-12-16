@@ -80,9 +80,12 @@ class _StaffScreenState extends State<StaffScreen> {
       failure = e.message;
       _outcomeUnknown = e.outcomeUnknown;
     } on TypeError {
+      // Máy chủ trả 2xx nhưng sai dạng: có thể đã làm rồi.
       failure = _badData;
+      _outcomeUnknown = true;
     } on FormatException {
       failure = _badData;
+      _outcomeUnknown = true;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -138,6 +141,12 @@ class _StaffScreenState extends State<StaffScreen> {
       'không nhận được mật khẩu tạm: chọn "Đặt lại mật khẩu" cho $code '
       'để lấy mật khẩu mới.';
 
+  /// Đặt lại mà chưa rõ kết quả: mật khẩu cũ có thể đã hết dùng.
+  static String _resetUnknownHint(String code) =>
+      '\n\nMật khẩu của $code có thể đã được đặt lại mà không nhận được '
+      'mật khẩu tạm: chọn "Đặt lại mật khẩu" cho $code lần nữa để lấy '
+      'mật khẩu mới.';
+
   Future<void> _edit(StaffAccount s) async {
     final input = await showDialog<_StaffInput>(
       context: context,
@@ -192,6 +201,7 @@ class _StaffScreenState extends State<StaffScreen> {
     String? password;
     final ok = await _run(
       () async => password = await widget.api.resetPassword(s.id),
+      unknownHint: _resetUnknownHint(s.code),
     );
     if (!ok || !mounted) return;
     await _showPassword(s.code, password!);

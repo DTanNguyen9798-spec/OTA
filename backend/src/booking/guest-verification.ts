@@ -81,7 +81,18 @@ export interface VerificationRequest {
   /** Chỉ có khi `mode` = `deposit`. */
   amountVnd?: number;
   proof: string;
+  /**
+   * Huỷ khi quá hạn chờ (`PROVIDER_TIMEOUT_MS`). Nhà cung cấp thật nên truyền vào lời gọi
+   * mạng; không truyền thì kết quả về muộn vẫn bị bỏ qua.
+   */
+  signal: AbortSignal;
 }
+
+/**
+ * Hạn chờ nhà cung cấp mỗi lần kiểm. Quá hạn thì coi như nhà cung cấp lỗi (`503`, trả lại
+ * lần thử trong trần lỗi), không bao giờ coi là hợp lệ. Số tự chọn, chủ dự án chưa chốt.
+ */
+export const PROVIDER_TIMEOUT_MS = 10_000;
 
 /**
  * Kết quả kiểm. `reference`: mã tham chiếu ỔN ĐỊNH của bằng chứng (mã giao dịch cọc,
@@ -318,7 +329,10 @@ export async function markDepositRefund(
 export class GuestVerifier {
   private readonly logger = new Logger('GuestVerification');
 
-  constructor(readonly config: GuestVerification) {}
+  constructor(
+    readonly config: GuestVerification,
+    private readonly timeoutMs = PROVIDER_TIMEOUT_MS,
+  ) {}
 
   /**
    * Bước kiểm, gọi NGOÀI transaction (gọi mạng chậm được ở đây). Không ném lỗi theo kết
@@ -352,14 +366,26 @@ export class GuestVerifier {
     if (attempts > config.attempts.max) return { kind: 'failed' };
 
     let result: VerificationCheck;
+    const abort = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
     try {
-      result = await config.provider.check({
-        mode: config.mode,
-        device,
-        hotelId,
-        amountVnd: config.mode === 'deposit' ? config.amountVnd : undefined,
-        proof,
-      });
+      result = await Promise.race([
+        config.provider.check({
+          mode: config.mode,
+          device,
+          hotelId,
+          amountVnd: config.mode === 'deposit' ? config.amountVnd : undefined,
+          proof,
+          signal: abort.signal,
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            const error = new Error(`quá ${this.timeoutMs} ms không trả lời`);
+            abort.abort(error);
+            reject(error);
+          }, this.timeoutMs);
+        }),
+      ]);
     } catch (error) {
       // Không ghi mã máy hay bằng chứng vào log.
       this.logger.warn(
@@ -372,6 +398,8 @@ export class GuestVerifier {
         config.attempts.maxProviderErrors,
       ]);
       return { kind: 'unavailable' };
+    } finally {
+      clearTimeout(timer);
     }
     if (!result.valid) return { kind: 'failed' };
     return {

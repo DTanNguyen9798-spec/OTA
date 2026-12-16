@@ -105,6 +105,60 @@ void main() {
     expect(api.calls, ['confirm a G2J-9']);
   });
 
+  testWidgets('kênh có mã đơn (theo máy chủ): hỏi mã, ghi tên kênh', (
+    tester,
+  ) async {
+    await open(tester, [
+      booking(
+        'a',
+        [stay('a1', at(30), at(90))],
+        status: BookingStatus.held,
+        channel: 'G2J',
+        channelCode: 'g2j',
+      ),
+    ]);
+    await tap(tester, find.text('Xác nhận đơn'));
+    expect(find.text('Mã đơn kênh G2J cấp'), findsOneWidget);
+    await tester.enterText(key('external-code'), 'G2J-1');
+    await tap(tester, key('confirm'));
+    expect(api.calls, ['confirm a G2J-1']);
+  });
+
+  testWidgets('kênh không cấp mã: không hỏi mã, chỉ xác nhận', (tester) async {
+    await open(tester, [
+      booking(
+        'a',
+        [stay('a1', at(30), at(90))],
+        status: BookingStatus.held,
+        channelCode: 'zalo',
+      ),
+    ]);
+    await tap(tester, find.text('Xác nhận đơn'));
+    expect(key('external-code'), findsNothing);
+    expect(find.text('Kênh Zalo không cấp mã đơn.'), findsOneWidget);
+    await tap(tester, key('confirm'));
+    expect(api.calls, ['confirm a null']);
+  });
+
+  testWidgets(
+    'kênh đã tắt hoặc chưa tải được danh sách kênh: vẫn xác nhận được, có ô mã',
+    (tester) async {
+      await open(tester, [
+        booking(
+          'a',
+          [stay('a1', at(30), at(90))],
+          status: BookingStatus.held,
+          channel: 'KYNP',
+          channelCode: 'kynp',
+        ),
+      ]);
+      await tap(tester, find.text('Xác nhận đơn'));
+      expect(find.text('Chỉ nhập nếu kênh có cấp mã đơn'), findsOneWidget);
+      await tap(tester, key('confirm'));
+      expect(api.calls, ['confirm a null']);
+    },
+  );
+
   testWidgets('hiện mã của kênh và mã check-in', (tester) async {
     await open(tester, [
       Booking(

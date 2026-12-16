@@ -43,10 +43,13 @@ Booking booking(
   String? nickname,
   DateTime? waitingSince,
   String? checkinCode,
+  String channel = 'Zalo',
+  String? channelCode,
 }) => Booking(
   id: id,
   code: 'MA-$id',
-  channel: 'Zalo',
+  channel: channel,
+  channelCode: channelCode,
   createdAt: stays.first.startsAt,
   stays: stays,
   status: status,
@@ -55,13 +58,30 @@ Booking booking(
   checkinCode: checkinCode,
 );
 
+const g2jChannel = SaleChannel(code: 'g2j', name: 'G2J', hasExternalCode: true);
+const zaloChannel = SaleChannel(
+  code: 'zalo',
+  name: 'Zalo',
+  hasExternalCode: false,
+);
+
 class FakeApi implements FrontDeskApi {
-  FakeApi({List<Room>? rooms, List<Booking>? bookings})
-    : roomList = rooms ?? [r101, r102, r202],
-      bookingList = bookings ?? [];
+  FakeApi({
+    List<Room>? rooms,
+    List<Booking>? bookings,
+    List<SaleChannel>? channels,
+  }) : roomList = rooms ?? [r101, r102, r202],
+       bookingList = bookings ?? [],
+       channelList = channels ?? [g2jChannel, zaloChannel];
 
   final List<Room> roomList;
   final List<Booking> bookingList;
+
+  /// Kênh đang bật trên máy chủ.
+  final List<SaleChannel> channelList;
+
+  /// Đặt khác `null` để tải danh sách kênh hỏng (riêng, không ảnh hưởng [loadFailure]).
+  ApiException? channelFailure;
   final calls = <String>[];
 
   /// Máy chủ gợi ý phòng theo id lượt ở.
@@ -85,6 +105,12 @@ class FakeApi implements FrontDeskApi {
   Future<List<Booking>> bookings(DateTime from, DateTime to) async {
     if (loadFailure case final failure?) throw failure;
     return [...bookingList];
+  }
+
+  @override
+  Future<List<SaleChannel>> channels() async {
+    if (channelFailure case final failure?) throw failure;
+    return [...channelList];
   }
 
   Future<void> _record(String call, [void Function()? apply]) async {
@@ -115,6 +141,8 @@ class FakeApi implements FrontDeskApi {
         status: b.status,
         nickname: b.nickname,
         waitingSince: b.waitingSince,
+        channel: b.channel,
+        channelCode: b.channelCode,
       );
     }
   }
@@ -152,6 +180,8 @@ class FakeApi implements FrontDeskApi {
       b.stays,
       status: b.status,
       nickname: b.nickname,
+      channel: b.channel,
+      channelCode: b.channelCode,
     );
   }
 

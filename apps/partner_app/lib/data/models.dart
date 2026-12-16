@@ -129,6 +129,7 @@ class Booking {
     required this.channel,
     required this.createdAt,
     required this.stays,
+    this.channelCode,
     this.status = BookingStatus.confirmed,
     this.nickname,
     this.fullName,
@@ -145,6 +146,7 @@ class Booking {
       id: json['bookingId'] as String,
       code: json['code'] as String,
       channel: json['channelName'] as String,
+      channelCode: json['channelCode'] as String?,
       createdAt: _time(json['createdAt']),
       status: BookingStatus.values.byName(json['status'] as String),
       nickname: json['guestNickname'] as String?,
@@ -167,7 +169,12 @@ class Booking {
 
   final String id;
   final String code;
+
+  /// Tên kênh do máy chủ gửi kèm đơn, đúng cả khi kênh đó đã tắt.
   final String channel;
+
+  /// Mã kênh (`g2j`, `walk_in`...). `null` khi máy chủ không gửi.
+  final String? channelCode;
   final DateTime createdAt;
   final BookingStatus status;
   final List<Stay> stays;
@@ -176,7 +183,7 @@ class Booking {
   /// Họ tên khách. `null` khi đang ẩn danh hoặc đơn không có họ tên.
   final String? fullName;
 
-  /// Mã đơn của kênh bán (G2J, EZCloud).
+  /// Mã đơn của kênh bán (kênh có `hasExternalCode`).
   final String? externalCode;
 
   /// Máy chủ chờ lễ tân nhận đơn từ lúc này. `null` là không chờ.
@@ -197,3 +204,24 @@ class Booking {
 
 String? _present(String? text) =>
     text == null || text.trim().isEmpty ? null : text;
+
+/// Kênh bán đang bật, máy chủ gửi qua `GET /channels`. Kênh đã tắt không có ở đây.
+class SaleChannel {
+  const SaleChannel({
+    required this.code,
+    required this.name,
+    required this.hasExternalCode,
+  });
+
+  factory SaleChannel.fromJson(Map<String, Object?> json) => SaleChannel(
+    code: json['code'] as String,
+    name: json['name'] as String,
+    hasExternalCode: json['hasExternalCode'] as bool,
+  );
+
+  final String code;
+  final String name;
+
+  /// Kênh cấp mã đơn riêng (G2J, EZ...): lễ tân nhập mã lúc xác nhận.
+  final bool hasExternalCode;
+}

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:admin_web/data/admin_api.dart';
-import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/data/session.dart';
 
 class MemoryStorage implements SessionStorage {
@@ -27,7 +26,7 @@ class FakeAdminApi implements AdminApi {
   final calls = <String>[];
 
   /// Lỗi ném ở lần gọi kế tiếp (rồi tự xoá).
-  ApiException? failNext;
+  Object? failNext;
 
   /// Ghi thật rồi mới ném lỗi (mất mạng lúc chờ phản hồi).
   bool failAfterWrite = false;

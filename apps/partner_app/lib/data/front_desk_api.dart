@@ -9,6 +9,9 @@ abstract interface class FrontDeskApi {
   /// và mọi đơn đang chờ nhận.
   Future<List<Booking>> bookings(DateTime from, DateTime to);
 
+  /// Kênh bán đang bật, theo tên.
+  Future<List<SaleChannel>> channels();
+
   Future<void> walkIn({
     required String roomId,
     required StayType stayType,
@@ -66,6 +69,10 @@ class HttpFrontDeskApi implements FrontDeskApi {
     };
     return byId.values.toList();
   }
+
+  @override
+  Future<List<SaleChannel>> channels() async =>
+      _list(await client.get('channels')).map(SaleChannel.fromJson).toList();
 
   Future<List<Booking>> _allPages(Map<String, String> filter) async {
     final all = <Booking>[];

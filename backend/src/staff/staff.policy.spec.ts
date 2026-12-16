@@ -39,6 +39,11 @@ const TABLE = {
   // Nút ẩn danh của khách sạn (chốt 15/12/2026), theo mẫu quy tắc nhận khách.
   viewGuestPrivacy: ['owner', 'manager', 'receptionist', 'accountant'],
   manageGuestPrivacy: ['owner', 'manager'],
+  // Không có trong bảng chốt: ghi thu theo quyền vận hành booking, Kế toán chỉ xem.
+  recordPayments: ['owner', 'manager', 'receptionist'],
+  viewPayments: ['owner', 'manager', 'receptionist', 'accountant'],
+  // Giá của booking đã huỷ hoặc đã có khoản thu (review PR #108).
+  editLockedPrice: ['owner', 'manager'],
 } as const;
 
 describe('StaffPolicy', () => {

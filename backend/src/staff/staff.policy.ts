@@ -45,6 +45,29 @@ export class StaffPolicy {
     return ownerOrGranted(user, 'approve_channel_bookings');
   }
 
+  /**
+   * Ghi giá thật và khoản thu tại quầy (tiền mặt, chuyển khoản, thu thêm, hoàn/sửa bớt).
+   * Không có trong bảng chốt: tự chọn theo quyền vận hành booking (Chủ, Quản lý, Lễ tân);
+   * Kế toán chỉ xem. Chưa hỏi chủ dự án. Nơi gọi phải ghi nhật ký.
+   */
+  recordPayments(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /**
+   * Sửa giá của booking đã huỷ hoặc đã có khoản thu: chỉ Chủ, Quản lý (review PR #108, chưa
+   * hỏi chủ dự án). Booking chưa thu đồng nào thì theo `recordPayments`. Nơi gọi phải kiểm
+   * dưới khoá booking.
+   */
+  editLockedPrice(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
+  /** Xem giá thật và các khoản đã thu của booking. Không có trong bảng chốt: thêm Kế toán. */
+  viewPayments(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist', 'accountant');
+  }
+
   /** Cấp, thu quyền duyệt cho từng nhân viên: chỉ Chủ. Nơi gọi phải ghi nhật ký. */
   grantApprovals(user: StaffUser | null) {
     return has(user, 'owner');

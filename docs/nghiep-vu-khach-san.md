@@ -191,7 +191,13 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Gia hạn tại quầy dùng `FrontDeskService.extend`, API là `POST /booking-rooms/:id/extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
   - Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, cùng quy tắc hai nút ở mục 5) thì chỉ so theo biệt danh, không lấy họ tên thay, ở cả đơn mới lẫn đơn đang ở. Không có biệt danh thì không gợi ý.
 
-**Chưa có:** API HTTP cho tiền.
+**Ghi giá và khoản thu tại quầy** (làm 16/12/2026, `backend/src/payment/`; chưa có app, chưa có duyệt chuyển khoản):
+- `GET /bookings/:id/payments` → `{ price, payments, collected: { bookingVnd, extraVnd } }`.
+- `PUT /bookings/:id/price` gửi đủ `{ listPriceVnd, hotelDiscountVnd, channelDiscountVnd }` (số nguyên VND hoặc `null` = chưa biết; tổng giảm không quá giá). App không tự chia phần khách sạn giảm, kênh bù (câu 11, 12 mục 10 còn mở). Booking đã huỷ hoặc đã có khoản thu thì chỉ Chủ, Quản lý sửa giá; Lễ tân `403` (`price_locked`), kiểm dưới khoá booking. Nhật ký `booking.price_updated` kèm cũ và mới; không đổi thì không ghi.
+- `POST /bookings/:id/payments` `{ requestId, kind: booking|extra, method: cash|banking, amountVnd > 0 }`. Gửi lại cùng `requestId` trả lại khoản cũ, mã đã dùng cho khoản khác thì `409` (`request_id_reused`). Nhật ký `payment.recorded`.
+- `POST /bookings/:id/payments/corrections` `{ requestId, correctsId, method, amountVnd > 0 }`: hoàn/sửa bớt, lưu dòng âm cùng loại với khoản gốc; vượt số đã thu `409` (`over_corrected`). Nhật ký `payment.corrected`.
+- Booking đang giữ chỗ hoặc hết hạn giữ chỗ: `409` (`booking_not_payable`); booking đã huỷ vẫn ghi được. Tiền thu thêm (`extra`) không tính hoa hồng là theo view hiện có, câu 13 mục 10 vẫn chờ xác nhận.
+- Khoản `banking` chưa vào hàng chờ duyệt (mục 3): chưa làm duyệt chuyển khoản. Sửa giá sau khi đã có tiền chưa đưa booking về "Chờ duyệt lại".
 
 **Khách ở quá giờ chưa trả phòng** (làm 16/12/2026; quy tắc **tự chọn, chưa chốt**, chủ dự án chưa xác nhận). Code: `backend/src/booking/overstay.ts`.
 - Lượt `checked_in` đã qua giờ ra mà quầy chưa bấm trả phòng thì phòng coi như **còn bận tới khi bấm trả phòng**: tính từ bây giờ, giữ trước thêm 30 phút cộng phút dọn của lượt đó, làm tròn lên trọn block 30 phút. Thời gian trôi thì phần giữ trước dịch theo, từng block một.
@@ -379,6 +385,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
   - Hiệu lực ngay: quyền đọc lại từ database ở mỗi request, nên thu quyền có hiệu lực từ request kế tiếp, không cần đăng xuất. **Đổi vai trò hoặc khoá tài khoản thì thu hết quyền duyệt** (tự chọn bên an toàn, chưa hỏi chủ dự án), ghi vào `staff.updated` (`details.permissionsRevoked`, các quyền nối bằng dấu phẩy); Chủ phải cấp lại.
   - App Lễ tân: màn Nhân viên, Chủ thấy hai công tắc dưới mỗi nhân viên không phải Chủ. Bật phải xác nhận, tắt làm ngay; tài khoản khoá thì không bật được. Hộp xác nhận đổi vai trò/khoá báo trước quyền sẽ bị thu. Nhật ký hiện "Cấp quyền duyệt"/"Thu quyền duyệt".
   - **Chưa có API duyệt nào dùng hai quyền này** (chưa làm duyệt chuyển khoản, chưa có bảng kê booking từ kênh). Khi làm, route khai `@Can(StaffPolicy, 'approvePayments')` hoặc `'approveChannelBookings'`, và phải đọc lại quyền trong transaction (như `StaffService.lockActor`) để người vừa bị thu quyền không hoàn tất thao tác đang dở.
+- **Ghi giá và khoản thu** (chưa có trong bảng chốt, tự chọn bên chặt, chưa hỏi chủ dự án): `recordPayments` = Chủ, Quản lý, Lễ tân (theo quyền vận hành booking); `viewPayments` thêm Kế toán (chỉ xem); `editLockedPrice` (sửa giá booking đã huỷ hoặc đã có khoản thu) = Chủ, Quản lý. Đổi trong `StaffPolicy`.
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.

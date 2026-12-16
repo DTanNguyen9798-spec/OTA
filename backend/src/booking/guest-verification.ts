@@ -26,7 +26,8 @@ import {
  * Luồng (đã sẵn cho nhà cung cấp thật):
  * 1. Kiểm (`GuestVerifier.check`): TRƯỚC khi mở transaction giữ chỗ, ngoài mọi khoá.
  *    Chỉ gọi nhà cung cấp khi máy gửi bằng chứng và đang bị chặn; mỗi lần gọi tính một
- *    lần thử, quá số lần trong cửa sổ thì không gọi nữa, coi như sai.
+ *    lần thử, quá số lần trong cửa sổ thì không gọi nữa, coi như sai. Nhà cung cấp lỗi
+ *    thì trả lại lần thử đó, trong trần lỗi riêng (`AttemptLimit.maxProviderErrors`).
  * 2. Tiêu (`GuestVerifier.consume`): trong CÙNG transaction tạo chỗ giữ, ghi mã tham
  *    chiếu (bản băm) gắn với chỗ giữ mới. Mã tham chiếu đã gắn với chỗ khác thì từ chối,
  *    transaction huỷ cả. Gửi lại đúng chỗ đang giữ thì `hold` trả lại chỗ cũ trước khi
@@ -50,16 +51,24 @@ const MAX_PROOF_LENGTH = 512;
 
 /**
  * Số lần thử bằng chứng mỗi máy trong một cửa sổ. Số mặc định là số tự chọn, chủ dự án
- * chưa chốt. Chỉnh bằng `GUEST_VERIFICATION_MAX_ATTEMPTS` và
- * `GUEST_VERIFICATION_WINDOW_MINUTES`.
+ * chưa chốt. Chỉnh bằng `GUEST_VERIFICATION_MAX_ATTEMPTS`,
+ * `GUEST_VERIFICATION_WINDOW_MINUTES` và `GUEST_VERIFICATION_MAX_PROVIDER_ERRORS`.
+ *
+ * `maxProviderErrors`: trần RIÊNG cho lỗi phía nhà cung cấp (lỗi mạng, timeout, 503).
+ * Lỗi như vậy không tính vào `max` (sự cố ngắn không khoá khách), nhưng chỉ tối đa
+ * `maxProviderErrors` lần trong cửa sổ; quá trần thì lỗi lại tính như một lần thử. Nên mỗi
+ * máy gọi nhà cung cấp tối đa `max + maxProviderErrors` lần mỗi cửa sổ, cố tình gây lỗi
+ * cũng không thử vô hạn được. `0`: lỗi luôn tính như một lần thử.
  */
 export interface AttemptLimit {
   max: number;
   windowMinutes: number;
+  maxProviderErrors: number;
 }
 export const DEFAULT_ATTEMPT_LIMIT: AttemptLimit = {
   max: 5,
   windowMinutes: 60,
+  maxProviderErrors: 10,
 };
 /** Trần cửa sổ: 7 ngày. */
 export const MAX_ATTEMPT_WINDOW_MINUTES = 7 * 24 * 60;
@@ -84,7 +93,9 @@ export type VerificationCheck =
 /**
  * Nhà cung cấp thật (cổng thanh toán, SMS/Zalo OTP) sau này cài interface này. Chỉ KIỂM,
  * không đánh dấu đã dùng ở phía mình (việc đó ở `consume`). Bằng chứng phải gắn với đúng
- * máy (`device`) và khách sạn. Lỗi mạng thì ném lỗi, không coi là hợp lệ.
+ * máy (`device`) và khách sạn. Lỗi mạng thì ném lỗi, không coi là hợp lệ. Bằng chứng sai,
+ * không tồn tại, sai dạng (kể cả nhà cung cấp trả 4xx vì bằng chứng) thì trả
+ * `{ valid: false }`, KHÔNG ném: lỗi ném ra không tính vào số lần thử (chỉ vào trần lỗi).
  */
 export interface VerificationProvider {
   check(request: VerificationRequest): Promise<VerificationCheck>;
@@ -93,12 +104,17 @@ export interface VerificationProvider {
 /**
  * Bằng chứng `fake` chấp nhận: `fake-ok`, hoặc `fake-ok-<chữ, số, -, _>` để có nhiều bằng
  * chứng khác nhau (mỗi bằng chứng chỉ dùng cho một chỗ giữ). Không gửi, không thu gì.
+ * `fake-loi` hoặc `fake-loi-<...>`: giả nhà cung cấp lỗi (như timeout), để thử luồng 503.
  */
 export const FAKE_VERIFICATION_PROOF = 'fake-ok';
 const FAKE_PROOF_PATTERN = /^fake-ok(-[\w-]{1,64})?$/;
+const FAKE_ERROR_PATTERN = /^fake-loi(-[\w-]{1,64})?$/;
 
 export class FakeVerificationProvider implements VerificationProvider {
   check(request: VerificationRequest): Promise<VerificationCheck> {
+    if (FAKE_ERROR_PATTERN.test(request.proof)) {
+      return Promise.reject(new Error('fake: giả nhà cung cấp lỗi'));
+    }
     return Promise.resolve(
       FAKE_PROOF_PATTERN.test(request.proof)
         ? { valid: true, reference: request.proof }
@@ -168,6 +184,13 @@ export function readGuestVerification(
       1,
       MAX_ATTEMPT_WINDOW_MINUTES,
     ),
+    maxProviderErrors: readInt(
+      env,
+      'GUEST_VERIFICATION_MAX_PROVIDER_ERRORS',
+      DEFAULT_ATTEMPT_LIMIT.maxProviderErrors,
+      0,
+      1000,
+    ),
   };
   if (mode === 'otp') return { mode, providerName, provider, attempts };
 
@@ -226,7 +249,11 @@ export type PassedProof = Extract<ProofCheck, { kind: 'passed' }>;
 
 const NONE: ProofCheck = { kind: 'none' };
 
-/** Đếm một lần thử, trả số lần trong cửa sổ hiện tại (kể cả lần này). */
+/**
+ * Giữ một lần thử TRƯỚC khi gọi nhà cung cấp (request song song cũng bị đếm), trả số lần
+ * trong cửa sổ hiện tại (kể cả lần này) và mốc cửa sổ (dạng chữ, giữ đủ micro giây).
+ * Cửa sổ mới thì đếm lại cả số lần lỗi.
+ */
 const COUNT_ATTEMPT = `
   INSERT INTO guest_verification_attempts AS a (device_hash, window_start, attempts)
   VALUES ($1, now(), 1)
@@ -234,8 +261,20 @@ const COUNT_ATTEMPT = `
     window_start = CASE WHEN a.window_start <= now() - make_interval(mins => $2)
       THEN now() ELSE a.window_start END,
     attempts = CASE WHEN a.window_start <= now() - make_interval(mins => $2)
-      THEN 1 ELSE least(a.attempts + 1, $3 + 1) END
-  RETURNING attempts`;
+      THEN 1 ELSE least(a.attempts + 1, $3 + 1) END,
+    provider_errors = CASE WHEN a.window_start <= now() - make_interval(mins => $2)
+      THEN 0 ELSE a.provider_errors END
+  RETURNING attempts, window_start::text AS "windowStart"`;
+
+/**
+ * Nhà cung cấp lỗi: trả lại lần thử vừa giữ và đếm một lần lỗi, chỉ khi còn trong trần
+ * lỗi và vẫn cùng cửa sổ. Quá trần (hoặc cửa sổ đã đổi) thì không đổi gì: lần thử vẫn tính.
+ */
+const REFUND_ATTEMPT = `
+  UPDATE guest_verification_attempts
+  SET attempts = attempts - 1, provider_errors = provider_errors + 1
+  WHERE device_hash = $1 AND window_start = $2::timestamptz
+    AND attempts > 0 AND provider_errors < $3`;
 
 export class GuestVerifier {
   private readonly logger = new Logger('GuestVerification');
@@ -263,7 +302,10 @@ export class GuestVerifier {
     ]);
     if (n < noShowLimit.count) return NONE;
 
-    const [{ attempts }] = await db.query<{ attempts: number }>(COUNT_ATTEMPT, [
+    const [{ attempts, windowStart }] = await db.query<{
+      attempts: number;
+      windowStart: string;
+    }>(COUNT_ATTEMPT, [
       device,
       config.attempts.windowMinutes,
       config.attempts.max,
@@ -284,6 +326,12 @@ export class GuestVerifier {
       this.logger.warn(
         `Nhà cung cấp ${config.providerName} lỗi: ${(error as Error).message}`,
       );
+      // Lỗi phía nhà cung cấp không phải bằng chứng sai: trả lại lần thử (trong trần lỗi).
+      await db.query(REFUND_ATTEMPT, [
+        device,
+        windowStart,
+        config.attempts.maxProviderErrors,
+      ]);
       return { kind: 'unavailable' };
     }
     if (!result.valid) return { kind: 'failed' };

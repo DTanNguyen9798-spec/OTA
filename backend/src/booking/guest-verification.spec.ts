@@ -96,6 +96,9 @@ describe('cọc/OTP cho máy bị chặn', () => {
     for (const proof of ['sai', 'fake-ok-', 'fake-okk', 'fake-ok-a b']) {
       expect(await fake.check({ ...base, proof })).toEqual({ valid: false });
     }
+    for (const proof of ['fake-loi', 'fake-loi-1']) {
+      await expect(fake.check({ ...base, proof })).rejects.toThrow();
+    }
   });
 
   it('số lần thử: mặc định, chỉnh được, sai dạng thì báo lỗi', () => {
@@ -113,8 +116,18 @@ describe('cọc/OTP cho máy bị chặn', () => {
         GUEST_VERIFICATION_MAX_ATTEMPTS: '3',
         GUEST_VERIFICATION_WINDOW_MINUTES: '15',
       }),
-    ).toMatchObject({ attempts: { max: 3, windowMinutes: 15 } });
+    ).toMatchObject({
+      attempts: { max: 3, windowMinutes: 15, maxProviderErrors: 10 },
+    });
+    expect(
+      readGuestVerification({
+        ...env,
+        GUEST_VERIFICATION_MAX_PROVIDER_ERRORS: '0',
+      }),
+    ).toMatchObject({ attempts: { maxProviderErrors: 0 } });
     for (const bad of [
+      { GUEST_VERIFICATION_MAX_PROVIDER_ERRORS: '-1' },
+      { GUEST_VERIFICATION_MAX_PROVIDER_ERRORS: '1001' },
       { GUEST_VERIFICATION_MAX_ATTEMPTS: '0' },
       { GUEST_VERIFICATION_MAX_ATTEMPTS: '1.5' },
       { GUEST_VERIFICATION_MAX_ATTEMPTS: '1001' },
@@ -171,12 +184,12 @@ describe('cọc/OTP cho máy bị chặn', () => {
         mode: 'otp',
         providerName: 'fake',
         provider,
-        attempts: { max: 3, windowMinutes: 60 },
+        attempts: { max: 3, windowMinutes: 60, maxProviderErrors: 2 },
       });
       const query = vi.fn((sql: string) =>
         Promise.resolve(
           sql.includes('guest_verification_attempts')
-            ? [{ attempts }]
+            ? [{ attempts, windowStart: '2026-12-16 10:00:00.123456+00' }]
             : [{ n: noShows }],
         ),
       );
@@ -204,6 +217,16 @@ describe('cọc/OTP cho máy bị chặn', () => {
       expect(verifier.require(result)).toBe(result);
     });
 
+    it('bằng chứng sai: tính lần thử, không trả lại', async () => {
+      const { verifier, query, db } = setup(2, 1, () =>
+        Promise.resolve({ valid: false }),
+      );
+      expect(await verifier.check(db, limit, device, 'h', 'x')).toEqual({
+        kind: 'failed',
+      });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
     it('quá số lần thử: không gọi nhà cung cấp, coi như sai', async () => {
       const { verifier, provider, db } = setup(2, 4);
       const result = await verifier.check(db, limit, device, 'h', 'x');
@@ -218,12 +241,19 @@ describe('cọc/OTP cho máy bị chặn', () => {
       );
     });
 
-    it('nhà cung cấp lỗi: 503 để app thử lại, không coi là hợp lệ', async () => {
-      const { verifier, db } = setup(2, 1, () =>
+    it('nhà cung cấp lỗi: 503 để app thử lại, không coi là hợp lệ, trả lại lần thử trong trần lỗi', async () => {
+      const { verifier, query, db } = setup(2, 1, () =>
         Promise.reject(new Error('timeout')),
       );
       const result = await verifier.check(db, limit, device, 'h', 'x');
       expect(result).toEqual({ kind: 'unavailable' });
+      const [sql, params] = query.mock.calls[2] as unknown as [
+        string,
+        unknown[],
+      ];
+      expect(sql).toMatch(/attempts = attempts - 1/);
+      expect(sql).toMatch(/provider_errors < \$3/);
+      expect(params).toEqual([device, '2026-12-16 10:00:00.123456+00', 2]);
       expect(() => verifier.require(result)).toThrow(
         expect.objectContaining({
           response: expect.objectContaining({
@@ -247,13 +277,13 @@ describe('cọc/OTP cho máy bị chặn', () => {
         amountVnd: 50_000,
         providerName: 'fake',
         provider,
-        attempts: { max: 3, windowMinutes: 60 },
+        attempts: { max: 3, windowMinutes: 60, maxProviderErrors: 2 },
       });
       const otp = new GuestVerifier({
         mode: 'otp',
         providerName: 'fake',
         provider,
-        attempts: { max: 3, windowMinutes: 60 },
+        attempts: { max: 3, windowMinutes: 60, maxProviderErrors: 2 },
       });
       /** `inserted`: INSERT có ghi được dòng mới; `movable`: chỗ cũ dùng lại được. */
       const transaction = (inserted: boolean, movable: string | null) => {

@@ -13,11 +13,16 @@ bool canRecordPayments(String? role) =>
 bool canViewPayments(String? role) =>
     canRecordPayments(role) || role == 'accountant';
 
-/// Lời nhắn khi lệnh ghi không rõ kết quả: tải lại rồi kiểm tra trước khi ghi lại.
-String paymentErrorText(ApiException error) => error.outcomeUnknown
+/// Lời nhắn khi lệnh ghi không rõ kết quả, theo việc tải lại có được không.
+String paymentErrorText(ApiException error, {required bool reloaded}) =>
+    !error.outcomeUnknown
+    ? error.message
+    : reloaded
     ? '${error.message}\nChưa rõ máy chủ đã ghi hay chưa. Danh sách đã được tải '
-          'lại: kiểm tra trước khi ghi lại.'
-    : error.message;
+          'lại: kiểm tra rồi gửi lại đúng lệnh này (cùng mã, không ghi trùng) '
+          'hoặc bỏ lệnh.'
+    : '${error.message}\nChưa rõ máy chủ đã ghi hay chưa và CHƯA tải lại được '
+          'danh sách: số liệu bên dưới có thể đã cũ. Tải lại trước khi ghi.';
 
 /// Giá thật và các khoản đã thu của một booking (API #108).
 Future<void> showPayments(
@@ -66,26 +71,46 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
     _load();
   }
 
-  Future<void> _load({String? keepError}) async {
-    setState(() {
-      _busy = true;
-      _error = keepError;
-    });
+  /// Lệnh ghi chưa rõ kết quả: giữ nguyên (cả requestId) để gửi lại đúng mã.
+  /// Còn lệnh treo thì khoá mọi lệnh ghi mới.
+  Future<Object?> Function()? _pending;
+
+  /// Lần tải gần nhất hỏng: số liệu đang hiện có thể đã cũ, khoá ghi.
+  bool _stale = true;
+
+  bool get _canWrite => !_busy && !_stale && _pending == null;
+
+  /// Trả `true` khi tải được.
+  Future<bool> _load() async {
+    setState(() => _busy = true);
     try {
       final data = await widget.api.list(widget.bookingId);
-      if (!mounted) return;
-      setState(() => _data = data);
+      if (!mounted) return false;
+      setState(() {
+        _data = data;
+        _stale = false;
+      });
+      return true;
     } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = keepError ?? e.message);
+      if (!mounted) return false;
+      setState(() {
+        _stale = true;
+        _error = 'Chưa tải được danh sách: ${e.message}';
+      });
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Chạy lệnh ghi rồi tải lại. Lỗi không rõ kết quả vẫn tải lại để lễ tân
-  /// thấy máy chủ đã ghi hay chưa. Trả `true` khi ghi được.
-  Future<bool> _write(Future<Object?> Function() run) async {
+  Future<void> _reload() async {
+    setState(() => _error = null);
+    await _load();
+  }
+
+  /// Chạy lệnh ghi rồi tải lại. Lỗi không rõ kết quả: giữ lệnh làm lệnh treo,
+  /// tải lại để lễ tân thấy máy chủ đã ghi hay chưa.
+  Future<void> _write(Future<Object?> Function() run) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -93,19 +118,29 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
     try {
       await run();
     } on ApiException catch (e) {
-      if (!mounted) return false;
+      if (!mounted) return;
       if (e.outcomeUnknown) {
-        await _load(keepError: paymentErrorText(e));
+        setState(() => _pending = run);
+        final ok = await _load();
+        if (!mounted) return;
+        setState(() => _error = paymentErrorText(e, reloaded: ok));
       } else {
         setState(() {
+          _pending = null;
           _busy = false;
           _error = e.message;
         });
       }
-      return false;
+      return;
     }
-    if (mounted) await _load();
-    return true;
+    if (!mounted) return;
+    setState(() => _pending = null);
+    await _load();
+  }
+
+  Future<void> _resendPending() async {
+    final run = _pending;
+    if (run != null) await _write(run);
   }
 
   Future<void> _editPrice() async {
@@ -216,7 +251,7 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
                       trailing: widget.canRecord && p.amountVnd > 0
                           ? TextButton(
                               key: ValueKey('correct-${p.id}'),
-                              onPressed: _busy ? null : () => _correct(p),
+                              onPressed: _canWrite ? () => _correct(p) : null,
                               child: const Text('Hoàn/sửa'),
                             )
                           : null,
@@ -232,16 +267,37 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
             children: [
               if (widget.canRecord && data != null) ...[
                 OutlinedButton(
-                  onPressed: _busy ? null : _editPrice,
+                  onPressed: _canWrite ? _editPrice : null,
                   child: const Text('Ghi giá thật'),
                 ),
                 FilledButton(
-                  onPressed: _busy ? null : _record,
+                  onPressed: _canWrite ? _record : null,
                   child: const Text('Ghi khoản thu'),
                 ),
               ],
-              if (data == null && !_busy)
-                OutlinedButton(onPressed: _load, child: const Text('Tải lại')),
+              if (widget.canRecord && _pending != null) ...[
+                FilledButton(
+                  key: const ValueKey('resend-pending'),
+                  onPressed: _busy || _stale ? null : _resendPending,
+                  child: const Text('Gửi lại lệnh vừa rồi'),
+                ),
+                TextButton(
+                  key: const ValueKey('drop-pending'),
+                  onPressed: _busy || _stale
+                      ? null
+                      : () => setState(() {
+                          _pending = null;
+                          _error = null;
+                        }),
+                  child: const Text('Bỏ lệnh (đã kiểm tra)'),
+                ),
+              ],
+              if (_stale && !_busy)
+                OutlinedButton(
+                  key: const ValueKey('reload'),
+                  onPressed: _reload,
+                  child: const Text('Tải lại'),
+                ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('Đóng'),
@@ -254,11 +310,14 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   }
 }
 
-/// Đọc số VND gõ tay (cho phép dấu chấm, phẩy, khoảng trắng). Trống = `null`.
+/// Đọc số VND gõ tay: chữ số liền, hoặc ngăn nghìn bằng dấu chấm/cách đúng 3
+/// số ("500.000", "1 500 000"). Dấu phẩy, số lẻ ("1,5") là sai: trả `-1`.
+/// Trống = `null`.
 int? parseVnd(String text) {
-  final digits = text.replaceAll(RegExp(r'[.,\s]'), '');
-  if (digits.isEmpty) return null;
-  return int.tryParse(digits);
+  final t = text.trim();
+  if (t.isEmpty) return null;
+  if (!RegExp(r'^(\d+|\d{1,3}([. ]\d{3})+)$').hasMatch(t)) return -1;
+  return int.tryParse(t.replaceAll(RegExp(r'[. ]'), '')) ?? -1;
 }
 
 class _PriceForm extends StatefulWidget {
@@ -290,7 +349,10 @@ class _PriceFormState extends State<_PriceForm> {
     super.dispose();
   }
 
+  bool _done = false;
+
   void _submit() {
+    if (_done) return;
     final raw = [_list.text, _hotel.text, _channel.text];
     final values = raw.map(parseVnd).toList();
     for (var i = 0; i < 3; i++) {
@@ -305,6 +367,7 @@ class _PriceFormState extends State<_PriceForm> {
       setState(() => _error = 'Tổng giảm không được lớn hơn giá thật');
       return;
     }
+    _done = true;
     Navigator.of(context).pop(values);
   }
 
@@ -385,12 +448,16 @@ class _AmountFormState extends State<_AmountForm> {
     super.dispose();
   }
 
+  bool _done = false;
+
   void _submit() {
+    if (_done) return;
     final v = parseVnd(_amount.text);
     if (v == null || v < 1 || v > maxVnd) {
       setState(() => _error = 'Số tiền phải là số nguyên từ 1 đến $maxVnd');
       return;
     }
+    _done = true;
     Navigator.of(context).pop(_AmountResult(_kind, _method, v));
   }
 

@@ -177,7 +177,18 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Gia hạn tại quầy dùng `FrontDeskService.extend`, API là `POST /booking-rooms/:id/extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
   - Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, cùng quy tắc hai nút ở mục 5) thì chỉ so theo biệt danh, không lấy họ tên thay, ở cả đơn mới lẫn đơn đang ở. Không có biệt danh thì không gợi ý.
 
-**Chưa có:** API HTTP cho tiền. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** API HTTP cho tiền.
+
+**Khách ở quá giờ chưa trả phòng** (làm 16/12/2026; quy tắc **tự chọn, chưa chốt**, chủ dự án chưa xác nhận). Code: `backend/src/booking/overstay.ts`.
+- Lượt `checked_in` đã qua giờ ra mà quầy chưa bấm trả phòng thì phòng coi như **còn bận tới khi bấm trả phòng**: tính từ bây giờ, giữ trước thêm 30 phút cộng phút dọn của lượt đó, làm tròn lên trọn block 30 phút. Thời gian trôi thì phần giữ trước dịch theo, từng block một.
+  - 30 phút là số tự chọn, chỉnh bằng `OVERSTAY_HOLD_MINUTES` (0 đến 1440; 0 = chỉ giữ tới hết block đang chạy cộng phút dọn). Sai dạng thì backend không khởi động.
+- Áp cho tra phòng trống của nhân viên (`GET /bookings/availability`) và app Khách (`roomsLeft`), và chặn mọi thao tác bán thêm của hạng: giữ chỗ (nhân viên, app Khách: `409 sold_out`), khách tại quầy, nhận phòng sớm hoặc vào phòng khác hạng, xếp phòng khác hạng, gia hạn, sửa giờ, chuyển phòng sang hạng khác. Báo lỗi như hết phòng.
+- Chỉ chặn phần **bán thêm**. Trả phòng, huỷ, không đến, chuyển phòng cùng hạng không bao giờ bị chặn, kể cả khi hạng đang thiếu phòng.
+- Không cần migration: không sửa `occupied` hay `room_availability`. Phần bận thêm được trừ lúc tra, và kiểm lại sau khi ghi trong cùng transaction (các dòng tồn phòng vừa tăng đã bị khoá, nên hai người bán cùng block vẫn xếp hàng như cũ).
+- Chỉ tính lượt `checked_in`: lượt đã trả phòng, không đến, đã huỷ thì không giữ trước. Khách chưa tới giờ ra thì không giữ trước.
+- Phòng khách quá giờ mà đã xếp cho lượt sau thì đếm cả hai (khách sau cần phòng khác cùng hạng), nên có thể báo hết sớm hơn thực tế.
+- Khách quá giờ tự gia hạn thì phần giữ trước thành giờ đã bán, không đếm hai lần.
+- Chưa làm: phụ thu quá giờ; sơ đồ phòng và gợi ý phòng theo **từng phòng** vẫn chỉ nhìn khoảng chiếm đã ghi (nhận khách vào chính phòng đó thì database vẫn chặn vì phòng đang có khách).
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`.
@@ -266,7 +277,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Ghi `booking.amended` kèm lý do, trạng thái, giờ cũ và mới; gửi lại đúng giờ đang có thì không ghi. Lý do là chữ tự do: lễ tân không ghi tên, số điện thoại khách vào đây.
 - **Chưa làm, tài liệu chưa nói:** sửa phòng của lượt đã nhận (database chặn, chuyển phòng là mở lượt mới), sửa giờ nhận/trả thực tế, đổi trạng thái đã chốt (vd. no-show về chờ), sửa booking đã huỷ, sửa tiền (cần chủ duyệt lại, câu 10).
 
-**Chưa có:** nhà cung cấp tin nhắn thật (SMS/Zalo) cho báo lại sau 60 giây. Khách ở quá giờ chưa trả phòng chưa làm giảm số phòng trống của hạng.
+**Chưa có:** nhà cung cấp tin nhắn thật (SMS/Zalo) cho báo lại sau 60 giây.
 
 ## 9. Thứ tự làm (chủ dự án chốt 14/12/2026: quản trị khách sạn trước, app Khách sau)
 Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng cho tồn phòng, lưu trú, hoá đơn, đối soát) là thứ dùng được ngay và bán được, còn nghi ngờ lợi ích của app đặt phòng riêng (hoa hồng G2J chỉ khoảng 10–15 triệu/tháng).

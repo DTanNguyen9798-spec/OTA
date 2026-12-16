@@ -12,6 +12,7 @@ import {
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
 import { translateErrors } from './booking.errors.js';
+import { markDepositRefund } from './guest-verification.js';
 import {
   assertTypeCapacity,
   EMPTY_TYPE_BLOCKS,
@@ -304,6 +305,8 @@ export class BookingService {
         }
         await this.lockRoomTypes(tx, [bookingId]);
         await this.setStatus(tx, bookingId, 'cancelled');
+        // Khách sạn huỷ chỗ: cọc của khách (nếu có) cần hoàn đủ.
+        await markDepositRefund(tx, bookingId, 'hotel_cancelled');
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
           actorId: actor.staffId,
@@ -333,6 +336,8 @@ export class BookingService {
         }
         await this.lockRoomTypes(tx, [bookingId]);
         await this.setStatus(tx, bookingId, 'cancelled');
+        // Quầy bỏ chỗ khách đang giữ (đã cọc) cũng là khách sạn huỷ chỗ.
+        await markDepositRefund(tx, bookingId, 'hotel_cancelled');
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
           actorId: actor.staffId,

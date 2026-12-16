@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'api_client.dart';
 import 'front_desk_api.dart';
 import 'models.dart';
+import 'payments_api.dart';
 import 'stay_guest_api.dart';
 
 enum RoomState { free, awaiting, occupied, overdue, inactive }
@@ -23,12 +24,24 @@ class FrontDeskException implements Exception {
 /// Mọi thao tác gửi lên máy chủ rồi tải lại; PostgreSQL là nơi chặn trùng. Các
 /// kiểm tra ở đây chỉ để ẩn nút và lọc phòng cho đúng.
 class FrontDeskStore extends ChangeNotifier {
-  FrontDeskStore(this.api, {this.clock = DateTime.now, this.stayGuests});
+  FrontDeskStore(
+    this.api, {
+    this.clock = DateTime.now,
+    this.stayGuests,
+    this.payments,
+    this.role,
+  });
 
   final FrontDeskApi api;
 
   /// Hồ sơ khai lưu trú. `null` thì chi tiết đơn không hiện nút hồ sơ.
   final StayGuestApi? stayGuests;
+
+  /// Giá thật và khoản thu. `null` thì chi tiết đơn không hiện nút.
+  final PaymentsApi? payments;
+
+  /// Vai trò người đăng nhập, chỉ để ẩn hiện nút.
+  final String? Function()? role;
   final DateTime Function() clock;
 
   /// Danh sách đơn tải tới bây giờ cộng khoảng này (máy chủ cho tối đa 366 ngày).

@@ -1,0 +1,239 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/payments_api.dart';
+import 'package:partner_app/ui/format.dart';
+import 'package:partner_app/ui/payments_dialog.dart';
+
+class _FakeApi implements PaymentsApi {
+  final calls = <String>[];
+  final requestIds = <String>[];
+  ApiException? failRecord;
+  ApiException? failList;
+  int collected = 0;
+
+  @override
+  Future<BookingPayments> list(String bookingId) async {
+    if (failList case final e?) throw e;
+    return _list();
+  }
+
+  BookingPayments _list() => BookingPayments(
+    price: const BookingPrice(
+      listPriceVnd: 500000,
+      hotelDiscountVnd: null,
+      channelDiscountVnd: 0,
+      guestTotalVnd: 500000,
+    ),
+    payments: [
+      if (collected > 0)
+        PaymentRow(
+          id: 'p1',
+          kind: 'booking',
+          method: 'cash',
+          amountVnd: collected,
+          correctsId: null,
+          createdAt: DateTime(2026, 12, 16),
+        ),
+    ],
+    collectedBookingVnd: collected,
+    collectedExtraVnd: 0,
+  );
+
+  @override
+  Future<Object?> setPrice(
+    String bookingId, {
+    required int? listPriceVnd,
+    required int? hotelDiscountVnd,
+    required int? channelDiscountVnd,
+  }) async {
+    calls.add('price $listPriceVnd $hotelDiscountVnd $channelDiscountVnd');
+    return null;
+  }
+
+  @override
+  Future<Object?> record(
+    String bookingId, {
+    required String requestId,
+    required String kind,
+    required String method,
+    required int amountVnd,
+  }) async {
+    calls.add('record $kind $method $amountVnd');
+    requestIds.add(requestId);
+    collected += amountVnd;
+    if (failRecord case final e?) throw e;
+    return null;
+  }
+
+  @override
+  Future<Object?> correct(
+    String bookingId, {
+    required String requestId,
+    required String correctsId,
+    required String method,
+    required int amountVnd,
+  }) async {
+    calls.add('correct $correctsId $amountVnd');
+    return null;
+  }
+}
+
+Future<void> _pump(WidgetTester tester, _FakeApi api, bool canRecord) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: PaymentsPanel(api: api, bookingId: 'b1', canRecord: canRecord),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('quyền theo API: Kế toán chỉ xem', () {
+    for (final r in ['owner', 'manager', 'receptionist']) {
+      expect(canRecordPayments(r), isTrue);
+      expect(canViewPayments(r), isTrue);
+    }
+    expect(canRecordPayments('accountant'), isFalse);
+    expect(canViewPayments('accountant'), isTrue);
+    expect(canViewPayments(null), isFalse);
+  });
+
+  test('đọc số VND gõ tay', () {
+    expect(parseVnd('500.000'), 500000);
+    expect(parseVnd(' '), isNull);
+    expect(parseVnd('1 500 000'), 1500000);
+    expect(parseVnd('1,5'), -1);
+    expect(parseVnd('1.5'), -1);
+    expect(parseVnd('1.5000'), -1);
+  });
+
+  test('formatVnd đặt dấu nghìn đúng cho số âm', () {
+    expect(formatVnd(-500000), '-500.000 đ');
+    expect(formatVnd(-50000), '-50.000 đ');
+    expect(formatVnd(-1000), '-1.000 đ');
+    expect(formatVnd(1500000), '1.500.000 đ');
+    expect(formatVnd(0), '0 đ');
+  });
+
+  testWidgets('Kế toán thấy giá, không có nút ghi', (tester) async {
+    final api = _FakeApi()..collected = 100000;
+    await _pump(tester, api, false);
+    expect(find.textContaining('Khách sạn giảm: Chưa biết'), findsOneWidget);
+    expect(find.text('Ghi khoản thu'), findsNothing);
+    expect(find.text('Ghi giá thật'), findsNothing);
+    expect(find.text('Hoàn/sửa'), findsNothing);
+  });
+
+  testWidgets('lễ tân ghi khoản thu và giá thật', (tester) async {
+    final api = _FakeApi();
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '200.000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['record booking cash 200000']);
+    expect(find.text('Hoàn/sửa'), findsOneWidget);
+
+    await tester.tap(find.text('Ghi giá thật'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('price-hotel')), '600000');
+    await tester.tap(find.text('Lưu giá'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tổng giảm không được lớn hơn giá thật'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('price-hotel')), '');
+    await tester.tap(find.text('Lưu giá'));
+    await tester.pumpAndSettle();
+    expect(api.calls.last, 'price 500000 null 0');
+  });
+
+  testWidgets('lỗi không rõ kết quả: tải lại và báo kiểm tra', (tester) async {
+    final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Chưa rõ máy chủ đã ghi hay chưa'),
+      findsOneWidget,
+    );
+    // Máy chủ thực ra đã ghi: danh sách tải lại cho thấy khoản đó.
+    expect(find.textContaining('Đã thu tiền phòng: '), findsOneWidget);
+    expect(find.text('Hoàn/sửa'), findsOneWidget);
+  });
+
+  testWidgets('lệnh treo: gửi lại cùng requestId, khoá ghi mới', (
+    tester,
+  ) async {
+    final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    final record = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Ghi khoản thu'),
+    );
+    expect(record.onPressed, isNull);
+    api.failRecord = null;
+    await tester.tap(find.byKey(const ValueKey('resend-pending')));
+    await tester.pumpAndSettle();
+    expect(api.requestIds, hasLength(2));
+    expect(api.requestIds[0], api.requestIds[1]);
+    expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+  });
+
+  testWidgets('không tải lại được: báo rõ và khoá ghi', (tester) async {
+    final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    await _pump(tester, api, true);
+    api.failList = const ApiException('Mất mạng.');
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CHƯA tải lại được'), findsOneWidget);
+    expect(find.textContaining('Danh sách đã được tải lại'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('resend-pending')))
+          .onPressed,
+      isNull,
+    );
+    expect(find.byKey(const ValueKey('reload')), findsOneWidget);
+  });
+
+  testWidgets('bấm Lưu hai lần chỉ ghi một lần', (tester) async {
+    final api = _FakeApi();
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.tap(find.text('Lưu'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(api.calls, ['record booking cash 50000']);
+    expect(find.byType(PaymentsPanel), findsOneWidget);
+  });
+}

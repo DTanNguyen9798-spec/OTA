@@ -12,6 +12,7 @@ import { ChannelModule } from './channel/channel.module.js';
 import { GuestModule } from './booking/guest.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HotelModule } from './hotel/hotel.module.js';
+import { PaymentModule } from './payment/payment.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
@@ -42,6 +43,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     GuestModule,
     HotelModule,
     OutboxModule,
+    PaymentModule,
     AlertModule,
     AreaModule,
     ChannelModule,

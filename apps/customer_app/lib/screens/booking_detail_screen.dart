@@ -67,15 +67,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     try {
       final updated = await repo.cancelBooking(_booking.id);
       if (!mounted) return;
-      setState(() {
-        _booking = updated;
-        _cancelling = false;
-      });
+      setState(() => _booking = updated);
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã huỷ đơn.')));
     } catch (e) {
       if (!mounted) return;
-      setState(() => _cancelling = false);
       if (outcomeUnknown(e)) {
         // Mất mạng hoặc 5xx (ví dụ proxy 504 sau khi máy chủ đã huỷ): không
         // biết đơn đã huỷ chưa, hỏi lại máy chủ thay vì hiện đơn còn hiệu lực.
@@ -107,6 +103,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage(e))));
+    } finally {
+      // Khoá nút đến khi tải lại xong: bấm huỷ lần nữa giữa chừng thì kết quả
+      // tải lại cũ có thể ghi đè trạng thái mới.
+      if (mounted) setState(() => _cancelling = false);
     }
   }
 

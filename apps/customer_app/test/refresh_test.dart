@@ -1,4 +1,6 @@
 // Trạng thái đổi ở máy chủ hoặc theo thời gian trong lúc app đang mở.
+import 'dart:async';
+
 import 'package:customer_app/data/fake_booking_repository.dart';
 import 'package:customer_app/domain/exceptions.dart';
 import 'package:customer_app/domain/models.dart';
@@ -23,6 +25,9 @@ class DeskRepository extends FakeBookingRepository {
   /// Tải danh sách đơn gặp lỗi mạng.
   bool listOffline = false;
 
+  /// Có thì tải danh sách chờ tới khi hoàn tất.
+  Completer<void>? listGate;
+
   /// Đơn đã biến mất khỏi máy chủ.
   final Set<String> removed = {};
   BookingRules? rules;
@@ -30,6 +35,7 @@ class DeskRepository extends FakeBookingRepository {
 
   @override
   Future<List<Booking>> bookings() async {
+    if (listGate case final gate?) await gate.future;
     if (listOffline) throw const NetworkException();
     final list = [
       for (final b in await super.bookings())
@@ -253,12 +259,30 @@ void main() {
     );
     expect(find.byType(SnackBar), findsNothing);
 
-    // Mạng trở lại, bấm huỷ lần nữa: máy chủ báo đơn không còn huỷ được.
+    // Mạng trở lại, bấm huỷ lần nữa: backend trả 200 kèm đơn đã huỷ.
     repo.cancelError = null;
     repo.listOffline = false;
     await cancelOnDetail(tester);
     expect(unknownNotice, findsNothing);
     expect(find.text('Đơn đã huỷ, mã không còn dùng được.'), findsOneWidget);
+    expect(find.text('Đã huỷ đơn.'), findsOneWidget);
+  });
+
+  testWidgets('đang tải lại sau 504 thì nút Huỷ vẫn khoá', (tester) async {
+    await openNewBooking(tester);
+    repo.cancelError = const ServerException(504);
+    repo.cancelApplied = true;
+    final gate = repo.listGate = Completer<void>();
+    await cancelOnDetail(tester);
+    final busy = find.widgetWithText(OutlinedButton, 'Đang huỷ...');
+    expect(busy, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(busy).onPressed, isNull);
+
+    gate.complete();
+    repo.listGate = null;
+    await settle(tester);
+    expect(find.text('Đơn đã huỷ, mã không còn dùng được.'), findsOneWidget);
+    expect(cancelButton, findsNothing);
   });
 
   testWidgets('đóng ô chọn giờ không chọn: danh sách theo khung giờ mới', (

@@ -26,6 +26,8 @@ const auditActionLabels = {
   'staff.updated': 'Sửa nhân viên',
   'staff.password_reset': 'Đặt lại mật khẩu',
   'staff.sessions_revoked': 'Đăng xuất mọi máy',
+  'staff.permission_granted': 'Cấp quyền duyệt',
+  'staff.permission_revoked': 'Thu quyền duyệt',
   'hotel.booking_rules_updated': 'Sửa quy tắc nhận khách',
   'hotel.cleaning_minutes_updated': 'Sửa phút dọn phòng',
   'hotel.area_assigned': 'Gán khu vực',

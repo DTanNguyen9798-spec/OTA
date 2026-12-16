@@ -11,6 +11,7 @@ import 'desk_action.dart';
 /// Quản lý tài khoản nhân viên. Chủ quản lý mọi vai trò, quản lý chỉ quản lý
 /// lễ tân; không tự sửa tài khoản mình ở đây. Máy chủ vẫn kiểm lại quyền.
 /// Mật khẩu tạm chỉ hiện trong hộp thoại một lần: không ghi log, không giữ lại.
+/// Chủ thấy thêm công tắc quyền duyệt ở từng nhân viên không phải Chủ.
 class StaffScreen extends StatefulWidget {
   const StaffScreen({super.key, required this.api, required this.me});
 
@@ -160,7 +161,7 @@ class _StaffScreenState extends State<StaffScreen> {
       final sure = await confirmAction(
         context,
         title: 'Đổi vai trò?',
-        body: '${s.code} sẽ bị đăng xuất khỏi mọi máy.',
+        body: '${s.code} sẽ bị đăng xuất khỏi mọi máy.${_losesApprovals(s)}',
         action: 'Đổi',
       );
       if (!sure || !mounted) return;
@@ -178,13 +179,44 @@ class _StaffScreenState extends State<StaffScreen> {
       context,
       title: lock ? 'Khoá tài khoản ${s.code}?' : 'Mở khoá ${s.code}?',
       body: lock
-          ? 'Người này bị đăng xuất khỏi mọi máy và không đăng nhập được nữa.'
+          ? 'Người này bị đăng xuất khỏi mọi máy và không đăng nhập được '
+                'nữa.${_losesApprovals(s)}'
           : 'Người này đăng nhập lại được bằng mật khẩu đang có.',
       action: lock ? 'Khoá' : 'Mở khoá',
     );
     if (!sure || !mounted) return;
     await _run(
       () async => _replace(await widget.api.update(s.id, isActive: !lock)),
+    );
+  }
+
+  /// Đổi vai trò hoặc khoá thì máy chủ thu mọi quyền duyệt đã cấp.
+  static String _losesApprovals(StaffAccount s) => s.permissions.isEmpty
+      ? ''
+      : '\nQuyền duyệt đã cấp (${s.permissions.map(permissionLabel).join(', ')}) '
+            'sẽ bị thu, muốn giữ thì cấp lại.';
+
+  /// Cấp phải xác nhận; thu thì làm ngay (bớt quyền, có hiệu lực tức thì).
+  Future<void> _setPermission(
+    StaffAccount s,
+    String permission,
+    bool granted,
+  ) async {
+    if (granted) {
+      final sure = await confirmAction(
+        context,
+        title: 'Cấp quyền "${permissionLabel(permission)}" cho ${s.code}?',
+        body:
+            'Từ giờ ${s.code} duyệt được như Chủ ở việc này. Thu lại lúc nào '
+            'cũng được, có hiệu lực ngay. Việc cấp, thu được ghi nhật ký.',
+        action: 'Cấp quyền',
+      );
+      if (!sure || !mounted) return;
+    }
+    await _run(
+      () async => _replace(
+        await widget.api.setPermission(s.id, permission, granted: granted),
+      ),
     );
   }
 
@@ -268,7 +300,7 @@ class _StaffScreenState extends State<StaffScreen> {
       if (s.mustChangePassword) 'chưa đổi mật khẩu tạm',
       if (isMe) 'bạn',
     ];
-    return ListTile(
+    final tile = ListTile(
       key: ValueKey('staff-${s.id}'),
       leading: Icon(s.isActive ? Icons.person : Icons.person_off),
       title: Text('${s.code} · ${s.displayName}'),
@@ -304,6 +336,28 @@ class _StaffScreenState extends State<StaffScreen> {
               ],
             )
           : null,
+    );
+    // Chủ luôn có mọi quyền duyệt; chỉ Chủ cấp, thu cho người khác.
+    if (!widget.me.canGrantApprovals || isMe || s.role == 'owner') return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        for (final permission in staffPermissions)
+          SwitchListTile(
+            key: ValueKey('perm-${s.id}-$permission'),
+            dense: true,
+            contentPadding: const EdgeInsets.only(left: 72, right: 16),
+            title: Text(permissionLabel(permission)),
+            subtitle: s.isActive ? null : const Text('Mở khoá rồi mới cấp'),
+            value: s.permissions.contains(permission),
+            // Tài khoản khoá: không cấp được, nhưng vẫn thu được.
+            onChanged:
+                _busy || (!s.isActive && !s.permissions.contains(permission))
+                ? null
+                : (on) => _setPermission(s, permission, on),
+          ),
+      ],
     );
   }
 

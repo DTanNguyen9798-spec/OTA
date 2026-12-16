@@ -20,6 +20,7 @@ StaffAccount account(
   String code,
   String role, {
   bool active = true,
+  List<String> permissions = const [],
 }) => StaffAccount(
   id: id,
   code: code,
@@ -27,6 +28,7 @@ StaffAccount account(
   role: role,
   isActive: active,
   mustChangePassword: false,
+  permissions: permissions,
 );
 
 class FakeStaffApi implements StaffApi {
@@ -86,6 +88,34 @@ class FakeStaffApi implements StaffApi {
       role: role ?? old.role,
       isActive: isActive ?? old.isActive,
       mustChangePassword: old.mustChangePassword,
+      // Như máy chủ: đổi vai trò hoặc khoá thì thu mọi quyền duyệt.
+      permissions: (role != null && role != old.role) || isActive == false
+          ? const []
+          : old.permissions,
+    );
+    staff = [for (final s in staff) s.id == id ? next : s];
+    return next;
+  }
+
+  @override
+  Future<StaffAccount> setPermission(
+    String id,
+    String permission, {
+    required bool granted,
+  }) async {
+    calls.add('permission $id $permission $granted');
+    final old = staff.firstWhere((s) => s.id == id);
+    final next = StaffAccount(
+      id: id,
+      code: old.code,
+      displayName: old.displayName,
+      role: old.role,
+      isActive: old.isActive,
+      mustChangePassword: old.mustChangePassword,
+      permissions: [
+        for (final p in staffPermissions)
+          if (p == permission ? granted : old.permissions.contains(p)) p,
+      ],
     );
     staff = [for (final s in staff) s.id == id ? next : s];
     return next;
@@ -146,6 +176,10 @@ void main() {
     expect(staffRoles.where(s('receptionist').canManageRole), isEmpty);
     expect(s('owner').canViewAuditLog, isTrue);
     expect(s('manager').canViewAuditLog, isFalse);
+    expect(s('owner').canGrantApprovals, isTrue);
+    for (final role in ['manager', 'receptionist', 'accountant', null]) {
+      expect(s(role).canGrantApprovals, isFalse);
+    }
     expect(
       Staff.fromJson({
         'id': 'x',
@@ -181,6 +215,12 @@ void main() {
           '/staff/a' => staffJson,
           '/staff/a/reset-password' => {'temporaryPassword': 'xyz'},
           '/staff/a/revoke-sessions' => {'revoked': 3},
+          '/staff/a/permissions/approve_payments' => {
+            ...staffJson,
+            'permissions': request.method == 'PUT'
+                ? ['approve_payments']
+                : <String>[],
+          },
           '/audit-log' => [
             {
               'id': 12,
@@ -213,6 +253,23 @@ void main() {
     await api.update('a', isActive: false);
     expect(await api.resetPassword('a'), 'xyz');
     expect(await api.revokeSessions('a'), 3);
+    expect((await api.list()).single.permissions, isEmpty);
+    expect(
+      (await api.setPermission(
+        'a',
+        'approve_payments',
+        granted: true,
+      )).permissions,
+      ['approve_payments'],
+    );
+    expect(
+      (await api.setPermission(
+        'a',
+        'approve_payments',
+        granted: false,
+      )).permissions,
+      isEmpty,
+    );
     final log = await api.auditLog(before: '99');
     expect(log.single.id, '12');
     expect(log.single.actorCode, 'CHU');
@@ -224,6 +281,9 @@ void main() {
       'PATCH /staff/a {"isActive":false}',
       'POST /staff/a/reset-password',
       'POST /staff/a/revoke-sessions',
+      'GET /staff',
+      'PUT /staff/a/permissions/approve_payments {}',
+      'DELETE /staff/a/permissions/approve_payments',
       'GET /audit-log?limit=50&before=99',
       'GET /audit-log?limit=50',
     ]);
@@ -537,6 +597,8 @@ void main() {
 
   test('nhật ký: có tên cho sửa bảng giá và sửa giờ đơn đã chốt', () {
     expect(auditActionLabels['hotel.room_rate_updated'], 'Sửa bảng giá phòng');
+    expect(auditActionLabels['staff.permission_granted'], 'Cấp quyền duyệt');
+    expect(auditActionLabels['staff.permission_revoked'], 'Thu quyền duyệt');
     expect(auditActionLabels['booking.amended'], 'Sửa giờ đơn đã chốt');
     expect(
       auditActionLabels['hotel.guest_anonymous_updated'],
@@ -598,4 +660,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AuditLogScreen), findsOneWidget);
   });
+
+  testWidgets('chủ bật quyền duyệt phải xác nhận, tắt thì làm ngay', (
+    tester,
+  ) async {
+    final api = await open(tester);
+    // Không có công tắc cho Chủ (đã có mọi quyền), kể cả chính mình.
+    expect(key('perm-me-approve_payments'), findsNothing);
+    expect(key('perm-m1-approve_payments'), findsOneWidget);
+    expect(key('perm-r1-approve_channel_bookings'), findsOneWidget);
+    SwitchListTile tile(String k) => tester.widget<SwitchListTile>(key(k));
+    expect(tile('perm-r1-approve_payments').value, isFalse);
+
+    await tester.tap(key('perm-r1-approve_payments'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cấp quyền "Duyệt chuyển khoản"'), findsOne);
+    await tester.tap(find.text('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('permission')), isEmpty);
+    expect(tile('perm-r1-approve_payments').value, isFalse);
+
+    await tester.tap(key('perm-r1-approve_payments'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cấp quyền'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('permission r1 approve_payments true'));
+    expect(tile('perm-r1-approve_payments').value, isTrue);
+    expect(tile('perm-r1-approve_channel_bookings').value, isFalse);
+
+    await tester.tap(key('perm-r1-approve_payments'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('permission r1 approve_payments false'));
+    expect(tile('perm-r1-approve_payments').value, isFalse);
+  });
+
+  testWidgets('quản lý không thấy công tắc quyền duyệt', (tester) async {
+    await open(tester, me: manager);
+    expect(find.byType(SwitchListTile), findsNothing);
+  });
+
+  testWidgets(
+    'khoá tài khoản báo sẽ thu quyền; tài khoản khoá không cấp được',
+    (tester) async {
+      final api = FakeStaffApi()
+        ..staff = [
+          account('me', 'CHU', 'owner'),
+          account(
+            'r1',
+            'LT1',
+            'receptionist',
+            permissions: ['approve_payments'],
+          ),
+          account('r2', 'LT2', 'receptionist', active: false),
+        ];
+      await open(tester, api: api);
+      SwitchListTile tile(String k) => tester.widget<SwitchListTile>(key(k));
+      expect(tile('perm-r2-approve_payments').onChanged, isNull);
+      expect(tile('perm-r1-approve_payments').onChanged, isNotNull);
+
+      await menu(tester, 'r1', 'Khoá tài khoản');
+      expect(find.textContaining('Duyệt chuyển khoản) sẽ bị thu'), findsOne);
+      await tester.tap(find.text('Khoá'));
+      await tester.pumpAndSettle();
+      expect(tile('perm-r1-approve_payments').value, isFalse);
+      expect(tile('perm-r1-approve_payments').onChanged, isNull);
+    },
+  );
 }

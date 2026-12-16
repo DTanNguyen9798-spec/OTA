@@ -11,6 +11,16 @@ String roleLabel(String role) => switch (role) {
   _ => role,
 };
 
+/// Quyền duyệt Chủ cấp riêng, thứ tự giống `STAFF_PERMISSIONS` của backend.
+/// Chủ luôn có mọi quyền này nên không cấp cho Chủ.
+const staffPermissions = ['approve_payments', 'approve_channel_bookings'];
+
+String permissionLabel(String permission) => switch (permission) {
+  'approve_payments' => 'Duyệt chuyển khoản',
+  'approve_channel_bookings' => 'Duyệt booking từ kênh',
+  _ => permission,
+};
+
 /// Một tài khoản nhân viên (backend `StaffAccount`).
 class StaffAccount {
   const StaffAccount({
@@ -20,6 +30,7 @@ class StaffAccount {
     required this.role,
     required this.isActive,
     required this.mustChangePassword,
+    this.permissions = const [],
   });
 
   factory StaffAccount.fromJson(Map<String, Object?> json) => StaffAccount(
@@ -29,6 +40,8 @@ class StaffAccount {
     role: json['role'] as String,
     isActive: json['isActive'] as bool,
     mustChangePassword: json['mustChangePassword'] as bool,
+    // Máy chủ cũ chưa có trường này: coi như chưa cấp gì.
+    permissions: [...?(json['permissions'] as List<Object?>?)?.cast<String>()],
   );
 
   final String id;
@@ -39,6 +52,9 @@ class StaffAccount {
 
   /// Đang dùng mật khẩu tạm, chưa đổi.
   final bool mustChangePassword;
+
+  /// Quyền duyệt Chủ đã cấp riêng (xem [staffPermissions]).
+  final List<String> permissions;
 }
 
 /// Một dòng nhật ký thao tác (backend `AuditRecord`), mới nhất trước.
@@ -104,6 +120,14 @@ abstract interface class StaffApi {
   /// Số phiên đã đăng xuất.
   Future<int> revokeSessions(String id);
 
+  /// Chủ cấp ([granted] true) hoặc thu quyền duyệt. Gửi lại cùng giá trị thì
+  /// máy chủ không đổi gì. Thu quyền có hiệu lực ngay, không cần đăng xuất.
+  Future<StaffAccount> setPermission(
+    String id,
+    String permission, {
+    required bool granted,
+  });
+
   /// [before] là id dòng cuối của trang trước.
   Future<List<AuditRecord>> auditLog({
     String? before,
@@ -165,6 +189,19 @@ class HttpStaffApi implements StaffApi {
       (await client.post('staff/$id/revoke-sessions')
               as Map<String, Object?>)['revoked']
           as int;
+
+  @override
+  Future<StaffAccount> setPermission(
+    String id,
+    String permission, {
+    required bool granted,
+  }) async {
+    final path = 'staff/$id/permissions/$permission';
+    return StaffAccount.fromJson(
+      await (granted ? client.put(path, const {}) : client.delete(path))
+          as Map<String, Object?>,
+    );
+  }
 
   @override
   Future<List<AuditRecord>> auditLog({

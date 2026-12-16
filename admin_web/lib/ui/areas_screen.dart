@@ -36,6 +36,16 @@ class _AreasScreenState extends State<AreasScreen> {
       if (mounted) setState(() => _areas = areas);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (error, stack) {
+      // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted) {
+        setState(
+          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

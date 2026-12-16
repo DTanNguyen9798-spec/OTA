@@ -610,6 +610,11 @@ void main() {
     expect(auditActionLabels['booking.price_updated'], 'Ghi giá thật');
     expect(auditActionLabels['payment.recorded'], 'Ghi khoản đã thu');
     expect(auditActionLabels['payment.corrected'], 'Sửa khoản đã thu');
+    expect(auditActionLabels['payment.reviewed'], 'Duyệt chuyển khoản');
+    expect(
+      auditActionLabels['payment.review_reopened'],
+      'Chờ duyệt lại chuyển khoản',
+    );
   });
 
   Future<void> openShell(WidgetTester tester, String role) async {

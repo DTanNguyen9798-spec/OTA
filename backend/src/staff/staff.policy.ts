@@ -28,8 +28,8 @@ export class StaffPolicy {
 
   /**
    * Duyệt tiền chuyển khoản (lệch tiền, chưa thấy tiền...): Chủ, hoặc người Chủ cấp quyền
-   * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Chưa có API duyệt nào
-   * dùng quyền này. Nơi gọi phải đọc lại quyền trong transaction (xem
+   * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Dùng ở
+   * `PaymentReviewController` (xem và duyệt hàng chờ). Nơi gọi phải đọc lại quyền trong transaction (xem
    * `StaffService.lockActor`) để người vừa bị thu quyền không hoàn tất thao tác đang dở.
    */
   approvePayments(user: StaffUser | null) {

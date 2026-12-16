@@ -114,6 +114,14 @@ Một booking có thể có nhiều hình thức cùng lúc.
 **Đã chốt 15/12/2026 (thay cho phần mã hoá ở đề xuất trên):** khách sạn thấy tên khách. Có biệt danh thì lấy biệt danh, không có thì lấy họ tên, kể cả tên từ email kênh. Họ tên và thông tin khách lưu **chữ thường, không mã hoá**, để kiểm tra và sửa thẳng trong database. Log và thông báo vẫn không chứa tên.
 [Đề xuất] Giấy tờ: lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.
 
+**Đã làm 16/12/2026: lưu hồ sơ khai lưu trú** (`backend/src/stay/`, migration `ho-so-luu-tru`). Chưa gửi công an hay cổng nhà nước.
+- Bảng `stay_guests`: mỗi dòng một người, gắn với một lượt ở (`booking_rooms`). Phòng, giờ vào/ra lấy từ lượt ở. Chuyển phòng thì hồ sơ đi theo cả chuỗi lượt (`moved_from_id`).
+- Hồ sơ **mã hoá** bằng `FIELD_ENCRYPTION_KEYS` (cả hồ sơ một bản mã, gắn với khách sạn và id dòng). Đây là yêu cầu khi giao việc; **lệch với chốt 15/12/2026 ở trên** (thông tin khách chữ thường): chủ dự án cần xác nhận giấy tờ có mã hoá hay không. Chưa có khoá thì nhập, xem trả `503` (`field_encryption_unavailable`). `npm run alert:rekey` **chưa** mã hoá lại bảng này.
+- Trường (chỉ những gì mục này nêu, đều được bỏ trống): `fullName`, `birthDate` (YYYY-MM-DD), `gender` (`male`/`female`), `documentType` (`cccd`/`passport`/`other`), `documentNumber`, `nationality` (mã 2 chữ cái), `address` (một dòng), `phone`. Chỗ tài liệu chưa rõ chọn phương án thu ít nhất, **chưa chốt**: giới tính hai giá trị như giấy tờ, địa chỉ không tách cấp, không thu ảnh giấy tờ.
+- API (quyền mục 11; khách đang ở = chuỗi lượt còn lượt `reserved`/`checked_in`; khách cũ = còn lại, chỉ chủ và quản lý): `GET /booking-rooms/:id/guests` (chỉ id, `missingFields`, không có dữ liệu khách, không ghi nhật ký xem), `POST /booking-rooms/:id/guests`, `GET /stay-guests/:id` (xem đầy đủ, **mỗi lần ghi `stay_guest.viewed`**), `PUT /stay-guests/:id` (thay cả hồ sơ, ghi `stay_guest.updated` kèm tên trường đổi). Lượt huỷ, không đến: `409` (`stay_not_open`). Nhật ký không chứa dữ liệu khách.
+- Ẩn danh (hai nút) không chặn phần này: hồ sơ do chính lễ tân nhập lúc check-in (tự chọn, chưa hỏi chủ dự án).
+- **Thời hạn lưu: chưa chốt**, chưa có xoá. Chưa có: xoá hồ sơ nhập nhầm, trạng thái khai, bản chụp và hash từng lần khai (`stay_declarations`).
+
 ## 6. Nhân sự và việc khác [Có]
 - Chấm công theo ngày trong tháng, có lưu bảng công cũ.
 - Danh sách tặng quà cho khách.
@@ -336,7 +344,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.
 - Mọi lần xem giấy tờ khách đều ghi nhật ký. Nhật ký chỉ thêm.
 
-**Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền, xem giấy tờ đã khai trong `StaffPolicy` nhưng chưa có API dùng tới; sửa booking đã chốt dùng ở `POST /booking-rooms/:id/amend` (mục 8).
+**Đã làm:** `staff`, `staff_sessions`, `audit_log`, API đăng nhập và quản lý nhân viên (`backend/src/staff/`). Quyền duyệt tiền đã khai trong `StaffPolicy` nhưng chưa có API dùng tới; xem giấy tờ khách dùng ở hồ sơ khai lưu trú (mục 5); sửa booking đã chốt dùng ở `POST /booking-rooms/:id/amend` (mục 8).
 - **Quy tắc nhận khách** (`backend/src/hotel/`, tự chọn khi làm, chưa có trong bảng chốt): mọi nhân viên xem được `GET /hotel/booking-rules` → `{ maxHours, bookableDays, dayLastStartHour }`; chỉ chủ và quản lý sửa được `PATCH /hotel/booking-rules` (gửi một hoặc nhiều trường), ghi nhật ký `hotel.booking_rules_updated` kèm giá trị cũ và mới (không đổi gì thì không ghi).
   - Khoảng hợp lệ, theo cách app Khách hiểu (`stay_window.dart`): `dayLastStartHour` 14–35 (đếm từ 00:00 ngày đặt: 27 là 03:00, 35 là 11:00 sáng hôm sau, trước giờ trả phòng 12:00); `maxHours` 1–24; `bookableDays` 1–30, tính cả hôm nay. Cận trên 24 và 30 là trần kỹ thuật, chủ dự án chưa chốt. Sai thì `400`.
   - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; app gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó. Chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.

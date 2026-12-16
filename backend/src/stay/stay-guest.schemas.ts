@@ -1,0 +1,101 @@
+import { z } from 'zod';
+
+/**
+ * Hồ sơ khai lưu trú của MỘT người (docs/nghiep-vu-khach-san.md mục 5). Chỉ các trường tài
+ * liệu nêu; phòng và giờ vào/ra lấy từ lượt ở. Trường nào cũng được bỏ trống: lễ tân nhập
+ * dần, API trả danh sách trường còn thiếu.
+ *
+ * Chỗ tài liệu chưa rõ, chọn phương án thu ít nhất (chưa hỏi chủ dự án):
+ * - Giới tính: chỉ `male`/`female` như trên giấy tờ.
+ * - Loại giấy tờ: `cccd` (căn cước), `passport` (hộ chiếu), `other`. Không thu ảnh giấy tờ.
+ * - Quốc tịch: mã 2 chữ cái (ISO 3166-1, vd `VN`).
+ * - Địa chỉ: một dòng chữ, không tách tỉnh/huyện/xã.
+ *
+ * Thông báo lỗi không nhắc lại giá trị đã gửi.
+ */
+export const STAY_GUEST_FIELDS = [
+  'fullName',
+  'birthDate',
+  'gender',
+  'documentType',
+  'documentNumber',
+  'nationality',
+  'address',
+  'phone',
+] as const;
+export type StayGuestField = (typeof STAY_GUEST_FIELDS)[number];
+
+/** Chuỗi rỗng hay chỉ có khoảng trắng coi như bỏ trống. */
+const blankable = <T extends z.ZodType>(schema: T) =>
+  z
+    .preprocess(
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? null : value,
+      schema.nullable(),
+    )
+    .optional();
+
+const text = (max: number) =>
+  blankable(z.string().trim().normalize('NFC').max(max));
+
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const birthDate = z.string().refine((value) => {
+  const match = DATE.exec(value);
+  if (!match) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().startsWith(value) &&
+    Number(match[1]) >= 1900 &&
+    date.getTime() <= Date.now()
+  );
+}, 'Ngày sinh phải dạng YYYY-MM-DD, không ở tương lai');
+
+export const stayGuestProfileSchema = z.strictObject({
+  fullName: text(100),
+  birthDate: blankable(birthDate),
+  gender: blankable(z.enum(['male', 'female'])),
+  documentType: blankable(z.enum(['cccd', 'passport', 'other'])),
+  documentNumber: blankable(
+    z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(
+        /^[A-Z0-9]{1,20}$/,
+        'Số giấy tờ chỉ gồm chữ và số, tối đa 20 ký tự',
+      ),
+  ),
+  nationality: blankable(
+    z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{2}$/, 'Quốc tịch là mã 2 chữ cái, vd VN'),
+  ),
+  address: text(255),
+  phone: blankable(
+    z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9 .-]{6,20}$/, 'Số điện thoại không hợp lệ'),
+  ),
+});
+export type StayGuestInput = z.infer<typeof stayGuestProfileSchema>;
+
+/** Hồ sơ đã chuẩn hoá: đủ mọi trường, chuỗi rỗng thành null. */
+export type StayGuestProfile = Record<StayGuestField, string | null>;
+
+export function normalizeProfile(input: StayGuestInput): StayGuestProfile {
+  const profile = {} as StayGuestProfile;
+  for (const field of STAY_GUEST_FIELDS) {
+    const value = input[field];
+    profile[field] = value ? value : null;
+  }
+  return profile;
+}
+
+export function missingFields(profile: StayGuestProfile): StayGuestField[] {
+  return STAY_GUEST_FIELDS.filter((field) => profile[field] === null);
+}

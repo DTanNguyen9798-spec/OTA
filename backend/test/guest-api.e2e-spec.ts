@@ -882,6 +882,7 @@ describe('chặn máy hay không đến', () => {
       process.env.GUEST_VERIFICATION_PROVIDER = 'fake';
       process.env.GUEST_VERIFICATION_MAX_ATTEMPTS = '5';
       process.env.GUEST_VERIFICATION_WINDOW_MINUTES = '60';
+      process.env.GUEST_VERIFICATION_MAX_PROVIDER_ERRORS = '3';
       try {
         const { AppModule } = await import('../src/app.module.js');
         app = (
@@ -894,6 +895,7 @@ describe('chặn máy hay không đến', () => {
         delete process.env.GUEST_VERIFICATION_PROVIDER;
         delete process.env.GUEST_VERIFICATION_MAX_ATTEMPTS;
         delete process.env.GUEST_VERIFICATION_WINDOW_MINUTES;
+        delete process.env.GUEST_VERIFICATION_MAX_PROVIDER_ERRORS;
       }
     }, 60_000);
     afterAll(async () => {
@@ -933,6 +935,52 @@ describe('chặn máy hay không đến', () => {
           [hash(device)],
         )
       ).rows[0]?.attempts;
+    const counts = async (device: string) =>
+      (
+        await pool.query<{ attempts: number; provider_errors: number }>(
+          `SELECT attempts, provider_errors FROM guest_verification_attempts
+           WHERE device_hash = $1`,
+          [hash(device)],
+        )
+      ).rows[0];
+    const unavailable = async (call: request.Test) =>
+      expect(code(await call.expect(503))).toBe('verification_unavailable');
+
+    it('nhà cung cấp lỗi tạm: 503, không tính lần thử, bằng chứng đúng sau đó vẫn qua', async () => {
+      const device = await blocked();
+      for (const proof of ['fake-loi-1', 'fake-loi-2']) {
+        await unavailable(withProof(device, proof));
+      }
+      expect(await counts(device)).toEqual({ attempts: 0, provider_errors: 2 });
+      await needsOtp(withProof(device, 'sai'));
+      expect(await counts(device)).toEqual({ attempts: 1, provider_errors: 2 });
+      await withProof(device, 'fake-ok-sau-loi').expect(201);
+    });
+
+    it('cố tình gây lỗi: quá trần lỗi thì lỗi lại tính lần thử, không thử vô hạn được', async () => {
+      const device = await blocked();
+      for (let i = 0; i < 3; i++) {
+        await unavailable(withProof(device, `fake-loi-${i}`));
+      }
+      expect(await counts(device)).toEqual({ attempts: 0, provider_errors: 3 });
+      for (let i = 0; i < 5; i++) {
+        await unavailable(withProof(device, `fake-loi-qua-tran-${i}`));
+      }
+      expect(await counts(device)).toEqual({ attempts: 5, provider_errors: 3 });
+      // Hết lần thử: không gọi nhà cung cấp nữa, bằng chứng đúng cũng bị từ chối.
+      await needsOtp(withProof(device, 'fake-loi-them'));
+      await needsOtp(withProof(device, 'fake-ok-qua-tran'));
+
+      // Cửa sổ mới: đếm lại cả số lần lỗi.
+      await pool.query(
+        `UPDATE guest_verification_attempts
+         SET window_start = now() - interval '61 minutes' WHERE device_hash = $1`,
+        [hash(device)],
+      );
+      await unavailable(withProof(device, 'fake-loi-cua-so-moi'));
+      expect(await counts(device)).toEqual({ attempts: 0, provider_errors: 1 });
+      await withProof(device, 'fake-ok-qua-tran').expect(201);
+    });
 
     it('máy không bị chặn thì không cần OTP, gửi kèm cũng không tính lần thử', async () => {
       const device = newDevice();

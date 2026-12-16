@@ -1,0 +1,450 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_store.dart';
+import 'package:partner_app/data/payment_reviews_api.dart';
+import 'package:partner_app/data/session.dart';
+import 'package:partner_app/ui/home_shell.dart';
+import 'package:partner_app/ui/payment_review_screen.dart';
+
+import 'fake_api.dart';
+
+ReviewQueueItem _item(
+  String id, {
+  int expected = 500000,
+  int? amount,
+  String status = 'pending',
+}) => ReviewQueueItem(
+  paymentId: id,
+  bookingId: 'b-$id',
+  bookingCode: 'MA-$id',
+  channelCode: 'g2j',
+  externalCode: 'G-$id',
+  kind: 'booking',
+  status: status,
+  amountVnd: amount ?? expected,
+  expectedVnd: expected,
+  recordedAt: DateTime(2026, 12, 16, 9),
+  outcome: null,
+  receivedVnd: null,
+  reviewedAt: null,
+);
+
+class _FakeReviews implements PaymentReviewsApi {
+  _FakeReviews(this.items);
+
+  List<ReviewQueueItem> items;
+  final queries = <String?>[];
+  final requestIds = <String>[];
+  final sent = <List<String>>[];
+  ApiException? failApprove;
+  ApiException? failQueue;
+
+  @override
+  Future<List<ReviewQueueItem>> queue({String? status}) async {
+    queries.add(status);
+    if (failQueue case final e?) throw e;
+    return items;
+  }
+
+  @override
+  Future<Object?> approve({
+    required String requestId,
+    required List<ReviewDecision> items,
+  }) async {
+    requestIds.add(requestId);
+    sent.add([
+      for (final i in items) '${i.paymentId} ${i.receivedVnd} ${i.outcome}',
+    ]);
+    // Máy chủ ghi xong rồi mới mất phản hồi: khoản rời hàng chờ.
+    final done = {for (final i in items) i.paymentId};
+    this.items = [
+      for (final i in this.items)
+        if (!done.contains(i.paymentId)) i,
+    ];
+    if (failApprove case final e?) throw e;
+    return {'requestId': requestId, 'items': []};
+  }
+}
+
+Future<void> _pump(WidgetTester tester, _FakeReviews api) async {
+  tester.view
+    ..physicalSize = const Size(800, 2400)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(home: PaymentReviewScreen(api: api)));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _received(WidgetTester tester, String id, String text) async {
+  await tester.enterText(find.byKey(ValueKey('received-$id')), text);
+  await tester.pump();
+}
+
+Future<void> _select(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey('select-$id')));
+  await tester.pump();
+}
+
+Future<void> _approveAndConfirm(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('approve')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('confirm')));
+  await tester.pumpAndSettle();
+}
+
+String _outcome(WidgetTester tester, String id) =>
+    tester.widget<Text>(find.byKey(ValueKey('outcome-$id'))).data!;
+
+void main() {
+  group('quyền duyệt chuyển khoản', () {
+    Staff staff(String role, [List<String> permissions = const []]) => Staff(
+      displayName: 'A',
+      mustChangePassword: false,
+      role: role,
+      permissions: permissions,
+    );
+
+    test('Chủ luôn có; người khác chỉ khi được cấp', () {
+      expect(staff('owner').canApprovePayments, isTrue);
+      for (final r in ['manager', 'receptionist', 'accountant']) {
+        expect(staff(r).canApprovePayments, isFalse);
+        expect(
+          staff(r, ['approve_channel_bookings']).canApprovePayments,
+          isFalse,
+        );
+        expect(staff(r, ['approve_payments']).canApprovePayments, isTrue);
+      }
+    });
+
+    test('đọc permissions từ auth/me; đăng nhập không có thì rỗng', () {
+      final me = Staff.fromJson({
+        'displayName': 'A',
+        'mustChangePassword': false,
+        'role': 'accountant',
+        'permissions': ['approve_payments'],
+      });
+      expect(me.canApprovePayments, isTrue);
+      final login = Staff.fromJson({
+        'displayName': 'A',
+        'mustChangePassword': false,
+        'role': 'accountant',
+      });
+      expect(login.permissions, isEmpty);
+    });
+  });
+
+  group('HttpPaymentReviewsApi', () {
+    test('GET hàng chờ, lọc trạng thái; POST đủ trường', () async {
+      final requests = <http.Request>[];
+      final api = HttpPaymentReviewsApi(
+        ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient((request) async {
+            requests.add(request);
+            final body = request.method == 'GET'
+                ? [
+                    {
+                      'paymentId': 'p1',
+                      'bookingId': 'b1',
+                      'bookingCode': 'MA1',
+                      'channelCode': 'g2j',
+                      'externalCode': null,
+                      'kind': 'booking',
+                      'status': 're_review',
+                      'amountVnd': 500000,
+                      'expectedVnd': 400000,
+                      'recordedAt': '2026-12-16T02:00:00.000Z',
+                      'outcome': 'matched',
+                      'receivedVnd': 500000,
+                      'reviewedAt': '2026-12-16T03:00:00.000Z',
+                    },
+                  ]
+                : {'requestId': 'x', 'items': []};
+            return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+          }),
+        ),
+      );
+      final items = await api.queue(status: 'reviewed');
+      expect(requests.single.url.path, '/payment-reviews');
+      expect(requests.single.url.queryParameters, {'status': 'reviewed'});
+      expect(items.single.expectedVnd, 400000);
+      expect(items.single.outcome, 'matched');
+
+      await api.queue();
+      expect(requests.last.url.queryParameters, isEmpty);
+
+      await api.approve(
+        requestId: 'rid',
+        items: const [
+          ReviewDecision(paymentId: 'p1', receivedVnd: 0, outcome: 'cancelled'),
+        ],
+      );
+      expect(jsonDecode(requests.last.body), {
+        'requestId': 'rid',
+        'items': [
+          {'paymentId': 'p1', 'receivedVnd': 0, 'outcome': 'cancelled'},
+        ],
+      });
+    });
+
+    test('phản hồi sai dạng thành ApiException', () async {
+      final api = HttpPaymentReviewsApi(
+        ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode([
+                {'paymentId': 'p1', 'status': 'la'},
+              ]),
+              200,
+            ),
+          ),
+        ),
+      );
+      await expectLater(api.queue(), throwsA(isA<ApiException>()));
+    });
+  });
+
+  testWidgets('kết quả suy từ thực nhận; số nhập theo quy tắc khoản thu', (
+    tester,
+  ) async {
+    await _pump(tester, _FakeReviews([_item('p1')]));
+    await _received(tester, 'p1', '500.000');
+    expect(_outcome(tester, 'p1'), 'Kết quả: Đã khớp');
+    await _received(tester, 'p1', '450 000');
+    expect(_outcome(tester, 'p1'), 'Kết quả: Lệch tiền');
+    await _received(tester, 'p1', '0');
+    expect(_outcome(tester, 'p1'), 'Kết quả: Chưa thấy tiền');
+    await tester.tap(find.byKey(const ValueKey('cancelled-p1')));
+    await tester.pump();
+    expect(_outcome(tester, 'p1'), 'Kết quả: Không nhận tiền – Đã hủy booking');
+    await _received(tester, 'p1', '1,5');
+    expect(find.byKey(const ValueKey('outcome-p1')), findsNothing);
+    expect(
+      find.text('Thực nhận phải là số nguyên từ 0 đến 1000000000'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('duyệt hàng loạt: gửi một lượt, chỉ khoản đã chọn', (
+    tester,
+  ) async {
+    final api = _FakeReviews([
+      _item('p1'),
+      _item('p2', expected: 300000),
+      _item('p3'),
+    ]);
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await _received(tester, 'p2', '200000');
+    await _select(tester, 'p2');
+    await _received(tester, 'p3', '500000');
+    expect(find.text('Duyệt 2 khoản'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('approve')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Phải nhận: 800.000 đ'), findsOneWidget);
+    expect(find.textContaining('Thực nhận: 700.000 đ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.sent, [
+      ['p1 500000 matched', 'p2 200000 mismatched'],
+    ]);
+    expect(find.text('Đã duyệt 2 khoản.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-p1')), findsNothing);
+    expect(find.byKey(const ValueKey('review-p3')), findsOneWidget);
+  });
+
+  testWidgets('khoản đã chọn mà chưa nhập thực nhận thì không gửi', (
+    tester,
+  ) async {
+    final api = _FakeReviews([_item('p1')]);
+    await _pump(tester, api);
+    await _select(tester, 'p1');
+    await tester.tap(find.byKey(const ValueKey('approve')));
+    await tester.pumpAndSettle();
+    expect(find.text('Khoản MA-p1: Chưa nhập thực nhận'), findsOneWidget);
+    expect(api.requestIds, isEmpty);
+  });
+
+  testWidgets('lượt treo: tải lại, khoá duyệt mới, gửi lại cùng requestId', (
+    tester,
+  ) async {
+    final api = _FakeReviews([_item('p1'), _item('p2')])
+      ..failApprove = const ApiException('Mất mạng.');
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.tap(find.byKey(const ValueKey('full-p2')));
+    await tester.pump();
+    await _approveAndConfirm(tester);
+
+    expect(find.textContaining('Hàng chờ đã được tải lại'), findsOneWidget);
+    // Máy chủ đã ghi: hàng chờ tải lại không còn hai khoản đó.
+    expect(api.queries, hasLength(2));
+    expect(find.byKey(const ValueKey('review-p1')), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('approve')))
+          .onPressed,
+      isNull,
+    );
+
+    api.failApprove = null;
+    await tester.tap(find.byKey(const ValueKey('resend-pending')));
+    await tester.pumpAndSettle();
+    expect(api.requestIds, hasLength(2));
+    expect(api.requestIds[0], api.requestIds[1]);
+    expect(api.sent[0], api.sent[1]);
+    expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+    expect(find.text('Đã duyệt 2 khoản.'), findsOneWidget);
+  });
+
+  testWidgets('bỏ lượt treo rồi duyệt lại thì dùng mã mới', (tester) async {
+    final api = _FakeReviews([_item('p1')])
+      ..failApprove = const ApiException('Mất mạng.');
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.pump();
+    await _approveAndConfirm(tester);
+    // Máy chủ chưa ghi: khoản vẫn trong hàng chờ.
+    api.items = [_item('p1')];
+    await tester.tap(find.byKey(const ValueKey('reload')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drop-pending')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.pump();
+
+    api.failApprove = null;
+    await _approveAndConfirm(tester);
+    expect(api.requestIds, hasLength(2));
+    expect(api.requestIds[0], isNot(api.requestIds[1]));
+  });
+
+  testWidgets('không tải lại được: báo rõ và khoá cả gửi lại', (tester) async {
+    final api = _FakeReviews([_item('p1')])
+      ..failApprove = const ApiException('Mất mạng.');
+    await _pump(tester, api);
+    api.failQueue = const ApiException('Mất mạng.');
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.pump();
+    await _approveAndConfirm(tester);
+
+    expect(find.textContaining('CHƯA tải lại được'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('resend-pending')))
+          .onPressed,
+      isNull,
+    );
+    expect(find.byKey(const ValueKey('reload-stale')), findsOneWidget);
+  });
+
+  testWidgets('lỗi rõ kết quả (403) không giữ lượt treo', (tester) async {
+    final api = _FakeReviews([_item('p1')])
+      ..failApprove = const ApiException(
+        'Không có quyền duyệt chuyển khoản',
+        statusCode: 403,
+      );
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.pump();
+    await _approveAndConfirm(tester);
+    expect(find.text('Không có quyền duyệt chuyển khoản'), findsOneWidget);
+    expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+  });
+
+  testWidgets('lọc Đã duyệt gọi máy chủ với status=reviewed', (tester) async {
+    final api = _FakeReviews([_item('p1')]);
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('filter-reviewed')));
+    await tester.pumpAndSettle();
+    expect(api.queries, [null, 'reviewed']);
+  });
+
+  group('nút trên màn chính', () {
+    Future<void> openShell(
+      WidgetTester tester,
+      String role, {
+      List<String> loginPermissions = const [],
+      List<String> mePermissions = const [],
+    }) async {
+      final staff = {
+        'id': 'me',
+        'displayName': 'A',
+        'mustChangePassword': false,
+        'role': role,
+      };
+      final auth = AuthController(
+        api: ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient((request) async {
+            final body = request.url.path == '/auth/login'
+                ? {
+                    'token': 't',
+                    'expiresAt': '2999-01-01T00:00:00Z',
+                    'staff': {...staff, 'permissions': loginPermissions},
+                  }
+                : {...staff, 'permissions': mePermissions};
+            return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+          }),
+        ),
+        storage: MemoryStorage(),
+      );
+      await auth.login(hotelCode: 'H', staffCode: 'S', password: 'p');
+      final store = FrontDeskStore(
+        FakeApi(),
+        clock: () => DateTime(2026, 12, 15),
+      );
+      await store.refresh();
+      tester.view
+        ..physicalSize = const Size(1600, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShell(
+            store: store,
+            auth: auth,
+            ring: () {},
+            paymentReviewsApi: _FakeReviews([]),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    final button = find.byKey(const ValueKey('paymentReviews'));
+
+    testWidgets('Chủ thấy và mở được màn duyệt', (tester) async {
+      await openShell(tester, 'owner');
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(PaymentReviewScreen), findsOneWidget);
+    });
+
+    testWidgets('chưa được cấp thì không thấy', (tester) async {
+      await openShell(tester, 'manager');
+      expect(button, findsNothing);
+    });
+
+    testWidgets('được cấp: đăng nhập chưa biết, hỏi auth/me rồi hiện', (
+      tester,
+    ) async {
+      await openShell(
+        tester,
+        'receptionist',
+        mePermissions: ['approve_payments'],
+      );
+      expect(button, findsOneWidget);
+    });
+  });
+}

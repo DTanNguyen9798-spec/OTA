@@ -276,6 +276,45 @@ const REFUND_ATTEMPT = `
   WHERE device_hash = $1 AND window_start = $2::timestamptz
     AND attempts > 0 AND provider_errors < $3`;
 
+/**
+ * Lý do cọc cần hoàn (chủ dự án chốt): khách sạn huỷ chỗ thì hoàn đủ; khách tự huỷ thì
+ * theo hạn huỷ đã chốt (14/12: huỷ tới hết giờ trả phòng khi chưa nhận phòng). Máy chủ chỉ
+ * cho khách huỷ trong hạn đó, nên khách huỷ được là hoàn đủ (chưa có phí huỷ).
+ */
+export type DepositRefundReason = 'hotel_cancelled' | 'guest_cancelled';
+
+/**
+ * Đánh dấu cọc của đơn vừa huỷ là cần hoàn. CHỈ đánh dấu, không hoàn tiền thật. Gọi
+ * trong CÙNG transaction, SAU khi đổi đơn sang `cancelled` (trigger đã nhả các lượt
+ * `reserved` sang `cancelled`). Không phụ thuộc cấu hình cọc/OTP hiện tại: dựa vào dòng
+ * đã tiêu.
+ *
+ * Không đánh dấu (để trống, chủ dự án chưa chốt hoặc không phải tiền):
+ * - OTP và dòng cũ không có số tiền (`amount_vnd` NULL; database cũng chặn).
+ * - Đơn có lượt đã chốt không đến (lượt `no_show` không bị nhả nên còn khác `cancelled`).
+ * - Đơn chưa thật sự `cancelled` (chỗ giữ hết hạn hay khách nhả là `expired`: cọc nằm chờ
+ *   dùng lại, xem `move`).
+ * Gọi lại thì không đổi lý do đã ghi.
+ */
+export async function markDepositRefund(
+  tx: pg.PoolClient,
+  bookingId: string,
+  reason: DepositRefundReason,
+): Promise<void> {
+  await tx.query(
+    `UPDATE guest_verifications v
+     SET refund_reason = $2, refund_marked_at = now()
+     FROM bookings b
+     WHERE v.booking_id = $1 AND b.id = v.booking_id AND b.status = 'cancelled'
+       AND v.amount_vnd IS NOT NULL AND v.refund_reason IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM booking_rooms br
+         WHERE br.booking_id = b.id AND br.status <> 'cancelled'
+       )`,
+    [bookingId, reason],
+  );
+}
+
 export class GuestVerifier {
   private readonly logger = new Logger('GuestVerification');
 
@@ -385,7 +424,8 @@ export class GuestVerifier {
    * khi chỗ giữ cũ hết hạn hoặc bị nhả (`expired`, trạng thái cuối, chưa từng xác nhận),
    * cùng máy, cùng khách sạn, và số cọc lúc tiêu vẫn đủ số cọc đang yêu cầu. Chỉ cọc, không
    * OTP. Chỗ cũ đã xác nhận, bị huỷ (`cancelled`) hay còn giữ thì không. Khoá dòng bằng
-   * chứng (`FOR UPDATE`) nên hai chỗ giữ không cùng nhận một bằng chứng. Không hoàn cọc.
+   * chứng (`FOR UPDATE`) nên hai chỗ giữ không cùng nhận một bằng chứng. Cọc của đơn bị
+   * huỷ thì không dùng lại, chỉ đánh dấu cần hoàn (`markDepositRefund`).
    */
   private async move(
     tx: pg.PoolClient,
@@ -403,6 +443,9 @@ export class GuestVerifier {
          AND old.device_hash = new.device_hash AND old.hotel_id = new.hotel_id
          AND new.status = 'held' AND new.id <> old.id
          AND v.amount_vnd >= $4
+         -- Cọc đã đánh dấu cần hoàn thì không bao giờ dùng lại (thêm một lớp chặn: đơn
+         -- bị huỷ đã không phải 'expired').
+         AND v.refund_reason IS NULL
        FOR UPDATE OF v`,
       [proof.provider, proof.reference, bookingId, amountVnd],
     );

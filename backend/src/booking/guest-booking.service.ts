@@ -33,6 +33,7 @@ import {
 } from './guest-no-show.js';
 import {
   GuestVerifier,
+  markDepositRefund,
   type PassedProof,
   readGuestVerification,
 } from './guest-verification.js';
@@ -331,7 +332,8 @@ export class GuestBookingService {
 
   /**
    * Huỷ đơn đã đặt, gọi lại được. Không huỷ được khi đã nhận phòng, đã chốt không đến
-   * hoặc đã qua giờ ra. Chưa thu tiền nên chưa có phí hay hạn huỷ.
+   * hoặc đã qua giờ ra: đó là hạn huỷ (chủ dự án chốt 14/12/2026). Chưa có phí huỷ. Đơn có
+   * cọc thì đánh dấu cọc cần hoàn trong cùng transaction (không hoàn tiền thật).
    */
   async cancel(device: Buffer, bookingId: string): Promise<GuestBookingView> {
     await guestErrors(() =>
@@ -351,6 +353,8 @@ export class GuestBookingService {
           `UPDATE bookings SET status = 'cancelled' WHERE id = $1`,
           [bookingId],
         );
+        // Huỷ được tức là còn trong hạn huỷ: cọc (nếu có) cần hoàn đủ.
+        await markDepositRefund(tx, bookingId, 'guest_cancelled');
         await this.record(tx, booking.hotelId, bookingId, 'booking.cancelled', {
           fromStatus: 'confirmed',
         });

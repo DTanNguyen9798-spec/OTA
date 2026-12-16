@@ -1021,6 +1021,21 @@ describe('chặn máy hay không đến', () => {
       await confirm(device, next.holdId).expect(200);
     });
 
+    it('OTP không phải tiền: khách huỷ đơn thì không đánh dấu cần hoàn', async () => {
+      const device = await blocked();
+      const id = (await withProof(device, 'fake-ok-otp-huy').expect(201))
+        .body as Hold;
+      await confirm(device, id.holdId).expect(200);
+      await cancel(device, id.holdId).expect(200);
+      expect(
+        await rows(
+          'SELECT amount_vnd, refund_reason, refund_marked_at FROM guest_verifications',
+        ),
+      ).toEqual([
+        { amount_vnd: null, refund_reason: null, refund_marked_at: null },
+      ]);
+    });
+
     it('quá số lần thử trong cửa sổ thì bằng chứng đúng cũng bị từ chối, hết cửa sổ thì thử lại được', async () => {
       const device = await blocked();
       for (const proof of ['sai-1', 'sai-2', 'sai-3', 'sai-4', 'sai-5']) {
@@ -1159,7 +1174,7 @@ describe('chặn máy hay không đến', () => {
       expect(await owner('fake-ok-doi-ngay')).toMatchObject([
         { id: second, status: 'confirmed' },
       ]);
-      // Huỷ đơn cũng không mở lại cọc (chưa có quy định hoàn/chuyển cọc khi huỷ).
+      // Huỷ đơn cũng không mở lại cọc: cọc chỉ được đánh dấu cần hoàn, không dùng lại.
       await cancel(device, second).expect(200);
       await needsDeposit(withProof(device, 'fake-ok-doi-ngay'));
       expect(await moves()).toEqual([{ from: first, to: second }]);
@@ -1247,6 +1262,186 @@ describe('chặn máy hay không đến', () => {
       }
       expect(visited.size).toBe(chain.length); // đi qua hết mọi lần chuyển, từ chỗ đầu
       expect(at).toBe(alive[0]); // dừng đúng ở chỗ còn sống
+    });
+
+    // Chủ dự án chốt: khách sạn huỷ chỗ thì hoàn đủ cọc; khách tự huỷ thì theo hạn huỷ.
+    // Chỉ đánh dấu cần hoàn, không hoàn tiền thật.
+    describe('đánh dấu cọc cần hoàn khi huỷ', () => {
+      let staffToken: string;
+      beforeAll(async () => {
+        const password = 'mat-khau-coc-1';
+        const hashed = await app
+          .get(PasswordHasher, { strict: false })
+          .hash(password);
+        await pool.query(
+          `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+           VALUES ($1, 'LTCOC', 'Le Tan Coc', 'receptionist', $2, false)`,
+          [hotel.id, hashed],
+        );
+        const response = await send('post', '/auth/login', undefined, {
+          hotelCode: 'KSA',
+          staffCode: 'LTCOC',
+          password,
+        }).expect(200);
+        staffToken = (response.body as { token: string }).token;
+      });
+
+      const desk = (path: string) =>
+        send('post', path).set('Authorization', `Bearer ${staffToken}`);
+      /** Đánh dấu hoàn của bằng chứng; `undefined` nếu chưa tiêu. */
+      const refund = async (proof: string) =>
+        (
+          await pool.query<{
+            reason: string | null;
+            amount: number | null;
+            marked: boolean;
+          }>(
+            `SELECT refund_reason AS reason, amount_vnd AS amount,
+               refund_marked_at IS NOT NULL AS marked
+             FROM guest_verifications WHERE reference_hash = $1`,
+            [createHash('sha256').update(proof).digest()],
+          )
+        ).rows[0];
+
+      it('khách tự huỷ trong hạn: cọc cần hoàn đủ, lý do guest_cancelled; không dùng lại', async () => {
+        const device = await blocked();
+        const id = await held(device, 'fake-ok-khach-huy');
+        await confirm(device, id).expect(200);
+        expect(await refund('fake-ok-khach-huy')).toEqual({
+          reason: null,
+          amount: 50000,
+          marked: false,
+        });
+        await cancel(device, id).expect(200);
+        expect(await refund('fake-ok-khach-huy')).toEqual({
+          reason: 'guest_cancelled',
+          amount: 50000,
+          marked: true,
+        });
+        // Gọi lại: không đổi gì. Quầy huỷ lại đơn đã huỷ cũng không đổi lý do.
+        await cancel(device, id).expect(200);
+        await desk(`/bookings/${id}/cancel`).expect(200);
+        expect(await refund('fake-ok-khach-huy')).toMatchObject({
+          reason: 'guest_cancelled',
+        });
+        await needsDeposit(withProof(device, 'fake-ok-khach-huy'));
+        expect(await owner('fake-ok-khach-huy')).toMatchObject([{ id }]);
+      });
+
+      it('quá hạn huỷ (đã qua giờ ra) thì khách không huỷ được, không đánh dấu', async () => {
+        const device = await blocked();
+        const id = await held(device, 'fake-ok-qua-han');
+        await confirm(device, id).expect(200);
+        await pool.query(
+          `UPDATE booking_rooms SET starts_at = now() - interval '3 hours',
+             ends_at = now() - interval '1 hour' WHERE booking_id = $1`,
+          [id],
+        );
+        expect(code(await cancel(device, id).expect(409))).toBe(
+          'not_cancellable',
+        );
+        expect(await refund('fake-ok-qua-han')).toMatchObject({
+          reason: null,
+        });
+      });
+
+      it('khách sạn huỷ đơn đã xác nhận: cọc cần hoàn đủ, lý do hotel_cancelled', async () => {
+        const device = await blocked();
+        const id = await held(device, 'fake-ok-ks-huy');
+        await confirm(device, id).expect(200);
+        await desk(`/bookings/${id}/cancel`).expect(200);
+        expect(await refund('fake-ok-ks-huy')).toEqual({
+          reason: 'hotel_cancelled',
+          amount: 50000,
+          marked: true,
+        });
+        await needsDeposit(withProof(device, 'fake-ok-ks-huy'));
+      });
+
+      it('quầy bỏ chỗ khách đang giữ bằng cọc: cần hoàn, cọc không dùng lại cho chỗ khác', async () => {
+        const device = await blocked();
+        const id = await held(device, 'fake-ok-ks-bo-giu');
+        await desk(`/bookings/${id}/release-hold`).expect(200);
+        expect(await statusOf(id)).toBe('cancelled');
+        expect(await refund('fake-ok-ks-bo-giu')).toMatchObject({
+          reason: 'hotel_cancelled',
+        });
+        await needsDeposit(
+          withProof(device, 'fake-ok-ks-bo-giu', { endsAt: time(2) }),
+        );
+        expect(await moves()).toEqual([]);
+      });
+
+      it.each(['cancel', 'release-hold'])(
+        'quầy %s chỗ giữ đã quá hạn mà chưa dọn: thành expired, không đánh dấu, cọc vẫn dùng lại được',
+        async (action) => {
+          const device = await blocked();
+          const proof = `fake-ok-qua-han-chua-don-${action}`;
+          const id = await held(device, proof);
+          await expire(id);
+          expect(await statusOf(id)).toBe('held');
+          const response = await desk(`/bookings/${id}/${action}`).expect(200);
+          expect(response.body).toEqual({ bookingId: id, status: 'expired' });
+          expect(await refund(proof)).toMatchObject({ reason: null });
+          // Gọi lại: không đổi gì.
+          await desk(`/bookings/${id}/${action}`).expect(200);
+          const next = await held(device, proof, { endsAt: time(2) });
+          expect(await owner(proof)).toEqual([
+            { id: next, status: 'held', amount: 50000 },
+          ]);
+          expect(await moves()).toEqual([{ from: id, to: next }]);
+        },
+      );
+
+      it('chỗ giữ hết hạn hoặc khách tự nhả: không đánh dấu, cọc vẫn chờ dùng lại', async () => {
+        const device = await blocked();
+        const first = await held(device, 'fake-ok-nha');
+        await release(device, first).expect(204);
+        expect(await refund('fake-ok-nha')).toMatchObject({ reason: null });
+        const second = await held(device, 'fake-ok-nha');
+        await expire(second);
+        await held(device, 'fake-ok-nha', { endsAt: time(2) });
+        expect(await refund('fake-ok-nha')).toMatchObject({ reason: null });
+      });
+
+      it('đơn có lượt bị chốt không đến: quầy huỷ sau đó cũng không đánh dấu (chưa chốt quy tắc)', async () => {
+        const device = await blocked();
+        const id = await held(device, 'fake-ok-khong-den');
+        await confirm(device, id).expect(200);
+        await pool.query(
+          `UPDATE booking_rooms SET status = 'no_show' WHERE booking_id = $1`,
+          [id],
+        );
+        await desk(`/bookings/${id}/cancel`).expect(200);
+        expect(await statusOf(id)).toBe('cancelled');
+        expect(await refund('fake-ok-khong-den')).toMatchObject({
+          reason: null,
+        });
+      });
+
+      it('database chặn đánh dấu hoàn cho dòng không có số tiền (OTP)', async () => {
+        const device = await blocked();
+        const id = await held(device, 'fake-ok-otp-gia');
+        await pool.query(
+          'UPDATE guest_verifications SET amount_vnd = NULL WHERE booking_id = $1',
+          [id],
+        );
+        await expect(
+          pool.query(
+            `UPDATE guest_verifications
+             SET refund_reason = 'hotel_cancelled', refund_marked_at = now()
+             WHERE booking_id = $1`,
+            [id],
+          ),
+        ).rejects.toMatchObject({
+          constraint: 'guest_verifications_refund_deposit_only',
+        });
+        // Quầy huỷ: không lỗi, chỉ không đánh dấu.
+        await desk(`/bookings/${id}/cancel`).expect(200);
+        expect(await refund('fake-ok-otp-gia')).toMatchObject({
+          reason: null,
+        });
+      });
     });
   });
 });

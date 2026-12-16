@@ -12,6 +12,7 @@ import {
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
 import { translateErrors } from './booking.errors.js';
+import { markDepositRefund } from './guest-verification.js';
 import {
   assertTypeCapacity,
   EMPTY_TYPE_BLOCKS,
@@ -302,16 +303,7 @@ export class BookingService {
         if (booking.status === 'cancelled' || booking.status === 'expired') {
           return { bookingId, status: booking.status };
         }
-        await this.lockRoomTypes(tx, [bookingId]);
-        await this.setStatus(tx, bookingId, 'cancelled');
-        await this.audit.record(tx, {
-          hotelId: actor.hotelId,
-          actorId: actor.staffId,
-          action: 'booking.cancelled',
-          target: { type: 'booking', id: bookingId },
-          details: { fromStatus: booking.status },
-        });
-        return { bookingId, status: 'cancelled' };
+        return this.cancelLocked(tx, actor, bookingId, booking);
       }),
     );
   }
@@ -320,6 +312,7 @@ export class BookingService {
    * Bỏ giữ chỗ: chỉ huỷ khi đơn còn đang giữ (kiểm trong transaction, sau khi khoá đơn).
    * Đơn đã xác nhận, đã huỷ hay đã hết hạn thì không đổi gì, trả về trạng thái đang có,
    * để quầy bấm "Bỏ đơn" sau một lần xác nhận chưa rõ kết quả không huỷ nhầm đơn đã thành.
+   * Chỗ giữ của app đã quá hạn thì thành `expired`, xem `cancelLocked`.
    */
   async releaseHold(
     actor: BookingActor,
@@ -331,18 +324,41 @@ export class BookingService {
         if (booking.status !== 'held') {
           return { bookingId, status: booking.status };
         }
-        await this.lockRoomTypes(tx, [bookingId]);
-        await this.setStatus(tx, bookingId, 'cancelled');
-        await this.audit.record(tx, {
-          hotelId: actor.hotelId,
-          actorId: actor.staffId,
-          action: 'booking.cancelled',
-          target: { type: 'booking', id: bookingId },
-          details: { fromStatus: 'held' },
-        });
-        return { bookingId, status: 'cancelled' };
+        return this.cancelLocked(tx, actor, bookingId, booking);
       }),
     );
+  }
+
+  /**
+   * Huỷ đơn đã khoá (đang `held` hoặc `confirmed`). Khách sạn huỷ chỗ thì cọc của khách
+   * (nếu có) cần hoàn đủ, đánh dấu trong cùng transaction.
+   *
+   * Ngoại lệ: chỗ giữ của app đã quá 10 phút mà chưa được dọn thì coi như đã hết hạn
+   * (`expired`, như `releaseExpiredHolds`), không phải khách sạn huỷ: không đánh dấu hoàn,
+   * cọc nằm chờ khách dùng lại cho chỗ giữ mới (`GuestVerifier.move` chỉ nhận `expired`).
+   */
+  private async cancelLocked(
+    tx: pg.PoolClient,
+    actor: BookingActor,
+    bookingId: string,
+    booking: LockedBooking,
+  ): Promise<BookingState> {
+    const lapsed =
+      booking.status === 'held' && booking.overdue && booking.fromApp;
+    const status = lapsed ? 'expired' : 'cancelled';
+    await this.lockRoomTypes(tx, [bookingId]);
+    await this.setStatus(tx, bookingId, status);
+    if (!lapsed) await markDepositRefund(tx, bookingId, 'hotel_cancelled');
+    await this.audit.record(tx, {
+      hotelId: actor.hotelId,
+      actorId: actor.staffId,
+      action: 'booking.cancelled',
+      target: { type: 'booking', id: bookingId },
+      details: lapsed
+        ? { fromStatus: booking.status, toStatus: 'expired' }
+        : { fromStatus: booking.status },
+    });
+    return { bookingId, status };
   }
 
   /**

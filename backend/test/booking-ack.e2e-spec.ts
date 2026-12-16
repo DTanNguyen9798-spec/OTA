@@ -106,9 +106,12 @@ async function ackLog(bookingId: string) {
   );
   return rows;
 }
+/** Sự kiện của đơn. Bỏ sự kiện lượt ở (nhận, trả, chuyển phòng): đã thử ở outbox.e2e-spec. */
 async function events(bookingId: string) {
   const { rows } = await pool.query<{ type: string }>(
-    'SELECT type FROM outbox_events WHERE booking_id = $1 ORDER BY id',
+    `SELECT type FROM outbox_events WHERE booking_id = $1
+       AND type NOT IN ('booking.checked_in', 'booking.checked_out', 'booking.room_moved')
+     ORDER BY id`,
     [bookingId],
   );
   return rows.map((row) => row.type.replace('booking.', ''));

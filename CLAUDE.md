@@ -19,6 +19,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Tạo chủ khách sạn hoặc cấp lại mật khẩu cho chủ: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"` (dữ liệu mẫu có mã khách sạn `MAU`). Route mới mặc định bị chặn, khai quyền bằng `@Can(StaffPolicy, ...)`.
 - Quản trị toàn hệ thống (không phải người khách sạn, vd. sửa khu vực): `npm run platform:admin grant <mã> "<tên>"` in token 12 giờ; `revoke <mã>` thu hồi. Route `/platform/...` khai `@PlatformAdminRoute()` + `@Can(PlatformPolicy, ...)`.
 - Xoay khoá mã hoá số nhận tin: thêm khoá mới **mang số phiên bản lớn hơn** vào `FIELD_ENCRYPTION_KEYS` (giữ khoá cũ), **khởi động lại máy chủ**, rồi `npm run alert:rekey -- --dry-run` để đếm và `npm run alert:rekey` để ghi; báo xong mới bỏ khoá cũ.
+- Chạy sau reverse proxy: đặt `TRUST_PROXY` (mặc định tắt) là số proxy (1–5) hoặc IP/CIDR của proxy, để giới hạn tần suất đếm theo IP khách thay vì IP proxy; không nhận `true` hay subnet rộng (IPv4 dưới /8, IPv6 dưới /32, ánh xạ IPv4 dưới /104), giá trị sai thì máy chủ không khởi động. Xem `backend/.env.example`.
 - Test database: `cd backend; npm run test:e2e` (cần Docker đang chạy, tự tạo và xoá database tạm).
 - Test: `cd backend; npm test`. Build: `npm run build`. Lint: `npm run lint`.
 - Mật khẩu dev nằm trong `infra/.env` và `backend/.env` (đã gitignore). Không đọc, không in, không commit.

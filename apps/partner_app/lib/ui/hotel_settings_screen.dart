@@ -815,7 +815,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     // Khu vực đang gán có thể chưa có trong danh sách (vừa tạo): vẫn phải hiện.
     final names = {
       for (final a in areas) a.id: a.name,
-      ?currentId: current.areaName ?? '$currentId',
+      ?currentId: current.areaName ?? currentId!,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

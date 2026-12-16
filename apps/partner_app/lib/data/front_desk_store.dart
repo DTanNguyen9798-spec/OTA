@@ -27,6 +27,9 @@ class FrontDeskStore extends ChangeNotifier {
   final FrontDeskApi api;
   final DateTime Function() clock;
 
+  /// Danh sách đơn tải tới bây giờ cộng khoảng này (máy chủ cho tối đa 366 ngày).
+  static const listAhead = Duration(days: 360);
+
   List<Room> _rooms = const [];
   List<Booking> _bookings = const [];
 
@@ -88,11 +91,7 @@ class FrontDeskStore extends ChangeNotifier {
     try {
       final (rooms, bookings) = await (
         api.rooms(),
-        api.bookings(
-          now.subtract(const Duration(days: 1)),
-          // Máy chủ cho tối đa 366 ngày một lần hỏi.
-          now.add(const Duration(days: 360)),
-        ),
+        api.bookings(now.subtract(const Duration(days: 1)), now.add(listAhead)),
       ).wait;
       // Lần tải cũ về muộn không được đè lên lần mới. Nhưng không bỏ lần này chỉ vì
       // đã có lần sau đang chạy: tin dồn dập trên mạng chậm thì sẽ không bao giờ hiện.
@@ -298,9 +297,9 @@ class FrontDeskStore extends ChangeNotifier {
 
   /// Bước 1 của nhập đơn kênh: giữ chỗ một phòng.
   ///
-  /// Mất mạng thì không biết máy chủ đã giữ chưa. Khi đó tìm trong danh sách vừa tải
-  /// lại một đơn đang giữ, mới xuất hiện, khớp đúng mọi thứ vừa gửi: có đúng một thì
-  /// dùng luôn đơn đó, để bấm lại không đẻ ra giữ chỗ thứ hai.
+  /// Mất mạng thì không biết máy chủ đã giữ chưa. App không tự đoán đơn nào là của
+  /// mình (quầy khác có thể vừa nhập đơn giống hệt): báo lễ tân xem danh sách. Giữ chỗ
+  /// thừa (nếu có) tự hết hạn sau 10 phút.
   Future<HeldBooking> holdChannelBooking({
     required SaleChannel channel,
     required RoomTypeAvailability roomType,
@@ -310,38 +309,17 @@ class FrontDeskStore extends ChangeNotifier {
     String nickname = '',
   }) async {
     final name = nickname.trim();
-    final before = {for (final b in _bookings) b.id};
     HeldBooking? held;
-    try {
-      await _act(() async {
-        held = await api.hold(
-          channelCode: channel.code,
-          roomTypeId: roomType.roomTypeId,
-          stayType: stayType,
-          startsAt: startsAt,
-          endsAt: endsAt,
-          nickname: name.isEmpty ? null : name,
-        );
-      });
-    } on FrontDeskException catch (error) {
-      if (!error.outcomeUnknown) rethrow;
-      final found = _bookings
-          .where(
-            (b) =>
-                !before.contains(b.id) &&
-                b.status == BookingStatus.held &&
-                b.channelCode == channel.code &&
-                (b.nickname ?? '') == name &&
-                b.stays.length == 1 &&
-                b.stays.single.type.code == roomType.code &&
-                b.stays.single.stayType == stayType &&
-                b.stays.single.startsAt.isAtSameMomentAs(startsAt) &&
-                b.stays.single.endsAt.isAtSameMomentAs(endsAt),
-          )
-          .toList();
-      if (found.length != 1) rethrow;
-      return HeldBooking(bookingId: found.single.id, code: found.single.code);
-    }
+    await _act(() async {
+      held = await api.hold(
+        channelCode: channel.code,
+        roomTypeId: roomType.roomTypeId,
+        stayType: stayType,
+        startsAt: startsAt,
+        endsAt: endsAt,
+        nickname: name.isEmpty ? null : name,
+      );
+    });
     return held!;
   }
 
@@ -354,19 +332,19 @@ class FrontDeskStore extends ChangeNotifier {
     );
   }
 
-  /// Bỏ giữ chỗ chưa xác nhận để nhả phòng ngay, không chờ 10 phút. Huỷ cũng huỷ được
-  /// đơn đã xác nhận, nên chỉ gọi khi chắc chưa có lần xác nhận nào chưa rõ kết quả;
-  /// danh sách đang thấy đơn đã xác nhận thì cũng không huỷ. Hỏng thì thôi, giữ chỗ
-  /// tự hết hạn.
-  Future<void> releaseHold(String bookingId) async {
-    final seen = booking(bookingId);
-    if (seen != null && seen.status != BookingStatus.held) return;
+  /// Bỏ giữ chỗ để nhả phòng ngay, không chờ 10 phút. Máy chủ chỉ huỷ khi đơn còn đang
+  /// giữ (`POST /bookings/:id/release-hold`), đơn đã xác nhận thì giữ nguyên.
+  /// Trả về trạng thái máy chủ báo; `null` là không biết (lỗi mạng hay lỗi khác), khi
+  /// đó giữ chỗ tự hết hạn.
+  Future<BookingStatus?> releaseHold(String bookingId) async {
+    BookingStatus? status;
     try {
-      await api.cancel(bookingId);
-    } on ApiException {
-      // Giữ chỗ tự hết hạn sau 10 phút.
+      status = await api.releaseHold(bookingId);
+    } catch (_) {
+      // Không biết kết quả: không đoán.
     }
     await refresh();
+    return status;
   }
 
   /// Khách vãng lai: tạo đơn tại quầy và nhận phòng luôn.

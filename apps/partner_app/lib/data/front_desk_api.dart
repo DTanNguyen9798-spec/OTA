@@ -40,6 +40,9 @@ abstract interface class FrontDeskApi {
   Future<void> acknowledge(String bookingId);
   Future<void> confirm(String bookingId, {String? externalCode});
   Future<void> cancel(String bookingId);
+
+  /// Bỏ giữ chỗ: máy chủ chỉ huỷ đơn còn đang giữ. Trả về trạng thái sau đó.
+  Future<BookingStatus> releaseHold(String bookingId);
   Future<void> assign(String stayId, String roomId);
 
   /// Id phòng mà khách cùng tên đang hoặc sắp ở, cho lượt chưa xếp phòng.
@@ -167,6 +170,14 @@ class HttpFrontDeskApi implements FrontDeskApi {
   @override
   Future<void> cancel(String bookingId) =>
       client.post('bookings/$bookingId/cancel');
+
+  @override
+  Future<BookingStatus> releaseHold(String bookingId) async {
+    final data = await client.post('bookings/$bookingId/release-hold');
+    return BookingStatus.values.byName(
+      (data as Map<String, Object?>)['status'] as String,
+    );
+  }
 
   @override
   Future<void> assign(String stayId, String roomId) =>

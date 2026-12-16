@@ -47,10 +47,17 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   /// Giữ chỗ đã tạo, chưa xác nhận xong, và kênh của nó.
   HeldBooking? _held;
   SaleChannel? _heldChannel;
-
-  /// Đã có lần xác nhận không rõ kết quả: đơn có thể đã xác nhận, không được huỷ.
-  bool _confirmUncertain = false;
   bool _sending = false;
+
+  /// Số đêm tối đa của "Theo ngày": trần chống gõ nhầm, không phải quy định khách sạn.
+  static const maxNights = 30;
+
+  /// Qua đêm, theo ngày mà ở ngắn hơn chừng này thì nhắc kiểm lại giờ vào. Chỉ là
+  /// cảnh báo trên màn hình, không chặn, không đổi cách tính giờ ra.
+  static const shortStayWarning = Duration(hours: 6);
+
+  /// Giờ vào mặc định của "Theo ngày" (phòng ngày 14:00 tới 12:00 hôm sau, mục 12).
+  static const dayCheckInHour = 14;
 
   FrontDeskStore get _store => widget.store;
 
@@ -75,6 +82,59 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     _externalCode.dispose();
     super.dispose();
   }
+
+  /// Ngày vào xa nhất chọn được: giờ ra vẫn nằm trong khoảng danh sách đơn đã tải
+  /// ([FrontDeskStore.listAhead]), để app thấy lại được đơn vừa nhập.
+  DateTime get _lastDate {
+    final now = _store.now;
+    return DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(FrontDeskStore.listAhead - const Duration(days: maxNights + 1));
+  }
+
+  /// Lỗi khung giờ, kiểm cả lúc vẽ lẫn lúc bấm gửi (màn có thể mở lâu).
+  String? get _windowError {
+    final now = _store.now;
+    final thisMinute = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute,
+    );
+    if (_start.isBefore(thisMinute)) {
+      return 'Giờ vào đã qua, hãy chọn lại ngày giờ vào.';
+    }
+    if (_end.isAfter(now.add(FrontDeskStore.listAhead))) {
+      return 'Ngày ra quá xa, hãy chọn ngày gần hơn.';
+    }
+    return null;
+  }
+
+  /// Qua đêm, theo ngày mà giờ ra quá gần giờ vào (vd qua đêm vào 11:30 ra 12:00).
+  String? get _shortStayWarning {
+    if (_stayType == StayType.hour) return null;
+    final length = _end.difference(_start);
+    if (length >= shortStayWarning) return null;
+    return 'Giờ ra ${formatMoment(_end, _start)} chỉ cách giờ vào '
+        '${formatDuration(length)}. Kiểm tra lại ngày giờ vào.';
+  }
+
+  void _selectStayType(StayType type) => _changeWindow(() {
+    _stayType = type;
+    // Theo ngày: mặc định vào lúc 14:00 cùng ngày nếu giờ đó chưa qua.
+    if (type == StayType.day && _start.hour < dayCheckInHour) {
+      final checkIn = DateTime(
+        _start.year,
+        _start.month,
+        _start.day,
+        dayCheckInHour,
+      );
+      if (!checkIn.isBefore(_store.now)) _start = checkIn;
+    }
+  });
 
   DateTime get _end =>
       _store.stayEnd(_stayType, _start, hours: _hours, nights: _nights);
@@ -119,10 +179,13 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     final today = DateTime(now.year, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _start.isBefore(today) ? today : _start,
+      initialDate: _start.isBefore(today)
+          ? today
+          : _start.isAfter(_lastDate)
+          ? _lastDate
+          : _start,
       firstDate: today,
-      // Máy chủ chỉ cho xem đơn tới 360 ngày tới.
-      lastDate: today.add(const Duration(days: 360)),
+      lastDate: _lastDate,
       currentDate: now,
     );
     if (picked == null || !mounted) return;
@@ -162,6 +225,12 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   Future<void> _submit() async {
     if (!_canSubmit) return;
     final navigator = Navigator.of(context);
+    final windowError = _held == null ? _windowError : null;
+    if (windowError != null) {
+      setState(() {});
+      await showDeskError(navigator, windowError);
+      return;
+    }
     final route = ModalRoute.of(context)!;
     final channel = _channel;
     setState(() => _sending = true);
@@ -179,7 +248,15 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
           );
         } on FrontDeskException catch (error) {
           unawaited(_loadTypes());
-          await showDeskError(navigator, error.message);
+          await showDeskError(
+            navigator,
+            error.outcomeUnknown
+                ? '${error.message}\nNếu danh sách đơn có đơn đang giữ giống hệt '
+                      'đơn này, hãy xác nhận hoặc huỷ đơn đó trong danh sách thay vì '
+                      'bấm "Lưu đơn" lại. Giữ chỗ không ai xác nhận tự hết hạn sau '
+                      '10 phút.'
+                : error.message,
+          );
           return;
         }
         if (!mounted) return;
@@ -197,7 +274,6 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
         await _store.confirmHeld(held.bookingId, externalCode: code);
       } on FrontDeskException catch (error) {
         final seen = _store.booking(held.bookingId)?.status;
-        if (error.outcomeUnknown) _confirmUncertain = true;
         // Mất mạng nhưng máy chủ đã ghi: coi như xong.
         if (!(error.outcomeUnknown && seen == BookingStatus.confirmed)) {
           final expired =
@@ -207,7 +283,6 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
             setState(() {
               _held = null;
               _heldChannel = null;
-              _confirmUncertain = false;
             });
             unawaited(_loadTypes());
           }
@@ -231,14 +306,29 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     }
   }
 
-  void _close() {
+  Future<void> _close() async {
     final held = _held;
-    Navigator.pop(context);
-    // Chưa xác nhận thì nhả phòng ngay. Xác nhận chưa rõ kết quả thì không huỷ:
-    // đơn có thể đã thành, giữ chỗ chưa thành thì tự hết hạn sau 10 phút.
-    if (held != null && !_confirmUncertain) {
-      unawaited(_store.releaseHold(held.bookingId));
+    final navigator = Navigator.of(context);
+    if (held == null) {
+      navigator.pop();
+      return;
     }
+    // Máy chủ chỉ huỷ khi đơn còn đang giữ, nên bấm sau một lần xác nhận chưa rõ kết
+    // quả cũng không huỷ nhầm đơn đã thành.
+    setState(() => _sending = true);
+    final status = await _store.releaseHold(held.bookingId);
+    if (!mounted) return;
+    navigator.pop();
+    final message = switch (status) {
+      BookingStatus.cancelled || BookingStatus.expired => null,
+      BookingStatus.confirmed =>
+        'Đơn ${held.code} đã được xác nhận trước đó nên không bỏ. '
+            'Muốn huỷ thì huỷ trong danh sách đơn.',
+      _ =>
+        'Chưa bỏ được giữ chỗ đơn ${held.code}. Giữ chỗ tự hết hạn sau '
+            '10 phút; hãy xem lại danh sách đơn.',
+    };
+    if (message != null) await showDeskError(navigator, message);
   }
 
   @override
@@ -311,7 +401,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                         selected: _stayType == type,
                         onSelected: locked
                             ? null
-                            : (_) => _changeWindow(() => _stayType = type),
+                            : (_) => _selectStayType(type),
                       ),
                   ],
                 ),
@@ -368,8 +458,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                       IconButton(
                         key: const ValueKey('moreNights'),
                         tooltip: 'Thêm một đêm',
-                        // Trần chống gõ nhầm, không phải quy định khách sạn.
-                        onPressed: locked || _nights >= 30
+                        onPressed: locked || _nights >= maxNights
                             ? null
                             : () => _changeWindow(() => _nights++),
                         icon: const Icon(Icons.add),
@@ -377,6 +466,22 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                     ],
                   ),
                 Text('Trả phòng lúc ${formatMoment(_end, _start)}'),
+                if (held == null && _windowError != null)
+                  Text(
+                    _windowError!,
+                    key: const ValueKey('windowError'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  )
+                else if (held == null && _shortStayWarning != null)
+                  Text(
+                    _shortStayWarning!,
+                    key: const ValueKey('shortStay'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 const Text('Hạng phòng'),
                 if (_typesError != null)
                   Row(
@@ -450,7 +555,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
           ),
           FilledButton(
             key: const ValueKey('save'),
-            onPressed: _canSubmit ? _submit : null,
+            onPressed: _canSubmit && (held != null || _windowError == null)
+                ? _submit
+                : null,
             child: const Text('Lưu đơn'),
           ),
         ],

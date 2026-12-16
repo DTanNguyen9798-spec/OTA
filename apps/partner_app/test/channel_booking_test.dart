@@ -27,6 +27,7 @@ const directChannel = SaleChannel(
 
 void main() {
   final now = DateTime(2026, 12, 12, 15);
+  var current = now;
   late FakeApi api;
   late FrontDeskStore store;
   Finder key(String value) => find.byKey(ValueKey(value));
@@ -42,7 +43,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> open(WidgetTester tester, {List<SaleChannel>? channels}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    List<SaleChannel>? channels,
+    DateTime? clock,
+  }) async {
+    current = clock ?? now;
     tester.view
       ..physicalSize = const Size(800, 1600)
       ..devicePixelRatio = 1;
@@ -51,7 +57,7 @@ void main() {
       channels:
           channels ?? [g2jChannel, zaloChannel, walkInChannel, directChannel],
     );
-    store = FrontDeskStore(api, clock: () => now);
+    store = FrontDeskStore(api, clock: () => current);
     addTearDown(store.dispose);
     await store.refresh();
     await tester.pumpWidget(
@@ -220,7 +226,7 @@ void main() {
   );
 
   testWidgets(
-    'mất mạng lúc giữ chỗ mà máy chủ đã ghi: dùng lại đơn đó, không giữ lần hai',
+    'mất mạng lúc giữ chỗ mà máy chủ đã ghi: không tự nhận đơn, báo xem danh sách',
     (tester) async {
       await open(tester);
       await fill(tester);
@@ -228,11 +234,12 @@ void main() {
         ..holdFailure = network
         ..failAfterWrite = true;
       await tap(tester, key('save'));
-      expect(writes(), [
-        'hold zalo rt-std hour $window null',
-        'confirm h1 null',
-      ]);
-      expect(find.byType(ChannelBookingDialog), findsNothing);
+      // Quầy khác có thể vừa nhập đơn giống hệt: app không đoán, không xác nhận gì.
+      expect(writes(), ['hold zalo rt-std hour $window null']);
+      expect(find.textContaining('đơn đang giữ giống hệt'), findsOneWidget);
+      await tap(tester, find.text('Đã hiểu'));
+      expect(key('held'), findsNothing);
+      expect(find.byType(ChannelBookingDialog), findsOneWidget);
     },
   );
 
@@ -271,18 +278,27 @@ void main() {
     expect(store.booking('h1')!.status, BookingStatus.confirmed);
   });
 
-  testWidgets('xác nhận chưa rõ kết quả thì "Bỏ đơn" không huỷ', (
-    tester,
-  ) async {
-    await open(tester);
-    await fill(tester);
-    api.confirmFailure = network;
-    await tap(tester, key('save'));
-    await tap(tester, find.text('Đã hiểu'));
-    await tap(tester, key('close'));
-    expect(writes(), ['hold zalo rt-std hour $window null', 'confirm h1 null']);
-    expect(find.byType(ChannelBookingDialog), findsNothing);
-  });
+  testWidgets(
+    'xác nhận chưa rõ, máy chủ thực ra đã xác nhận: "Bỏ đơn" không huỷ, báo lại',
+    (tester) async {
+      await open(tester);
+      await fill(tester);
+      api.confirmFailure = network;
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      // Lần xác nhận bị mất mạng tới máy chủ muộn.
+      api.setStatus('h1', BookingStatus.confirmed);
+      await tap(tester, key('close'));
+      expect(writes(), [
+        'hold zalo rt-std hour $window null',
+        'confirm h1 null',
+        'release h1',
+      ]);
+      expect(store.booking('h1')!.status, BookingStatus.confirmed);
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+      expect(find.textContaining('đã được xác nhận trước đó'), findsOneWidget);
+    },
+  );
 
   testWidgets('xác nhận bị từ chối rõ ràng thì "Bỏ đơn" nhả giữ chỗ', (
     tester,
@@ -293,8 +309,75 @@ void main() {
     await tap(tester, key('save'));
     await tap(tester, find.text('Đã hiểu'));
     await tap(tester, key('close'));
-    expect(writes().last, 'cancel h1');
+    expect(writes().last, 'release h1');
     expect(store.booking('h1')!.status, BookingStatus.cancelled);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+    expect(find.text('Chưa thực hiện được'), findsNothing);
+  });
+
+  testWidgets(
+    'bỏ giữ chỗ lỗi (kể cả lỗi lạ): đóng màn, báo giữ chỗ tự hết hạn',
+    (tester) async {
+      await open(tester);
+      await fill(tester, channel: 'g2j');
+      api.confirmFailure = conflict;
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      api.releaseFailure = network;
+      await tap(tester, key('close'));
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+      expect(find.textContaining('Chưa bỏ được giữ chỗ'), findsOneWidget);
+      expect(store.booking('h1')!.status, BookingStatus.held);
+    },
+  );
+
+  testWidgets('giờ vào đã qua: kiểm lúc bấm gửi, không giữ chỗ', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester);
+    // Màn mở lâu, giờ vào 15:30 đã qua.
+    current = DateTime(2026, 12, 12, 15, 45);
+    await tap(tester, key('save'));
+    expect(find.textContaining('Giờ vào đã qua'), findsWidgets);
+    expect(writes(), isEmpty);
+    await tap(tester, find.text('Đã hiểu'));
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+  });
+
+  testWidgets(
+    'qua đêm vào sớm: cảnh báo giờ ra quá gần; theo ngày mặc định 14:00',
+    (tester) async {
+      await open(tester, clock: DateTime(2026, 12, 12, 11));
+      await tap(tester, find.text('Qua đêm'));
+      expect(find.text('Trả phòng lúc 12:00'), findsOneWidget);
+      expect(key('shortStay'), findsOneWidget);
+      expect(find.textContaining('30 phút'), findsOneWidget);
+
+      await tap(tester, find.text('Theo ngày'));
+      expect(find.text('14:00'), findsOneWidget);
+      expect(find.text('Trả phòng lúc 12:00 13/12'), findsOneWidget);
+      expect(key('shortStay'), findsNothing);
+    },
+  );
+
+  testWidgets('chọn ngày: không vượt khoảng danh sách đơn đã tải', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, key('pickDate'));
+    final picker = tester.widget<DatePickerDialog>(
+      find.byType(DatePickerDialog),
+    );
+    expect(picker.firstDate, DateTime(2026, 12, 12));
+    expect(
+      picker.lastDate,
+      DateTime(
+        2026,
+        12,
+        12,
+      ).add(FrontDeskStore.listAhead - const Duration(days: 31)),
+    );
   });
 
   testWidgets('giữ chỗ đã hết hạn: lần bấm sau giữ chỗ lại', (tester) async {

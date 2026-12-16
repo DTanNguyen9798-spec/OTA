@@ -244,6 +244,21 @@ void main() {
     });
   });
 
+  test(
+    'bỏ giữ chỗ: POST release-hold không body, đọc trạng thái máy chủ trả',
+    () async {
+      final (client, sent) = clientWith(
+        (_) => reply({'bookingId': 'b1', 'status': 'confirmed'}),
+      );
+      expect(
+        await HttpFrontDeskApi(client).releaseHold('b1'),
+        BookingStatus.confirmed,
+      );
+      expect(sent.single.method, 'POST');
+      expect(sent.single.url.path, endsWith('/bookings/b1/release-hold'));
+    },
+  );
+
   test('gợi ý phòng đọc id phòng từ GET của lượt ở', () async {
     final (client, sent) = clientWith(
       (_) => reply([

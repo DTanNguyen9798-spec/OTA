@@ -310,6 +310,18 @@ class FakeApi implements FrontDeskApi {
     }
   });
 
+  ApiException? releaseFailure;
+
+  @override
+  Future<BookingStatus> releaseHold(String bookingId) async {
+    calls.add('release $bookingId');
+    if (releaseFailure case final failure?) throw failure;
+    final b = bookingList.firstWhere((b) => b.id == bookingId);
+    if (b.status != BookingStatus.held) return b.status;
+    setStatus(bookingId, BookingStatus.cancelled);
+    return BookingStatus.cancelled;
+  }
+
   @override
   Future<void> assign(String stayId, String roomId) => _record(
     'assign $stayId $roomId',

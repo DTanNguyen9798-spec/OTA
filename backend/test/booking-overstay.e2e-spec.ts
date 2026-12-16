@@ -242,7 +242,10 @@ describe('chặn bán vượt', () => {
       `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '302') RETURNING id`,
       [HOTEL, standard],
     );
-    const late = await overstay('102');
+    // Quá giờ 40 phút: khoảng chiếm đã ghi của 102 kết thúc trước block đang chạy ở mọi
+    // thời điểm trong block. Quá ít hơn 30 phút thì có lúc 102 vẫn bận thật ở block này
+    // sau khi trả phòng, và lần chuyển cuối bị database chặn đúng luật.
+    const late = await overstay('102', 40);
     const guest = await checkedIn(
       '202',
       new Date(Date.now() - 60 * MINUTE),

@@ -50,6 +50,8 @@ const auditActionLabels = {
   'booking.price_updated': 'Ghi giá thật',
   'payment.recorded': 'Ghi khoản đã thu',
   'payment.corrected': 'Sửa khoản đã thu',
+  'payment.reviewed': 'Duyệt chuyển khoản',
+  'payment.review_reopened': 'Chờ duyệt lại chuyển khoản',
   'stay_guest.created': 'Nhập hồ sơ lưu trú',
   'stay_guest.updated': 'Sửa hồ sơ lưu trú',
   'stay_guest.viewed': 'Xem hồ sơ lưu trú',

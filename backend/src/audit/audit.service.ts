@@ -38,6 +38,8 @@ export type AuditAction =
   | 'booking.price_updated'
   | 'payment.recorded'
   | 'payment.corrected'
+  | 'payment.reviewed'
+  | 'payment.review_reopened'
   | 'alert_contact.created'
   | 'alert_contact.removed'
   | 'stay_guest.created'

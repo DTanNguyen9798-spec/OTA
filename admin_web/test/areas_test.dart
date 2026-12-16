@@ -103,6 +103,25 @@ void main() {
     },
   );
 
+  testWidgets('lưu ném lỗi khác ApiException: hộp thoại không kẹt bận', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    api.failNext = TypeError();
+    await tester.tap(find.byKey(const ValueKey('addArea')));
+    await tester.pumpAndSettle();
+    await fill(tester, name: 'Quận 1');
+    expect(tester.takeException(), isA<TypeError>());
+    expect(find.textContaining('tải lại danh sách'), findsOneWidget);
+    final save = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('saveArea')),
+    );
+    expect(save.onPressed, isNotNull);
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('saveArea')), findsNothing);
+  });
+
   testWidgets('không tải được danh sách: hiện lỗi, tải lại được', (
     tester,
   ) async {

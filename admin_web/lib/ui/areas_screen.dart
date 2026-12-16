@@ -174,6 +174,16 @@ class _AreaDialogState extends State<AreaDialog> {
             ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã lưu chưa.'
             : error.message;
       });
+    } catch (error, stack) {
+      // Vd. phản hồi sai kiểu: vẫn báo lỗi ra, không để hộp thoại kẹt bận.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Có lỗi không mong đợi.\nĐóng rồi tải lại danh sách để xem đã lưu chưa.';
+      });
     }
   }
 

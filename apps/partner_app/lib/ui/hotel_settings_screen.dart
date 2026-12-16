@@ -180,15 +180,15 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     } on FormatException {
       failure = _badData;
       outcomeUnknown = true;
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
-    if (failure == null) return true;
-    if (!mounted) return false;
-    if (outcomeUnknown) {
+    // Giữ bận (khoá nút, thanh tiến trình) cả lúc tải lại: chưa biết giá trị
+    // thật thì chưa cho bấm lại.
+    if (failure != null && outcomeUnknown && mounted) {
       final reloaded = await reload();
       failure += reloaded ? _unknownReloaded : _unknownNotReloaded;
     }
+    if (mounted) setState(() => _busy = false);
+    if (failure == null) return true;
     if (mounted) await _fail(failure);
     return false;
   }

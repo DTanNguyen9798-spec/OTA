@@ -995,4 +995,202 @@ describe('chặn máy hay không đến', () => {
       expect(await attempts(device)).toBe(1);
     });
   });
+
+  // Câu 38, phương án A: cọc đã trả mà chỗ giữ hết hạn/đổi ngày thì dùng lại cho chỗ mới.
+  describe('bật cọc với nhà cung cấp giả: dùng lại cọc', () => {
+    let main: INestApplication<App>;
+    beforeAll(async () => {
+      main = app;
+      process.env.GUEST_VERIFICATION_MODE = 'deposit';
+      process.env.GUEST_VERIFICATION_PROVIDER = 'fake';
+      process.env.GUEST_DEPOSIT_VND = '50000';
+      try {
+        const { AppModule } = await import('../src/app.module.js');
+        app = (
+          await Test.createTestingModule({ imports: [AppModule] }).compile()
+        ).createNestApplication<INestApplication<App>>();
+        app.getHttpAdapter().getInstance().set('trust proxy', true);
+        await app.init();
+      } finally {
+        process.env.GUEST_VERIFICATION_MODE = 'off';
+        delete process.env.GUEST_VERIFICATION_PROVIDER;
+        delete process.env.GUEST_DEPOSIT_VND;
+      }
+    }, 60_000);
+    afterAll(async () => {
+      if (app !== main) await app?.close();
+      app = main;
+    });
+
+    const blocked = async () => {
+      const device = newDevice();
+      await noShow(device);
+      await noShow(device);
+      return device;
+    };
+    const withProof = (device: string, proof: string, change?: object) =>
+      holdCall(device, change).set('x-guest-verification', proof);
+    const held = async (device: string, proof: string, change?: object) =>
+      ((await withProof(device, proof, change).expect(201)).body as Hold)
+        .holdId;
+    const needsDeposit = async (call: request.Test) => {
+      const response = await call.expect(403);
+      expect(code(response)).toBe('verification_required');
+      expect(response.body).toMatchObject({
+        verification: { kind: 'deposit', amountVnd: 50000 },
+      });
+    };
+    /** Chỗ đang gắn bằng chứng, và trạng thái của nó. */
+    const owner = async (proof: string) =>
+      (
+        await pool.query<{ id: string; status: string; amount: number }>(
+          `SELECT b.id, b.status, v.amount_vnd AS amount
+           FROM guest_verifications v JOIN bookings b ON b.id = v.booking_id
+           WHERE v.reference_hash = $1`,
+          [createHash('sha256').update(proof).digest()],
+        )
+      ).rows;
+    const statusOf = async (id: string) =>
+      (
+        await pool.query<{ status: string }>(
+          'SELECT status FROM bookings WHERE id = $1',
+          [id],
+        )
+      ).rows[0].status;
+    const moves = async () =>
+      (
+        await pool.query<{ from: string; to: string }>(
+          `SELECT from_booking_id AS "from", to_booking_id AS "to"
+           FROM guest_verification_moves ORDER BY created_at`,
+        )
+      ).rows;
+    /** Chỗ giữ còn sống hoặc đơn đã xác nhận của máy (không tính đơn không đến). */
+    const live = async (device: string) =>
+      (
+        await pool.query<{ id: string }>(
+          `SELECT b.id FROM bookings b
+           WHERE b.device_hash = $1 AND b.status IN ('held', 'confirmed')
+             AND NOT EXISTS (SELECT 1 FROM booking_rooms br
+               WHERE br.booking_id = b.id AND br.status = 'no_show')`,
+          [hash(device)],
+        )
+      ).rows.map((r) => r.id);
+
+    it('chỗ giữ hết 10 phút: giữ lại bằng cọc cũ, cọc chuyển sang chỗ mới, có dấu vết', async () => {
+      const device = await blocked();
+      const first = await held(device, 'fake-ok-het-han');
+      expect(await owner('fake-ok-het-han')).toEqual([
+        { id: first, status: 'held', amount: 50000 },
+      ]);
+      await expire(first);
+
+      const second = await held(device, 'fake-ok-het-han');
+      expect(second).not.toBe(first);
+      expect(await statusOf(first)).toBe('expired');
+      expect(await owner('fake-ok-het-han')).toEqual([
+        { id: second, status: 'held', amount: 50000 },
+      ]);
+      expect(await moves()).toEqual([{ from: first, to: second }]);
+      await confirm(device, second).expect(200);
+    });
+
+    it('đổi ngày khi chỗ còn giữ: nhả chỗ cũ, cọc theo chỗ mới; đã xác nhận hay đã huỷ thì không dùng lại', async () => {
+      const device = await blocked();
+      const first = await held(device, 'fake-ok-doi-ngay');
+      const second = await held(device, 'fake-ok-doi-ngay', {
+        startsAt: time(6),
+        endsAt: time(8),
+      });
+      expect(await statusOf(first)).toBe('expired');
+      expect(await live(device)).toEqual([second]);
+      expect(await owner('fake-ok-doi-ngay')).toMatchObject([{ id: second }]);
+
+      // Đã xác nhận: cọc thuộc đơn này, chỗ giữ khác phải cọc lại; đơn không bị đụng tới.
+      await confirm(device, second).expect(200);
+      await needsDeposit(withProof(device, 'fake-ok-doi-ngay'));
+      expect(await owner('fake-ok-doi-ngay')).toMatchObject([
+        { id: second, status: 'confirmed' },
+      ]);
+      // Huỷ đơn cũng không mở lại cọc (chưa có quy định hoàn/chuyển cọc khi huỷ).
+      await cancel(device, second).expect(200);
+      await needsDeposit(withProof(device, 'fake-ok-doi-ngay'));
+      expect(await moves()).toEqual([{ from: first, to: second }]);
+    });
+
+    it('máy khác hoặc khách sạn khác không dùng lại được; chỗ cũ còn nguyên', async () => {
+      const device = await blocked();
+      const first = await held(device, 'fake-ok-cua-may');
+
+      await needsDeposit(withProof(await blocked(), 'fake-ok-cua-may'));
+      // Khách sạn khác: transaction huỷ cả, chỗ đang giữ ở khách sạn cũ không bị nhả.
+      await needsDeposit(
+        withProof(device, 'fake-ok-cua-may', {
+          hotelId: other.id,
+          roomTypeId: other.standard,
+        }),
+      );
+      expect(await statusOf(first)).toBe('held');
+      await expire(first);
+      await needsDeposit(
+        withProof(device, 'fake-ok-cua-may', {
+          hotelId: other.id,
+          roomTypeId: other.standard,
+        }),
+      );
+      expect(await owner('fake-ok-cua-may')).toMatchObject([{ id: first }]);
+      expect(await moves()).toEqual([]);
+    });
+
+    it('cọc tiêu lúc số tiền thấp hơn số đang yêu cầu, hoặc dòng cũ không có số tiền: không dùng lại', async () => {
+      const device = await blocked();
+      const first = await held(device, 'fake-ok-it-tien');
+      await pool.query(
+        'UPDATE guest_verifications SET amount_vnd = 49999 WHERE booking_id = $1',
+        [first],
+      );
+      await release(device, first).expect(204);
+      await needsDeposit(withProof(device, 'fake-ok-it-tien'));
+
+      await pool.query(
+        'UPDATE guest_verifications SET amount_vnd = NULL WHERE booking_id = $1',
+        [first],
+      );
+      await needsDeposit(withProof(device, 'fake-ok-it-tien'));
+      await pool.query(
+        'UPDATE guest_verifications SET amount_vnd = 50000 WHERE booking_id = $1',
+        [first],
+      );
+      // Khách tự nhả chỗ rồi giữ lại cũng dùng lại được.
+      await held(device, 'fake-ok-it-tien');
+    });
+
+    it('gửi cùng lúc nhiều chỗ bằng một cọc: lúc nào cũng chỉ một chỗ còn sống gắn cọc', async () => {
+      const device = await blocked();
+      const first = await held(device, 'fake-ok-cung-luc');
+      await expire(first);
+      const responses = await Promise.all(
+        [0, 2, 4, 6].map((start) =>
+          withProof(device, 'fake-ok-cung-luc', {
+            startsAt: time(start),
+            endsAt: time(start + 2),
+          }),
+        ),
+      );
+      for (const response of responses) {
+        expect([201, 403]).toContain(response.status);
+      }
+      const alive = await live(device);
+      expect(alive).toHaveLength(1);
+      expect(await owner('fake-ok-cung-luc')).toEqual([
+        { id: alive[0], status: 'held', amount: 50000 },
+      ]);
+      // Mỗi lần chuyển đi từ đúng chỗ đang gắn cọc: chuỗi liền, không rẽ nhánh.
+      const chain = await moves();
+      expect(chain[0].from).toBe(first);
+      for (let i = 1; i < chain.length; i++) {
+        expect(chain[i].from).toBe(chain[i - 1].to);
+      }
+      expect(chain.at(-1)?.to).toBe(alive[0]);
+    });
+  });
 });

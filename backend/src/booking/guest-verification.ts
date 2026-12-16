@@ -31,6 +31,10 @@ import {
  *    chiếu (bản băm) gắn với chỗ giữ mới. Mã tham chiếu đã gắn với chỗ khác thì từ chối,
  *    transaction huỷ cả. Gửi lại đúng chỗ đang giữ thì `hold` trả lại chỗ cũ trước khi
  *    tới bước tiêu, nên không tiêu hai lần.
+ * 3. Dùng lại cọc (`GuestVerifier.move`): bằng chứng CỌC đã gắn với chỗ giữ của cùng máy,
+ *    cùng khách sạn mà chỗ đó đã `expired` (hết 10 phút, khách nhả, hoặc `hold` vừa nhả để
+ *    đổi chỗ trong cùng transaction) thì chuyển sang chỗ giữ mới. Một bằng chứng luôn chỉ
+ *    gắn với một chỗ, nên không bao giờ nuôi hai chỗ giữ còn sống hay đơn đã xác nhận.
  */
 export const VERIFICATION_MODES = ['off', 'deposit', 'otp'] as const;
 export type VerificationMode = (typeof VERIFICATION_MODES)[number];
@@ -304,7 +308,9 @@ export class GuestVerifier {
 
   /**
    * Tiêu bằng chứng: gắn với chỗ giữ mới, trong CÙNG transaction tạo chỗ giữ. Đã gắn với
-   * chỗ khác (kể cả do request song song) thì từ chối, transaction huỷ cả.
+   * chỗ khác (kể cả do request song song) thì chỉ nhận khi dùng lại được cọc (`move`),
+   * không thì từ chối, transaction huỷ cả. Gọi SAU khi `hold` đã nhả mọi chỗ đang giữ của
+   * máy (sang `expired`) trong cùng transaction.
    */
   async consume(
     tx: pg.PoolClient,
@@ -320,8 +326,9 @@ export class GuestVerifier {
       [proof.provider, proof.reference, bookingId, amountVnd],
     );
     if (rowCount !== 0) return;
-    if (amountVnd !== null && (await this.move(tx, proof, bookingId, amountVnd)))
-      return;
+    if (amountVnd !== null) {
+      if (await this.move(tx, proof, bookingId, amountVnd)) return;
+    }
     throw verificationRequired(config);
   }
 

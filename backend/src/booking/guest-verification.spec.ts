@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import { vi } from 'vitest';
 import type { DatabaseService } from '../database/database.service.js';
 import {
@@ -230,6 +231,109 @@ describe('cọc/OTP cho máy bị chặn', () => {
           }),
         }),
       );
+    });
+
+    describe('tiêu bằng chứng và dùng lại cọc', () => {
+      const proof = {
+        kind: 'passed' as const,
+        provider: 'fake',
+        reference: Buffer.alloc(32, 2),
+      };
+      const provider: VerificationProvider = {
+        check: () => Promise.resolve({ valid: false }),
+      };
+      const deposit = new GuestVerifier({
+        mode: 'deposit',
+        amountVnd: 50_000,
+        providerName: 'fake',
+        provider,
+        attempts: { max: 3, windowMinutes: 60 },
+      });
+      const otp = new GuestVerifier({
+        mode: 'otp',
+        providerName: 'fake',
+        provider,
+        attempts: { max: 3, windowMinutes: 60 },
+      });
+      /** `inserted`: INSERT có ghi được dòng mới; `movable`: chỗ cũ dùng lại được. */
+      const transaction = (inserted: boolean, movable: string | null) => {
+        const query = vi.fn((sql: string, _params?: unknown[]) => {
+          if (sql.includes('INSERT INTO guest_verifications')) {
+            return Promise.resolve({ rowCount: inserted ? 1 : 0, rows: [] });
+          }
+          if (sql.includes('SELECT v.booking_id')) {
+            const rows = movable ? [{ from: movable }] : [];
+            return Promise.resolve({ rowCount: rows.length, rows });
+          }
+          return Promise.resolve({ rowCount: 1, rows: [] });
+        });
+        return { query, tx: { query } as unknown as pg.PoolClient };
+      };
+      const required = expect.objectContaining({
+        response: expect.objectContaining({
+          errorCode: 'verification_required',
+        }),
+      });
+
+      it('bằng chứng mới: ghi kèm số tiền cọc, không chuyển gì', async () => {
+        const { query, tx } = transaction(true, null);
+        await deposit.consume(tx, proof, 'moi');
+        expect(query).toHaveBeenCalledOnce();
+        expect(query.mock.calls[0][1]).toEqual([
+          'fake',
+          proof.reference,
+          'moi',
+          50_000,
+        ]);
+      });
+
+      it('OTP: không lưu số tiền, đã tiêu thì không bao giờ dùng lại', async () => {
+        const { query, tx } = transaction(false, 'cu');
+        await expect(otp.consume(tx, proof, 'moi')).rejects.toThrow(required);
+        expect(query).toHaveBeenCalledOnce();
+        expect(query.mock.calls[0][1]).toEqual([
+          'fake',
+          proof.reference,
+          'moi',
+          null,
+        ]);
+      });
+
+      it('cọc đã tiêu, chỗ cũ dùng lại được: chuyển sang chỗ mới và ghi dấu vết', async () => {
+        const { query, tx } = transaction(false, 'cu');
+        await deposit.consume(tx, proof, 'moi');
+        const sqls = query.mock.calls.map(([sql]) => sql);
+        expect(sqls[1]).toMatch(/old\.status = 'expired'/);
+        expect(sqls[1]).toMatch(/FOR UPDATE OF v/);
+        expect(query.mock.calls[1][1]).toEqual([
+          'fake',
+          proof.reference,
+          'moi',
+          50_000,
+        ]);
+        expect(sqls[2]).toMatch(/UPDATE guest_verifications SET booking_id/);
+        expect(query.mock.calls[2][1]).toEqual([
+          'fake',
+          proof.reference,
+          'moi',
+          'cu',
+        ]);
+        expect(sqls[3]).toMatch(/INSERT INTO guest_verification_moves/);
+        expect(query.mock.calls[3][1]).toEqual([
+          'fake',
+          proof.reference,
+          'cu',
+          'moi',
+        ]);
+      });
+
+      it('cọc đã tiêu mà chỗ cũ không dùng lại được: từ chối, không đổi gì', async () => {
+        const { query, tx } = transaction(false, null);
+        await expect(deposit.consume(tx, proof, 'moi')).rejects.toThrow(
+          required,
+        );
+        expect(query).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('đang tắt: máy bị chặn nhận booking_restricted', () => {

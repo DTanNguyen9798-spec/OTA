@@ -372,4 +372,114 @@ void main() {
     await tap(tester, find.text('Đóng'));
     expect(find.text('Đơn này không còn trong danh sách.'), findsNothing);
   });
+
+  group('sửa giờ lượt đã chốt', () {
+    FilledButton saveButton(WidgetTester tester) =>
+        tester.widget<FilledButton>(key('amend-save'));
+
+    /// Đổi ngày ra sang 13/12 qua bộ chọn ngày.
+    Future<void> endOn13th(WidgetTester tester) async {
+      await tap(tester, key('amend-end-date'));
+      await tap(tester, find.text('13'));
+      await tap(tester, find.text('OK'));
+    }
+
+    testWidgets('chỉ hiện cho lượt đã chốt', (tester) async {
+      for (final (status, shown) in [
+        (StayStatus.reserved, false),
+        (StayStatus.cancelled, false),
+        (StayStatus.checkedIn, true),
+        (StayStatus.checkedOut, true),
+        (StayStatus.noShow, true),
+      ]) {
+        await open(tester, [
+          booking('a', [
+            stay('a1', at(-60), at(30), room: r101, status: status),
+          ]),
+        ]);
+        expect(
+          key('amend-a1'),
+          shown ? findsOneWidget : findsNothing,
+          reason: '$status',
+        );
+        await tap(tester, find.byTooltip('Đóng'));
+      }
+    });
+
+    testWidgets('phải đổi giờ và ghi lý do mới lưu được; gửi giờ ra mới', (
+      tester,
+    ) async {
+      await open(tester, [
+        booking('a', [inHouse()]),
+      ]);
+      await tap(tester, key('amend-a1'));
+      expect(find.text('Sửa giờ phòng 101'), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNull);
+
+      await endOn13th(tester);
+      expect(find.text('13/12/2026'), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNull);
+
+      await tester.enterText(key('amend-reason'), '  Khách ở thêm đêm ');
+      await tester.pump();
+      await tap(tester, key('amend-save'));
+
+      expect(api.calls, [
+        'amend a1 Khách ở thêm đêm null '
+            '${DateTime(2026, 12, 13, 15, 30).toIso8601String()}',
+      ]);
+      expect(key('amend-save'), findsNothing);
+    });
+
+    testWidgets('máy chủ từ chối: báo trong hộp, giữ lý do, sửa lại được', (
+      tester,
+    ) async {
+      await open(tester, [
+        booking('a', [inHouse()]),
+      ]);
+      api.actionFailure = const ApiException(
+        'Phòng đã có khách khác trong giờ này',
+        statusCode: 409,
+      );
+      await tap(tester, key('amend-a1'));
+      await endOn13th(tester);
+      await tester.enterText(key('amend-reason'), 'Ở thêm');
+      await tester.pump();
+      await tap(tester, key('amend-save'));
+
+      expect(find.text('Phòng đã có khách khác trong giờ này'), findsOneWidget);
+      expect(find.text('Ở thêm'), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNotNull);
+
+      api.actionFailure = null;
+      await tap(tester, key('amend-save'));
+      expect(api.calls, hasLength(2));
+      expect(key('amend-save'), findsNothing);
+    });
+
+    testWidgets('mất mạng: báo chưa rõ, khoá Lưu, đóng ra thấy giờ đang có', (
+      tester,
+    ) async {
+      await open(tester, [
+        booking('a', [inHouse()]),
+      ]);
+      api
+        ..actionFailure = const ApiException('Không kết nối được')
+        ..failAfterWrite = true;
+      await tap(tester, key('amend-a1'));
+      await endOn13th(tester);
+      await tester.enterText(key('amend-reason'), 'Ở thêm');
+      await tester.pump();
+      await tap(tester, key('amend-save'));
+
+      expect(find.textContaining('Chưa rõ thao tác'), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNull);
+      expect(api.calls, hasLength(1));
+
+      await tap(tester, find.text('Đóng').last);
+      expect(key('amend-save'), findsNothing);
+      // Máy chủ đã ghi: chi tiết đơn tải lại thấy giờ ra mới.
+      expect(find.textContaining('15:30 13/12'), findsOneWidget);
+    });
+  });
 }

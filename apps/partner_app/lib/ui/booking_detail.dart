@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
@@ -418,6 +419,18 @@ class _StaySection extends StatelessWidget {
                 onPressed: store.busy ? null : () => _extend(context),
                 child: const Text('Thêm giờ'),
               ),
+            if (store.canAmend(stay))
+              OutlinedButton(
+                key: ValueKey('amend-${stay.id}'),
+                onPressed: store.busy
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            _AmendStayDialog(store: store, stay: stay),
+                      ),
+                child: const Text('Sửa giờ'),
+              ),
             if (stay.status == StayStatus.checkedIn)
               OutlinedButton(
                 onPressed: store.busy
@@ -488,5 +501,234 @@ class _StaySection extends StatelessWidget {
     );
     if (!ok || !context.mounted) return;
     await runDeskAction(context, run);
+  }
+}
+
+/// Sửa giờ vào/ra dự kiến của lượt đã chốt, bắt buộc lý do (mục 8 "Sửa lượt ở đã
+/// chốt"). Lỗi hiện ngay trong hộp để không mất lý do đã gõ.
+class _AmendStayDialog extends StatefulWidget {
+  const _AmendStayDialog({required this.store, required this.stay});
+
+  final FrontDeskStore store;
+
+  /// Lượt lúc mở hộp: giờ so sánh để chỉ gửi giờ đã đổi.
+  final Stay stay;
+
+  @override
+  State<_AmendStayDialog> createState() => _AmendStayDialogState();
+}
+
+class _AmendStayDialogState extends State<_AmendStayDialog> {
+  final _reason = TextEditingController();
+  late DateTime _start = widget.stay.startsAt;
+  late DateTime _end = widget.stay.endsAt;
+  String? _error;
+  bool _busy = false;
+
+  /// Lần gửi trước chưa rõ kết quả: máy chủ có thể đã sửa, giờ trong hộp này đã cũ.
+  /// Khoá Lưu, lễ tân đóng hộp xem giờ đang có rồi mở lại.
+  bool _outcomeUnknown = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  bool get _changed =>
+      !_start.isAtSameMomentAs(widget.stay.startsAt) ||
+      !_end.isAtSameMomentAs(widget.stay.endsAt);
+
+  /// Bộ chọn chỉ tới phút: chọn lại đúng giờ cũ thì giữ nguyên giờ cũ (kể cả giây),
+  /// để không thành "đã đổi".
+  static DateTime _keep(DateTime original, DateTime picked) {
+    final minute = DateTime(
+      original.year,
+      original.month,
+      original.day,
+      original.hour,
+      original.minute,
+    );
+    return picked.isAtSameMomentAs(minute) ? original : picked;
+  }
+
+  Future<void> _pickDate(
+    DateTime value,
+    DateTime original,
+    ValueChanged<DateTime> set,
+  ) async {
+    final now = widget.store.now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: value,
+      firstDate: DateTime(value.year - 1),
+      lastDate: DateTime(now.year + 2),
+      currentDate: now,
+    );
+    if (picked == null || !mounted) return;
+    final next = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      value.hour,
+      value.minute,
+    );
+    setState(() => set(_keep(original, next)));
+  }
+
+  Future<void> _pickTime(
+    DateTime value,
+    DateTime original,
+    ValueChanged<DateTime> set,
+  ) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(value),
+    );
+    if (picked == null || !mounted) return;
+    final next = DateTime(
+      value.year,
+      value.month,
+      value.day,
+      picked.hour,
+      picked.minute,
+    );
+    setState(() => set(_keep(original, next)));
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.store.amendStay(
+        widget.stay,
+        reason: _reason.text,
+        startsAt: _start,
+        endsAt: _end,
+      );
+      if (mounted) Navigator.pop(context);
+    } on FrontDeskException catch (error) {
+      if (mounted) {
+        setState(() {
+          _outcomeUnknown = error.outcomeUnknown;
+          _error = error.outcomeUnknown
+              ? '${error.message} Đóng hộp này để xem giờ đang có.'
+              : error.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _moment(
+    String label,
+    String key,
+    DateTime value,
+    DateTime original,
+    ValueChanged<DateTime> set,
+  ) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      SizedBox(width: 64, child: Text(label)),
+      OutlinedButton(
+        key: ValueKey('amend-$key-date'),
+        onPressed: _busy ? null : () => _pickDate(value, original, set),
+        child: Text(
+          '${value.day.toString().padLeft(2, '0')}/'
+          '${value.month.toString().padLeft(2, '0')}/${value.year}',
+        ),
+      ),
+      OutlinedButton(
+        key: ValueKey('amend-$key-time'),
+        onPressed: _busy ? null : () => _pickTime(value, original, set),
+        child: Text(formatTime(value)),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final stay = widget.stay;
+    final now = widget.store.now;
+    return PopScope(
+      // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
+      canPop: !_busy,
+      child: AlertDialog(
+        title: Text(
+          stay.roomCode == null
+              ? 'Sửa giờ lượt ${stay.type.label}'
+              : 'Sửa giờ phòng ${stay.roomCode}',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              Text(
+                'Đang ghi: ${formatRange(stay.startsAt, stay.endsAt, now)}. '
+                'Chỉ sửa giờ vào/ra dự kiến; phòng, trạng thái và tiền không đổi.',
+              ),
+              if (stay.status == StayStatus.checkedIn)
+                const Text('Khách đang ở: giờ ra mới phải sau bây giờ.'),
+              _moment(
+                'Giờ vào',
+                'start',
+                _start,
+                stay.startsAt,
+                (v) => _start = v,
+              ),
+              _moment('Giờ ra', 'end', _end, stay.endsAt, (v) => _end = v),
+              TextField(
+                key: const ValueKey('amend-reason'),
+                controller: _reason,
+                enabled: !_busy,
+                maxLength: FrontDeskStore.amendReasonMaxLength,
+                // Máy chủ không nhận ký tự điều khiển, kể cả xuống dòng.
+                inputFormatters: [
+                  FilteringTextInputFormatter.deny(
+                    RegExp(r'[\x00-\x1F\x7F-\x9F]'),
+                  ),
+                ],
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Lý do sửa (bắt buộc)',
+                  helperText:
+                      'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
+                ),
+              ),
+              if (_error case final error?)
+                Text(
+                  error,
+                  key: const ValueKey('amend-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Đóng'),
+          ),
+          FilledButton(
+            key: const ValueKey('amend-save'),
+            onPressed:
+                _busy ||
+                    _outcomeUnknown ||
+                    !_changed ||
+                    _reason.text.trim().isEmpty
+                ? null
+                : _save,
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
   }
 }

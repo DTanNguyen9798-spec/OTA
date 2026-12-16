@@ -270,6 +270,15 @@ class FrontDeskStore extends ChangeNotifier {
   bool canExtend(Stay stay) =>
       stay.status == StayStatus.checkedIn && stay.stayType == StayType.hour;
 
+  /// Lượt đã chốt (đang ở, đã trả, không đến): sửa được giờ vào/ra dự kiến, phải
+  /// ghi lý do. Lượt chưa chốt dùng xếp phòng, nhận phòng, gia hạn. Quyền
+  /// `editClosedBookings` trùng `operateBookings` (mọi vai trò trừ kế toán) như các
+  /// nút khác ở đây; máy chủ kiểm.
+  bool canAmend(Stay stay) => switch (stay.status) {
+    StayStatus.checkedIn || StayStatus.checkedOut || StayStatus.noShow => true,
+    StayStatus.reserved || StayStatus.cancelled => false,
+  };
+
   bool canConfirm(Booking booking) => booking.status == BookingStatus.held;
 
   /// Đơn đã xác nhận, kênh có cấp mã (theo danh sách kênh đã tải) mà đơn chưa có mã:
@@ -452,6 +461,43 @@ class FrontDeskStore extends ChangeNotifier {
       _act(() => api.extend(stay.id, endsAt));
 
   Future<void> markNoShow(Stay stay) => _act(() => api.markNoShow(stay.id));
+
+  /// Độ dài tối đa của lý do sửa lượt đã chốt, như máy chủ.
+  static const amendReasonMaxLength = 500;
+
+  /// Sửa giờ vào/ra dự kiến của lượt đã chốt [stay], so với giờ trong [stay]: chỉ
+  /// gửi giờ đã đổi. [reason] bắt buộc, ghi vào nhật ký.
+  ///
+  /// Giờ gửi đi là giờ tuyệt đối nên gửi lại không đổi hai lần. Các luật còn lại
+  /// (khách đang ở thì giờ ra phải sau bây giờ, trùng phòng, hết hạng) máy chủ kiểm.
+  Future<void> amendStay(
+    Stay stay, {
+    required String reason,
+    required DateTime startsAt,
+    required DateTime endsAt,
+  }) async {
+    final text = reason.trim();
+    if (text.isEmpty) {
+      throw const FrontDeskException('Phải ghi lý do sửa.');
+    }
+    if (text.length > amendReasonMaxLength) {
+      throw const FrontDeskException(
+        'Lý do dài quá $amendReasonMaxLength ký tự.',
+      );
+    }
+    final newStart = startsAt.isAtSameMomentAs(stay.startsAt) ? null : startsAt;
+    final newEnd = endsAt.isAtSameMomentAs(stay.endsAt) ? null : endsAt;
+    if (newStart == null && newEnd == null) {
+      throw const FrontDeskException('Giờ vào và giờ ra chưa đổi.');
+    }
+    if (!endsAt.isAfter(startsAt)) {
+      throw const FrontDeskException('Giờ ra phải sau giờ vào.');
+    }
+    await _act(
+      () =>
+          api.amend(stay.id, reason: text, startsAt: newStart, endsAt: newEnd),
+    );
+  }
 
   Future<void> _act(Future<void> Function() work) async {
     if (_busy) throw const FrontDeskException('Đang gửi thao tác trước.');

@@ -307,4 +307,96 @@ void main() {
 
     expect(store.newBookings, hasLength(1));
   });
+
+  group('sửa giờ lượt đã chốt', () {
+    test('chỉ lượt đang ở, đã trả, không đến', () async {
+      final (store, _) = await load([]);
+      for (final status in StayStatus.values) {
+        expect(
+          store.canAmend(stay('a1', at(0), at(60), status: status)),
+          {
+            StayStatus.checkedIn,
+            StayStatus.checkedOut,
+            StayStatus.noShow,
+          }.contains(status),
+          reason: '$status',
+        );
+      }
+    });
+
+    test('chỉ gửi giờ đã đổi, lý do bỏ khoảng trắng thừa', () async {
+      final s = stay('a1', at(-120), at(-60), status: StayStatus.checkedOut);
+      final (store, api) = await load([
+        booking('a', [s]),
+      ]);
+
+      await store.amendStay(
+        s,
+        reason: '  Khách ra sớm  ',
+        startsAt: s.startsAt,
+        endsAt: at(-90),
+      );
+
+      expect(api.calls, [
+        'amend a1 Khách ra sớm null ${at(-90).toIso8601String()}',
+      ]);
+      expect(store.booking('a')!.stays.single.endsAt, at(-90));
+    });
+
+    test(
+      'thiếu lý do, giờ chưa đổi, giờ ra không sau giờ vào: không gửi',
+      () async {
+        final s = stay('a1', at(-120), at(-60), status: StayStatus.noShow);
+        final (store, api) = await load([
+          booking('a', [s]),
+        ]);
+
+        for (final (reason, start, end, message) in [
+          ('   ', s.startsAt, at(-30), 'lý do'),
+          ('x' * 501, s.startsAt, at(-30), '500'),
+          ('Nhầm', s.startsAt, s.endsAt, 'chưa đổi'),
+          ('Nhầm', at(-60), at(-60), 'sau giờ vào'),
+        ]) {
+          await expectLater(
+            store.amendStay(s, reason: reason, startsAt: start, endsAt: end),
+            throwsA(
+              isA<FrontDeskException>().having(
+                (e) => e.message,
+                'message',
+                contains(message),
+              ),
+            ),
+          );
+        }
+        expect(api.calls, isEmpty);
+      },
+    );
+
+    test('mất mạng: báo chưa rõ kết quả, tải lại', () async {
+      final s = stay('a1', at(-60), at(60), status: StayStatus.checkedIn);
+      final (store, api) = await load([
+        booking('a', [s]),
+      ]);
+      api
+        ..actionFailure = const ApiException('Không kết nối được')
+        ..failAfterWrite = true;
+
+      await expectLater(
+        store.amendStay(
+          s,
+          reason: 'Gia hạn',
+          startsAt: s.startsAt,
+          endsAt: at(120),
+        ),
+        throwsA(
+          isA<FrontDeskException>()
+              .having((e) => e.outcomeUnknown, 'outcomeUnknown', isTrue)
+              .having((e) => e.message, 'message', contains('Chưa rõ')),
+        ),
+      );
+      // Máy chủ đã ghi: danh sách tải lại thấy giờ mới.
+      expect(store.booking('a')!.stays.single.endsAt, at(120));
+      expect(store.busy, isFalse);
+    });
+  });
 }

@@ -20,13 +20,14 @@ interface Hold {
   holdId: string;
   expiresAt: string;
   serverTime: string;
-  priceVnd: null;
+  priceVnd: number | null;
 }
 interface Order {
   id: string;
   checkinCode: string;
   status: string;
   nickname: string;
+  priceVnd: number | null;
 }
 
 let database: TestDatabase;
@@ -585,7 +586,10 @@ describe('quầy nhận đơn của khách', () => {
   it('giữ chỗ chưa cần nhận; xác nhận thì chờ nhận; khách huỷ thì đóng', async () => {
     const device = newDevice();
     const id = await hold(device);
-    expect(await desk(`/bookings/${id}`)).toMatchObject({ ack: null });
+    expect(await desk(`/bookings/${id}`)).toMatchObject({
+      ack: null,
+      quotedPriceVnd: null,
+    });
     expect(await waiting()).toEqual([]);
 
     const confirmed = await confirm(device, id).expect(200);
@@ -604,6 +608,47 @@ describe('quầy nhận đơn của khách', () => {
     // Khách không thấy quầy đã nhận hay ai nhận.
     expect(await orders(device)).toEqual([order]);
     expect(order).not.toHaveProperty('ack');
+  });
+
+  it('chụp giá lúc giữ chỗ, xác nhận giữ nguyên dù bảng giá đổi; quầy thấy giá đã báo', async () => {
+    await pool.query(
+      `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 1, 100000, 30000, 300000, 450000)`,
+      [hotel.standard, hotel.id],
+    );
+    try {
+      const device = newDevice();
+      // 2 giờ: gói 1 giờ đầu + 1 giờ thêm.
+      const held = (await holdCall(device).expect(201)).body as Hold;
+      expect(held.priceVnd).toBe(130_000);
+      await pool.query(
+        `UPDATE room_type_rates SET hour_first_vnd = 999000 WHERE room_type_id = $1`,
+        [hotel.standard],
+      );
+      // Gửi lại đúng chỗ đang giữ vẫn ra giá đã báo.
+      const again = (await holdCall(device).expect(201)).body as Hold;
+      expect(again).toMatchObject({ holdId: held.holdId, priceVnd: 130_000 });
+      const order = (await confirm(device, held.holdId).expect(200))
+        .body as Order;
+      expect(order.priceVnd).toBe(130_000);
+      expect(await orders(device)).toMatchObject([{ priceVnd: 130_000 }]);
+      expect(await desk(`/bookings/${held.holdId}`)).toMatchObject({
+        quotedPriceVnd: 130_000,
+      });
+      // Không ghi vào giá thật dùng đối soát.
+      expect(
+        await rows('SELECT quoted_price_vnd, list_price_vnd FROM bookings'),
+      ).toEqual([{ quoted_price_vnd: '130000', list_price_vnd: null }]);
+
+      // Hạng chưa có giá: không bịa giá.
+      const other = (
+        await holdCall(newDevice(), { roomTypeId: hotel.deluxe }).expect(201)
+      ).body as Hold;
+      expect(other.priceVnd).toBeNull();
+    } finally {
+      await pool.query('DELETE FROM room_type_rates');
+    }
   });
 
   it('khách huỷ trước khi quầy bấm nhận thì dòng chờ đóng', async () => {

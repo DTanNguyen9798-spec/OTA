@@ -5,6 +5,7 @@ import '../data/models.dart';
 import 'desk_action.dart';
 import 'format.dart';
 import 'room_picker.dart';
+import 'stay_guests_dialog.dart';
 
 Future<void> showBookingDetail(
   BuildContext context,
@@ -368,6 +369,21 @@ class _StaySection extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
+            if (store.stayGuests case final api?
+                when stay.status != StayStatus.cancelled &&
+                    stay.status != StayStatus.noShow)
+              OutlinedButton(
+                key: ValueKey('stay-guests-${stay.id}'),
+                onPressed: () => showStayGuests(
+                  context,
+                  api,
+                  stay.id,
+                  stay.roomCode == null
+                      ? stay.type.label
+                      : 'Phòng ${stay.roomCode}',
+                ),
+                child: const Text('Hồ sơ lưu trú'),
+              ),
             if (store.canCheckIn(stay))
               FilledButton(
                 onPressed: store.busy

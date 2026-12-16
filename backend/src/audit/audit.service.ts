@@ -35,7 +35,10 @@ export type AuditAction =
   | 'booking.amended'
   | 'booking.external_code_added'
   | 'alert_contact.created'
-  | 'alert_contact.removed';
+  | 'alert_contact.removed'
+  | 'stay_guest.created'
+  | 'stay_guest.updated'
+  | 'stay_guest.viewed';
 
 export interface AuditEntry {
   hotelId: string;

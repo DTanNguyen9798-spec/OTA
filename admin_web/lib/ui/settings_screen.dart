@@ -35,9 +35,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() => _anonymous = value);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (error, stack) {
+      // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
+      _report(error, stack);
+      if (mounted) {
+        setState(() => _error = 'Có lỗi không mong đợi.\nHãy tải lại cài đặt.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _report(Object error, StackTrace stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
   }
 
   /// Tắt ẩn danh là mở thông tin khách cho khách sạn nên hỏi lại trước.
@@ -81,9 +93,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         try {
           final value = await widget.api.guestAppAnonymous();
           if (mounted) setState(() => _anonymous = value);
-        } on ApiException {
+        } catch (readError, stack) {
+          if (readError is! ApiException) _report(readError, stack);
+          // Không đọc lại được: ẩn công tắc, để hiện nút Thử lại.
           if (mounted) setState(() => _anonymous = null);
         }
+      }
+    } catch (error, stack) {
+      _report(error, stack);
+      // Không biết máy chủ đã ghi chưa: không hiện công tắc có thể sai,
+      // để người dùng bấm Thử lại đọc trạng thái thật.
+      if (mounted) {
+        setState(() {
+          _anonymous = null;
+          _error =
+              'Có lỗi không mong đợi, chưa rõ đã lưu chưa.\n'
+              'Bấm Thử lại để tải lại cài đặt.';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);

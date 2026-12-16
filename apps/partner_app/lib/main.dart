@@ -10,6 +10,7 @@ import 'data/front_desk_api.dart';
 import 'data/front_desk_channel.dart';
 import 'data/front_desk_store.dart';
 import 'data/session.dart';
+import 'data/stay_guest_api.dart';
 import 'push/firebase_push.dart';
 import 'push/push_service.dart';
 import 'ui/home_shell.dart';
@@ -56,7 +57,10 @@ void main() {
     PartnerApp(
       auth: auth,
       push: push,
-      createDesk: () => FrontDeskStore(HttpFrontDeskApi(client)),
+      createDesk: () => FrontDeskStore(
+        HttpFrontDeskApi(client),
+        stayGuests: HttpStayGuestApi(client),
+      ),
       createChannel: (desk) => FrontDeskChannel(
         url: frontDeskUrl,
         token: () => client.token,

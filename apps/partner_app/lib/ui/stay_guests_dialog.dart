@@ -1,0 +1,301 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/api_client.dart';
+import '../data/stay_guest_api.dart';
+
+/// Hồ sơ khai lưu trú của một lượt ở (mục 5). Danh sách không có dữ liệu khách;
+/// bấm "Xem" mới tải hồ sơ đầy đủ (máy chủ ghi nhật ký mỗi lần xem). Hồ sơ chỉ nằm
+/// trong hộp thoại đang mở.
+Future<void> showStayGuests(
+  BuildContext context,
+  StayGuestApi api,
+  String bookingRoomId,
+  String title,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => Dialog(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: StayGuestsPanel(
+        api: api,
+        bookingRoomId: bookingRoomId,
+        title: title,
+      ),
+    ),
+  ),
+);
+
+class StayGuestsPanel extends StatefulWidget {
+  const StayGuestsPanel({
+    super.key,
+    required this.api,
+    required this.bookingRoomId,
+    required this.title,
+  });
+
+  final StayGuestApi api;
+  final String bookingRoomId;
+  final String title;
+
+  @override
+  State<StayGuestsPanel> createState() => _StayGuestsPanelState();
+}
+
+class _StayGuestsPanelState extends State<StayGuestsPanel> {
+  StayGuestList? _list;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final list = await widget.api.list(widget.bookingRoomId);
+      if (mounted) setState(() => _list = list);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _open(StayGuestSummary? guest) async {
+    StayGuest? current;
+    if (guest != null) {
+      setState(() => _busy = true);
+      try {
+        current = await widget.api.view(guest.id);
+      } on ApiException catch (error) {
+        if (mounted) setState(() => _error = error.message);
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+    if (!mounted) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => StayGuestForm(
+        initial: current?.profile,
+        save: (profile) => current == null
+            ? widget.api.create(widget.bookingRoomId, profile)
+            : widget.api.update(current.id, profile),
+      ),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final list = _list;
+    final canEdit = list?.encryptionAvailable ?? false;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Hồ sơ lưu trú · ${widget.title}',
+                  style: text.titleLarge,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Đóng',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          if (_error case final error?)
+            Text(
+              error,
+              key: const ValueKey('stay-guests-error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (list != null && !list.encryptionAvailable)
+            const Text(
+              'Máy chủ chưa bật mã hoá, chưa nhập hay xem hồ sơ được.',
+            ),
+          if (list != null && list.guests.isEmpty)
+            const Text('Chưa nhập khách nào.'),
+          if (list != null)
+            for (final (index, guest) in list.guests.indexed)
+              ListTile(
+                key: ValueKey('stay-guest-${guest.id}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text('Khách ${index + 1}'),
+                subtitle: Text(
+                  guest.missingFields.isEmpty
+                      ? 'Đủ thông tin'
+                      : 'Còn thiếu: ${guest.missingFields.map((f) => stayGuestFieldLabels[f] ?? f).join(', ')}',
+                ),
+                trailing: TextButton(
+                  onPressed: _busy || !canEdit ? null : () => _open(guest),
+                  child: const Text('Xem'),
+                ),
+              ),
+          FilledButton.icon(
+            key: const ValueKey('stay-guest-add'),
+            onPressed: _busy || !canEdit ? null : () => _open(null),
+            icon: const Icon(Icons.person_add),
+            label: const Text('Thêm khách'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Nhập hoặc sửa một hồ sơ. Trả `true` khi đã lưu.
+class StayGuestForm extends StatefulWidget {
+  const StayGuestForm({super.key, required this.save, this.initial});
+
+  final Map<String, String?>? initial;
+  final Future<Object?> Function(Map<String, String?> profile) save;
+
+  @override
+  State<StayGuestForm> createState() => _StayGuestFormState();
+}
+
+class _StayGuestFormState extends State<StayGuestForm> {
+  static const _textFields = [
+    'fullName',
+    'birthDate',
+    'documentNumber',
+    'nationality',
+    'address',
+    'phone',
+  ];
+  static const _hints = {
+    'birthDate': 'YYYY-MM-DD',
+    'nationality': 'Mã 2 chữ cái, vd VN',
+  };
+
+  late final Map<String, TextEditingController> _controllers = {
+    for (final f in _textFields)
+      f: TextEditingController(text: widget.initial?[f] ?? ''),
+  };
+  late String? _gender = widget.initial?['gender'];
+  late String? _documentType = widget.initial?['documentType'];
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final profile = <String, String?>{
+      for (final f in _textFields)
+        f: _controllers[f]!.text.trim().isEmpty
+            ? null
+            : _controllers[f]!.text.trim(),
+      'gender': _gender,
+      'documentType': _documentType,
+    };
+    try {
+      await widget.save(profile);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _field(String f) => TextField(
+    key: ValueKey('stay-guest-$f'),
+    controller: _controllers[f],
+    autocorrect: false,
+    enableSuggestions: false,
+    decoration: InputDecoration(
+      labelText: stayGuestFieldLabels[f],
+      helperText: _hints[f],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.initial == null ? 'Thêm khách' : 'Hồ sơ khách'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          _field('fullName'),
+          _field('birthDate'),
+          DropdownButtonFormField<String?>(
+            key: const ValueKey('stay-guest-gender'),
+            initialValue: _gender,
+            decoration: InputDecoration(
+              labelText: stayGuestFieldLabels['gender'],
+            ),
+            items: const [
+              DropdownMenuItem(value: null, child: Text('Chưa nhập')),
+              DropdownMenuItem(value: 'male', child: Text('Nam')),
+              DropdownMenuItem(value: 'female', child: Text('Nữ')),
+            ],
+            onChanged: (value) => setState(() => _gender = value),
+          ),
+          DropdownButtonFormField<String?>(
+            key: const ValueKey('stay-guest-documentType'),
+            initialValue: _documentType,
+            decoration: InputDecoration(
+              labelText: stayGuestFieldLabels['documentType'],
+            ),
+            items: const [
+              DropdownMenuItem(value: null, child: Text('Chưa nhập')),
+              DropdownMenuItem(value: 'cccd', child: Text('Căn cước')),
+              DropdownMenuItem(value: 'passport', child: Text('Hộ chiếu')),
+              DropdownMenuItem(value: 'other', child: Text('Khác')),
+            ],
+            onChanged: (value) => setState(() => _documentType = value),
+          ),
+          _field('documentNumber'),
+          _field('nationality'),
+          _field('address'),
+          _field('phone'),
+          if (_error case final error?)
+            Text(
+              error,
+              key: const ValueKey('stay-guest-form-error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('stay-guest-save'),
+        onPressed: _busy ? null : _save,
+        child: const Text('Lưu'),
+      ),
+    ],
+  );
+}

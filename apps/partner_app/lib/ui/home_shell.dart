@@ -110,6 +110,7 @@ class _HomeShellState extends State<HomeShell> {
       builder: (_) => HotelSettingsScreen(
         api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
         canManage: widget.auth.staff?.canManageHotel ?? false,
+        canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
       ),
     ),
   );

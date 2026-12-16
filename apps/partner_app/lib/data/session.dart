@@ -52,6 +52,9 @@ class Staff {
   /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
   bool get canManageHotel => role == 'owner' || role == 'manager';
 
+  /// Gán, gỡ khu vực của khách sạn: chỉ chủ (`StaffPolicy.assignHotelArea`).
+  bool get canAssignHotelArea => role == 'owner';
+
   /// Id nhân viên, để màn nhân viên không cho tự sửa tài khoản mình.
   final String? id;
 

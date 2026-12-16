@@ -332,3 +332,82 @@ describe('Quyền và khách sạn', () => {
     expect(await auditOf(hotelB)).toHaveLength(0);
   });
 });
+
+describe('Khoá sửa giá', () => {
+  const price = {
+    listPriceVnd: 200_000,
+    hotelDiscountVnd: 0,
+    channelDiscountVnd: 0,
+  };
+
+  it('đã có khoản thu: Lễ tân 403, Quản lý và Chủ sửa được', async () => {
+    const id = await booking(hotelA);
+    await setPrice('LT', id, price).expect(200);
+    await pay('LT', id, {
+      requestId: randomUUID(),
+      kind: 'booking',
+      method: 'cash',
+      amountVnd: 1,
+    }).expect(201);
+    await setPrice('LT', id, { ...price, listPriceVnd: 150_000 })
+      .expect(403)
+      .expect(({ body }) => expect(body.errorCode).toBe('price_locked'));
+    await setPrice('QL', id, { ...price, listPriceVnd: 150_000 }).expect(200);
+    await setPrice('CHU', id, { ...price, listPriceVnd: 160_000 }).expect(200);
+    expect((await list('LT', id)).body.price.listPriceVnd).toBe(160_000);
+  });
+
+  it('booking đã huỷ: Lễ tân 403, Quản lý sửa được', async () => {
+    const id = await booking(hotelA);
+    await pool.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [
+      id,
+    ]);
+    await setPrice('LT', id, price).expect(403);
+    await setPrice('QL', id, price).expect(200);
+  });
+});
+
+describe('Đồng thời', () => {
+  it('hai lần hoàn cùng lúc không vượt số đã thu', async () => {
+    const id = await booking(hotelA);
+    const { body: original } = await pay('LT', id, {
+      requestId: randomUUID(),
+      kind: 'booking',
+      method: 'cash',
+      amountVnd: 100_000,
+    }).expect(201);
+    const fix = () =>
+      correct('LT', id, {
+        requestId: randomUUID(),
+        correctsId: original.id,
+        method: 'cash',
+        amountVnd: 60_000,
+      });
+    const statuses = (await Promise.all([fix(), fix(), fix()]))
+      .map((r) => r.status)
+      .sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409, 409]);
+    expect((await list('LT', id)).body.collected.bookingVnd).toBe(40_000);
+  });
+
+  it('cùng requestId gửi đồng thời chỉ ghi một khoản', async () => {
+    const id = await booking(hotelA);
+    const body = {
+      requestId: randomUUID(),
+      kind: 'extra',
+      method: 'banking',
+      amountVnd: 30_000,
+    };
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => pay('LT', id, body)),
+    );
+    expect(responses.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+    expect(
+      new Set(responses.map((r) => (r.body as { id: string }).id)).size,
+    ).toBe(1);
+    expect((await list('LT', id)).body.payments).toHaveLength(1);
+    expect(
+      (await auditOf(hotelA)).filter((l) => l.target_id === id),
+    ).toHaveLength(1);
+  });
+});

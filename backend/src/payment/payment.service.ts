@@ -1,12 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type {
   BookingPayments,
@@ -60,6 +62,8 @@ export class PaymentService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   async list(actor: StaffUser, bookingId: string): Promise<BookingPayments> {
     const [price] = await this.db.query<BookingPrice>(
       `SELECT ${PRICE_COLUMNS} FROM bookings WHERE id = $1 AND hotel_id = $2`,
@@ -91,6 +95,21 @@ export class PaymentService {
     return this.db.transaction(async (tx) => {
       const before = await this.lockBooking(tx, bookingId, actor);
       if (!PAYABLE.has(before.status)) throw notPayable();
+      // Kiểm dưới khoá booking: ghi thu cũng khoá dòng này trước, nên không đua được.
+      if (!this.policy.editLockedPrice(actor)) {
+        const { rows: paid } = await tx.query(
+          'SELECT 1 FROM payments WHERE booking_id = $1 AND hotel_id = $2 LIMIT 1',
+          [bookingId, actor.hotelId],
+        );
+        if (before.status === 'cancelled' || paid.length > 0) {
+          throw new ForbiddenException({
+            statusCode: 403,
+            message:
+              'Booking đã huỷ hoặc đã có khoản thu: chỉ Chủ hoặc Quản lý được sửa giá',
+            errorCode: 'price_locked',
+          });
+        }
+      }
       const { rows } = await tx.query<BookingPrice>(
         `UPDATE bookings SET list_price_vnd = $3, hotel_discount_vnd = $4,
            channel_discount_vnd = $5

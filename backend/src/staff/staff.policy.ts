@@ -54,6 +54,15 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'receptionist');
   }
 
+  /**
+   * Sửa giá của booking đã huỷ hoặc đã có khoản thu: chỉ Chủ, Quản lý (review PR #108, chưa
+   * hỏi chủ dự án). Booking chưa thu đồng nào thì theo `recordPayments`. Nơi gọi phải kiểm
+   * dưới khoá booking.
+   */
+  editLockedPrice(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /** Xem giá thật và các khoản đã thu của booking. Không có trong bảng chốt: thêm Kế toán. */
   viewPayments(user: StaffUser | null) {
     return has(user, 'owner', 'manager', 'receptionist', 'accountant');

@@ -42,6 +42,8 @@ const TABLE = {
   // Không có trong bảng chốt: ghi thu theo quyền vận hành booking, Kế toán chỉ xem.
   recordPayments: ['owner', 'manager', 'receptionist'],
   viewPayments: ['owner', 'manager', 'receptionist', 'accountant'],
+  // Giá của booking đã huỷ hoặc đã có khoản thu (review PR #108).
+  editLockedPrice: ['owner', 'manager'],
 } as const;
 
 describe('StaffPolicy', () => {

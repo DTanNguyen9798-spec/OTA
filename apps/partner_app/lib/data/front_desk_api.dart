@@ -39,6 +39,10 @@ abstract interface class FrontDeskApi {
   /// "Nhận đơn". Người khác đã nhận trước thì vẫn thành công.
   Future<void> acknowledge(String bookingId);
   Future<void> confirm(String bookingId, {String? externalCode});
+
+  /// Bổ sung mã đơn của kênh cho đơn đã xác nhận mà chưa có mã. Máy chủ không sửa
+  /// mã đã có.
+  Future<void> addExternalCode(String bookingId, String externalCode);
   Future<void> cancel(String bookingId);
 
   /// Bỏ giữ chỗ: máy chủ chỉ huỷ đơn còn đang giữ. Trả về trạng thái sau đó.
@@ -166,6 +170,10 @@ class HttpFrontDeskApi implements FrontDeskApi {
     'bookings/$bookingId/confirm',
     {'externalCode': ?externalCode},
   );
+
+  @override
+  Future<void> addExternalCode(String bookingId, String externalCode) => client
+      .put('bookings/$bookingId/external-code', {'externalCode': externalCode});
 
   @override
   Future<void> cancel(String bookingId) =>

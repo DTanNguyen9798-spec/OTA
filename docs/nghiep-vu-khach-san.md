@@ -210,7 +210,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - **Khách tại quầy** dùng kênh `walk_in`. Tạo booking và nhận phòng trong một transaction.
 - **Gia hạn** gửi giờ ra mới (`endsAt`), không gửi số giờ thêm. Áp dụng cho cả ba loại, kể cả khách đang quá giờ. Chưa tính phụ thu.
 - **Mã đơn của mình** (`bookings.code`): 6 ký tự ngẫu nhiên, không có 0 O 1 I L, duy nhất trong khách sạn. Không phải mã bí mật; mã check-in là mã khác, xem API cho khách bên dưới.
-- **Mã đơn của kênh:** nhập lúc xác nhận, không bắt buộc, chỉ cho kênh có `channels.has_external_code` (G2J và EZ). Trùng thì báo lỗi, kể cả khi đơn cũ đã huỷ. Nhập thiếu thì chưa bổ sung được.
+- **Mã đơn của kênh:** nhập lúc xác nhận, không bắt buộc, chỉ cho kênh có `channels.has_external_code` (G2J và EZ). Trùng thì báo lỗi, kể cả khi đơn cũ đã huỷ. Quên nhập thì chủ, quản lý hoặc lễ tân bổ sung ở chi tiết đơn (nút "Bổ sung mã", `PUT /bookings/:id/external-code`) khi đơn đã xác nhận và chưa có mã; mã đã có thì không sửa được, nhật ký ghi `booking.external_code_added` không kèm mã.
 - `unsettled=true` là booking còn lượt đã hết giờ mà chưa nhận hoặc chưa trả phòng.
 - Không có tìm theo biệt danh ở server, vì địa chỉ URL bị ghi vào log.
 - Thứ tự khoá: `bookings` → `booking_rooms` → `room_types` (theo id) → tồn phòng. `booking_acks` chỉ được đụng sau khi đã khoá `bookings`.

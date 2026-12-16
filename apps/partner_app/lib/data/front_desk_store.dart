@@ -246,6 +246,13 @@ class FrontDeskStore extends ChangeNotifier {
 
   bool canConfirm(Booking booking) => booking.status == BookingStatus.held;
 
+  /// Đơn đã xác nhận, kênh có cấp mã (theo danh sách kênh đã tải) mà đơn chưa có mã:
+  /// lễ tân bổ sung được. Chưa biết kênh có mã hay không thì không hiện.
+  bool canAddExternalCode(Booking booking) =>
+      booking.status == BookingStatus.confirmed &&
+      booking.externalCode == null &&
+      channelHasExternalCode(booking) == true;
+
   /// Khách đã nhận phòng thì không huỷ được.
   bool canCancel(Booking booking) =>
       (booking.status == BookingStatus.held ||
@@ -370,6 +377,15 @@ class FrontDeskStore extends ChangeNotifier {
     return _act(
       () => api.confirm(booking.id, externalCode: code.isEmpty ? null : code),
     );
+  }
+
+  /// Mã rỗng thì không gửi.
+  Future<void> addExternalCode(Booking booking, String externalCode) {
+    final code = externalCode.trim();
+    if (code.isEmpty) {
+      throw const FrontDeskException('Hãy nhập mã đơn của kênh.');
+    }
+    return _act(() => api.addExternalCode(booking.id, code));
   }
 
   Future<void> cancel(Booking booking) => _act(() => api.cancel(booking.id));

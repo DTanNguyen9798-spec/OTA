@@ -159,6 +159,59 @@ void main() {
     },
   );
 
+  testWidgets('đơn đã xác nhận quên mã: bổ sung mã, hỏi lại trước khi lưu', (
+    tester,
+  ) async {
+    await open(tester, [
+      booking(
+        'a',
+        [stay('a1', at(30), at(90))],
+        channel: 'G2J',
+        channelCode: 'g2j',
+      ),
+    ]);
+    expect(find.text('Bổ sung mã'), findsOneWidget);
+    // Ô trống thì nút tắt.
+    await tap(tester, find.text('Bổ sung mã'));
+    expect(api.calls, isEmpty);
+
+    await tester.enterText(key('add-external-code'), '  G2J-5 ');
+    await tester.pump();
+    await tap(tester, find.text('Bổ sung mã'));
+    expect(find.text('Lưu mã G2J-5?'), findsOneWidget);
+    await tap(tester, find.text('Quay lại'));
+    expect(api.calls, isEmpty);
+
+    await tap(tester, find.text('Bổ sung mã'));
+    await tap(tester, key('confirm'));
+    expect(api.calls, ['external-code a G2J-5']);
+    expect(find.text('Mã của kênh: G2J-5'), findsOneWidget);
+    expect(key('add-external-code'), findsNothing);
+  });
+
+  testWidgets(
+    'không hiện ô bổ sung mã: đơn đang giữ, đã huỷ, kênh không cấp mã, kênh chưa rõ',
+    (tester) async {
+      for (final (status, code) in [
+        (BookingStatus.held, 'g2j'),
+        (BookingStatus.cancelled, 'g2j'),
+        (BookingStatus.confirmed, 'zalo'),
+        (BookingStatus.confirmed, 'kynp'),
+      ]) {
+        await open(tester, [
+          booking(
+            'a',
+            [stay('a1', at(30), at(90))],
+            status: status,
+            channelCode: code,
+          ),
+        ]);
+        expect(key('add-external-code'), findsNothing, reason: '$status $code');
+        await tap(tester, find.byTooltip('Đóng'));
+      }
+    },
+  );
+
   testWidgets('hiện mã của kênh và mã check-in', (tester) async {
     await open(tester, [
       Booking(

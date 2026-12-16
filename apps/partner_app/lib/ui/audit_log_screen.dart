@@ -44,6 +44,7 @@ const auditActionLabels = {
   'booking.extended': 'Gia hạn',
   'booking.no_show': 'Khách không đến',
   'booking.amended': 'Sửa giờ đơn đã chốt',
+  'booking.external_code_added': 'Bổ sung mã đơn của kênh',
   'alert_contact.created': 'Thêm số nhận tin',
   'alert_contact.removed': 'Xoá số nhận tin',
 };

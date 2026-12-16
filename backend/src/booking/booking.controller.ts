@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
@@ -30,6 +31,8 @@ import {
   confirmSchema,
   type Extend,
   extendSchema,
+  type ExternalCode,
+  externalCodeSchema,
   type Hold,
   holdSchema,
   type MoveGuest,
@@ -111,6 +114,16 @@ export class BookingController {
     @Body({ schema: confirmSchema }) body: Confirm,
   ) {
     return this.bookings.confirm(actorOf(user), id, body.externalCode);
+  }
+
+  /** Bổ sung mã đơn của kênh khi lúc xác nhận quên nhập. Không sửa mã đã có. */
+  @Put(':id/external-code')
+  addExternalCode(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: externalCodeSchema }) body: ExternalCode,
+  ) {
+    return this.bookings.addExternalCode(actorOf(user), id, body.externalCode);
   }
 
   /** "Nhận đơn": báo cho cả quầy là đã có người thấy đơn. Không có body. */

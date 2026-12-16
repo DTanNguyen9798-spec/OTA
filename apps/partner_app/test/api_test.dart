@@ -88,6 +88,7 @@ void main() {
     await api.markNoShow('s1');
     await api.confirm('b1', externalCode: 'AB1');
     await api.cancel('b1');
+    await api.addExternalCode('b1', 'AB2');
 
     expect(sent.map((r) => '${r.method} ${r.url.path}'), [
       'POST /bookings/walk-in',
@@ -99,6 +100,7 @@ void main() {
       'POST /booking-rooms/s1/no-show',
       'POST /bookings/b1/confirm',
       'POST /bookings/b1/cancel',
+      'PUT /bookings/b1/external-code',
     ]);
     expect(sent.first.headers['authorization'], 'Bearer T');
     // Backend dùng strictObject: không có biệt danh thì không gửi khoá đó.
@@ -108,6 +110,7 @@ void main() {
       'endsAt': '2026-12-12T07:00:00.000Z',
     });
     expect(jsonDecode(sent[7].body), {'externalCode': 'AB1'});
+    expect(jsonDecode(sent[9].body), {'externalCode': 'AB2'});
   });
 
   test('đọc phòng, kể cả phòng ngừng dùng', () async {

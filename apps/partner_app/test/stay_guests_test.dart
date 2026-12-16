@@ -18,6 +18,7 @@ class FakeStayGuestApi implements StayGuestApi {
   final Map<String, Map<String, String?>> saved = {};
   final List<String> calls = [];
   ApiException? viewError;
+  ApiException? listError;
 
   /// Giữ lệnh tạo chưa xong cho tới khi test hoàn tất completer.
   Completer<void>? createGate;
@@ -31,6 +32,7 @@ class FakeStayGuestApi implements StayGuestApi {
   @override
   Future<StayGuestList> list(String bookingRoomId) async {
     calls.add('list $bookingRoomId');
+    if (listError case final error?) throw error;
     return StayGuestList(
       guests: [
         for (final MapEntry(:key, :value) in saved.entries)
@@ -201,6 +203,33 @@ void main() {
     await tap(tester, find.text('Huỷ'));
     expect(api.calls, ['list a1', 'create a1', 'list a1']);
     expect(find.text('Khách 1'), findsOneWidget);
+  });
+
+  testWidgets('Huỷ rồi tải lại lỗi: không còn danh sách cũ, khoá Thêm khách', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..createErrorAfterSave = const ApiException('Mất kết nối');
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    expect(find.text('Chưa nhập khách nào.'), findsOneWidget);
+    await tap(tester, key('stay-guest-add'));
+    await tester.enterText(key('stay-guest-fullName'), 'Nguyễn Văn A');
+    await tap(tester, key('stay-guest-save'));
+
+    fake.listError = const ApiException('Mất kết nối');
+    await tap(tester, find.text('Huỷ'));
+    expect(api.calls, ['list a1', 'create a1', 'list a1']);
+    expect(key('stay-guests-error'), findsOneWidget);
+    // Danh sách cũ (trống) đã sai: không hiện nữa và không cho nhập thêm.
+    expect(find.text('Chưa nhập khách nào.'), findsNothing);
+    final add = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Thêm khách'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      ),
+    );
+    expect(add.onPressed, isNull);
   });
 
   testWidgets('không có quyền xem thì báo lỗi máy chủ trả', (tester) async {

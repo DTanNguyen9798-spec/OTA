@@ -390,6 +390,52 @@ class FakeApi implements FrontDeskApi {
 
   @override
   Future<void> markNoShow(String stayId) => _record('noShow $stayId');
+
+  /// Ghi giờ mới như máy chủ. [failAfterWrite] thì ghi rồi mới báo lỗi.
+  @override
+  Future<void> amend(
+    String stayId, {
+    required String reason,
+    DateTime? startsAt,
+    DateTime? endsAt,
+  }) async {
+    calls.add(
+      'amend $stayId $reason ${startsAt?.toIso8601String()} '
+      '${endsAt?.toIso8601String()}',
+    );
+    final failure = actionFailure;
+    if (failure != null && !failAfterWrite) throw failure;
+    for (var i = 0; i < bookingList.length; i++) {
+      final b = bookingList[i];
+      bookingList[i] = Booking(
+        id: b.id,
+        code: b.code,
+        channel: b.channel,
+        channelCode: b.channelCode,
+        createdAt: b.createdAt,
+        status: b.status,
+        nickname: b.nickname,
+        stays: [
+          for (final s in b.stays)
+            s.id != stayId
+                ? s
+                : Stay(
+                    id: s.id,
+                    type: s.type,
+                    stayType: s.stayType,
+                    startsAt: startsAt ?? s.startsAt,
+                    endsAt: endsAt ?? s.endsAt,
+                    roomId: s.roomId,
+                    roomCode: s.roomCode,
+                    status: s.status,
+                    checkedInAt: s.checkedInAt,
+                    checkedOutAt: s.checkedOutAt,
+                  ),
+        ],
+      );
+    }
+    if (failure != null) throw failure;
+  }
 }
 
 class MemoryStorage implements SessionStorage {

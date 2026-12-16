@@ -1,19 +1,14 @@
 // Hồ sơ khai lưu trú (mục 5, quyền mục 11 docs/nghiep-vu-khach-san.md).
-import { randomBytes } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { FIELD_KEYS_ENV, FieldCrypto } from '../src/crypto/field-crypto.js';
-import { stayGuestContext } from '../src/stay/stay-guest.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 const UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
-// Khoá chỉ sống trong test này.
-const KEYS = `1:${randomBytes(32).toString('base64')}`;
 const PROFILE = {
   fullName: 'Nguyễn Văn Khách',
   birthDate: '1990-05-17',
@@ -24,7 +19,7 @@ const PROFILE = {
   address: '12 Đường Thử, Quận 1',
   phone: '0901234567',
 };
-/** Những chuỗi không được lọt ra ngoài bản mã, danh sách và nhật ký. */
+/** Những chuỗi không được lọt vào danh sách và nhật ký. */
 const SECRETS = [
   'Khách',
   '079090001234',
@@ -60,9 +55,8 @@ const call = (
   method: 'get' | 'post' | 'put',
   path: string,
   body?: object,
-  target = app,
 ) => {
-  const req = request(target.getHttpServer())
+  const req = request(app.getHttpServer())
     [method](path)
     .set('Authorization', `Bearer ${token}`);
   return body ? req.send(body) : req;
@@ -117,9 +111,7 @@ const auditOf = async (id: string) =>
     )
   ).rows;
 
-async function createApp(keys: string | undefined) {
-  if (keys === undefined) delete process.env[FIELD_KEYS_ENV];
-  else process.env[FIELD_KEYS_ENV] = keys;
+async function createApp() {
   const { AppModule } = await import('../src/app.module.js');
   const created = (
     await Test.createTestingModule({ imports: [AppModule] })
@@ -175,7 +167,7 @@ beforeAll(async () => {
   database = await createTestDatabase();
   pool = database.pool;
   process.env.DATABASE_URL = database.url;
-  app = await createApp(KEYS);
+  app = await createApp();
   const passwordHash = await new PasswordHasher({ logN: 10 }).hash(PASSWORD);
   a = await addHotel('KSA', passwordHash);
   b = await addHotel('KSB', passwordHash);
@@ -194,7 +186,7 @@ beforeEach(async () => {
 });
 
 describe('nhap ho so', () => {
-  it('le tan nhap duoc, database chi giu ban ma, nhat ky khong co du lieu khach', async () => {
+  it('le tan nhap duoc, luu chu thuong, nhat ky khong co du lieu khach', async () => {
     const { stayId } = await checkedIn(a);
     const created = await addGuest(a.tokens.LT, stayId).expect(201);
     const body = created.body as GuestBody;
@@ -204,33 +196,18 @@ describe('nhap ho so', () => {
       profile: { ...PROFILE, nationality: 'VN' },
     });
 
-    const { rows } = await pool.query<{
-      profile_encrypted: string;
-      missing_fields: string[];
-    }>(
-      'SELECT profile_encrypted, missing_fields FROM stay_guests WHERE id = $1',
+    // Chữ thường trong database (chốt 15/12/2026), đúng cột, đã chuẩn hoá.
+    const { rows } = await pool.query<Record<string, unknown>>(
+      `SELECT full_name, to_char(birth_date, 'YYYY-MM-DD') AS birth_date,
+         document_number, nationality FROM stay_guests WHERE id = $1`,
       [body.id],
     );
-    expect(rows[0].profile_encrypted).toMatch(/^v1\./);
-    for (const secret of SECRETS) {
-      expect(rows[0].profile_encrypted).not.toContain(secret);
-    }
-    const crypto = new FieldCrypto(KEYS);
-    expect(
-      JSON.parse(
-        crypto.decrypt(
-          rows[0].profile_encrypted,
-          stayGuestContext(a.id, body.id),
-        ),
-      ),
-    ).toMatchObject({ documentNumber: '079090001234' });
-    // Chép bản mã sang dòng hay khách sạn khác thì không giải mã được.
-    expect(() =>
-      crypto.decrypt(
-        rows[0].profile_encrypted,
-        stayGuestContext(b.id, body.id),
-      ),
-    ).toThrow();
+    expect(rows[0]).toEqual({
+      full_name: PROFILE.fullName,
+      birth_date: PROFILE.birthDate,
+      document_number: PROFILE.documentNumber,
+      nationality: 'VN',
+    });
 
     const entries = await auditOf(body.id);
     expect(entries.map((e) => e.action)).toEqual(['stay_guest.created']);
@@ -315,7 +292,6 @@ describe('xem ho so', () => {
     ).expect(200);
     expect(list.body).toEqual({
       guests: [expect.objectContaining({ id, missingFields: [] })],
-      encryptionAvailable: true,
     });
     for (const secret of SECRETS) {
       expect(JSON.stringify(list.body)).not.toContain(secret);
@@ -430,42 +406,5 @@ describe('quyen (muc 11)', () => {
       'stay_guest.viewed',
     ]);
     expect(entries[1].details).toEqual({ past: true });
-  });
-});
-
-describe('chua co khoa ma hoa', () => {
-  it('khong nhap, khong xem duoc (503); danh sach van tra', async () => {
-    const { stayId } = await checkedIn(a);
-    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
-      .body as GuestBody;
-    const plain = await createApp(undefined);
-    try {
-      const login = await request(plain.getHttpServer())
-        .post('/auth/login')
-        .send({ hotelCode: 'KSA', staffCode: 'LT', password: PASSWORD })
-        .expect(200);
-      const token = (login.body as { token: string }).token;
-      await call(
-        token,
-        'post',
-        `/booking-rooms/${stayId}/guests`,
-        PROFILE,
-        plain,
-      ).expect(503);
-      await call(token, 'get', `/stay-guests/${id}`, undefined, plain).expect(
-        503,
-      );
-      const list = await call(
-        token,
-        'get',
-        `/booking-rooms/${stayId}/guests`,
-        undefined,
-        plain,
-      ).expect(200);
-      expect(list.body).toMatchObject({ encryptionAvailable: false });
-    } finally {
-      await plain.close();
-      process.env[FIELD_KEYS_ENV] = KEYS;
-    }
   });
 });

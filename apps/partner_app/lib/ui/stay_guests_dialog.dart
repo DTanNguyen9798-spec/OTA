@@ -97,7 +97,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final list = _list;
-    final canEdit = list?.encryptionAvailable ?? false;
+    final canEdit = list != null;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -125,10 +125,6 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
               error,
               key: const ValueKey('stay-guests-error'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          if (list != null && !list.encryptionAvailable)
-            const Text(
-              'Máy chủ chưa bật mã hoá, chưa nhập hay xem hồ sơ được.',
             ),
           if (list != null && list.guests.isEmpty)
             const Text('Chưa nhập khách nào.'),

@@ -40,15 +40,9 @@ class StayGuestSummary {
 }
 
 class StayGuestList {
-  const StayGuestList({
-    required this.guests,
-    required this.encryptionAvailable,
-  });
+  const StayGuestList({required this.guests});
 
   final List<StayGuestSummary> guests;
-
-  /// false: máy chủ chưa có khoá mã hoá, chưa nhập hay xem được.
-  final bool encryptionAvailable;
 }
 
 /// Hồ sơ đầy đủ. Chỉ giữ trong hộp thoại đang mở, không lưu vào store hay ghi log.
@@ -94,7 +88,6 @@ class HttpStayGuestApi implements StayGuestApi {
           .cast<Map<String, Object?>>()
           .map(StayGuestSummary.fromJson)
           .toList(),
-      encryptionAvailable: json['encryptionAvailable'] as bool,
     );
   }
 

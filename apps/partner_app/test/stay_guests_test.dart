@@ -12,7 +12,6 @@ import 'fake_api.dart';
 class FakeStayGuestApi implements StayGuestApi {
   final Map<String, Map<String, String?>> saved = {};
   final List<String> calls = [];
-  bool encryptionAvailable = true;
   ApiException? viewError;
 
   List<String> _missing(Map<String, String?> p) =>
@@ -26,7 +25,6 @@ class FakeStayGuestApi implements StayGuestApi {
         for (final MapEntry(:key, :value) in saved.entries)
           StayGuestSummary(id: key, missingFields: _missing(value)),
       ],
-      encryptionAvailable: encryptionAvailable,
     );
   }
 
@@ -156,16 +154,6 @@ void main() {
     await tap(tester, find.text('Xem'));
     expect(key('stay-guests-error'), findsOneWidget);
     expect(find.text('Hồ sơ khách'), findsNothing);
-  });
-
-  testWidgets('chưa có khoá mã hoá thì khoá nút', (tester) async {
-    final fake = FakeStayGuestApi()..encryptionAvailable = false;
-    await open(tester, StayStatus.checkedIn, guests: fake);
-    await tap(tester, key('stay-guests-a1'));
-    expect(
-      tester.widget<ButtonStyleButton>(key('stay-guest-add')).onPressed,
-      isNull,
-    );
   });
 
   testWidgets('lượt không đến thì không có nút hồ sơ', (tester) async {

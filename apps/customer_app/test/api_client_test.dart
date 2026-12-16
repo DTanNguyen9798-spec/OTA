@@ -96,4 +96,28 @@ void main() {
       throwsA(isA<ServerException>()),
     );
   });
+
+  test('429 với thân HTML vẫn báo thao tác quá nhanh', () async {
+    await expectLater(
+      client((_) async => http.Response('<html>Too Many</html>', 429))
+          .get('/x'),
+      throwsA(
+        isA<ServerException>()
+            .having((e) => e.statusCode, 'status', 429)
+            .having((e) => e.message, 'message', contains('quá nhanh')),
+      ),
+    );
+  });
+
+  test('4xx không phải JSON báo lỗi yêu cầu, không báo máy chủ lỗi', () async {
+    await expectLater(
+      client((_) async => http.Response('<html>Forbidden</html>', 403))
+          .get('/x'),
+      throwsA(
+        isA<ServerException>()
+            .having((e) => e.statusCode, 'status', 403)
+            .having((e) => e.message, 'message', contains('Yêu cầu')),
+      ),
+    );
+  });
 }

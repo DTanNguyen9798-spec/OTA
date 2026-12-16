@@ -178,7 +178,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Sự kiện chỉ chứa ID, không có biệt danh. Gửi xong thì xoá dòng.
 - `NotificationModule` rút sự kiện và báo cho quầy. Chỉ `ServerModule` (máy chủ) được nạp module này; lệnh chạy tay dùng `AppModule` để không rút mất sự kiện đơn.
 - Một sự kiện có thể gửi hơn một lần, handler phải chịu được. Gửi lỗi thì thử lại mãi, cách nhau tối đa 5 giây.
-- Chưa có sự kiện cho nhận phòng, trả phòng, chuyển phòng.
+- Nhận phòng, trả phòng, chuyển phòng: trigger trên `booking_rooms` ghi `booking.checked_in`, `booking.checked_out`, `booking.room_moved` (migration `bao-nhan-tra-phong`). Quầy chỉ tải lại danh sách, không reo chuông, không gửi push.
 
 **Đã làm 15/12/2026:** tiền, điều khoản kênh, huỷ, no-show, tên khách (migration `tien-kenh-va-huy`).
 - `bookings`: giá thật, khách sạn giảm, kênh bù. Database tự tính khách trả và gốc hoa hồng. Để trống = chưa biết, **không điền 0 thay cho chưa biết**.

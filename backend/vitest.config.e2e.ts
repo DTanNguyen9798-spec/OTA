@@ -8,6 +8,7 @@ export default defineConfig({
     include: ['**/*.e2e-spec.ts'],
     // afterAll đóng app rồi DROP DATABASE (chờ kết nối đóng hết); chạy cả bộ song song thì
     // có lúc quá 10 giây mặc định.
-    hookTimeout: 30_000,
+    hookTimeout: 60_000,
+    maxWorkers: 4,
   },
 });

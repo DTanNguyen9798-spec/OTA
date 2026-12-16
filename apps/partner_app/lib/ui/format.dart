@@ -26,10 +26,10 @@ String formatDuration(Duration d) {
 String formatWaiting(Duration d) =>
     '${_two(d.inMinutes)}:${_two(d.inSeconds % 60)}';
 
-/// 150000 -> "150.000 đ".
+/// 150000 -> "150.000 đ", -500000 -> "-500.000 đ" (dòng hoàn/sửa bớt).
 String formatVnd(int vnd) {
-  final digits = vnd.toString();
-  final out = StringBuffer();
+  final digits = vnd.abs().toString();
+  final out = StringBuffer(vnd < 0 ? '-' : '');
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) out.write('.');
     out.write(digits[i]);

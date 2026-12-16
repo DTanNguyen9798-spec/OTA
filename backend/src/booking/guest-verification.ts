@@ -107,6 +107,7 @@ export type VerificationCheck =
  * máy (`device`) và khách sạn. Lỗi mạng thì ném lỗi, không coi là hợp lệ. Bằng chứng sai,
  * không tồn tại, sai dạng (kể cả nhà cung cấp trả 4xx vì bằng chứng) thì trả
  * `{ valid: false }`, KHÔNG ném: lỗi ném ra không tính vào số lần thử (chỉ vào trần lỗi).
+ * Việc kiểm phải kiểm lại được nhiều lần.
  */
 export interface VerificationProvider {
   check(request: VerificationRequest): Promise<VerificationCheck>;

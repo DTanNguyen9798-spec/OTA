@@ -19,7 +19,7 @@ API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
 - Hạng phòng là `RoomType` (`roomTypeId` + tên do khách sạn đặt). `stayType` là `hour`/`night`/`day`.
 - **Giờ theo khách sạn (+07:00), không theo múi giờ của máy** (`lib/core/hotel_time.dart`): đồng hồ, khung giờ và chữ hiện ra
   đều là giờ treo tường của khách sạn; gửi đi kèm `+07:00` (`hotelIso`), nhận về đổi sang giờ khách sạn.
-- Giá có thể `null` (hạng chưa có dòng giá trong `room_type_rates`, hoặc `fromPriceVnd` khi không hạng nào có giá) và khoảng cách `null` (backend chưa có toạ độ khách sạn): app hiện "Chưa có giá" và bỏ khoảng cách, không đoán.
+- Giá có thể `null` (hạng chưa có dòng giá trong `room_type_rates`, hoặc `fromPriceVnd` khi các hạng còn phòng, hết sạch phòng thì mọi hạng, đều chưa có giá) và khoảng cách `null` (backend chưa có toạ độ khách sạn): app hiện "Chưa có giá" và bỏ khoảng cách, không đoán.
 - Chữ "giá mẫu", "dữ liệu mẫu" chỉ hiện khi chạy bản giả (`BookingRepository.isSample`).
 - Đếm ngược giữ chỗ tính theo `expiresAt - serverTime` từ lúc nhận phản hồi, nên giờ máy lệch không sai.
 - `errorCode` của backend đổi sang lỗi của app (`sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`,

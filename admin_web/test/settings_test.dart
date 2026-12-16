@@ -111,4 +111,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(switchValue(tester), isTrue);
   });
+
+  testWidgets('tải ném lỗi khác ApiException: báo lỗi, thử lại được', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()..failNext = TypeError();
+    await pump(tester, api);
+    expect(tester.takeException(), isA<TypeError>());
+    expect(find.textContaining('Có lỗi không mong đợi.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const ValueKey('guestAppAnonymous')), findsNothing);
+
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settingsError')), findsNothing);
+    expect(switchValue(tester), isTrue);
+  });
+
+  for (final written in [false, true]) {
+    for (final target in [false, true]) {
+      testWidgets('${target ? 'bật' : 'tắt'} ném lỗi khác ApiException '
+          '(máy chủ ${written ? 'đã' : 'chưa'} ghi): không báo sai, '
+          'không kẹt bận', (tester) async {
+        final api = await pump(tester, FakeAdminApi()..anonymous = !target);
+        api
+          ..failNext = TypeError()
+          ..failAfterWrite = written;
+        await tester.tap(find.byKey(const ValueKey('guestAppAnonymous')));
+        await tester.pumpAndSettle();
+        if (!target) {
+          await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isA<TypeError>());
+        expect(find.textContaining('chưa rõ đã lưu chưa'), findsOneWidget);
+        // Không hiện công tắc có thể sai; không kẹt vòng quay.
+        expect(find.byKey(const ValueKey('guestAppAnonymous')), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+
+        await tester.tap(find.text('Thử lại'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('settingsError')), findsNothing);
+        expect(switchValue(tester), written ? target : !target);
+        expect(
+          tester
+              .widget<SwitchListTile>(
+                find.byKey(const ValueKey('guestAppAnonymous')),
+              )
+              .onChanged,
+          isNotNull,
+        );
+      });
+    }
+  }
+
+  testWidgets('mất mạng rồi đọc lại ném lỗi khác ApiException: ẩn công tắc', (
+    tester,
+  ) async {
+    final api = _ReadFailsApi()..anonymous = false;
+    await pump(tester, api);
+    api
+      ..failNext = const ApiException('Mất mạng')
+      ..failAfterWrite = true;
+    await tester.tap(find.byKey(const ValueKey('guestAppAnonymous')));
+    await tester.pumpAndSettle();
+    expect(api.calls.last, 'get privacy');
+    expect(tester.takeException(), isA<TypeError>());
+    expect(find.text('Mất mạng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('guestAppAnonymous')), findsNothing);
+    expect(find.text('Thử lại'), findsOneWidget);
+  });
+}
+
+/// Đọc lại sau khi ghi thì ném lỗi khác ApiException.
+class _ReadFailsApi extends FakeAdminApi {
+  @override
+  Future<bool> guestAppAnonymous() async {
+    if (calls.contains('set privacy true')) {
+      calls.add('get privacy');
+      throw TypeError();
+    }
+    return super.guestAppAnonymous();
+  }
 }

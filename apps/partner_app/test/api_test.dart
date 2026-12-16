@@ -227,6 +227,26 @@ void main() {
     expect(sent.single.body, isEmpty);
   });
 
+  test('kênh bán đọc từ GET /channels; đơn mang mã và tên kênh', () async {
+    final (client, sent) = clientWith(
+      (_) => reply([
+        {'code': 'g2j', 'name': 'G2J', 'hasExternalCode': true},
+        {'code': 'kynp', 'name': 'KYNP', 'hasExternalCode': false},
+      ]),
+    );
+
+    final channels = await HttpFrontDeskApi(client).channels();
+
+    expect(sent.single.method, 'GET');
+    expect(sent.single.url.path, endsWith('/channels'));
+    expect(
+      [for (final c in channels) (c.code, c.name, c.hasExternalCode)],
+      [('g2j', 'G2J', true), ('kynp', 'KYNP', false)],
+    );
+    final booking = Booking.fromJson(bookingJson('a'));
+    expect((booking.channelCode, booking.channel), ('zalo', 'Zalo'));
+  });
+
   test('lượt đã chuyển phòng không còn đếm là một phòng', () {
     final booking = Booking.fromJson(
       bookingJson('a', [

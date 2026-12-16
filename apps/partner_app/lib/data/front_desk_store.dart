@@ -35,6 +35,9 @@ class FrontDeskStore extends ChangeNotifier {
   bool _busy = false;
   DateTime? _loadedAt;
   String? _loadError;
+  List<SaleChannel>? _channels;
+  int _channelSequence = 0;
+  int _appliedChannelSequence = 0;
 
   DateTime get now => clock();
   List<Room> get rooms => _rooms;
@@ -46,6 +49,19 @@ class FrontDeskStore extends ChangeNotifier {
   /// Lỗi của lần tải gần nhất; dữ liệu cũ vẫn giữ.
   String? get loadError => _loadError;
 
+  /// Kênh bán đang bật, theo lần tải được gần nhất. `null` là chưa tải được lần nào.
+  /// Tải hỏng thì giữ danh sách cũ và không báo lỗi: quầy không cần danh sách này để
+  /// nhận khách hay xác nhận đơn (xem [channelHasExternalCode]).
+  List<SaleChannel>? get channels => _channels;
+
+  /// Kênh của đơn có cấp mã đơn không. `null` là chưa biết: chưa tải được danh sách
+  /// kênh, hoặc kênh đã tắt (đơn cũ vẫn xác nhận được). Chưa biết thì vẫn cho nhập mã,
+  /// máy chủ là nơi kiểm.
+  bool? channelHasExternalCode(Booking booking) => _channels
+      ?.where((c) => c.code == booking.channelCode)
+      .firstOrNull
+      ?.hasExternalCode;
+
   /// Đang gửi một thao tác, khoá nút để không gửi hai lần.
   bool get busy => _busy;
 
@@ -54,6 +70,8 @@ class FrontDeskStore extends ChangeNotifier {
   Future<void> refresh() async {
     if (_disposed) return;
     final sequence = ++_refreshSequence;
+    // Tải riêng: danh sách kênh hỏng không được làm hỏng sơ đồ phòng và danh sách đơn.
+    final channels = _refreshChannels();
     try {
       final (rooms, bookings) = await (
         api.rooms(),
@@ -77,6 +95,20 @@ class FrontDeskStore extends ChangeNotifier {
       _loadError = _describe(error);
     }
     notifyListeners();
+    await channels;
+  }
+
+  Future<void> _refreshChannels() async {
+    final sequence = ++_channelSequence;
+    try {
+      final channels = await api.channels();
+      if (_disposed || sequence < _appliedChannelSequence) return;
+      _appliedChannelSequence = sequence;
+      _channels = List.unmodifiable(channels);
+      notifyListeners();
+    } catch (_) {
+      // Giữ danh sách cũ; lần tải sau thử lại.
+    }
   }
 
   static String _describe(Object? error) => switch (error) {

@@ -136,6 +136,51 @@ void main() {
     expect(store.bookings, hasLength(1));
   });
 
+  group('kênh bán', () {
+    Booking of(String? channelCode) =>
+        booking('a', [stay('a1', at(0), at(60))], channelCode: channelCode);
+
+    test('lấy từ máy chủ: kênh mới thêm hiện, kênh tắt biến mất', () async {
+      final (store, api) = await load([]);
+      expect(store.channels!.map((c) => c.code), ['g2j', 'zalo']);
+      expect(store.channelHasExternalCode(of('g2j')), isTrue);
+      expect(store.channelHasExternalCode(of('zalo')), isFalse);
+
+      api.channelList
+        ..removeWhere((c) => c.code == 'g2j')
+        ..add(
+          const SaleChannel(code: 'kynp', name: 'KYNP', hasExternalCode: true),
+        );
+      await store.refresh();
+
+      expect(store.channels!.map((c) => c.code), ['zalo', 'kynp']);
+      expect(store.channelHasExternalCode(of('kynp')), isTrue);
+      // Kênh đã tắt: chưa biết, để quầy vẫn nhập được mã cho đơn cũ.
+      expect(store.channelHasExternalCode(of('g2j')), isNull);
+      expect(store.channelHasExternalCode(of(null)), isNull);
+    });
+
+    test('tải kênh hỏng: không báo lỗi, quầy vẫn có phòng và đơn', () async {
+      final api = FakeApi(bookings: [of('g2j')])
+        ..channelFailure = const ApiException('Mất mạng');
+      final store = FrontDeskStore(api, clock: () => now);
+      await store.refresh();
+
+      expect(store.channels, isNull);
+      expect(store.loadError, isNull);
+      expect(store.rooms, isNotEmpty);
+      expect(store.bookings, hasLength(1));
+      expect(store.channelHasExternalCode(store.bookings.single), isNull);
+
+      // Đã có danh sách thì lần hỏng sau giữ danh sách cũ.
+      api.channelFailure = null;
+      await store.refresh();
+      api.channelFailure = const ApiException('Mất mạng');
+      await store.refresh();
+      expect(store.channels!.map((c) => c.code), ['g2j', 'zalo']);
+    });
+  });
+
   test('thao tác bị từ chối: báo đúng lời máy chủ rồi tải lại', () async {
     final s = stay('a1', at(0), at(60));
     final (store, api) = await load([

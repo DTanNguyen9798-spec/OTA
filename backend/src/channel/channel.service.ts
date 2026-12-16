@@ -18,6 +18,13 @@ export interface ChannelAdminView {
   system: boolean;
 }
 
+/** Kênh cho quầy lễ tân: chỉ kênh đang bật, không có cờ quản trị. */
+export interface DeskChannelView {
+  code: string;
+  name: string;
+  hasExternalCode: boolean;
+}
+
 // Kênh hệ thống: trùng danh sách trong trigger `channels_guard`.
 const VIEW = `code, name, has_external_code AS "hasExternalCode",
   is_active AS "isActive", code IN ('direct', 'walk_in') AS system`;
@@ -74,6 +81,17 @@ export class ChannelService {
   list(): Promise<ChannelAdminView[]> {
     return this.db.query<ChannelAdminView>(
       `SELECT ${VIEW} FROM channels ORDER BY is_active DESC, lower(name), code`,
+    );
+  }
+
+  /**
+   * Kênh đang bật cho quầy, theo tên. Kênh đã tắt không có ở đây; đơn cũ của kênh đó
+   * vẫn mang tên kênh trong `GET /bookings` (JOIN thẳng bảng `channels`).
+   */
+  listActive(): Promise<DeskChannelView[]> {
+    return this.db.query<DeskChannelView>(
+      `SELECT code, name, has_external_code AS "hasExternalCode"
+       FROM channels WHERE is_active ORDER BY lower(name), code`,
     );
   }
 

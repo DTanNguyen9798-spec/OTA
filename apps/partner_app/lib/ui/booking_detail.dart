@@ -126,15 +126,34 @@ class _BookingDetail extends StatelessWidget {
   }
 
   Future<void> _confirmHold(BuildContext context, Booking booking) async {
-    final externalCode = await showDialog<String>(
-      context: context,
-      builder: (_) => const _ConfirmHoldDialog(),
-    );
-    if (externalCode == null || !context.mounted) return;
-    await runDeskAction(
-      context,
-      () => store.confirm(booking, externalCode: externalCode),
-    );
+    // Theo danh sách kênh đang bật trên máy chủ. Chưa biết (chưa tải được, kênh đã tắt)
+    // thì vẫn hiện ô mã: máy chủ từ chối mã của kênh không cấp mã.
+    final hasExternalCode = store.channelHasExternalCode(booking);
+    final String? externalCode;
+    if (hasExternalCode == false) {
+      final ok = await confirmAction(
+        context,
+        title: 'Xác nhận đơn?',
+        body: 'Kênh ${booking.channel} không cấp mã đơn.',
+        action: 'Xác nhận',
+      );
+      externalCode = ok ? '' : null;
+    } else {
+      externalCode = await showDialog<String>(
+        context: context,
+        builder: (_) => _ConfirmHoldDialog(
+          helperText: hasExternalCode == true
+              ? 'Mã đơn kênh ${booking.channel} cấp'
+              : 'Chỉ nhập nếu kênh có cấp mã đơn',
+        ),
+      );
+    }
+    if (externalCode case final code? when context.mounted) {
+      await runDeskAction(
+        context,
+        () => store.confirm(booking, externalCode: code),
+      );
+    }
   }
 
   Future<void> _cancel(BuildContext context, Booking booking) async {
@@ -151,7 +170,9 @@ class _BookingDetail extends StatelessWidget {
 
 /// Trả về mã đơn của kênh (có thể rỗng), `null` nếu quay lại.
 class _ConfirmHoldDialog extends StatefulWidget {
-  const _ConfirmHoldDialog();
+  const _ConfirmHoldDialog({required this.helperText});
+
+  final String helperText;
 
   @override
   State<_ConfirmHoldDialog> createState() => _ConfirmHoldDialogState();
@@ -173,9 +194,9 @@ class _ConfirmHoldDialogState extends State<_ConfirmHoldDialog> {
       key: const ValueKey('external-code'),
       controller: _code,
       autocorrect: false,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         labelText: 'Mã đơn của kênh (không bắt buộc)',
-        helperText: 'Chỉ kênh G2J, EZCloud có mã',
+        helperText: widget.helperText,
       ),
     ),
     actions: [

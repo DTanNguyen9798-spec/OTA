@@ -30,9 +30,9 @@ class StayGuestSummary {
   factory StayGuestSummary.fromJson(Map<String, Object?> json) =>
       StayGuestSummary(
         id: json['id'] as String,
-        missingFields: (json['missingFields'] as List<Object?>)
-            .cast<String>()
-            .toList(),
+        missingFields: [
+          for (final f in json['missingFields'] as List<Object?>) f as String,
+        ],
       );
 
   final String id;
@@ -61,7 +61,27 @@ class StayGuest {
   final Map<String, String?> profile;
 }
 
-/// Hồ sơ khai lưu trú (backend `stay-guests`). Lỗi ném [ApiException].
+/// Máy chủ trả 2xx nhưng JSON sai dạng (thiếu trường, sai kiểu). Với lệnh ghi
+/// thì chưa rõ máy chủ đã lưu hay chưa ([ApiException.outcomeUnknown]).
+const _badData = ApiException(
+  'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
+  statusCode: 200,
+  errorCode: ApiException.invalidResponseCode,
+);
+
+/// Đọc phản hồi; sai dạng thì ném [_badData]. Không ghi log: có dữ liệu khách.
+T _parse<T>(Object? json, T Function(Map<String, Object?> json) read) {
+  try {
+    return read(json as Map<String, Object?>);
+  } on TypeError {
+    throw _badData;
+  } on FormatException {
+    throw _badData;
+  }
+}
+
+/// Hồ sơ khai lưu trú (backend `stay-guests`). Lỗi ném [ApiException], kể cả
+/// khi phản hồi sai dạng.
 abstract interface class StayGuestApi {
   Future<StayGuestList> list(String bookingRoomId);
 
@@ -79,39 +99,39 @@ class HttpStayGuestApi implements StayGuestApi {
   final ApiClient client;
 
   @override
-  Future<StayGuestList> list(String bookingRoomId) async {
-    final json = await client.get(
+  Future<StayGuestList> list(String bookingRoomId) async => _parse(
+    await client.get(
       'booking-rooms/${Uri.encodeComponent(bookingRoomId)}/guests',
-    ) as Map<String, Object?>;
-    return StayGuestList(
+    ),
+    (json) => StayGuestList(
       guests: (json['guests'] as List<Object?>)
-          .cast<Map<String, Object?>>()
-          .map(StayGuestSummary.fromJson)
+          .map((g) => StayGuestSummary.fromJson(g as Map<String, Object?>))
           .toList(),
-    );
-  }
+    ),
+  );
 
   @override
-  Future<StayGuest> view(String id) async => StayGuest.fromJson(
-    await client.get('stay-guests/${Uri.encodeComponent(id)}')
-        as Map<String, Object?>,
+  Future<StayGuest> view(String id) async => _parse(
+    await client.get('stay-guests/${Uri.encodeComponent(id)}'),
+    StayGuest.fromJson,
   );
 
   @override
   Future<StayGuest> create(
     String bookingRoomId,
     Map<String, String?> profile,
-  ) async => StayGuest.fromJson(
+  ) async => _parse(
     await client.post(
       'booking-rooms/${Uri.encodeComponent(bookingRoomId)}/guests',
       profile,
-    ) as Map<String, Object?>,
+    ),
+    StayGuest.fromJson,
   );
 
   @override
   Future<StayGuest> update(String id, Map<String, String?> profile) async =>
-      StayGuest.fromJson(
-        await client.put('stay-guests/${Uri.encodeComponent(id)}', profile)
-            as Map<String, Object?>,
+      _parse(
+        await client.put('stay-guests/${Uri.encodeComponent(id)}', profile),
+        StayGuest.fromJson,
       );
 }

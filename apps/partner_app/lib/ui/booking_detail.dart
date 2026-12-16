@@ -86,6 +86,8 @@ class _BookingDetail extends StatelessWidget {
               'Mã check-in: ${booking.checkinCode}',
               style: text.titleMedium,
             ),
+          if (booking.quotedPriceVnd case final price?)
+            Text('Giá đã báo khách: ${formatVnd(price)}'),
           if (statusText != null) Text(statusText, style: text.titleSmall),
           const SizedBox(height: 12),
           Wrap(

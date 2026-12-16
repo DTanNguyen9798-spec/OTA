@@ -27,6 +27,9 @@ class Server {
   bool? meMustChange;
   int meStatus = 200;
 
+  /// `auth/me` trả JSON sai dạng.
+  bool meBroken = false;
+
   /// Lỗi do backend trả: body mang `statusCode` như NestJS.
   bool fromBackend = false;
 
@@ -35,6 +38,7 @@ class Server {
     client: MockClient((request) async {
       paths.add(request.url.path);
       if (request.url.path == '/auth/me') {
+        if (meBroken) return http.Response('{"displayName": 1}', 200);
         if (meMustChange == null) throw http.ClientException('x');
         return http.Response.bytes(
           utf8.encode(
@@ -284,6 +288,54 @@ void main() {
 
     server.gate!.complete();
     await tester.pumpAndSettle();
+    expect(button(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('sau lần không rõ, bị báo sai mà máy chủ đã đổi: vào luôn', (
+    tester,
+  ) async {
+    // Proxy 504 trước khi backend ghi xong: lúc hỏi lại vẫn phải đổi.
+    server
+      ..status = 504
+      ..meMustChange = true;
+    await open(tester);
+    await submit(tester, next: 'matkhaumoi');
+    expect(auth.status, isNot(AuthStatus.signedIn));
+
+    // Backend ghi xong; bấm lại với mật khẩu cũ bị báo sai.
+    server
+      ..status = 400
+      ..message = 'Mật khẩu hiện tại không đúng'
+      ..meMustChange = false;
+    await submit(tester, next: 'matkhaumoi');
+
+    expect(auth.status, AuthStatus.signedIn);
+    expect(server.paths.where((p) => p == '/auth/me'), hasLength(2));
+  });
+
+  testWidgets('bị báo sai khi chưa có lần không rõ: không hỏi lại', (
+    tester,
+  ) async {
+    server
+      ..status = 400
+      ..message = 'Mật khẩu hiện tại không đúng'
+      ..meMustChange = false;
+    await open(tester);
+    await submit(tester, next: 'matkhaumoi');
+
+    expect(server.paths, ['/auth/change-password']);
+    expect(auth.status, isNot(AuthStatus.signedIn));
+  });
+
+  testWidgets('auth/me trả JSON sai dạng: không vào, vẫn nhắc', (tester) async {
+    server
+      ..status = 504
+      ..meBroken = true;
+    await open(tester);
+    await submit(tester, next: 'matkhaumoi');
+
+    expect(auth.status, isNot(AuthStatus.signedIn));
+    expect(find.text(passwordMaybeChangedNotice), findsOneWidget);
     expect(button(tester).onPressed, isNotNull);
   });
 }

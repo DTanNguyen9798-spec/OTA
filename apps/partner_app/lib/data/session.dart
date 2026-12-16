@@ -133,6 +133,9 @@ class AuthController extends ChangeNotifier {
   Staff? _staff;
   String? _notice;
 
+  /// Một lần đổi mật khẩu trước không rõ kết quả: có thể đã đổi.
+  bool _passwordMaybeChanged = false;
+
   AuthStatus get status => _status;
   Staff? get staff => _staff;
 
@@ -206,7 +209,17 @@ class AuthController extends ChangeNotifier {
         'newPassword': next,
       });
     } on ApiException catch (error) {
-      if (!error.outcomeUnknown) rethrow;
+      if (!error.outcomeUnknown) {
+        // Lần trước có thể đã đổi (proxy 504 trước khi backend ghi xong) nên
+        // mật khẩu cũ bị báo sai: hỏi lại, đã đổi thì vào luôn.
+        if (_passwordMaybeChanged &&
+            error.statusCode == 400 &&
+            await _passwordChanged()) {
+          return;
+        }
+        rethrow;
+      }
+      _passwordMaybeChanged = true;
       // Máy chủ có thể đã đổi xong. Hỏi lại: đã đổi thì vào luôn. Không chắc
       // thì không coi là chưa đổi: bấm lại với mật khẩu cũ sẽ bị báo sai và
       // trừ lượt thử.
@@ -262,6 +275,7 @@ class AuthController extends ChangeNotifier {
   Future<void> expireSession() => _signOut(sessionExpiredNotice);
 
   void _enter(Staff staff) {
+    _passwordMaybeChanged = false;
     _staff = staff;
     _set(
       staff.mustChangePassword
@@ -271,6 +285,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _signOut(String? notice) async {
+    _passwordMaybeChanged = false;
     api.token = null;
     _staff = null;
     _set(AuthStatus.signedOut, notice: notice);

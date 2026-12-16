@@ -86,6 +86,7 @@ describe('cọc/OTP cho máy bị chặn', () => {
       mode: 'otp' as const,
       device: Buffer.alloc(32),
       hotelId: 'h',
+      signal: new AbortController().signal,
     };
     for (const proof of [FAKE_VERIFICATION_PROOF, 'fake-ok-2', 'fake-ok-a_b']) {
       expect(await fake.check({ ...base, proof })).toEqual({
@@ -173,6 +174,7 @@ describe('cọc/OTP cho máy bị chặn', () => {
       noShows: number,
       attempts: number,
       check?: () => unknown,
+      timeoutMs?: number,
     ) => {
       const providerCheck = vi.fn(
         check ?? (() => Promise.resolve({ valid: true, reference: 'ref-1' })),
@@ -180,12 +182,15 @@ describe('cọc/OTP cho máy bị chặn', () => {
       const provider: VerificationProvider = {
         check: providerCheck as VerificationProvider['check'],
       };
-      const verifier = new GuestVerifier({
-        mode: 'otp',
-        providerName: 'fake',
-        provider,
-        attempts: { max: 3, windowMinutes: 60, maxProviderErrors: 2 },
-      });
+      const verifier = new GuestVerifier(
+        {
+          mode: 'otp',
+          providerName: 'fake',
+          provider,
+          attempts: { max: 3, windowMinutes: 60, maxProviderErrors: 2 },
+        },
+        timeoutMs,
+      );
       const query = vi.fn((sql: string) =>
         Promise.resolve(
           sql.includes('guest_verification_attempts')
@@ -254,6 +259,34 @@ describe('cọc/OTP cho máy bị chặn', () => {
       expect(sql).toMatch(/attempts = attempts - 1/);
       expect(sql).toMatch(/provider_errors < \$3/);
       expect(params).toEqual([device, '2026-12-16 10:00:00.123456+00', 2]);
+      expect(() => verifier.require(result)).toThrow(
+        expect.objectContaining({
+          response: expect.objectContaining({
+            errorCode: 'verification_unavailable',
+          }),
+        }),
+      );
+    });
+
+    it('nhà cung cấp quá hạn chờ: huỷ lời gọi, 503 như lỗi, kết quả về muộn bị bỏ qua', async () => {
+      let signal: AbortSignal | undefined;
+      const { verifier, query, db } = setup(
+        2,
+        1,
+        (request?: { signal: AbortSignal }) => {
+          signal = request?.signal;
+          // Không bao giờ trả lời (hoặc trả "hợp lệ" quá muộn).
+          return new Promise((resolve) =>
+            setTimeout(() => resolve({ valid: true, reference: 'muon' }), 200),
+          );
+        },
+        20,
+      );
+      const result = await verifier.check(db, limit, device, 'h', 'x');
+      expect(result).toEqual({ kind: 'unavailable' });
+      expect(signal?.aborted).toBe(true);
+      const [sql] = query.mock.calls[2] as unknown as [string];
+      expect(sql).toMatch(/attempts = attempts - 1/);
       expect(() => verifier.require(result)).toThrow(
         expect.objectContaining({
           response: expect.objectContaining({

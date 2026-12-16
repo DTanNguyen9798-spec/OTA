@@ -19,11 +19,13 @@ API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
 - Hạng phòng là `RoomType` (`roomTypeId` + tên do khách sạn đặt). `stayType` là `hour`/`night`/`day`.
 - **Giờ theo khách sạn (+07:00), không theo múi giờ của máy** (`lib/core/hotel_time.dart`): đồng hồ, khung giờ và chữ hiện ra
   đều là giờ treo tường của khách sạn; gửi đi kèm `+07:00` (`hotelIso`), nhận về đổi sang giờ khách sạn.
-- Giá, khoảng cách có thể `null` (backend chưa có bảng giá, toạ độ): app hiện "Chưa có giá" và bỏ khoảng cách, không đoán.
+- Giá có thể `null` (hạng chưa có dòng giá trong `room_type_rates`, hoặc `fromPriceVnd` khi các hạng còn phòng, hết sạch phòng thì mọi hạng, đều chưa có giá) và khoảng cách `null` (backend chưa có toạ độ khách sạn): app hiện "Chưa có giá" và bỏ khoảng cách, không đoán.
 - Chữ "giá mẫu", "dữ liệu mẫu" chỉ hiện khi chạy bản giả (`BookingRepository.isSample`).
 - Đếm ngược giữ chỗ tính theo `expiresAt - serverTime` từ lúc nhận phản hồi, nên giờ máy lệch không sai.
 - `errorCode` của backend đổi sang lỗi của app (`sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`,
-  `not_cancellable`, `hotel_not_found`).
+  `not_cancellable`, `hotel_not_found`). Backend còn trả `booking_restricted` (403, khách bị chặn đặt mới trên app),
+  `verification_required` (403, kèm `verification`: cần cọc hoặc OTP) và `verification_unavailable` (503); app chưa đổi
+  các mã này, chúng rơi về `ServerException` và giữ nguyên `errorCode`.
 - Xác nhận gọi lại được (backend trả đơn đã có). Đã gửi xác nhận mà không có phản hồi rõ (mất mạng, 5xx, hoặc 2xx mà
   đọc không được; `outcomeUnknown`) thì app **không bao giờ nhả chỗ đó**, báo "Đơn của tôi" tải lại, và nếu giữ chỗ hết giờ thì nhắc khách xem "Đơn của tôi" trước khi đặt lại.
   Lỗi 4xx (400, 401, 409, 422, 429...) là máy chủ đã từ chối: biết chắc chưa thành đơn. Kể cả khi phản hồi

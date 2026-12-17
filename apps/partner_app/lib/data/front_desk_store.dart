@@ -10,6 +10,10 @@ import 'stay_guest_api.dart';
 
 enum RoomState { free, awaiting, occupied, overdue, inactive }
 
+/// Khách đang ở còn từng này giờ trở xuống thì quầy được nhắc. Tài liệu nghiệp vụ
+/// chưa nêu ngưỡng, 15 phút là số tạm chọn.
+const endingSoonWithin = Duration(minutes: 15);
+
 /// Thao tác không làm được. [message] hiển thị thẳng cho lễ tân.
 class FrontDeskException implements Exception {
   const FrontDeskException(this.message, {this.outcomeUnknown = false});
@@ -214,6 +218,19 @@ class FrontDeskStore extends ChangeNotifier {
         ? RoomState.awaiting
         : RoomState.free;
   }
+
+  /// Khách đang ở, sắp tới giờ ra. Đã quá giờ thì không tính, sơ đồ phòng báo riêng.
+  bool isEndingSoon(Stay stay) =>
+      stay.status == StayStatus.checkedIn &&
+      !stay.isOverdue(now) &&
+      stay.endsAt.difference(now) <= endingSoonWithin;
+
+  /// Phòng có khách sắp hết giờ, sắp hết nhất đứng đầu.
+  List<(Room, Stay)> get endingSoon => [
+    for (final room in _rooms)
+      if (currentStay(room) case final stay? when isEndingSoon(stay))
+        (room, stay),
+  ]..sort((a, b) => a.$2.endsAt.compareTo(b.$2.endsAt));
 
   Booking bookingOf(Stay stay) =>
       _bookings.firstWhere((b) => b.stays.any((s) => s.id == stay.id));

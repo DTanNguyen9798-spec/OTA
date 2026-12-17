@@ -13,6 +13,13 @@ bool canRecordPayments(String? role) =>
 bool canViewPayments(String? role) =>
     canRecordPayments(role) || role == 'accountant';
 
+/// Vai trò được sửa giá đơn đã khoá (backend `StaffPolicy.editLockedPrice`).
+bool canEditLockedPrice(String? role) => role == 'owner' || role == 'manager';
+
+/// Lời giải thích khi nút sửa giá bị khoá.
+const priceLockedText =
+    'Đơn đã huỷ hoặc đã có khoản thu: chỉ Chủ hoặc Quản lý sửa được giá.';
+
 /// Lời nhắn khi lệnh ghi không rõ kết quả, theo việc tải lại có được không.
 String paymentErrorText(ApiException error, {required bool reloaded}) =>
     !error.outcomeUnknown
@@ -30,6 +37,8 @@ Future<void> showPayments(
   PaymentsApi api,
   String bookingId, {
   required bool canRecord,
+  required bool canEditLockedPrice,
+  required bool cancelled,
 }) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
@@ -39,6 +48,8 @@ Future<void> showPayments(
         api: api,
         bookingId: bookingId,
         canRecord: canRecord,
+        canEditLockedPrice: canEditLockedPrice,
+        cancelled: cancelled,
       ),
     ),
   ),
@@ -50,11 +61,19 @@ class PaymentsPanel extends StatefulWidget {
     required this.api,
     required this.bookingId,
     required this.canRecord,
+    required this.canEditLockedPrice,
+    required this.cancelled,
   });
 
   final PaymentsApi api;
   final String bookingId;
   final bool canRecord;
+
+  /// Chủ, Quản lý: sửa được giá cả khi đơn đã khoá.
+  final bool canEditLockedPrice;
+
+  /// Đơn đã huỷ (một trong hai điều kiện khoá giá).
+  final bool cancelled;
 
   @override
   State<PaymentsPanel> createState() => _PaymentsPanelState();
@@ -79,6 +98,13 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   bool _stale = true;
 
   bool get _canWrite => !_busy && !_stale && _pending == null;
+
+  /// Khớp backend `PaymentService.setPrice`: đơn đã huỷ hoặc đã có bất kỳ dòng
+  /// khoản thu nào (kể cả dòng hoàn) thì chỉ Chủ, Quản lý sửa giá. Máy chủ vẫn
+  /// kiểm lại; đây chỉ để không bày nút vô dụng.
+  bool get _priceLocked =>
+      !widget.canEditLockedPrice &&
+      (widget.cancelled || (_data?.payments.isNotEmpty ?? false));
 
   /// Trả `true` khi tải được.
   Future<bool> _load() async {
@@ -260,6 +286,15 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
               ),
             ),
           ],
+          if (widget.canRecord && data != null && _priceLocked)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                priceLockedText,
+                key: const ValueKey('price-locked'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -267,7 +302,8 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
             children: [
               if (widget.canRecord && data != null) ...[
                 OutlinedButton(
-                  onPressed: _canWrite ? _editPrice : null,
+                  key: const ValueKey('edit-price'),
+                  onPressed: _canWrite && !_priceLocked ? _editPrice : null,
                   child: const Text('Ghi giá thật'),
                 ),
                 FilledButton(

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
+import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
 import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
@@ -16,6 +17,7 @@ import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
 import 'ending_soon_banner.dart';
 import 'format.dart';
+import 'guest_lookup_screen.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
@@ -37,6 +39,7 @@ class HomeShell extends StatefulWidget {
     this.staffApi,
     this.roomRatesApi,
     this.paymentReviewsApi,
+    this.guestLookupApi,
     this.push,
   });
 
@@ -55,6 +58,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn duyệt chuyển khoản.
   final PaymentReviewsApi? paymentReviewsApi;
+
+  /// Như [settingsApi], cho màn tra khách cũ.
+  final GuestLookupApi? guestLookupApi;
 
   /// Bấm thông báo đơn mới thì mở tab đơn.
   final PushService? push;
@@ -165,6 +171,14 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  void _openGuestLookup() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => GuestLookupScreen(
+        api: widget.guestLookupApi ?? HttpGuestLookupApi(widget.auth.api),
+      ),
+    ),
+  );
+
   void _openAuditLog() => Navigator.of(context).push(
     MaterialPageRoute<void>(builder: (_) => AuditLogScreen(api: _staffApi)),
   );
@@ -228,6 +242,14 @@ class _HomeShellState extends State<HomeShell> {
               tooltip: 'Nhập đơn kênh',
               onPressed: () => showChannelBookingDialog(context, store),
               icon: const Icon(Icons.post_add),
+            ),
+          // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần tra.
+          if (me != null && me.canLookupPastGuests)
+            IconButton(
+              key: const ValueKey('guestLookup'),
+              tooltip: 'Tra khách cũ',
+              onPressed: _openGuestLookup,
+              icon: const Icon(Icons.person_search),
             ),
           IconButton(
             key: const ValueKey('hotelSettings'),

@@ -79,16 +79,32 @@ class _FakeApi implements PaymentsApi {
   }
 }
 
-Future<void> _pump(WidgetTester tester, _FakeApi api, bool canRecord) async {
+Future<void> _pump(
+  WidgetTester tester,
+  _FakeApi api,
+  bool canRecord, {
+  bool canEditLocked = false,
+  bool cancelled = false,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: PaymentsPanel(api: api, bookingId: 'b1', canRecord: canRecord),
+        body: PaymentsPanel(
+          api: api,
+          bookingId: 'b1',
+          canRecord: canRecord,
+          canEditLockedPrice: canEditLocked,
+          cancelled: cancelled,
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+VoidCallback? _editPrice(WidgetTester tester) => tester
+    .widget<OutlinedButton>(find.byKey(const ValueKey('edit-price')))
+    .onPressed;
 
 void main() {
   test('quyền theo API: Kế toán chỉ xem', () {
@@ -99,6 +115,62 @@ void main() {
     expect(canRecordPayments('accountant'), isFalse);
     expect(canViewPayments('accountant'), isTrue);
     expect(canViewPayments(null), isFalse);
+    expect(canEditLockedPrice('owner'), isTrue);
+    expect(canEditLockedPrice('manager'), isTrue);
+    expect(canEditLockedPrice('receptionist'), isFalse);
+    expect(canEditLockedPrice('accountant'), isFalse);
+    expect(canEditLockedPrice(null), isFalse);
+  });
+
+  testWidgets('lễ tân: đơn đã có khoản thu thì khoá sửa giá, có giải thích', (
+    tester,
+  ) async {
+    final api = _FakeApi()..collected = 100000;
+    await _pump(tester, api, true);
+    expect(_editPrice(tester), isNull);
+    expect(find.text(priceLockedText), findsOneWidget);
+    // Vẫn ghi thêm khoản thu được.
+    final record = find.widgetWithText(FilledButton, 'Ghi khoản thu');
+    expect(tester.widget<FilledButton>(record).onPressed, isNotNull);
+  });
+
+  testWidgets('lễ tân: đơn đã huỷ thì khoá sửa giá', (tester) async {
+    await _pump(tester, _FakeApi(), true, cancelled: true);
+    expect(_editPrice(tester), isNull);
+    expect(find.text(priceLockedText), findsOneWidget);
+  });
+
+  testWidgets('lễ tân: ghi khoản đầu tiên xong thì nút sửa giá khoá', (
+    tester,
+  ) async {
+    final api = _FakeApi();
+    await _pump(tester, api, true);
+    expect(_editPrice(tester), isNotNull);
+    expect(find.text(priceLockedText), findsNothing);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(_editPrice(tester), isNull);
+    expect(find.text(priceLockedText), findsOneWidget);
+  });
+
+  testWidgets('Chủ/Quản lý sửa giá đơn đã huỷ và đã có khoản thu', (
+    tester,
+  ) async {
+    final api = _FakeApi()..collected = 100000;
+    await _pump(tester, api, true, canEditLocked: true, cancelled: true);
+    expect(_editPrice(tester), isNotNull);
+    expect(find.text(priceLockedText), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('edit-price')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu giá'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['price 500000 null 0']);
   });
 
   test('đọc số VND gõ tay', () {
@@ -130,17 +202,7 @@ void main() {
   testWidgets('lễ tân ghi khoản thu và giá thật', (tester) async {
     final api = _FakeApi();
     await _pump(tester, api, true);
-    await tester.tap(find.text('Ghi khoản thu'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('payment-amount')),
-      '200.000',
-    );
-    await tester.tap(find.text('Lưu'));
-    await tester.pumpAndSettle();
-    expect(api.calls, ['record booking cash 200000']);
-    expect(find.text('Hoàn/sửa'), findsOneWidget);
-
+    // Giá ghi trước khoản thu: có khoản thu rồi thì lễ tân không sửa được giá.
     await tester.tap(find.text('Ghi giá thật'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('price-hotel')), '600000');
@@ -150,7 +212,18 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('price-hotel')), '');
     await tester.tap(find.text('Lưu giá'));
     await tester.pumpAndSettle();
-    expect(api.calls.last, 'price 500000 null 0');
+    expect(api.calls, ['price 500000 null 0']);
+
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '200.000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(api.calls.last, 'record booking cash 200000');
+    expect(find.text('Hoàn/sửa'), findsOneWidget);
   });
 
   testWidgets('lỗi không rõ kết quả: tải lại và báo kiểm tra', (tester) async {

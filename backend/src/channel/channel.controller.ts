@@ -14,6 +14,12 @@ import { PlatformPolicy } from '../platform/platform.policy.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import {
+  type CreateChannelTerms,
+  createChannelTermsSchema,
+  hotelCodeParamSchema,
+} from './channel-terms.schemas.js';
+import { ChannelTermsService } from './channel-terms.service.js';
+import {
   channelCodeParamSchema,
   type CreateChannel,
   createChannelSchema,
@@ -52,6 +58,34 @@ export class PlatformChannelController {
     @Body({ schema: updateChannelSchema }) body: UpdateChannel,
   ) {
     return this.channels.update(admin, code, body);
+  }
+}
+
+/**
+ * Điều khoản kênh của từng khách sạn: chỉ quản trị toàn hệ thống. Chỉ xem và thêm dòng
+ * hiệu lực từ ngày mai; không có sửa, xoá (booking đã ra giữ nguyên số tiền).
+ */
+@Controller('platform/hotels/:hotelCode/channel-terms')
+@PlatformAdminRoute()
+@Can(PlatformPolicy, 'manageChannelTerms')
+export class PlatformChannelTermsController {
+  constructor(private readonly terms: ChannelTermsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(
+    @Param('hotelCode', { schema: hotelCodeParamSchema }) hotelCode: string,
+  ) {
+    return this.terms.list(hotelCode);
+  }
+
+  @Post()
+  create(
+    @CurrentUser() admin: PlatformAdmin,
+    @Param('hotelCode', { schema: hotelCodeParamSchema }) hotelCode: string,
+    @Body({ schema: createChannelTermsSchema }) body: CreateChannelTerms,
+  ) {
+    return this.terms.create(admin, hotelCode, body);
   }
 }
 

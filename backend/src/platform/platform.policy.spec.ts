@@ -49,6 +49,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống được thêm điều khoản kênh, chủ khách sạn cũng không', () => {
+    expect(policy.manageChannelTerms(admin)).toBe(true);
+    expect(policy.manageChannelTerms(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.manageChannelTerms(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('chỉ quản trị hệ thống dùng được phiên quản trị (xem mình, đăng xuất)', () => {
     expect(policy.useOwnSession(admin)).toBe(true);
     expect(policy.useOwnSession(null)).toBe(false);

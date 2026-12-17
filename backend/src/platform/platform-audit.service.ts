@@ -9,6 +9,7 @@ export type PlatformAuditAction =
   | 'area.updated'
   | 'channel.created'
   | 'channel.updated'
+  | 'channel_terms.created'
   | 'guest_app.anonymous_updated';
 
 export interface PlatformAuditEntry {

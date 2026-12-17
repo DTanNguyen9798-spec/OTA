@@ -486,15 +486,62 @@ describe('trang thai khai (muc 5)', () => {
     }
   });
 
+  it('bam khai hai lan cung luc chi ghi mot lan khai, mot dong nhat ky', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+
+    // Giữ khoá dòng hồ sơ để hai yêu cầu cùng xếp hàng chờ, rồi nhả cùng lúc.
+    const blocker = await pool.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        'SELECT 1 FROM stay_guests WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      // `.then` gửi yêu cầu ngay, không chờ nhau.
+      const both = Promise.all([
+        markDeclared(a.tokens.LT, id).then((r) => r),
+        markDeclared(a.tokens.LT, id).then((r) => r),
+      ]);
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (rows[0].n >= 2) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await blocker.query('COMMIT');
+      const responses = await both;
+      for (const res of responses) {
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ id, declarationStatus: 'declared' });
+      }
+    } finally {
+      blocker.release();
+    }
+
+    const { rows } = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM stay_declarations WHERE stay_guest_id = $1',
+      [id],
+    );
+    expect(rows[0].n).toBe(1);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.declared',
+    ]);
+  });
+
   it('danh sach con thieu: phong chua nhap ai, nguoi chua khai; khong co du lieu khach', async () => {
     const empty = await checkedIn(a, '102');
     const full = await checkedIn(a, '202');
     const g1 = (await addGuest(a.tokens.LT, full.stayId).expect(201))
       .body as GuestBody;
     const g2 = (
-      await addGuest(a.tokens.LT, full.stayId, { fullName: 'Khách Hai' }).expect(
-        201,
-      )
+      await addGuest(a.tokens.LT, full.stayId, {
+        fullName: 'Khách Hai',
+      }).expect(201)
     ).body as GuestBody;
     await markDeclared(a.tokens.LT, g1.id).expect(200);
 

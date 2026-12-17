@@ -92,6 +92,26 @@ class FakeSettingsApi implements HotelSettingsApi {
     return _alertsWith(limit: dailyLimit, setLimit: true);
   }
 
+  static const _zero = AckStatsDay(
+    day: '',
+    orders: 0,
+    acknowledgedInTime: 0,
+    acknowledgedLate: 0,
+    notAcknowledged: 0,
+    messages: 0,
+  );
+  AckStats stats = const AckStats(daily: [], totals: _zero);
+  Object? failAckStats;
+  int? ackStatsDays;
+
+  @override
+  Future<AckStats> ackStats({int days = 7}) async {
+    calls.add('ackStats');
+    ackStatsDays = days;
+    if (failAckStats != null) throw failAckStats!;
+    return stats;
+  }
+
   @override
   Future<BookingRules> bookingRules() async {
     rulesLoads++;
@@ -288,6 +308,9 @@ void main() {
       Uri.parse('https://api.example/'),
       client: MockClient((request) async {
         seen.add('${request.method} ${request.url.path}');
+        if (request.url.path == '/hotel/ack-stats') {
+          expect(request.url.queryParameters, {'days': '30'});
+        }
         if (request.method == 'PUT') {
           expect(jsonDecode(request.body), {'areaId': 'a1'});
         }
@@ -327,6 +350,26 @@ void main() {
             'limitReached': true,
             'providerConfigured': false,
           },
+          '/hotel/ack-stats' => {
+            'timezone': 'Asia/Ho_Chi_Minh',
+            'daily': [
+              {
+                'day': '2026-12-17',
+                'orders': 4,
+                'acknowledgedInTime': 3,
+                'acknowledgedLate': 1,
+                'notAcknowledged': 0,
+                'messages': 2,
+              },
+            ],
+            'totals': {
+              'orders': 4,
+              'acknowledgedInTime': 3,
+              'acknowledgedLate': 1,
+              'notAcknowledged': 0,
+              'messages': 2,
+            },
+          },
           _ => null,
         };
         return http.Response(
@@ -361,6 +404,10 @@ void main() {
     expect((await api.hotelArea()).areaId, 'a1');
     expect((await api.assignHotelArea('a1')).areaName, 'Quận 1');
     expect((await api.unassignHotelArea()).areaId, isNull);
+    final stats = await api.ackStats(days: 30);
+    expect(stats.daily.single.day, '2026-12-17');
+    expect(stats.totals.inTimePercent, 75);
+    expect(stats.totals.messages, 2);
     expect(seen, [
       'GET /hotel/booking-rules',
       'PATCH /hotel/booking-rules',
@@ -378,6 +425,7 @@ void main() {
       'GET /hotel/area',
       'PUT /hotel/area',
       'DELETE /hotel/area',
+      'GET /hotel/ack-stats',
     ]);
   });
 
@@ -392,6 +440,8 @@ void main() {
     expect(field.enabled, isFalse);
     expect(find.text('Số nhận tin khi đơn chưa ai nhận'), findsNothing);
     expect(api.calls, isNot(contains('contacts')));
+    expect(api.calls, isNot(contains('ackStats')));
+    expect(find.text('Nhận đơn 7 ngày qua'), findsNothing);
   });
 
   testWidgets('quản lý sửa quy tắc', (tester) async {
@@ -668,6 +718,87 @@ void main() {
       await tester.pumpAndSettle();
       await reveal(tester);
       expect(key('alertsEnabled'), findsOneWidget);
+    });
+  });
+
+  group('số đo nhận đơn', () {
+    Future<void> reveal(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.text('Nhận đơn 7 ngày qua'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    AckStatsDay day(String d, int orders, int inTime, int messages) =>
+        AckStatsDay(
+          day: d,
+          orders: orders,
+          acknowledgedInTime: inTime,
+          acknowledgedLate: orders - inTime - (orders > inTime ? 1 : 0),
+          notAcknowledged: orders > inTime ? 1 : 0,
+          messages: messages,
+        );
+
+    testWidgets('hiện tỷ lệ, số tin tổng và từng ngày, mới nhất trước', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..stats = AckStats(
+          daily: [day('2026-12-16', 0, 0, 0), day('2026-12-17', 3, 2, 4)],
+          totals: const AckStatsDay(
+            day: '',
+            orders: 3,
+            acknowledgedInTime: 2,
+            acknowledgedLate: 0,
+            notAcknowledged: 1,
+            messages: 4,
+          ),
+        );
+      await open(tester, canManage: true, fake: fake);
+      await reveal(tester);
+      expect(fake.ackStatsDays, 7);
+      expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsNWidgets(2));
+      expect(find.textContaining('chưa ai nhận 1'), findsOneWidget);
+      expect(find.textContaining('Tin nhắn dự phòng: 4 tin.'), findsOneWidget);
+      expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
+      expect(find.text('17/12'), findsOneWidget);
+      expect(find.text('4 tin'), findsOneWidget);
+      final today = tester.getTopLeft(
+        find.byKey(const ValueKey('ackStats-2026-12-17')),
+      );
+      final before = tester.getTopLeft(
+        find.byKey(const ValueKey('ackStats-2026-12-16')),
+      );
+      expect(today.dy, lessThan(before.dy));
+    });
+
+    testWidgets('tải lỗi thì báo, thử lại được; tải lại bằng nút', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..failAckStats = const ApiException(
+          'Không tải được số đo',
+          statusCode: 500,
+        );
+      await open(tester, canManage: true, fake: fake);
+      await tester.scrollUntilVisible(
+        find.text('Không tải được số đo'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      fake.failAckStats = null;
+      await tester.tap(find.widgetWithText(TextButton, 'Thử lại').last);
+      await tester.pumpAndSettle();
+      await reveal(tester);
+      expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
+
+      fake.failAckStats = const ApiException('Mất mạng', statusCode: 503);
+      await tester.tap(find.byKey(const ValueKey('ackStatsReload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ackStatsStale')), findsOneWidget);
+      expect(fake.calls.where((c) => c == 'ackStats'), hasLength(3));
     });
   });
 

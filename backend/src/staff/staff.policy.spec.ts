@@ -28,6 +28,8 @@ const TABLE = {
   // Không có trong bảng chốt: ai nhận đơn cũng xem (để quầy biết hết hạn mức), sửa theo số nhận tin.
   viewAlertSettings: ['owner', 'manager', 'receptionist'],
   manageAlertSettings: ['owner', 'manager'],
+  // Không có trong tài liệu: tự chọn chủ, quản lý (số đo nhận đơn, mục 6 thiết kế nhận đơn).
+  viewAckStats: ['owner', 'manager'],
   // Không có trong bảng chốt: tự chọn khi làm quy tắc nhận khách (mục 1).
   viewBookingRules: ['owner', 'manager', 'receptionist', 'accountant'],
   manageBookingRules: ['owner', 'manager'],

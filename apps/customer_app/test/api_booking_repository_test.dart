@@ -242,6 +242,93 @@ void main() {
     );
   });
 
+  group('giữ chỗ bị chặn hoặc cần xác thực', () {
+    Future<Object?> hold() =>
+        repo.createHold(hotel: hotel, roomType: roomType, window: window);
+
+    Future<void> expectHoldError(http.Response response, Matcher matcher) {
+      server.reply = (_) async => response;
+      return expectLater(hold(), throwsA(matcher));
+    }
+
+    test('booking_restricted: báo lịch sự, không nói lý do', () async {
+      await expectHoldError(
+        error(403, 'booking_restricted'),
+        isA<BookingRestrictedException>().having(
+          (e) => e.message,
+          'message',
+          contains('liên hệ trực tiếp khách sạn'),
+        ),
+      );
+    });
+
+    test('verification_required kèm OTP', () async {
+      await expectHoldError(
+        json({
+          'statusCode': 403,
+          'message': 'Để đặt phòng trên app, bạn vui lòng xác thực bằng mã OTP.',
+          'errorCode': 'verification_required',
+          'verification': {'kind': 'otp'},
+        }, 403),
+        isA<VerificationRequiredException>()
+            .having((e) => e.kind, 'kind', VerificationKind.otp)
+            .having((e) => e.amountVnd, 'amountVnd', isNull)
+            .having((e) => e.message, 'message', contains('mã OTP')),
+      );
+    });
+
+    test('verification_required kèm cọc: giữ số cọc', () async {
+      await expectHoldError(
+        json({
+          'statusCode': 403,
+          'message': 'Để đặt phòng trên app, bạn vui lòng đặt cọc trước.',
+          'errorCode': 'verification_required',
+          'verification': {'kind': 'deposit', 'amountVnd': 100000},
+        }, 403),
+        isA<VerificationRequiredException>()
+            .having((e) => e.kind, 'kind', VerificationKind.deposit)
+            .having((e) => e.amountVnd, 'amountVnd', 100000)
+            .having((e) => e.message, 'message', contains('đặt cọc')),
+      );
+    });
+
+    test('verification_required thiếu hoặc lạ trường verification', () async {
+      await expectHoldError(
+        error(403, 'verification_required'),
+        isA<VerificationRequiredException>().having(
+          (e) => e.kind,
+          'kind',
+          VerificationKind.unknown,
+        ),
+      );
+      await expectHoldError(
+        json({
+          'statusCode': 403,
+          'message': 'Lỗi',
+          'errorCode': 'verification_required',
+          'verification': {'kind': 'chua-biet'},
+        }, 403),
+        isA<VerificationRequiredException>().having(
+          (e) => e.kind,
+          'kind',
+          VerificationKind.unknown,
+        ),
+      );
+    });
+
+    test('verification_unavailable (503): báo thử lại, biết chắc chưa giữ '
+        'chỗ', () async {
+      server.reply = (_) async => error(503, 'verification_unavailable');
+      try {
+        await hold();
+        fail('phải ném lỗi');
+      } on VerificationUnavailableException catch (e) {
+        expect(outcomeUnknown(e), isFalse);
+        expect(e.message, contains('thử lại'));
+      }
+    });
+  });
+
   test('giữ chỗ gửi mã máy ở header, đếm ngược theo giờ máy chủ', () async {
     // Đồng hồ máy chủ nhanh hơn máy khách 1 giờ 3 phút.
     final serverNow = clock.now.add(const Duration(hours: 1, minutes: 3));

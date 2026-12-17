@@ -244,9 +244,30 @@ class ApiBookingRepository implements BookingRepository {
         return const BookingNotCancellableException();
       case 'hotel_not_found':
         return const HotelNotFoundException();
+      case 'booking_restricted':
+        return const BookingRestrictedException();
+      case 'verification_required':
+        return _verificationRequired(e.verification);
+      case 'verification_unavailable':
+        return const VerificationUnavailableException();
     }
     if (e.statusCode == 404 && notFound != null) return notFound;
     return e;
+  }
+
+  /// `verification: { kind: 'otp' }` hoặc `{ kind: 'deposit', amountVnd }`.
+  /// Thiếu hoặc lạ thì vẫn báo cần xác thực, không làm hỏng lỗi.
+  static VerificationRequiredException _verificationRequired(Object? raw) {
+    final map = raw is Map ? raw : const <String, Object?>{};
+    final amount = map['amountVnd'];
+    return switch (map['kind']) {
+      'otp' => VerificationRequiredException(VerificationKind.otp),
+      'deposit' => VerificationRequiredException(
+        VerificationKind.deposit,
+        amount is num ? amount.toInt() : null,
+      ),
+      _ => VerificationRequiredException(VerificationKind.unknown),
+    };
   }
 }
 

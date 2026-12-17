@@ -133,6 +133,7 @@ class ApiClient {
       status,
       status < 500 && message is String ? message : null,
       errorCode is String ? errorCode : null,
+      body is Map ? body['verification'] : null,
     );
   }
 

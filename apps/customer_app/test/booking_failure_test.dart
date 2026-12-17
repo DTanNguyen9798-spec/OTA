@@ -72,6 +72,26 @@ void main() {
       const InvalidWindowException(),
       '${const InvalidWindowException().message} Hãy chọn lại khung giờ.',
     ),
+    (
+      'chặn đặt mới',
+      const BookingRestrictedException(),
+      const BookingRestrictedException().message,
+    ),
+    (
+      'cần OTP',
+      VerificationRequiredException(VerificationKind.otp),
+      VerificationRequiredException(VerificationKind.otp).message,
+    ),
+    (
+      'cần đặt cọc',
+      VerificationRequiredException(VerificationKind.deposit, 100000),
+      VerificationRequiredException(VerificationKind.deposit).message,
+    ),
+    (
+      'chưa kiểm được xác thực',
+      const VerificationUnavailableException(),
+      const VerificationUnavailableException().message,
+    ),
   ]) {
     testWidgets('giữ chỗ bị $name: báo rõ, không sang màn giữ chỗ', (
       tester,

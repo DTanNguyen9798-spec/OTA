@@ -23,6 +23,12 @@ import {
 
 export const HOLD_MINUTES = 10;
 
+/**
+ * Kênh không đánh dấu không hoàn tiền: `direct` (app Khách, cọc hoàn theo quy tắc riêng, mục 8
+ * "Hoàn cọc") và `walk_in` (khách tại quầy đã nhận phòng). Tự chọn, chưa hỏi chủ dự án.
+ */
+const NON_REFUNDABLE_EXCLUDED_CHANNELS = ['direct', 'walk_in'];
+
 export const STAY_TYPES = ['hour', 'night', 'day'] as const;
 export type StayType = (typeof STAY_TYPES)[number];
 export const BOOKING_STATUSES = [
@@ -291,6 +297,71 @@ export class BookingService {
           details: {},
         });
         return { bookingId, status: booking.status };
+      }),
+    );
+  }
+
+  /**
+   * Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"). Cờ chỉ đổi cách đối soát
+   * (`booking_settlement`: huỷ hay không đến vẫn tính công nợ), không đổi trạng thái, phòng
+   * hay tiền đã thu. Chỉ đơn đã xác nhận, hoặc đã huỷ sau khi xác nhận; không nhận đơn app Khách và khách tại
+   * quầy (tự chọn, chưa hỏi chủ dự án). Gửi lại đúng giá trị đang có thì không ghi nhật ký.
+   */
+  async setNonRefundable(
+    actor: BookingActor,
+    bookingId: string,
+    nonRefundable: boolean,
+  ): Promise<{ bookingId: string; nonRefundable: boolean }> {
+    return translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        const { rows } = await tx.query<{
+          status: BookingStatus;
+          channelCode: string;
+          nonRefundable: boolean;
+          wasConfirmed: boolean;
+        }>(
+          `SELECT status, channel_code AS "channelCode", non_refundable AS "nonRefundable",
+             confirmed_at IS NOT NULL AS "wasConfirmed"
+           FROM bookings WHERE id = $1 AND hotel_id = $2 FOR UPDATE`,
+          [bookingId, actor.hotelId],
+        );
+        if (rows.length === 0) {
+          throw new NotFoundException('Không tìm thấy booking');
+        }
+        const booking = rows[0];
+        if (NON_REFUNDABLE_EXCLUDED_CHANNELS.includes(booking.channelCode)) {
+          throw new BadRequestException(
+            'Đơn của kênh này không đánh dấu không hoàn tiền',
+          );
+        }
+        // Đơn huỷ khi còn giữ chỗ (chưa từng xác nhận) không có công nợ để tính.
+        if (
+          !booking.wasConfirmed ||
+          (booking.status !== 'confirmed' && booking.status !== 'cancelled')
+        ) {
+          throw new ConflictException(
+            'Chỉ đánh dấu đơn đã xác nhận hoặc đã huỷ',
+          );
+        }
+        if (booking.nonRefundable === nonRefundable) {
+          return { bookingId, nonRefundable };
+        }
+        await tx.query(
+          'UPDATE bookings SET non_refundable = $2 WHERE id = $1',
+          [bookingId, nonRefundable],
+        );
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.non_refundable_updated',
+          target: { type: 'booking', id: bookingId },
+          details: {
+            from: booking.nonRefundable,
+            to: nonRefundable,
+            status: booking.status,
+          },
+        });
+        return { bookingId, nonRefundable };
       }),
     );
   }

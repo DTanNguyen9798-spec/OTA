@@ -337,6 +337,27 @@ class FakeApi implements FrontDeskApi {
       });
 
   @override
+  Future<void> setNonRefundable(String bookingId, bool nonRefundable) =>
+      _record('non-refundable $bookingId $nonRefundable', () {
+        final i = bookingList.indexWhere((b) => b.id == bookingId);
+        if (i < 0) return;
+        final b = bookingList[i];
+        bookingList[i] = Booking(
+          id: b.id,
+          code: b.code,
+          channel: b.channel,
+          channelCode: b.channelCode,
+          createdAt: b.createdAt,
+          status: b.status,
+          nickname: b.nickname,
+          stays: b.stays,
+          externalCode: b.externalCode,
+          confirmedAt: b.confirmedAt,
+          nonRefundable: nonRefundable,
+        );
+      });
+
+  @override
   Future<void> cancel(String bookingId) => _record('cancel $bookingId', () {
     if (bookingList.any((b) => b.id == bookingId)) {
       setStatus(bookingId, BookingStatus.cancelled);

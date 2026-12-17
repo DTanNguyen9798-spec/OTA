@@ -37,6 +37,8 @@ import {
   holdSchema,
   type MoveGuest,
   moveGuestSchema,
+  type NonRefundable,
+  nonRefundableSchema,
   type WalkIn,
   walkInSchema,
 } from './booking.schemas.js';
@@ -124,6 +126,21 @@ export class BookingController {
     @Body({ schema: externalCodeSchema }) body: ExternalCode,
   ) {
     return this.bookings.addExternalCode(actorOf(user), id, body.externalCode);
+  }
+
+  /** Đánh dấu đơn không hoàn tiền: huỷ hay không đến vẫn tính công nợ (mục 12). */
+  @Put(':id/non-refundable')
+  @Can(StaffPolicy, 'markNonRefundable')
+  setNonRefundable(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: nonRefundableSchema }) body: NonRefundable,
+  ) {
+    return this.bookings.setNonRefundable(
+      actorOf(user),
+      id,
+      body.nonRefundable,
+    );
   }
 
   /** "Nhận đơn": báo cho cả quầy là đã có người thấy đơn. Không có body. */

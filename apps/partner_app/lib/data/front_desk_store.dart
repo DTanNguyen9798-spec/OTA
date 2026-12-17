@@ -301,6 +301,26 @@ class FrontDeskStore extends ChangeNotifier {
       booking.externalCode == null &&
       channelHasExternalCode(booking) == true;
 
+  /// Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (backend
+  /// `StaffPolicy.markNonRefundable`: chủ, quản lý). Chỉ đơn đã xác nhận, hoặc đã huỷ
+  /// sau khi xác nhận; không có đơn app Khách (`direct`) và khách tại quầy (`walk_in`).
+  /// Máy chủ kiểm lại.
+  bool canMarkNonRefundable(Booking booking) {
+    final role = this.role?.call();
+    if (role != 'owner' && role != 'manager') return false;
+    if (booking.channelCode == 'direct' || booking.channelCode == 'walk_in') {
+      return false;
+    }
+    return switch (booking.status) {
+      BookingStatus.confirmed => true,
+      BookingStatus.cancelled => booking.confirmedAt != null,
+      BookingStatus.held || BookingStatus.expired => false,
+    };
+  }
+
+  Future<void> setNonRefundable(Booking booking, bool nonRefundable) =>
+      _act(() => api.setNonRefundable(booking.id, nonRefundable));
+
   /// Khách đã nhận phòng thì không huỷ được.
   bool canCancel(Booking booking) =>
       (booking.status == BookingStatus.held ||

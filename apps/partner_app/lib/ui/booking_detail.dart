@@ -91,6 +91,12 @@ class _BookingDetail extends StatelessWidget {
             ),
           if (booking.quotedPriceVnd case final price?)
             Text('Giá đã báo khách: ${formatVnd(price)}'),
+          if (booking.nonRefundable)
+            Text(
+              'Không hoàn tiền: huỷ hay không đến vẫn tính công nợ',
+              key: const ValueKey('non-refundable'),
+              style: text.titleSmall,
+            ),
           if (statusText != null) Text(statusText, style: text.titleSmall),
           const SizedBox(height: 12),
           Wrap(
@@ -125,6 +131,18 @@ class _BookingDetail extends StatelessWidget {
                       ? null
                       : () => _confirmHold(context, booking),
                   child: const Text('Xác nhận đơn'),
+                ),
+              if (store.canMarkNonRefundable(booking))
+                OutlinedButton(
+                  key: const ValueKey('toggle-non-refundable'),
+                  onPressed: store.busy
+                      ? null
+                      : () => _toggleNonRefundable(context, booking),
+                  child: Text(
+                    booking.nonRefundable
+                        ? 'Bỏ đánh dấu không hoàn tiền'
+                        : 'Đánh dấu không hoàn tiền',
+                  ),
                 ),
               if (store.canCancel(booking))
                 TextButton(
@@ -173,6 +191,26 @@ class _BookingDetail extends StatelessWidget {
         () => store.confirm(booking, externalCode: code),
       );
     }
+  }
+
+  Future<void> _toggleNonRefundable(
+    BuildContext context,
+    Booking booking,
+  ) async {
+    final mark = !booking.nonRefundable;
+    final ok = await confirmAction(
+      context,
+      title: mark
+          ? 'Đơn ${booking.code} không hoàn tiền?'
+          : 'Bỏ đánh dấu không hoàn tiền của đơn ${booking.code}?',
+      body: mark
+          ? 'Theo đơn kênh ${booking.channel}: khách huỷ hay không đến vẫn tính '
+                'công nợ đối soát. Có ghi nhật ký.'
+          : 'Khách huỷ hay không đến sẽ đối soát như đơn thường. Có ghi nhật ký.',
+      action: mark ? 'Đánh dấu' : 'Bỏ đánh dấu',
+    );
+    if (!ok || !context.mounted) return;
+    await runDeskAction(context, () => store.setNonRefundable(booking, mark));
   }
 
   Future<void> _cancel(BuildContext context, Booking booking) async {

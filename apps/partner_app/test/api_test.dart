@@ -345,6 +345,31 @@ void main() {
     expect((booking.channelCode, booking.channel), ('zalo', 'Zalo'));
   });
 
+  test(
+    'đánh dấu không hoàn tiền: đúng đường dẫn, đọc cờ và giờ xác nhận',
+    () async {
+      final (client, sent) = clientWith((_) => reply(null, 204));
+      await HttpFrontDeskApi(client).setNonRefundable('b1', true);
+      await HttpFrontDeskApi(client).setNonRefundable('b1', false);
+      expect(sent.map((r) => '${r.method} ${r.url.path}'), [
+        'PUT /bookings/b1/non-refundable',
+        'PUT /bookings/b1/non-refundable',
+      ]);
+      expect(jsonDecode(sent[0].body), {'nonRefundable': true});
+      expect(jsonDecode(sent[1].body), {'nonRefundable': false});
+
+      final plain = Booking.fromJson(bookingJson('a'));
+      expect((plain.nonRefundable, plain.confirmedAt), (false, null));
+      final marked = Booking.fromJson({
+        ...bookingJson('a'),
+        'nonRefundable': true,
+        'confirmedAt': '2026-12-12T04:00:00.000Z',
+      });
+      expect(marked.nonRefundable, isTrue);
+      expect(marked.confirmedAt, DateTime.utc(2026, 12, 12, 4).toLocal());
+    },
+  );
+
   test('lượt đã chuyển phòng không còn đếm là một phòng', () {
     final booking = Booking.fromJson(
       bookingJson('a', [

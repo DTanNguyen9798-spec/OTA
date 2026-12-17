@@ -49,6 +49,10 @@ abstract interface class FrontDeskApi {
   /// Bổ sung mã đơn của kênh cho đơn đã xác nhận mà chưa có mã. Máy chủ không sửa
   /// mã đã có.
   Future<void> addExternalCode(String bookingId, String externalCode);
+
+  /// Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (chủ, quản lý). Gửi lại đúng giá
+  /// trị đang có thì máy chủ không đổi gì, nên gửi lại sau lỗi mạng là an toàn.
+  Future<void> setNonRefundable(String bookingId, bool nonRefundable);
   Future<void> cancel(String bookingId);
 
   /// Bỏ giữ chỗ: máy chủ chỉ huỷ đơn còn đang giữ. Trả về trạng thái sau đó.
@@ -200,6 +204,12 @@ class HttpFrontDeskApi implements FrontDeskApi {
   @override
   Future<void> addExternalCode(String bookingId, String externalCode) => client
       .put('bookings/$bookingId/external-code', {'externalCode': externalCode});
+
+  @override
+  Future<void> setNonRefundable(String bookingId, bool nonRefundable) =>
+      client.put('bookings/$bookingId/non-refundable', {
+        'nonRefundable': nonRefundable,
+      });
 
   @override
   Future<void> cancel(String bookingId) =>

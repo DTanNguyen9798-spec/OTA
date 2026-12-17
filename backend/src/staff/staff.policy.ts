@@ -63,6 +63,15 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /**
+   * Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"): đổi cách đối soát
+   * đơn huỷ, không đến. Không có trong bảng chốt mục 11: tự chọn Chủ, Quản lý như
+   * `editLockedPrice`, chưa hỏi chủ dự án. Nơi gọi phải ghi nhật ký.
+   */
+  markNonRefundable(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /** Xem giá thật và các khoản đã thu của booking. Không có trong bảng chốt: thêm Kế toán. */
   viewPayments(user: StaffUser | null) {
     return has(user, 'owner', 'manager', 'receptionist', 'accountant');

@@ -493,33 +493,45 @@ describe('trang thai khai (muc 5)', () => {
 
     // Giữ khoá dòng hồ sơ để hai yêu cầu cùng xếp hàng chờ, rồi nhả cùng lúc.
     const blocker = await pool.connect();
+    let both: Promise<unknown> | undefined;
+    let open = false;
     try {
       await blocker.query('BEGIN');
+      open = true;
       await blocker.query(
         'SELECT 1 FROM stay_guests WHERE id = $1 FOR UPDATE',
         [id],
       );
       // `.then` gửi yêu cầu ngay, không chờ nhau.
-      const both = Promise.all([
+      const pending = Promise.all([
         markDeclared(a.tokens.LT, id).then((r) => r),
         markDeclared(a.tokens.LT, id).then((r) => r),
       ]);
+      both = pending;
+      let waiting = 0;
       for (let i = 0; i < 100; i++) {
         const { rows } = await pool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM pg_stat_activity
            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
         );
-        if (rows[0].n >= 2) break;
+        waiting = rows[0].n;
+        if (waiting >= 2) break;
         await new Promise((r) => setTimeout(r, 50));
       }
+      // Cả hai yêu cầu phải thật sự xếp hàng chờ khoá, không thì test không chứng minh gì.
+      expect(waiting).toBeGreaterThanOrEqual(2);
       await blocker.query('COMMIT');
-      const responses = await both;
+      open = false;
+      const responses = await pending;
       for (const res of responses) {
         expect(res.status).toBe(200);
         expect(res.body).toMatchObject({ id, declarationStatus: 'declared' });
       }
     } finally {
+      // Lỗi giữa chừng: nhả khoá để hai yêu cầu không treo, rồi mới trả kết nối.
+      if (open) await blocker.query('ROLLBACK').catch(() => undefined);
       blocker.release();
+      await both?.catch(() => undefined);
     }
 
     const { rows } = await pool.query<{ n: number }>(

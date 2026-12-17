@@ -206,7 +206,7 @@ class _SettlementScreenState extends State<SettlementScreen> {
 
   String _code(G2jLine l) => [
     l.bookingCode,
-    if (l.externalCode case final ext?) ext,
+    ?l.externalCode,
   ].join(' · ');
 
   Widget _countedTile(G2jLine l) => ListTile(

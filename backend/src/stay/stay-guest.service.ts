@@ -29,11 +29,25 @@ const COLUMNS: Record<StayGuestField, string> = {
   phone: 'phone',
 };
 
+/**
+ * Trạng thái khai lưu trú (mục 5): `not_declared` CHƯA KHAI, `declared` ĐÃ KHAI,
+ * `outdated` ĐÃ KHAI — HỒ SƠ ĐÃ CẬP NHẬT (hồ sơ đổi sau lần khai cuối).
+ */
+export const DECLARATION_STATUSES = [
+  'not_declared',
+  'declared',
+  'outdated',
+] as const;
+export type DeclarationStatus = (typeof DECLARATION_STATUSES)[number];
+
 /** Không có dữ liệu khách: chỉ để biết lượt ở đã nhập mấy người, còn thiếu trường nào. */
 export interface StayGuestSummary {
   id: string;
   bookingRoomId: string;
   missingFields: StayGuestField[];
+  declarationStatus: DeclarationStatus;
+  /** Lần khai cuối, `null` khi chưa khai. */
+  declaredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,13 +60,39 @@ export interface StayGuestView extends StayGuestSummary {
   profile: StayGuestProfile;
 }
 
-const MISSING = `array_remove(ARRAY[${STAY_GUEST_FIELDS.map(
+/** Tên các trường còn trống của hồ sơ `g`. */
+export const MISSING = `array_remove(ARRAY[${STAY_GUEST_FIELDS.map(
   (f) => `CASE WHEN g.${COLUMNS[f]} IS NULL THEN '${f}' END`,
 ).join(', ')}], NULL)`;
 
+/**
+ * sha256 của hồ sơ `g` (mọi trường, đúng thứ tự `STAY_GUEST_FIELDS`). Chỉ để so hồ sơ đã
+ * đổi sau lần khai hay chưa; không trả ra API, không ghi nhật ký.
+ */
+export const PROFILE_HASH = `encode(sha256(convert_to(json_build_array(${STAY_GUEST_FIELDS.map(
+  (f) =>
+    f === 'birthDate'
+      ? `to_char(g.birth_date, 'YYYY-MM-DD')`
+      : `g.${COLUMNS[f]}`,
+).join(', ')})::text, 'UTF8')), 'hex')`;
+
+const LAST_HASH = `(SELECT d.profile_hash FROM stay_declarations d
+  WHERE d.stay_guest_id = g.id ORDER BY d.id DESC LIMIT 1)`;
+
+/** Trạng thái khai của hồ sơ `g`, tính khi đọc. */
+export const DECLARATION_STATUS = `CASE WHEN ${LAST_HASH} IS NULL THEN 'not_declared'
+  WHEN ${LAST_HASH} = ${PROFILE_HASH} THEN 'declared' ELSE 'outdated' END`;
+
+export const DECLARED_AT = `(SELECT d.declared_at FROM stay_declarations d
+  WHERE d.stay_guest_id = g.id ORDER BY d.id DESC LIMIT 1)`;
+
 const SUMMARY = `g.id, g.booking_room_id AS "bookingRoomId",
-  ${MISSING} AS "missingFields", g.created_at AS "createdAt",
-  g.updated_at AS "updatedAt"`;
+  ${MISSING} AS "missingFields",
+  ${DECLARATION_STATUS} AS "declarationStatus", ${DECLARED_AT} AS "declaredAt",
+  g.created_at AS "createdAt", g.updated_at AS "updatedAt"`;
+
+/** Lượt ở đã nhận phòng (đang ở hoặc đã trả) mới đánh dấu đã khai được. */
+const DECLARABLE = new Set(['checked_in', 'checked_out']);
 
 /** Ngày sinh đọc ra dạng YYYY-MM-DD, không qua Date (tránh lệch múi giờ). */
 const PROFILE = STAY_GUEST_FIELDS.map((f) =>
@@ -198,6 +238,58 @@ export class StayGuestService {
     });
   }
 
+  /**
+   * Quầy đánh dấu đã khai (mục 5): ghi một lần khai với hash hồ sơ hiện tại. Đã khai và
+   * hồ sơ chưa đổi thì không ghi gì (bấm hai lần không thành hai lần khai). Không gửi đi
+   * đâu, không bắt đủ trường (tài liệu không nêu điều kiện). Trả bản tóm tắt, không có
+   * dữ liệu khách; nhật ký chỉ có số trường còn thiếu.
+   */
+  async declare(actor: StaffUser, id: string): Promise<StayGuestSummary> {
+    return this.db.transaction(async (tx) => {
+      const { row, state } = await this.load(tx, actor, id, true);
+      if (!DECLARABLE.has(state.status)) {
+        throw new ConflictException(
+          state.status === 'reserved'
+            ? {
+                statusCode: 409,
+                message: 'Khách chưa nhận phòng, chưa đánh dấu khai được',
+                errorCode: 'stay_not_checked_in',
+              }
+            : {
+                statusCode: 409,
+                message: 'Lượt ở đã huỷ hoặc khách không đến',
+                errorCode: 'stay_not_open',
+              },
+        );
+      }
+      await this.authorizeStay(actor, state);
+      if (row.declarationStatus === 'declared') return summaryOf(row);
+      await tx.query(
+        `INSERT INTO stay_declarations
+           (hotel_id, stay_guest_id, profile_hash, declared_by)
+         SELECT g.hotel_id, g.id, ${PROFILE_HASH}, $3
+         FROM stay_guests g WHERE g.id = $1 AND g.hotel_id = $2`,
+        [id, actor.hotelId, actor.id],
+      );
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'stay_guest.declared',
+        target: { type: 'stay_guest', id },
+        details: {
+          again: row.declarationStatus === 'outdated',
+          missingFields: row.missingFields.length,
+          past: !state.current,
+        },
+      });
+      const { rows } = await tx.query<StayGuestSummary>(
+        `SELECT ${SUMMARY} FROM stay_guests g WHERE g.id = $1`,
+        [id],
+      );
+      return summaryOf(rows[0]);
+    });
+  }
+
   private async load(
     tx: pg.ClientBase,
     actor: StaffUser,
@@ -261,15 +353,20 @@ const rowsOf =
   async (sql, params) =>
     (await tx.query<StayState>(sql, params)).rows;
 
-function viewOf(row: Row): StayGuestView {
-  const profile = {} as StayGuestProfile;
-  for (const field of STAY_GUEST_FIELDS) profile[field] = row[field];
+function summaryOf(row: StayGuestSummary): StayGuestSummary {
   return {
     id: row.id,
     bookingRoomId: row.bookingRoomId,
     missingFields: row.missingFields,
+    declarationStatus: row.declarationStatus,
+    declaredAt: row.declaredAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    profile,
   };
+}
+
+function viewOf(row: Row): StayGuestView {
+  const profile = {} as StayGuestProfile;
+  for (const field of STAY_GUEST_FIELDS) profile[field] = row[field];
+  return { ...summaryOf(row), profile };
 }

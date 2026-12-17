@@ -30,9 +30,33 @@ const stayGuestChoices = {
   'documentType': {'cccd', 'passport', 'other'},
 };
 
-/// Một người đã nhập ở lượt ở. Không có dữ liệu khách, chỉ trường còn thiếu.
+/// Trạng thái khai lưu trú (backend `DECLARATION_STATUSES`, mục 5).
+const stayDeclarationLabels = {
+  'not_declared': 'Chưa khai',
+  'declared': 'Đã khai',
+  'outdated': 'Đã khai, hồ sơ đã sửa: cần khai lại',
+};
+
+String _declarationStatus(Object? value) {
+  final status = value as String;
+  if (!stayDeclarationLabels.containsKey(status)) {
+    throw const FormatException('unknown declaration status');
+  }
+  return status;
+}
+
+DateTime? _time(Object? value) =>
+    value == null ? null : DateTime.parse(value as String).toLocal();
+
+/// Một người đã nhập ở lượt ở. Không có dữ liệu khách, chỉ trường còn thiếu và
+/// trạng thái khai.
 class StayGuestSummary {
-  const StayGuestSummary({required this.id, required this.missingFields});
+  const StayGuestSummary({
+    required this.id,
+    required this.missingFields,
+    this.declarationStatus = 'not_declared',
+    this.declaredAt,
+  });
 
   factory StayGuestSummary.fromJson(Map<String, Object?> json) =>
       StayGuestSummary(
@@ -40,10 +64,93 @@ class StayGuestSummary {
         missingFields: [
           for (final f in json['missingFields'] as List<Object?>) f as String,
         ],
+        declarationStatus: _declarationStatus(json['declarationStatus']),
+        declaredAt: _time(json['declaredAt']),
       );
 
   final String id;
   final List<String> missingFields;
+
+  /// `not_declared`, `declared` hoặc `outdated` ([stayDeclarationLabels]).
+  final String declarationStatus;
+
+  /// Lần khai cuối, `null` khi chưa khai.
+  final DateTime? declaredAt;
+
+  bool get declared => declarationStatus == 'declared';
+}
+
+/// Một người còn thiếu khai. Không có dữ liệu khách: chỉ thứ tự trong lượt ở.
+class PendingGuest {
+  const PendingGuest({
+    required this.id,
+    required this.position,
+    required this.missingFields,
+    required this.declarationStatus,
+  });
+
+  factory PendingGuest.fromJson(Map<String, Object?> json) {
+    final status = _declarationStatus(json['declarationStatus']);
+    if (status == 'declared') throw const FormatException('declared');
+    return PendingGuest(
+      id: json['id'] as String,
+      position: json['position'] as int,
+      missingFields: [
+        for (final f in json['missingFields'] as List<Object?>) f as String,
+      ],
+      declarationStatus: status,
+    );
+  }
+
+  final String id;
+
+  /// "Khách 1", "Khách 2"... như trong hộp thoại hồ sơ.
+  final int position;
+  final List<String> missingFields;
+  final String declarationStatus;
+}
+
+/// Một phòng còn người chưa khai, hoặc chưa nhập hồ sơ nào ([guestCount] = 0).
+class PendingStay {
+  const PendingStay({
+    required this.bookingRoomId,
+    required this.bookingCode,
+    required this.roomCode,
+    required this.checkedInAt,
+    required this.checkedOutAt,
+    required this.guestCount,
+    required this.guests,
+  });
+
+  factory PendingStay.fromJson(Map<String, Object?> json) => PendingStay(
+    bookingRoomId: json['bookingRoomId'] as String,
+    bookingCode: json['bookingCode'] as String,
+    roomCode: json['roomCode'] as String,
+    checkedInAt: _time(json['checkedInAt'])!,
+    checkedOutAt: _time(json['checkedOutAt']),
+    guestCount: json['guestCount'] as int,
+    guests: [
+      for (final g in json['guests'] as List<Object?>)
+        PendingGuest.fromJson(g as Map<String, Object?>),
+    ],
+  );
+
+  final String bookingRoomId;
+  final String bookingCode;
+  final String roomCode;
+  final DateTime checkedInAt;
+  final DateTime? checkedOutAt;
+  final int guestCount;
+  final List<PendingGuest> guests;
+}
+
+class PendingDeclarations {
+  const PendingDeclarations({required this.stays, required this.truncated});
+
+  final List<PendingStay> stays;
+
+  /// Máy chủ chỉ trả một phần (quá giới hạn một lần tải).
+  final bool truncated;
 }
 
 class StayGuestList {
@@ -107,6 +214,13 @@ abstract interface class StayGuestApi {
   Future<StayGuest> create(String bookingRoomId, Map<String, String?> profile);
 
   Future<StayGuest> update(String id, Map<String, String?> profile);
+
+  /// Đánh dấu đã khai với hồ sơ hiện tại. Gọi lại khi hồ sơ chưa đổi thì máy
+  /// chủ không ghi thêm, nên gửi lại sau lỗi mạng là an toàn.
+  Future<StayGuestSummary> declare(String id);
+
+  /// Phòng còn người chưa khai. [past] = khách đã trả phòng (chủ, quản lý).
+  Future<PendingDeclarations> pending({bool past = false});
 }
 
 class HttpStayGuestApi implements StayGuestApi {
@@ -150,4 +264,25 @@ class HttpStayGuestApi implements StayGuestApi {
         await client.put('stay-guests/${Uri.encodeComponent(id)}', profile),
         StayGuest.fromJson,
       );
+
+  @override
+  Future<StayGuestSummary> declare(String id) async => _parse(
+    await client.post('stay-guests/${Uri.encodeComponent(id)}/declaration'),
+    StayGuestSummary.fromJson,
+  );
+
+  @override
+  Future<PendingDeclarations> pending({bool past = false}) async => _parse(
+    await client.get(
+      'stay-declarations/pending',
+      past ? const {'scope': 'past'} : null,
+    ),
+    (json) => PendingDeclarations(
+      stays: [
+        for (final s in json['stays'] as List<Object?>)
+          PendingStay.fromJson(s as Map<String, Object?>),
+      ],
+      truncated: json['truncated'] as bool,
+    ),
+  );
 }

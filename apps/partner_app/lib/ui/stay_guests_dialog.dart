@@ -3,6 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/stay_guest_api.dart';
 
+/// "Đủ thông tin" hoặc "Còn thiếu: ..." theo tên trường tiếng Việt.
+String missingText(List<String> fields) => fields.isEmpty
+    ? 'Đủ thông tin'
+    : 'Còn thiếu: ${fields.map((f) => stayGuestFieldLabels[f] ?? f).join(', ')}';
+
 /// Hồ sơ khai lưu trú của một lượt ở (mục 5). Danh sách không có dữ liệu khách;
 /// bấm "Xem" mới tải hồ sơ đầy đủ (máy chủ ghi nhật ký mỗi lần xem). Hồ sơ chỉ nằm
 /// trong hộp thoại đang mở.
@@ -71,6 +76,28 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Đánh dấu đã khai rồi tải lại. Máy chủ bỏ qua lần bấm trùng, nên lỗi mạng
+  /// chỉ cần tải lại để xem trạng thái thật.
+  Future<void> _declare(StayGuestSummary guest) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? failed;
+    try {
+      await widget.api.declare(guest.id);
+    } on ApiException catch (error) {
+      failed = error.message;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    await _load();
+    if (failed != null && mounted) {
+      setState(() => _error = _error == null ? failed : '$failed\n$_error');
     }
   }
 
@@ -145,13 +172,26 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
                 contentPadding: EdgeInsets.zero,
                 title: Text('Khách ${index + 1}'),
                 subtitle: Text(
-                  guest.missingFields.isEmpty
-                      ? 'Đủ thông tin'
-                      : 'Còn thiếu: ${guest.missingFields.map((f) => stayGuestFieldLabels[f] ?? f).join(', ')}',
+                  '${stayDeclarationLabels[guest.declarationStatus]} · '
+                  '${missingText(guest.missingFields)}',
+                  key: ValueKey('stay-guest-status-${guest.id}'),
                 ),
-                trailing: TextButton(
-                  onPressed: _busy || !canEdit ? null : () => _open(guest),
-                  child: const Text('Xem'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!guest.declared)
+                      TextButton(
+                        key: ValueKey('stay-guest-declare-${guest.id}'),
+                        onPressed: _busy || !canEdit
+                            ? null
+                            : () => _declare(guest),
+                        child: const Text('Đánh dấu đã khai'),
+                      ),
+                    TextButton(
+                      onPressed: _busy || !canEdit ? null : () => _open(guest),
+                      child: const Text('Xem'),
+                    ),
+                  ],
                 ),
               ),
           FilledButton.icon(

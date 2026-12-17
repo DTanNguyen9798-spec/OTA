@@ -38,7 +38,18 @@ interface GuestBody {
   id: string;
   bookingRoomId: string;
   missingFields: string[];
+  declarationStatus?: string;
+  declaredAt?: string | null;
   profile?: Record<string, string | null>;
+}
+interface PendingBody {
+  stays: {
+    bookingRoomId: string;
+    roomCode: string;
+    guestCount: number;
+    guests: { id: string; position: number; declarationStatus: string }[];
+  }[];
+  truncated: boolean;
 }
 
 let database: TestDatabase;
@@ -101,6 +112,16 @@ async function checkedIn(hotel: Hotel, room = '102') {
 
 const addGuest = (token: string, stayId: string, body: object = PROFILE) =>
   call(token, 'post', `/booking-rooms/${stayId}/guests`, body);
+
+const markDeclared = (token: string, id: string) =>
+  call(token, 'post', `/stay-guests/${id}/declaration`);
+
+const pending = (token: string, scope?: string) =>
+  call(
+    token,
+    'get',
+    `/stay-declarations/pending${scope ? `?scope=${scope}` : ''}`,
+  );
 
 const auditOf = async (id: string) =>
   (
@@ -406,5 +427,177 @@ describe('quyen (muc 11)', () => {
       'stay_guest.viewed',
     ]);
     expect(entries[1].details).toEqual({ past: true });
+  });
+});
+
+describe('trang thai khai (muc 5)', () => {
+  it('chua khai -> da khai; sua ho so thi bao da cap nhat; bam lai khong ghi trung', async () => {
+    const { stayId } = await checkedIn(a);
+    const created = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    expect(created).toMatchObject({
+      declarationStatus: 'not_declared',
+      declaredAt: null,
+    });
+    const { id } = created;
+
+    const first = await markDeclared(a.tokens.LT, id).expect(200);
+    expect(first.body).toMatchObject({ id, declarationStatus: 'declared' });
+    expect((first.body as GuestBody).declaredAt).toEqual(expect.any(String));
+    expect(first.body).not.toHaveProperty('profile');
+    // Bấm lại khi hồ sơ chưa đổi: không thêm lần khai, không thêm nhật ký.
+    await markDeclared(a.tokens.LT, id).expect(200);
+
+    await call(a.tokens.LT, 'put', `/stay-guests/${id}`, {
+      ...PROFILE,
+      address: '34 Đường Khác',
+    }).expect(200);
+    const list = await call(
+      a.tokens.LT,
+      'get',
+      `/booking-rooms/${stayId}/guests`,
+    ).expect(200);
+    expect((list.body as { guests: GuestBody[] }).guests[0]).toMatchObject({
+      declarationStatus: 'outdated',
+    });
+    // Khai lại sau khi sửa: thành lần khai mới.
+    await markDeclared(a.tokens.LT, id).expect(200);
+
+    const { rows } = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM stay_declarations WHERE stay_guest_id = $1',
+      [id],
+    );
+    expect(rows[0].n).toBe(2);
+    const entries = await auditOf(id);
+    expect(entries.map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.declared',
+      'stay_guest.updated',
+      'stay_guest.declared',
+    ]);
+    expect(entries[1].details).toEqual({
+      again: false,
+      missingFields: 0,
+      past: false,
+    });
+    expect(entries[3].details).toMatchObject({ again: true });
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(entries)).not.toContain(secret);
+    }
+  });
+
+  it('danh sach con thieu: phong chua nhap ai, nguoi chua khai; khong co du lieu khach', async () => {
+    const empty = await checkedIn(a, '102');
+    const full = await checkedIn(a, '202');
+    const g1 = (await addGuest(a.tokens.LT, full.stayId).expect(201))
+      .body as GuestBody;
+    const g2 = (
+      await addGuest(a.tokens.LT, full.stayId, { fullName: 'Khách Hai' }).expect(
+        201,
+      )
+    ).body as GuestBody;
+    await markDeclared(a.tokens.LT, g1.id).expect(200);
+
+    const res = await pending(a.tokens.LT).expect(200);
+    const body = res.body as PendingBody;
+    expect(body.truncated).toBe(false);
+    expect(body.stays).toHaveLength(2);
+    expect(
+      body.stays.find((s) => s.bookingRoomId === empty.stayId),
+    ).toMatchObject({ roomCode: '102', guestCount: 0, guests: [] });
+    expect(
+      body.stays.find((s) => s.bookingRoomId === full.stayId),
+    ).toMatchObject({
+      roomCode: '202',
+      guestCount: 2,
+      guests: [{ id: g2.id, position: 2, declarationStatus: 'not_declared' }],
+    });
+    for (const secret of [...SECRETS, 'Hai']) {
+      expect(JSON.stringify(res.body)).not.toContain(secret);
+    }
+
+    await markDeclared(a.tokens.LT, g2.id).expect(200);
+    const after = (await pending(a.tokens.LT).expect(200)).body as PendingBody;
+    expect(after.stays.map((s) => s.bookingRoomId)).toEqual([empty.stayId]);
+
+    // Khách sạn khác không thấy.
+    const other = (await pending(b.tokens.CHU).expect(200)).body as PendingBody;
+    expect(other.stays).toEqual([]);
+  });
+
+  it('chuyen phong: nguoi nhap o luot cu hien o luot moi', async () => {
+    const { stayId } = await checkedIn(a, '102');
+    await addGuest(a.tokens.LT, stayId).expect(201);
+    const moved = await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/move`,
+      { roomId: a.rooms['202'] },
+    ).expect(200);
+    const { bookingRoomId } = moved.body as { bookingRoomId: string };
+    const body = (await pending(a.tokens.LT).expect(200)).body as PendingBody;
+    expect(body.stays).toEqual([
+      expect.objectContaining({
+        bookingRoomId,
+        roomCode: '202',
+        guestCount: 1,
+      }),
+    ]);
+  });
+
+  it('chua nhan phong thi 409, khong ghi lan khai', async () => {
+    const { stayId } = await booked(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    const res = await markDeclared(a.tokens.LT, id).expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'stay_not_checked_in' });
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
+  });
+
+  it('quyen: ke toan 403, khach san khac 404, scope sai 400', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await pending(a.tokens.KT).expect(403);
+    await markDeclared(a.tokens.KT, id).expect(403);
+    await markDeclared(b.tokens.CHU, id).expect(404);
+    await markDeclared(a.tokens.LT, UNKNOWN).expect(404);
+    await pending(a.tokens.LT, 'all').expect(400);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
+  });
+
+  it('khach da tra phong: le tan khong xem, khong danh dau; chu va quan ly duoc', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
+
+    const current = (await pending(a.tokens.LT).expect(200))
+      .body as PendingBody;
+    expect(current.stays).toEqual([]);
+    await pending(a.tokens.LT, 'past').expect(403);
+    await markDeclared(a.tokens.LT, id).expect(403);
+
+    const past = (await pending(a.tokens.QL, 'past').expect(200))
+      .body as PendingBody;
+    expect(past.stays.map((s) => s.bookingRoomId)).toEqual([stayId]);
+    await markDeclared(a.tokens.CHU, id).expect(200);
+    const entries = await auditOf(id);
+    expect(entries.at(-1)).toMatchObject({
+      action: 'stay_guest.declared',
+      details: { past: true },
+    });
+    expect(
+      ((await pending(a.tokens.QL, 'past').expect(200)).body as PendingBody)
+        .stays,
+    ).toEqual([]);
   });
 });

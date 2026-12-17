@@ -1,0 +1,236 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/api_client.dart';
+import '../data/stay_guest_api.dart';
+import 'format.dart';
+import 'stay_guests_dialog.dart';
+
+/// Ai còn thiếu khai lưu trú (docs/nghiep-vu-khach-san.md mục 5). App không gửi
+/// gì đi: quầy khai ở nơi khác rồi bấm "Đánh dấu đã khai". Danh sách không có dữ
+/// liệu khách (chỉ phòng, mã đơn, thứ tự khách); bấm "Hồ sơ" mới mở hộp thoại
+/// hồ sơ của phòng đó.
+class StayDeclarationScreen extends StatefulWidget {
+  const StayDeclarationScreen({
+    super.key,
+    required this.api,
+    required this.canViewPast,
+    this.clock = DateTime.now,
+  });
+
+  final StayGuestApi api;
+
+  /// Xem khách đã trả phòng: chủ, quản lý (`viewPastGuestDocuments`). Chỉ để
+  /// ẩn hiện lựa chọn; máy chủ kiểm lại.
+  final bool canViewPast;
+  final DateTime Function() clock;
+
+  @override
+  State<StayDeclarationScreen> createState() => _StayDeclarationScreenState();
+}
+
+class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
+  PendingDeclarations? _data;
+  String? _error;
+  bool _busy = false;
+  bool _past = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final data = await widget.api.pending(past: _past);
+      if (mounted) setState(() => _data = data);
+    } on ApiException catch (error) {
+      // Danh sách cũ có thể đã sai: không giữ lại.
+      if (mounted) {
+        setState(() {
+          _data = null;
+          _error = error.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setPast(bool past) async {
+    if (past == _past) return;
+    setState(() {
+      _past = past;
+      _data = null;
+    });
+    await _load();
+  }
+
+  /// Máy chủ bỏ qua lần bấm trùng: lỗi nào cũng chỉ cần tải lại.
+  Future<void> _declare(PendingGuest guest) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? failed;
+    try {
+      await widget.api.declare(guest.id);
+    } on ApiException catch (error) {
+      failed = error.message;
+    }
+    if (!mounted) return;
+    await _load();
+    if (failed != null && mounted) {
+      setState(() => _error = _error == null ? failed : '$failed\n$_error');
+    }
+  }
+
+  Future<void> _openStay(PendingStay stay) async {
+    await showStayGuests(
+      context,
+      widget.api,
+      stay.bookingRoomId,
+      'Phòng ${stay.roomCode}',
+    );
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Khai lưu trú'),
+        actions: [
+          IconButton(
+            key: const ValueKey('declarations-reload'),
+            tooltip: 'Tải lại',
+            onPressed: _busy ? null : _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (widget.canViewPast)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    key: const ValueKey('declarations-current'),
+                    label: const Text('Đang ở'),
+                    selected: !_past,
+                    onSelected: _busy ? null : (_) => _setPast(false),
+                  ),
+                  ChoiceChip(
+                    key: const ValueKey('declarations-past'),
+                    label: const Text('Đã trả phòng'),
+                    selected: _past,
+                    onSelected: _busy ? null : (_) => _setPast(true),
+                  ),
+                ],
+              ),
+            ),
+          if (_error case final error?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                error,
+                key: const ValueKey('declarations-error'),
+                style: TextStyle(color: scheme.error),
+              ),
+            ),
+          if (data != null && data.truncated)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                'Chỉ hiện một phần danh sách. Khai bớt rồi tải lại để thấy tiếp.',
+                key: ValueKey('declarations-truncated'),
+              ),
+            ),
+          Expanded(
+            child: data == null
+                ? const SizedBox.shrink()
+                : data.stays.isEmpty
+                ? const Center(child: Text('Không còn ai chưa khai.'))
+                : ListView(
+                    padding: const EdgeInsets.all(8),
+                    children: [for (final s in data.stays) _stay(s)],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stay(PendingStay stay) {
+    final now = widget.clock();
+    final theme = Theme.of(context);
+    final checkedOut = stay.checkedOutAt;
+    return Card(
+      key: ValueKey('declaration-stay-${stay.bookingRoomId}'),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Phòng ${stay.roomCode} · đơn ${stay.bookingCode}',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        checkedOut == null
+                            ? 'Nhận phòng ${formatMoment(stay.checkedInAt, now)}'
+                            : 'Trả phòng ${formatMoment(checkedOut, now)}',
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton(
+                  key: ValueKey('declaration-open-${stay.bookingRoomId}'),
+                  onPressed: _busy ? null : () => _openStay(stay),
+                  child: const Text('Hồ sơ'),
+                ),
+              ],
+            ),
+            if (stay.guestCount == 0)
+              Text(
+                'Chưa nhập khách nào.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            for (final guest in stay.guests)
+              ListTile(
+                key: ValueKey('declaration-guest-${guest.id}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text('Khách ${guest.position}'),
+                subtitle: Text(
+                  '${stayDeclarationLabels[guest.declarationStatus]} · '
+                  '${missingText(guest.missingFields)}',
+                ),
+                trailing: TextButton(
+                  key: ValueKey('declaration-declare-${guest.id}'),
+                  onPressed: _busy ? null : () => _declare(guest),
+                  child: const Text('Đánh dấu đã khai'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

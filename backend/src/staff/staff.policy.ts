@@ -95,6 +95,16 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'receptionist');
   }
 
+  /**
+   * Xem ai còn thiếu khai lưu trú và đánh dấu đã khai (mục 5). Không có trong bảng chốt
+   * mục 11: chọn chặt, đúng những người xem được giấy tờ khách đang ở (khai phải đối chiếu
+   * giấy tờ); Kế toán không. Khách cũ nơi gọi kiểm thêm `viewPastGuestDocuments`. Chưa
+   * hỏi chủ dự án. Nơi gọi phải ghi nhật ký mỗi lần đánh dấu.
+   */
+  declareStayGuests(user: StaffUser | null) {
+    return this.viewCurrentGuestDocuments(user);
+  }
+
   /** Giấy tờ khách cũ. Nơi gọi phải ghi nhật ký mỗi lần xem. */
   viewPastGuestDocuments(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

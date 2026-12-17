@@ -11,6 +11,7 @@ import 'package:partner_app/data/models.dart';
 import 'package:partner_app/data/stay_guest_api.dart';
 import 'package:partner_app/ui/audit_log_screen.dart';
 import 'package:partner_app/ui/booking_detail.dart';
+import 'package:partner_app/ui/stay_declaration_screen.dart';
 
 import 'fake_api.dart';
 
@@ -26,19 +27,47 @@ class FakeStayGuestApi implements StayGuestApi {
   /// Máy chủ đã lưu nhưng client vẫn nhận lỗi (vd mất mạng khi chờ phản hồi).
   ApiException? createErrorAfterSave;
 
+  /// Hồ sơ đã đánh dấu khai (bỏ qua chuyện sửa sau khai).
+  final Set<String> declared = {};
+  ApiException? declareError;
+
+  /// Mỗi lần gọi [pending] lấy phần tử đầu (còn một thì giữ lại).
+  List<PendingDeclarations> pendingResults = [];
+
   List<String> _missing(Map<String, String?> p) =>
       stayGuestFields.where((f) => p[f] == null).toList();
+
+  StayGuestSummary _summary(String id) => StayGuestSummary(
+    id: id,
+    missingFields: _missing(saved[id] ?? const {}),
+    declarationStatus: declared.contains(id) ? 'declared' : 'not_declared',
+  );
 
   @override
   Future<StayGuestList> list(String bookingRoomId) async {
     calls.add('list $bookingRoomId');
     if (listError case final error?) throw error;
-    return StayGuestList(
-      guests: [
-        for (final MapEntry(:key, :value) in saved.entries)
-          StayGuestSummary(id: key, missingFields: _missing(value)),
-      ],
-    );
+    return StayGuestList(guests: [for (final id in saved.keys) _summary(id)]);
+  }
+
+  @override
+  Future<StayGuestSummary> declare(String id) async {
+    calls.add('declare $id');
+    declared.add(id);
+    if (declareError case final error?) throw error;
+    return _summary(id);
+  }
+
+  @override
+  Future<PendingDeclarations> pending({bool past = false}) async {
+    calls.add(past ? 'pending past' : 'pending');
+    if (listError case final error?) throw error;
+    if (pendingResults.isEmpty) {
+      return const PendingDeclarations(stays: [], truncated: false);
+    }
+    return pendingResults.length == 1
+        ? pendingResults.first
+        : pendingResults.removeAt(0);
   }
 
   @override
@@ -270,6 +299,8 @@ void main() {
         {
           'id': 'g1',
           'missingFields': ['phone'],
+          'declarationStatus': 'not_declared',
+          'declaredAt': null,
         },
       ],
     };
@@ -304,6 +335,8 @@ void main() {
           () => api.view('g1'),
           () => api.create('a1', {'fullName': 'A'}),
           () => api.update('g1', {'fullName': 'A'}),
+          () => api.declare('g1'),
+          () => api.pending(),
         ]) {
           await expectLater(
             call(),
@@ -316,6 +349,106 @@ void main() {
           );
         }
       }
+    });
+
+    test('trạng thái khai lạ hoặc thiếu thì sai dạng', () async {
+      Map<String, Object?> summary(Object? status) => {
+        'id': 'g1',
+        'missingFields': <String>[],
+        'declarationStatus': status,
+        'declaredAt': null,
+      };
+      for (final body in [
+        summary(null),
+        summary('sent'),
+        {
+          'guests': [summary('x')],
+        },
+        {
+          'stays': [
+            {
+              'bookingRoomId': 'a1',
+              'bookingCode': 'ABC234',
+              'roomCode': '101',
+              'checkedInAt': '2026-12-12T08:00:00.000Z',
+              'checkedOutAt': null,
+              'guestCount': 1,
+              // Người đã khai không được nằm trong danh sách còn thiếu.
+              'guests': [
+                {
+                  'id': 'g1',
+                  'position': 1,
+                  'missingFields': <String>[],
+                  'declarationStatus': 'declared',
+                  'declaredAt': null,
+                },
+              ],
+            },
+          ],
+          'truncated': false,
+        },
+      ]) {
+        final (api, _) = server((_) => reply(body));
+        for (final call in <Future<Object?> Function()>[
+          () => api.list('a1'),
+          () => api.declare('g1'),
+          () => api.pending(),
+        ]) {
+          await expectLater(
+            call(),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.isInvalidResponse,
+                'invalid',
+                isTrue,
+              ),
+            ),
+            reason: jsonEncode(body),
+          );
+        }
+      }
+    });
+
+    test('đọc danh sách còn thiếu; gửi đúng đường dẫn', () async {
+      final queries = <String>[];
+      final (api, sent) = server((r) {
+        queries.add(r.url.query);
+        if (r.method == 'POST') {
+          return reply({
+            'id': 'g1',
+            'bookingRoomId': 'a1',
+            'missingFields': ['phone'],
+            'declarationStatus': 'declared',
+            'declaredAt': '2026-12-12T08:00:00.000Z',
+          });
+        }
+        return reply({
+          'stays': [
+            {
+              'bookingRoomId': 'a1',
+              'bookingCode': 'ABC234',
+              'roomCode': '101',
+              'checkedInAt': '2026-12-12T08:00:00.000Z',
+              'checkedOutAt': null,
+              'guestCount': 0,
+              'guests': <Object?>[],
+            },
+          ],
+          'truncated': true,
+        });
+      });
+      final result = await api.pending(past: true);
+      expect(result.truncated, isTrue);
+      expect(result.stays.single.roomCode, '101');
+      expect(result.stays.single.guestCount, 0);
+      final marked = await api.declare('g1');
+      expect(marked.declared, isTrue);
+      expect(marked.declaredAt, isNotNull);
+      expect(sent, [
+        'GET /stay-declarations/pending',
+        'POST /stay-guests/g1/declaration',
+      ]);
+      expect(queries, ['scope=past', '']);
     });
 
     test('hồ sơ thiếu trường hoặc giá trị lạ thì sai dạng', () async {
@@ -467,6 +600,138 @@ void main() {
       await tester.tap(key('stay-guest-save'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(sent.where((s) => s.startsWith('POST')), hasLength(1));
+    });
+  });
+
+  testWidgets('đánh dấu đã khai: gọi máy chủ, tải lại, hết nút', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..saved['g1'] = {for (final f in stayGuestFields) f: null};
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    expect(find.textContaining('Chưa khai ·'), findsOneWidget);
+
+    await tap(tester, key('stay-guest-declare-g1'));
+    expect(api.calls, ['list a1', 'declare g1', 'list a1']);
+    expect(key('stay-guest-declare-g1'), findsNothing);
+    expect(find.textContaining('Đã khai ·'), findsOneWidget);
+  });
+
+  testWidgets('đánh dấu lỗi mạng: vẫn tải lại, báo lỗi', (tester) async {
+    final fake = FakeStayGuestApi()
+      ..saved['g1'] = {for (final f in stayGuestFields) f: null}
+      ..declareError = const ApiException('Mất kết nối');
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    await tap(tester, key('stay-guest-declare-g1'));
+    expect(api.calls, ['list a1', 'declare g1', 'list a1']);
+    expect(key('stay-guests-error'), findsOneWidget);
+    // Máy chủ đã ghi: danh sách tải lại cho thấy đúng trạng thái.
+    expect(find.textContaining('Đã khai ·'), findsOneWidget);
+  });
+
+  group('màn khai lưu trú', () {
+    PendingStay stayOf(String id, String room, List<PendingGuest> guests) =>
+        PendingStay(
+          bookingRoomId: id,
+          bookingCode: 'ABC234',
+          roomCode: room,
+          checkedInAt: at(-60),
+          checkedOutAt: null,
+          guestCount: guests.isEmpty ? 0 : 2,
+          guests: guests,
+        );
+    const g2 = PendingGuest(
+      id: 'g2',
+      position: 2,
+      missingFields: ['phone'],
+      declarationStatus: 'outdated',
+    );
+
+    Future<void> openScreen(
+      WidgetTester tester,
+      FakeStayGuestApi fake, {
+      bool canViewPast = false,
+    }) async {
+      tester.view
+        ..physicalSize = const Size(800, 1600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StayDeclarationScreen(
+            api: fake,
+            canViewPast: canViewPast,
+            clock: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('phòng chưa nhập ai và người chưa khai; đánh dấu rồi tải lại', (
+      tester,
+    ) async {
+      final fake = FakeStayGuestApi()
+        ..pendingResults = [
+          PendingDeclarations(
+            stays: [
+              stayOf('a1', '101', []),
+              stayOf('a2', '102', [g2]),
+            ],
+            truncated: false,
+          ),
+          PendingDeclarations(
+            stays: [stayOf('a1', '101', [])],
+            truncated: false,
+          ),
+        ];
+      await openScreen(tester, fake);
+      expect(find.text('Chưa nhập khách nào.'), findsOneWidget);
+      expect(find.text('Khách 2'), findsOneWidget);
+      expect(find.textContaining('cần khai lại'), findsOneWidget);
+      expect(find.textContaining('Còn thiếu: Điện thoại'), findsOneWidget);
+      // Lễ tân không có lựa chọn khách đã trả phòng.
+      expect(key('declarations-past'), findsNothing);
+
+      await tap(tester, key('declaration-declare-g2'));
+      expect(fake.calls, ['pending', 'declare g2', 'pending']);
+      expect(find.text('Khách 2'), findsNothing);
+      expect(key('declaration-stay-a1'), findsOneWidget);
+    });
+
+    testWidgets('chủ, quản lý xem được khách đã trả phòng', (tester) async {
+      final fake = FakeStayGuestApi();
+      await openScreen(tester, fake, canViewPast: true);
+      expect(find.text('Không còn ai chưa khai.'), findsOneWidget);
+      await tap(tester, key('declarations-past'));
+      expect(fake.calls, ['pending', 'pending past']);
+    });
+
+    testWidgets('tải lỗi thì báo, không giữ danh sách cũ', (tester) async {
+      final fake = FakeStayGuestApi()
+        ..listError = const ApiException('Không có quyền', statusCode: 403);
+      await openScreen(tester, fake);
+      expect(key('declarations-error'), findsOneWidget);
+      expect(find.text('Không còn ai chưa khai.'), findsNothing);
+    });
+
+    testWidgets('bấm Hồ sơ mở hộp thoại của phòng, đóng thì tải lại', (
+      tester,
+    ) async {
+      final fake = FakeStayGuestApi()
+        ..pendingResults = [
+          PendingDeclarations(
+            stays: [stayOf('a1', '101', [])],
+            truncated: false,
+          ),
+        ];
+      await openScreen(tester, fake);
+      await tap(tester, key('declaration-open-a1'));
+      expect(find.text('Hồ sơ lưu trú · Phòng 101'), findsOneWidget);
+      await tap(tester, find.byTooltip('Đóng'));
+      expect(fake.calls, ['pending', 'list a1', 'pending']);
     });
   });
 

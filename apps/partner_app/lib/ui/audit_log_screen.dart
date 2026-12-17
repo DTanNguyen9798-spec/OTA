@@ -55,6 +55,7 @@ const auditActionLabels = {
   'stay_guest.created': 'Nhập hồ sơ lưu trú',
   'stay_guest.updated': 'Sửa hồ sơ lưu trú',
   'stay_guest.viewed': 'Xem hồ sơ lưu trú',
+  'stay_guest.declared': 'Đánh dấu đã khai lưu trú',
   'guest_lookup.searched': 'Tra khách cũ',
   'booking.external_code_added': 'Bổ sung mã đơn của kênh',
   'booking.non_refundable_updated': 'Đánh dấu đơn không hoàn tiền',

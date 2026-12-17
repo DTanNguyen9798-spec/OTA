@@ -17,6 +17,8 @@ const UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
 const KEYS = `1:${randomBytes(32).toString('base64')}`;
 const PHONE = '090 123 4567';
 const PHONE_DIGITS = '901234567';
+const PHONE_2 = '0912 223 333';
+const PHONE_3 = '0987 654 321';
 
 interface ContactBody {
   id: string;
@@ -198,15 +200,15 @@ describe('them so', () => {
 
   it('toi da 2 so dang dung', async () => {
     await add(tokens.A_CHU, 'Quầy').expect(201);
-    await add(tokens.A_QL, 'Quản lý').expect(201);
-    const third = await add(tokens.A_CHU, 'Thêm').expect(409);
+    await add(tokens.A_QL, 'Quản lý', PHONE_2).expect(201);
+    const third = await add(tokens.A_CHU, 'Thêm', PHONE_3).expect(409);
     expect(third.body).toMatchObject({ errorCode: 'alert_contact_limit' });
   });
 
   it('nhieu nguoi them cung luc van khong vuot 2 so', async () => {
     const results = await Promise.all(
       Array.from({ length: 6 }, (_, i) =>
-        add(i % 2 ? tokens.A_CHU : tokens.A_QL, `So ${i}`),
+        add(i % 2 ? tokens.A_CHU : tokens.A_QL, `So ${i}`, `090100000${i}`),
       ),
     );
     expect(results.map((r) => r.status).sort((x, y) => x - y)).toEqual([
@@ -228,9 +230,84 @@ describe('them so', () => {
       'delete',
       `/alert-contacts/${(body as ContactBody).id}`,
     ).expect(404);
-    // Khách sạn B vẫn có 2 chỗ riêng.
+    // Khách sạn B vẫn có 2 chỗ riêng, và được dùng cùng số với khách sạn A.
     await add(tokens.B_CHU).expect(201);
-    await add(tokens.B_CHU).expect(201);
+    await add(tokens.B_CHU, 'Quầy', PHONE_2).expect(201);
+  });
+});
+
+describe('trung so', () => {
+  it('cung so du go khac kieu thi 409, khong nhac lai so, khong ghi nhat ky', async () => {
+    await add(tokens.A_CHU, 'Quầy').expect(201);
+    const audited = async () =>
+      (
+        await pool.query('SELECT 1 FROM audit_log WHERE hotel_id = $1', [
+          hotelA,
+        ])
+      ).rowCount;
+    const before = await audited();
+    for (const phone of ['+84901234567', '0901234567', '84 90.123.4567']) {
+      const response = await add(tokens.A_QL, 'Quản lý', phone).expect(409);
+      expect(response.body).toMatchObject({
+        errorCode: 'alert_contact_duplicate',
+      });
+      const text = JSON.stringify(response.body);
+      expect(text).not.toContain(PHONE_DIGITS);
+      expect(text).not.toContain('567');
+    }
+    const { rows } = await pool.query(
+      `SELECT 1 FROM alert_contacts WHERE hotel_id = $1`,
+      [hotelA],
+    );
+    expect(rows).toHaveLength(1);
+    expect(await audited()).toBe(before);
+  });
+
+  it('dang du 2 so thi bao trung truoc gioi han', async () => {
+    await add(tokens.A_CHU, 'Quầy').expect(201);
+    await add(tokens.A_CHU, 'Quản lý', PHONE_2).expect(201);
+    const again = await add(tokens.A_CHU, 'Lại', PHONE_2).expect(409);
+    expect(again.body).toMatchObject({ errorCode: 'alert_contact_duplicate' });
+  });
+
+  it('nhieu nguoi them cung mot so cung luc chi luu mot lan', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 4 }, (_, i) =>
+        add(i % 2 ? tokens.A_CHU : tokens.A_QL, `So ${i}`),
+      ),
+    );
+    expect(results.map((r) => r.status).sort((x, y) => x - y)).toEqual([
+      201, 409, 409, 409,
+    ]);
+    for (const r of results.filter((r) => r.status === 409)) {
+      expect(r.body).toMatchObject({ errorCode: 'alert_contact_duplicate' });
+    }
+  });
+
+  it('so da xoa thi them lai duoc', async () => {
+    const { body } = await add(tokens.A_CHU).expect(201);
+    await call(
+      tokens.A_CHU,
+      'delete',
+      `/alert-contacts/${(body as ContactBody).id}`,
+    ).expect(204);
+    await add(tokens.A_CHU).expect(201);
+  });
+
+  it('ban ma khong giai ma duoc thi bo qua, van them duoc', async () => {
+    // Dòng mã bằng khoá máy chủ không có (như mất khoá cũ): không so được, cũng không gửi được.
+    const id = '00000000-0000-4000-8000-0000000000aa';
+    const foreign = new FieldCrypto(`1:${randomBytes(32).toString('base64')}`);
+    await pool.query(
+      `INSERT INTO alert_contacts (id, hotel_id, label, phone_encrypted, phone_last3, created_by)
+       SELECT $1, $2, 'Cũ', $3, '567', id FROM staff WHERE hotel_id = $2 AND code = 'CHU'`,
+      [
+        id,
+        hotelA,
+        foreign.encrypt('+84901234567', alertContactContext(hotelA, id)),
+      ],
+    );
+    await add(tokens.A_CHU).expect(201);
   });
 });
 
@@ -262,7 +339,7 @@ describe('xoa so', () => {
 
   it('xoa xong thi them duoc so moi', async () => {
     const first = await add(tokens.A_CHU, 'Một').expect(201);
-    await add(tokens.A_CHU, 'Hai').expect(201);
+    await add(tokens.A_CHU, 'Hai', PHONE_2).expect(201);
     await call(
       tokens.A_CHU,
       'delete',

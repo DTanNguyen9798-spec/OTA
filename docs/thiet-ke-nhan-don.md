@@ -55,7 +55,7 @@ Index một phần: `(escalate_at) WHERE status = 'waiting' AND escalated_at IS 
 
 **`alert_contacts`**: số nhận tin của khách sạn gồm `label` ("Quầy", "Quản lý"), số điện thoại **mã hoá cấp trường**, 3 số cuối để hiển thị, `is_active`. Xoá là xoá luôn số đã mã hoá, giữ dòng để đối chiếu chi phí. Đã làm ở PR 3:
 - Mã hoá: `src/crypto/field-crypto.ts`, AES-256-GCM, bản mã `v<phiên bản>.<base64url>` gắn với khách sạn và id dòng (AAD). Khoá trong `FIELD_ENCRYPTION_KEYS` (`1:<base64 32 byte>,2:...`), số lớn nhất dùng để mã hoá, các khoá còn lại chỉ để giải mã. Thiếu hoặc sai khoá: chỉ không thêm số được (`503`), máy chủ vẫn chạy, xem và xoá vẫn được.
-- Chỉ nhận số di động Việt Nam, lưu dạng `+84…`. Tối đa 2 số đang dùng mỗi khách sạn (Q8), kiểm tra khi khoá dòng `hotels`. Chưa chống trùng số (bản mã ngẫu nhiên, không so được).
+- Chỉ nhận số di động Việt Nam, lưu dạng `+84…`. Tối đa 2 số đang dùng mỗi khách sạn (Q8), kiểm tra khi khoá dòng `hotels`. Chống trùng số trong cùng khách sạn: bản mã ngẫu nhiên nên không so trong SQL được, nhưng vì chỉ có vài số nên dưới cùng khoá đó giải mã các số đang dùng rồi so với số đã chuẩn hoá; trùng thì `409` `alert_contact_duplicate` (báo trước lỗi đủ số), lỗi không nhắc lại số. Số có bản mã không giải mã được thì bỏ qua (worker cũng không gửi được tới số đó). Khách sạn khác dùng cùng số vẫn được.
 - Nhãn không được chứa số điện thoại (cùng luật với biệt danh). Số đã xoá không bật lại được, muốn dùng lại thì thêm mới.
 
 **`hotel_alert_settings`**: mỗi khách sạn một dòng gồm `enabled_at` (NULL = tắt, mặc định tắt) và `daily_limit`. Đã làm ở PR 4:

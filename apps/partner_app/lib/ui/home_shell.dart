@@ -9,6 +9,7 @@ import '../data/hotel_settings_api.dart';
 import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
 import '../data/session.dart';
+import '../data/settlements_api.dart';
 import '../data/staff_api.dart';
 import '../push/push_service.dart';
 import 'audit_log_screen.dart';
@@ -23,6 +24,7 @@ import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
+import 'settlement_screen.dart';
 import 'staff_screen.dart';
 
 /// Nhịp tự tải lại, dự phòng khi kênh báo đơn đứt. Nhận phòng, trả phòng,
@@ -39,6 +41,7 @@ class HomeShell extends StatefulWidget {
     this.staffApi,
     this.roomRatesApi,
     this.paymentReviewsApi,
+    this.settlementsApi,
     this.guestLookupApi,
     this.push,
   });
@@ -58,6 +61,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn duyệt chuyển khoản.
   final PaymentReviewsApi? paymentReviewsApi;
+
+  /// Như [settingsApi], cho màn đối soát G2J.
+  final SettlementsApi? settlementsApi;
 
   /// Như [settingsApi], cho màn tra khách cũ.
   final GuestLookupApi? guestLookupApi;
@@ -171,6 +177,14 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  void _openSettlements() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SettlementScreen(
+        api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
+      ),
+    ),
+  );
+
   void _openGuestLookup() => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => GuestLookupScreen(
@@ -277,6 +291,13 @@ class _HomeShellState extends State<HomeShell> {
               tooltip: 'Duyệt chuyển khoản',
               onPressed: _openPaymentReviews,
               icon: const Icon(Icons.fact_check_outlined),
+            ),
+          if (me != null && me.canViewSettlements)
+            IconButton(
+              key: const ValueKey('settlements'),
+              tooltip: 'Đối soát G2J',
+              onPressed: _openSettlements,
+              icon: const Icon(Icons.account_balance_outlined),
             ),
           if (me != null && me.canViewAuditLog)
             IconButton(

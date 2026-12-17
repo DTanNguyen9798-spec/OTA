@@ -46,11 +46,33 @@ class ApiBookingRepository implements BookingRepository {
   /// Quy tắc của các khách sạn đã tải, để [searchRules] lấy mức rộng nhất.
   final Map<String, BookingRules> _rules = {};
 
-  /// Backend chưa có API quy tắc chung: lấy mức rộng nhất trong các khách sạn đã
-  /// tải, không thấp hơn mức mặc định (trùng `GUEST_RULES` của backend).
+  /// Mức mặc định lấy từ `GET /public/rules`, nhớ sau lần đầu thành công. Lỗi
+  /// mạng hoặc backend cũ chưa có route: dùng `BookingRules()` trong app (trùng
+  /// `DEFAULT_BOOKING_RULES` của backend) và thử lại lần sau.
+  BookingRules? _defaults;
+
+  /// Mức rộng nhất trong các khách sạn đã tải, không thấp hơn mức mặc định.
   @override
-  Future<BookingRules> searchRules() async =>
-      BookingRules.widest(_rules.values);
+  Future<BookingRules> searchRules() async {
+    if (_defaults == null) {
+      try {
+        final r = _map(await api.get('/public/rules'));
+        const fallback = BookingRules();
+        _defaults = BookingRules(
+          maxHours: _int(r, 'maxHours') ?? fallback.maxHours,
+          bookableDays: _int(r, 'bookableDays') ?? fallback.bookableDays,
+          dayLastStartHour:
+              _int(r, 'dayLastStartHour') ?? fallback.dayLastStartHour,
+        );
+      } catch (_) {
+        // Giữ mức ghi cứng trong app.
+      }
+    }
+    return BookingRules.widest(
+      _rules.values,
+      base: _defaults ?? const BookingRules(),
+    );
+  }
 
   @override
   Future<List<HotelListing>> searchHotels({

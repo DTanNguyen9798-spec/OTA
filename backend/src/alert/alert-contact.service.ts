@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
-import { FieldCrypto } from '../crypto/field-crypto.js';
+import { FieldCrypto, FieldDecryptError } from '../crypto/field-crypto.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { CreateAlertContact } from './alert-contact.schemas.js';
@@ -80,12 +80,23 @@ export class AlertContactService {
       await tx.query('SELECT 1 FROM hotels WHERE id = $1 FOR NO KEY UPDATE', [
         actor.hotelId,
       ]);
-      const { rows: counted } = await tx.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM alert_contacts WHERE hotel_id = $1 AND is_active`,
+      // Dòng đang dùng luôn có bản mã (CHECK của database).
+      const { rows: active } = await tx.query<{ id: string; sealed: string }>(
+        `SELECT id, phone_encrypted AS sealed FROM alert_contacts
+         WHERE hotel_id = $1 AND is_active`,
         [actor.hotelId],
       );
+      // Bản mã ngẫu nhiên nên không so trong SQL được; tối đa vài số nên giải mã từng số mà so.
+      // Lỗi không kèm số hay 3 số cuối.
+      if (active.some((row) => this.holds(row, actor.hotelId, input.phone))) {
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Số này đã có trong danh sách nhận tin',
+          errorCode: 'alert_contact_duplicate',
+        });
+      }
       const max = this.config.maxContacts;
-      if (counted[0].n >= max) {
+      if (active.length >= max) {
         throw new ConflictException({
           statusCode: 409,
           message: `Mỗi khách sạn tối đa ${max} số nhận tin, hãy xoá bớt trước`,
@@ -115,6 +126,29 @@ export class AlertContactService {
       });
       return rows[0];
     });
+  }
+
+  /**
+   * Dòng này có đúng số `phone` (đã chuẩn hoá) không. Bản mã không giải mã được (mất khoá cũ,
+   * bị sửa) thì coi như khác số: worker cũng không gửi được tới dòng đó, nên thêm số mới không
+   * làm nhắn trùng.
+   */
+  private holds(
+    row: { id: string; sealed: string },
+    hotelId: string,
+    phone: string,
+  ): boolean {
+    try {
+      return (
+        this.crypto.decrypt(
+          row.sealed,
+          alertContactContext(hotelId, row.id),
+        ) === phone
+      );
+    } catch (error) {
+      if (error instanceof FieldDecryptError) return false;
+      throw error;
+    }
   }
 
   /** Xoá luôn bản mã. Xoá lại số đã xoá thì coi như xong, không ghi nhật ký lần hai. */

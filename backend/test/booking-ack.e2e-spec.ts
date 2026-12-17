@@ -309,7 +309,9 @@ describe('đơn nào chờ nhận', () => {
   });
 });
 
-describe('bấm nhận đơn', () => {
+// Hai test lặp ROUNDS vòng HTTP + database: chạy riêng đã 3-4 giây, chạy cả bộ song song thì
+// quá 5 giây mặc định.
+describe('bấm nhận đơn', { timeout: 30_000 }, () => {
   it.each(['CHU', 'QL', 'LT'])('%s nhận được', async (code) => {
     const { bookingId } = await guestOrder(a);
     const { body } = await acknowledge(a.tokens[code], bookingId).expect(200);

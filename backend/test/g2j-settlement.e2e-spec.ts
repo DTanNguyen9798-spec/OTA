@@ -166,10 +166,12 @@ describe('GET /settlements/g2j', () => {
   const ids: Record<string, string> = {};
 
   beforeAll(async () => {
-    // Kỳ 1 tháng 11: trả phòng 23:30 ngày 15 (giờ VN, đã là 16:30 UTC).
+    // Kỳ 1 tháng 11: trả phòng thật 23:30 ngày 15 (giờ VN, đã là 16:30 UTC). Khung đặt
+    // 21:00–22:00 để không chung block nào với early16 (23:00): mỗi đơn một phòng mới, block
+    // tạo trước khi có phòng sau nên total có thể chỉ là 1.
     ids.late15 = await booking({
-      from: '2026-11-15T22:00:00',
-      to: '2026-11-15T23:30:00',
+      from: '2026-11-15T21:00:00',
+      to: '2026-11-15T22:00:00',
       checkedOut: '2026-11-15T23:30:00',
     });
     // Khách trả tiền tại khách sạn: có phí dịch vụ, khách sạn nợ kênh.

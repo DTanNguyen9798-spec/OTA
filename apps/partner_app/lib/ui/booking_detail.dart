@@ -112,6 +112,10 @@ class _BookingDetail extends StatelessWidget {
                     api,
                     booking.id,
                     canRecord: canRecordPayments(store.role?.call()),
+                    canEditLockedPrice: canEditLockedPrice(
+                      store.role?.call(),
+                    ),
+                    cancelled: booking.status == BookingStatus.cancelled,
                   ),
                   child: const Text('Giá và khoản thu'),
                 ),

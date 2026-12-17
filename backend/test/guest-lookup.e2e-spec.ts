@@ -1,0 +1,295 @@
+// Tra khách cũ ở quầy (mục 2 bước 1, quyền mục 11, ẩn danh mục 5 docs/nghiep-vu-khach-san.md).
+import { INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { Test } from '@nestjs/testing';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const PASSWORD = 'mat-khau-dung-1';
+const PROFILE = {
+  fullName: 'Nguyễn Văn Khách',
+  documentType: 'cccd',
+  documentNumber: '079090001234',
+  phone: '0901.234.567',
+};
+/** Không được lọt vào phản hồi (khi ẩn danh) và nhật ký. */
+const SECRETS = ['Khách', '079090001234', '901234567', '234.567'];
+
+interface Hotel {
+  id: string;
+  tokens: Record<string, string>;
+  rooms: Record<string, string>;
+  type: string;
+}
+interface Hit {
+  bookingId: string;
+  bookingCode: string;
+  guestNickname: string | null;
+  guestFullName: string | null;
+  guestAnonymous: boolean;
+  roomCode: string | null;
+  matchedBy: string[];
+  stayGuestIds: string[];
+}
+interface Result {
+  results: Hit[];
+  truncated: boolean;
+}
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let a: Hotel;
+let b: Hotel;
+
+const inMinutes = (minutes: number) =>
+  new Date(Date.now() + minutes * 60_000).toISOString();
+
+const call = (
+  token: string,
+  method: 'get' | 'post',
+  path: string,
+  body?: object,
+) => {
+  const req = request(app.getHttpServer())
+    [method](path)
+    .set('Authorization', `Bearer ${token}`);
+  return body ? req.send(body) : req;
+};
+
+const lookup = (token: string, query: unknown) =>
+  call(token, 'post', '/guest-lookup', { query });
+
+/** Đơn Zalo, nhận phòng 102, nhập hồ sơ, rồi trả phòng: thành khách cũ. */
+async function pastGuest(hotel: Hotel) {
+  const held = await call(hotel.tokens.LT, 'post', '/bookings', {
+    channelCode: 'zalo',
+    guestNickname: 'Gau Truc',
+    rooms: [
+      {
+        roomTypeId: hotel.type,
+        stayType: 'hour',
+        startsAt: inMinutes(-30),
+        endsAt: inMinutes(90),
+      },
+    ],
+  }).expect(201);
+  const { bookingId } = held.body as { bookingId: string };
+  await call(hotel.tokens.LT, 'post', `/bookings/${bookingId}/confirm`).expect(
+    200,
+  );
+  const { rows } = await pool.query<{ id: string; code: string }>(
+    `SELECT br.id, b.code FROM booking_rooms br JOIN bookings b ON b.id = br.booking_id
+     WHERE br.booking_id = $1`,
+    [bookingId],
+  );
+  const stayId = rows[0].id;
+  await call(hotel.tokens.LT, 'post', `/booking-rooms/${stayId}/check-in`, {
+    roomId: hotel.rooms['102'],
+  }).expect(200);
+  const guest = await call(
+    hotel.tokens.LT,
+    'post',
+    `/booking-rooms/${stayId}/guests`,
+    PROFILE,
+  ).expect(201);
+  await call(hotel.tokens.LT, 'post', `/booking-rooms/${stayId}/check-out`).expect(
+    200,
+  );
+  return {
+    bookingId,
+    bookingCode: rows[0].code,
+    guestId: (guest.body as { id: string }).id,
+  };
+}
+
+const lookupAudit = async () =>
+  (
+    await pool.query<{ actor_id: string; details: object }>(
+      `SELECT actor_id, details FROM audit_log
+       WHERE action = 'guest_lookup.searched' ORDER BY id`,
+    )
+  ).rows;
+
+async function addHotel(code: string, passwordHash: string): Promise<Hotel> {
+  const { rows } = await pool.query<{ id: string }>(
+    'INSERT INTO hotels (name, code) VALUES ($1, $1) RETURNING id',
+    [code],
+  );
+  const id = rows[0].id;
+  await pool.query(
+    `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+     SELECT $1, c, c, r, $2, false FROM (VALUES
+       ('CHU', 'owner'), ('QL', 'manager'), ('LT', 'receptionist'), ('KT', 'accountant')
+     ) AS t (c, r)`,
+    [id, passwordHash],
+  );
+  const types = await pool.query<{ id: string }>(
+    `INSERT INTO room_types (hotel_id, code, name)
+     VALUES ($1, 'STANDARD', 'Standard') RETURNING id`,
+    [id],
+  );
+  const type = types.rows[0].id;
+  const rooms = await pool.query<{ id: string; code: string }>(
+    `INSERT INTO rooms (hotel_id, room_type_id, code)
+     VALUES ($1, $2, '102'), ($1, $2, '202') RETURNING id, code`,
+    [id, type],
+  );
+  const tokens: Record<string, string> = {};
+  for (const staffCode of ['CHU', 'QL', 'LT', 'KT']) {
+    const response = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ hotelCode: code, staffCode, password: PASSWORD })
+      .expect(200);
+    tokens[staffCode] = (response.body as { token: string }).token;
+  }
+  return {
+    id,
+    tokens,
+    type,
+    rooms: Object.fromEntries(rooms.rows.map((r) => [r.code, r.id])),
+  };
+}
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  const { AppModule } = await import('../src/app.module.js');
+  app = (
+    await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PasswordHasher)
+      .useValue(new PasswordHasher({ logN: 10 }))
+      .compile()
+  ).createNestApplication<INestApplication<App>>();
+  await app.init();
+  const passwordHash = await new PasswordHasher({ logN: 10 }).hash(PASSWORD);
+  a = await addHotel('KSA', passwordHash);
+  b = await addHotel('KSB', passwordHash);
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+beforeEach(async () => {
+  await pool.query(`
+    ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
+    TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
+    ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
+    UPDATE hotels SET guest_anonymous = true;`);
+});
+
+describe('tra khach cu', () => {
+  it('khop dung giay to, dien thoai, biet danh; an danh thi khong co ho ten', async () => {
+    const past = await pastGuest(a);
+    for (const [query, kind] of [
+      ['0790 9000 1234', 'document'],
+      ['+84 901 234 567', 'phone'],
+      ['  gau   TRUC ', 'nickname'],
+    ]) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({
+        results: [
+          expect.objectContaining({
+            bookingId: past.bookingId,
+            bookingCode: past.bookingCode,
+            guestNickname: 'Gau Truc',
+            guestFullName: null,
+            guestAnonymous: true,
+            roomCode: '102',
+            matchedBy: [kind],
+            stayGuestIds: kind === 'nickname' ? [] : [past.guestId],
+          }),
+        ],
+        truncated: false,
+      });
+      for (const secret of SECRETS) {
+        expect(JSON.stringify(response.body)).not.toContain(secret);
+      }
+    }
+
+    // Mỗi lần tra một dòng nhật ký, không có chuỗi đã gõ.
+    const entries = await lookupAudit();
+    expect(entries).toHaveLength(3);
+    expect(entries[0].details).toEqual({
+      kinds: 'document,phone,nickname',
+      results: 1,
+      truncated: false,
+    });
+    expect(entries[2].details).toMatchObject({ kinds: 'nickname' });
+    for (const secret of [...SECRETS, 'Gau', 'gau']) {
+      expect(JSON.stringify(entries)).not.toContain(secret);
+    }
+  });
+
+  it('chi khop dung: mot phan so, ten that khong ra ket qua', async () => {
+    await pastGuest(a);
+    for (const query of ['0790900', '090123456', 'Gau', PROFILE.fullName]) {
+      const response = await lookup(a.tokens.QL, query).expect(200);
+      expect(response.body).toEqual({ results: [], truncated: false });
+    }
+  });
+
+  it('khach san tat an danh: thay ho ten (don Zalo chi theo nut khach san)', async () => {
+    await pastGuest(a);
+    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
+      a.id,
+    ]);
+    const response = await lookup(a.tokens.CHU, '079090001234').expect(200);
+    expect((response.body as Result).results[0]).toMatchObject({
+      guestFullName: PROFILE.fullName,
+      guestAnonymous: false,
+    });
+  });
+
+  it('du lieu sai thi 400, khong nhac lai gia tri', async () => {
+    for (const query of ['x', 'y'.repeat(51), 123]) {
+      const response = await lookup(a.tokens.CHU, query).expect(400);
+      expect(JSON.stringify(response.body)).not.toContain('yyyyy');
+    }
+    expect(await lookupAudit()).toEqual([]);
+  });
+});
+
+describe('quyen va pham vi', () => {
+  it('le tan, ke toan 403; chua dang nhap 401; khong ghi nhat ky', async () => {
+    await pastGuest(a);
+    for (const who of ['LT', 'KT']) {
+      await lookup(a.tokens[who], '079090001234').expect(403);
+    }
+    await request(app.getHttpServer())
+      .post('/guest-lookup')
+      .send({ query: '079090001234' })
+      .expect(401);
+    expect(await lookupAudit()).toEqual([]);
+  });
+
+  it('khach san khac khong thay khach cua minh', async () => {
+    await pastGuest(a);
+    for (const query of ['079090001234', '0901234567', 'Gau Truc']) {
+      const response = await lookup(b.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({ results: [], truncated: false });
+    }
+  });
+
+  it('khach dang giu cho, chua nhan phong thi khong tinh la khach cu', async () => {
+    await call(a.tokens.LT, 'post', '/bookings', {
+      channelCode: 'zalo',
+      guestNickname: 'Moi Den',
+      rooms: [
+        {
+          roomTypeId: a.type,
+          stayType: 'hour',
+          startsAt: inMinutes(60),
+          endsAt: inMinutes(180),
+        },
+      ],
+    }).expect(201);
+    const response = await lookup(a.tokens.CHU, 'Moi Den').expect(200);
+    expect(response.body).toEqual({ results: [], truncated: false });
+  });
+});

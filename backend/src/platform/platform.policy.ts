@@ -25,6 +25,14 @@ export class PlatformPolicy {
   }
 
   /**
+   * Xem và thêm điều khoản kênh (hoa hồng, phí, kỳ, hạn huỷ) của từng khách sạn. Chỉ thêm
+   * dòng hiệu lực từ ngày mai, không sửa, không xoá. Nơi gọi phải ghi nhật ký hệ thống.
+   */
+  manageChannelTerms(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
+  /**
    * Nút ẩn danh của quản trị app Khách (chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
    */
   manageGuestAppPrivacy(user: PlatformAdmin | null) {

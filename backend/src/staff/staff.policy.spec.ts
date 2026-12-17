@@ -21,6 +21,8 @@ const TABLE = {
   grantApprovals: ['owner'],
   viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
   viewPastGuestDocuments: ['owner', 'manager'],
+  // Tra khách cũ dùng giấy tờ khách cũ: theo quyền trên (chặt nhất, chưa hỏi).
+  lookupPastGuests: ['owner', 'manager'],
   viewAuditLog: ['owner'],
   manageStaff: ['owner', 'manager'],
   // Q5 chưa chốt, đang theo đề xuất trong docs/thiet-ke-nhan-don.md.

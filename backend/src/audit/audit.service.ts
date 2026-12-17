@@ -45,7 +45,8 @@ export type AuditAction =
   | 'alert_contact.removed'
   | 'stay_guest.created'
   | 'stay_guest.updated'
-  | 'stay_guest.viewed';
+  | 'stay_guest.viewed'
+  | 'guest_lookup.searched';
 
 export interface AuditEntry {
   hotelId: string;

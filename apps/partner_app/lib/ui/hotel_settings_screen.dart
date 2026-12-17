@@ -7,8 +7,8 @@ import '../data/front_desk_store.dart';
 import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
-/// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, nút ẩn danh
-/// thông tin khách và khu vực của khách sạn.
+/// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, số đo nhận đơn,
+/// nút ẩn danh thông tin khách và khu vực của khách sạn.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
 /// Khu vực chỉ chủ xem và gán, gỡ được.
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
@@ -41,6 +41,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _privacyError;
   AlertSettings? _alerts;
   String? _alertsError;
+  AckStats? _ackStats;
+  String? _ackStatsError;
   List<Area>? _areas;
   HotelArea? _area;
   String? _areaChoice;
@@ -84,6 +86,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (mounted) await _loadPrivacy();
     if (widget.canManage && mounted) await _loadContacts();
     if (widget.canManage && mounted) await _loadAlerts();
+    if (widget.canManage && mounted) await _loadAckStats();
     if (widget.canAssignArea && mounted) await _loadArea();
   }
 
@@ -193,6 +196,14 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       _dailyLimit.text = settings.dailyLimit?.toString() ?? '';
     });
   }
+
+  /// Số ngày xem số đo nhận đơn, tính cả hôm nay.
+  static const ackStatsDays = 7;
+
+  Future<bool> _loadAckStats() => _fetch(_Part.ackStats, () async {
+    final stats = await widget.api.ackStats(days: ackStatsDays);
+    if (mounted) setState(() => _ackStats = stats);
+  }, (error) => _ackStatsError = error);
 
   /// Bật lên là tốn tiền tin nhắn nên hỏi lại trước.
   Future<void> _setAlertsEnabled(bool enabled) async {
@@ -784,6 +795,85 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  /// `2026-12-17` thành `17/12`.
+  static String shortDay(String day) {
+    final parts = day.split('-');
+    return parts.length == 3 ? '${parts[2]}/${parts[1]}' : day;
+  }
+
+  static String describeAck(AckStatsDay d) {
+    final percent = d.inTimePercent;
+    if (percent == null) return 'Chưa có đơn cần nhận';
+    return 'Nhận trong 60 giây: ${d.acknowledgedInTime}/${d.orders} đơn ($percent%)';
+  }
+
+  /// Chỉ xem. Tỷ lệ thấp thì sửa chuông/thông báo trước, không tăng hạn mức tin
+  /// (docs/thiet-ke-nhan-don.md mục 6).
+  Widget _ackStatsSection() {
+    final stats = _ackStats;
+    final error = _ackStatsError;
+    final title = Text(
+      'Nhận đơn $ackStatsDays ngày qua',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (stats == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.ackStats, _loadAckStats),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final t = stats.totals;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        ListTile(
+          key: const ValueKey('ackStatsTotal'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.timer_outlined),
+          title: Text(describeAck(t)),
+          subtitle: Text(
+            'Nhận muộn ${t.acknowledgedLate}, chưa ai nhận ${t.notAcknowledged}. '
+            'Tin nhắn dự phòng: ${t.messages} tin.',
+          ),
+          trailing: IconButton(
+            key: const ValueKey('ackStatsReload'),
+            tooltip: 'Tải lại',
+            onPressed: _loading(_Part.ackStats) ? null : _loadAckStats,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+        const Text(
+          'Đơn còn trong 60 giây đầu chưa tính. Tỷ lệ thấp thì kiểm tra chuông '
+          'và thông báo trên máy quầy trước, không nên tăng hạn mức tin.',
+        ),
+        for (final d in stats.daily.reversed)
+          ListTile(
+            key: ValueKey('ackStats-${d.day}'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Text(shortDay(d.day)),
+            title: Text(describeAck(d)),
+            trailing: Text('${d.messages} tin'),
+          ),
+        if (error != null)
+          _staleNotice('ackStatsStale', error, _Part.ackStats, _loadAckStats),
+      ],
+    );
+  }
+
   Widget _areaSection() {
     final areas = _areas;
     final current = _area;
@@ -893,6 +983,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             _contactsSection(),
             const Divider(height: 32),
             _alertsSection(),
+            const Divider(height: 32),
+            _ackStatsSection(),
           ],
           const Divider(height: 32),
           _privacySection(),
@@ -915,7 +1007,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 }
 
-enum _Part { rules, cleaning, privacy, contacts, alerts, area }
+enum _Part { rules, cleaning, privacy, contacts, alerts, ackStats, area }
 
 class _AddContactDialog extends StatefulWidget {
   const _AddContactDialog();

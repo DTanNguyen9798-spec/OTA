@@ -21,6 +21,8 @@ const TABLE = {
   grantApprovals: ['owner'],
   viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
   viewPastGuestDocuments: ['owner', 'manager'],
+  // Không có trong bảng chốt: theo giấy tờ khách đang ở (chặt nhất, chưa hỏi).
+  declareStayGuests: ['owner', 'manager', 'receptionist'],
   // Tra khách cũ dùng giấy tờ khách cũ: theo quyền trên (chặt nhất, chưa hỏi).
   lookupPastGuests: ['owner', 'manager'],
   viewAuditLog: ['owner'],

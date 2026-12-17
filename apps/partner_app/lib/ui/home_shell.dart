@@ -11,6 +11,7 @@ import '../data/room_rates_api.dart';
 import '../data/session.dart';
 import '../data/settlements_api.dart';
 import '../data/staff_api.dart';
+import '../data/stay_guest_api.dart';
 import '../push/push_service.dart';
 import 'audit_log_screen.dart';
 import 'booking_detail.dart';
@@ -26,6 +27,7 @@ import 'room_board.dart';
 import 'room_rates_screen.dart';
 import 'settlement_screen.dart';
 import 'staff_screen.dart';
+import 'stay_declaration_screen.dart';
 
 /// Nhịp tự tải lại, dự phòng khi kênh báo đơn đứt. Nhận phòng, trả phòng,
 /// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
@@ -193,6 +195,16 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  void _openDeclarations(StayGuestApi api, Staff me) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => StayDeclarationScreen(
+            api: api,
+            canViewPast: me.canViewPastGuests,
+          ),
+        ),
+      );
+
   void _openAuditLog() => Navigator.of(context).push(
     MaterialPageRoute<void>(builder: (_) => AuditLogScreen(api: _staffApi)),
   );
@@ -264,6 +276,15 @@ class _HomeShellState extends State<HomeShell> {
               tooltip: 'Tra khách cũ',
               onPressed: _openGuestLookup,
               icon: const Icon(Icons.person_search),
+            ),
+          // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
+          if (store.stayGuests case final api?
+              when me != null && me.canDeclareStays)
+            IconButton(
+              key: const ValueKey('stayDeclarations'),
+              tooltip: 'Khai lưu trú',
+              onPressed: () => _openDeclarations(api, me),
+              icon: const Icon(Icons.assignment_ind_outlined),
             ),
           IconButton(
             key: const ValueKey('hotelSettings'),

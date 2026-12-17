@@ -58,6 +58,15 @@ class Staff {
   /// Tra khách cũ: chủ và quản lý (`StaffPolicy.lookupPastGuests`).
   bool get canLookupPastGuests => role == 'owner' || role == 'manager';
 
+  /// Xem ai còn thiếu khai lưu trú, đánh dấu đã khai: chủ, quản lý, lễ tân
+  /// (`StaffPolicy.declareStayGuests`).
+  bool get canDeclareStays =>
+      role == 'owner' || role == 'manager' || role == 'receptionist';
+
+  /// Giấy tờ khách đã trả phòng: chủ và quản lý
+  /// (`StaffPolicy.viewPastGuestDocuments`).
+  bool get canViewPastGuests => role == 'owner' || role == 'manager';
+
   /// Gán, gỡ khu vực của khách sạn: chỉ chủ (`StaffPolicy.assignHotelArea`).
   bool get canAssignHotelArea => role == 'owner';
 

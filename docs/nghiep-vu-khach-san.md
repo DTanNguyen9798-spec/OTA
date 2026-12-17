@@ -122,7 +122,13 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Trường (chỉ những gì mục này nêu, đều được bỏ trống): `fullName`, `birthDate` (YYYY-MM-DD), `gender` (`male`/`female`), `documentType` (`cccd`/`passport`/`other`), `documentNumber`, `nationality` (mã 2 chữ cái), `address` (một dòng), `phone`. Chỗ tài liệu chưa rõ chọn phương án thu ít nhất, **chưa chốt**: giới tính hai giá trị như giấy tờ, địa chỉ không tách cấp, không thu ảnh giấy tờ.
 - API (quyền mục 11; khách đang ở = chuỗi lượt còn lượt `reserved`/`checked_in`; khách cũ = còn lại, chỉ chủ và quản lý): `GET /booking-rooms/:id/guests` (chỉ id, `missingFields`, không có dữ liệu khách, không ghi nhật ký xem), `POST /booking-rooms/:id/guests`, `GET /stay-guests/:id` (xem đầy đủ, **mỗi lần ghi `stay_guest.viewed`**), `PUT /stay-guests/:id` (thay cả hồ sơ, ghi `stay_guest.updated` kèm tên trường đổi). Lượt huỷ, không đến: `409` (`stay_not_open`). Nhật ký không chứa dữ liệu khách.
 - Ẩn danh (hai nút) không chặn phần này: hồ sơ do chính lễ tân nhập lúc check-in (tự chọn, chưa hỏi chủ dự án).
-- **Thời hạn lưu: chưa chốt**, chưa có xoá. Chưa có: xoá hồ sơ nhập nhầm, trạng thái khai, bản chụp và hash từng lần khai (`stay_declarations`).
+- **Thời hạn lưu: chưa chốt**, chưa có xoá. Chưa có: xoá hồ sơ nhập nhầm.
+
+**Đã làm 17/12/2026: trạng thái khai** (`backend/src/stay/`, migration `trang-thai-khai-luu-tru`, app Lễ tân). Không gửi gì ra ngoài: quầy khai ở nơi khác rồi bấm "Đã khai" trong app.
+- Bảng `stay_declarations`: mỗi dòng một **lần khai** (ai, lúc nào, sha256 của hồ sơ lúc khai). Chỉ thêm. Trạng thái tính khi đọc: chưa có lần khai `not_declared` (CHƯA KHAI); hash hồ sơ hiện tại khớp lần khai cuối `declared` (ĐÃ KHAI); khác `outdated` (ĐÃ KHAI — HỒ SƠ ĐÃ CẬP NHẬT, khai lại thì thành lần khai mới).
+- API: `declarationStatus`, `declaredAt` thêm vào mọi phản hồi hồ sơ. `POST /stay-guests/:id/declaration` (bấm lại khi hồ sơ chưa đổi thì không ghi thêm; ghi `stay_guest.declared` kèm `again`, số trường còn thiếu, `past`). `GET /stay-declarations/pending?scope=current|past`: phòng đang có khách (hoặc đã trả, `past`) còn người chưa khai hoặc chưa nhập ai; chỉ mã đơn, mã phòng, thứ tự khách, trường còn thiếu, không có dữ liệu khách, không ghi nhật ký xem.
+- Quyền (không có trong bảng mục 11, tự chọn chặt, **chưa hỏi chủ dự án**): theo "xem giấy tờ khách đang ở" (Chủ, Quản lý, Lễ tân; Kế toán không). Khách đã trả phòng thêm "xem giấy tờ khách cũ" (Chủ, Quản lý).
+- Tự chọn khi làm, **chưa chốt**: chỉ đánh dấu được khi lượt ở đã check-in (theo mục 2 "bấm check-in ... người ở vào khai lưu trú"; chưa nhận phòng `409 stay_not_checked_in`); không bắt đủ trường mới cho khai (tài liệu không nêu); không lưu **bản chụp** hồ sơ, chỉ hash (tránh nhân đôi dữ liệu khách khi thời hạn lưu chưa chốt); không có hạn khai hay nhắc trễ (tài liệu không nêu); chưa có gỡ dấu "đã khai" bấm nhầm.
 
 ## 6. Nhân sự và việc khác [Có]
 - Chấm công theo ngày trong tháng, có lưu bảng công cũ.

@@ -23,9 +23,9 @@ API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
 - Chữ "giá mẫu", "dữ liệu mẫu" chỉ hiện khi chạy bản giả (`BookingRepository.isSample`).
 - Đếm ngược giữ chỗ tính theo `expiresAt - serverTime` từ lúc nhận phản hồi, nên giờ máy lệch không sai.
 - `errorCode` của backend đổi sang lỗi của app (`sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`,
-  `not_cancellable`, `hotel_not_found`). Backend còn trả `booking_restricted` (403, khách bị chặn đặt mới trên app),
-  `verification_required` (403, kèm `verification`: cần cọc hoặc OTP) và `verification_unavailable` (503); app chưa đổi
-  các mã này, chúng rơi về `ServerException` và giữ nguyên `errorCode`.
+  `not_cancellable`, `hotel_not_found`, `booking_restricted`, `verification_required`, `verification_unavailable`).
+  Ba mã cuối chỉ đến từ giữ chỗ: chặn đặt mới thì mời khách liên hệ khách sạn; cần OTP/cọc thì báo rõ cần gì và app
+  chưa hỗ trợ bước này (chưa có luồng OTP/cọc, app chưa gửi `x-guest-verification`); 503 thì mời thử lại.
 - Xác nhận gọi lại được (backend trả đơn đã có). Đã gửi xác nhận mà không có phản hồi rõ (mất mạng, 5xx, hoặc 2xx mà
   đọc không được; `outcomeUnknown`) thì app **không bao giờ nhả chỗ đó**, báo "Đơn của tôi" tải lại, và nếu giữ chỗ hết giờ thì nhắc khách xem "Đơn của tôi" trước khi đặt lại.
   Lỗi 4xx (400, 401, 409, 422, 429...) là máy chủ đã từ chối: biết chắc chưa thành đơn. Kể cả khi phản hồi

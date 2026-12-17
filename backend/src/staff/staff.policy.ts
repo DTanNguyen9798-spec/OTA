@@ -92,6 +92,16 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /**
+   * Tra khách cũ theo giấy tờ, điện thoại, biệt danh (mục 2 bước 1). Bảng chốt mục 11 chỉ
+   * có "xem giấy tờ khách cũ": tra theo giấy tờ khách cũ là dùng dữ liệu đó, nên chọn
+   * phương án chặt nhất là chủ và quản lý, lễ tân chưa được (chưa hỏi chủ dự án). Nơi gọi
+   * phải ghi nhật ký mỗi lần tra.
+   */
+  lookupPastGuests(user: StaffUser | null) {
+    return this.viewPastGuestDocuments(user);
+  }
+
   /** Số nhận tin nhắn dự phòng khi đơn chưa ai nhận (Q5, theo đề xuất). */
   manageAlertContacts(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

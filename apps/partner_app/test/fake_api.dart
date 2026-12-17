@@ -336,26 +336,34 @@ class FakeApi implements FrontDeskApi {
         );
       });
 
+  /// Lỗi riêng của đánh dấu không hoàn tiền (ưu tiên hơn [actionFailure]); theo
+  /// [failAfterWrite] như xác nhận.
+  ApiException? nonRefundableFailure;
+
   @override
-  Future<void> setNonRefundable(String bookingId, bool nonRefundable) =>
-      _record('non-refundable $bookingId $nonRefundable', () {
-        final i = bookingList.indexWhere((b) => b.id == bookingId);
-        if (i < 0) return;
-        final b = bookingList[i];
-        bookingList[i] = Booking(
-          id: b.id,
-          code: b.code,
-          channel: b.channel,
-          channelCode: b.channelCode,
-          createdAt: b.createdAt,
-          status: b.status,
-          nickname: b.nickname,
-          stays: b.stays,
-          externalCode: b.externalCode,
-          confirmedAt: b.confirmedAt,
-          nonRefundable: nonRefundable,
-        );
-      });
+  Future<void> setNonRefundable(String bookingId, bool nonRefundable) async {
+    calls.add('non-refundable $bookingId $nonRefundable');
+    final failure = nonRefundableFailure ?? actionFailure;
+    if (failure != null && !failAfterWrite) throw failure;
+    final i = bookingList.indexWhere((b) => b.id == bookingId);
+    if (i >= 0) {
+      final b = bookingList[i];
+      bookingList[i] = Booking(
+        id: b.id,
+        code: b.code,
+        channel: b.channel,
+        channelCode: b.channelCode,
+        createdAt: b.createdAt,
+        status: b.status,
+        nickname: b.nickname,
+        stays: b.stays,
+        externalCode: b.externalCode,
+        confirmedAt: b.confirmedAt,
+        nonRefundable: nonRefundable,
+      );
+    }
+    if (failure != null) throw failure;
+  }
 
   @override
   Future<void> cancel(String bookingId) => _record('cancel $bookingId', () {

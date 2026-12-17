@@ -53,6 +53,94 @@ class Channel {
 /// Mã kênh mới: 2..32 ký tự a-z, 0-9, `_`, bắt đầu bằng chữ (khớp backend).
 final channelCodePattern = RegExp(r'^[a-z][a-z0-9_]{1,31}$');
 
+/// Mã khách sạn (như lúc đăng nhập): 2..16 chữ hoa hoặc số, bắt đầu bằng chữ.
+/// Máy chủ cắt khoảng trắng và viết hoa trước khi kiểm; web làm giống vậy.
+final hotelCodePattern = RegExp(r'^[A-Z][A-Z0-9]{1,15}$');
+
+/// Kỳ đối soát kênh (backend `SETTLEMENT_CYCLES`).
+const settlementCycles = ['semi_monthly', 'monthly'];
+
+/// Trần khớp `createChannelTermsSchema` của backend.
+const commissionBpsMax = 10000;
+const serviceFeeVndMax = 1000000000;
+const freeCancelMinutesMax = 2147483647;
+
+/// Một dòng điều khoản kênh của khách sạn. Trường `null` = chưa biết.
+class ChannelTerms {
+  const ChannelTerms({
+    required this.channelCode,
+    required this.channelName,
+    required this.effectiveFrom,
+    required this.commissionBps,
+    required this.serviceFeeVnd,
+    required this.settlementCycle,
+    required this.freeCancelMinutes,
+    required this.current,
+  });
+
+  factory ChannelTerms.fromJson(Map<String, Object?> json) => ChannelTerms(
+    channelCode: json['channelCode'] as String,
+    channelName: json['channelName'] as String,
+    effectiveFrom: json['effectiveFrom'] as String,
+    commissionBps: (json['commissionBps'] as num?)?.toInt(),
+    serviceFeeVnd: (json['serviceFeeVnd'] as num?)?.toInt(),
+    settlementCycle: json['settlementCycle'] as String?,
+    freeCancelMinutes: (json['freeCancelMinutes'] as num?)?.toInt(),
+    current: json['current'] as bool,
+  );
+
+  final String channelCode;
+  final String channelName;
+
+  /// `YYYY-MM-DD`, theo ngày của khách sạn.
+  final String effectiveFrom;
+
+  /// Phần vạn: 1620 = 16,2%.
+  final int? commissionBps;
+
+  /// Phí mỗi booking, chỉ tính khi khách trả tiền tại khách sạn.
+  final int? serviceFeeVnd;
+
+  /// `semi_monthly` hoặc `monthly`.
+  final String? settlementCycle;
+
+  /// Huỷ miễn phí tới trước giờ vào bao nhiêu phút. 0 = tới đúng giờ vào.
+  final int? freeCancelMinutes;
+
+  /// Dòng đang áp dụng hôm nay của kênh đó.
+  final bool current;
+}
+
+/// `GET /platform/hotels/:hotelCode/channel-terms`.
+class HotelChannelTerms {
+  const HotelChannelTerms({
+    required this.hotelCode,
+    required this.hotelName,
+    required this.today,
+    required this.terms,
+  });
+
+  factory HotelChannelTerms.fromJson(Map<String, Object?> json) =>
+      HotelChannelTerms(
+        hotelCode: json['hotelCode'] as String,
+        hotelName: json['hotelName'] as String,
+        today: json['today'] as String,
+        terms: [
+          for (final item in json['terms'] as List<Object?>)
+            ChannelTerms.fromJson(item as Map<String, Object?>),
+        ],
+      );
+
+  final String hotelCode;
+  final String hotelName;
+
+  /// Hôm nay theo múi giờ khách sạn (`YYYY-MM-DD`). Dòng mới phải sau ngày này.
+  final String today;
+
+  /// Theo kênh, rồi ngày hiệu lực mới nhất trước.
+  final List<ChannelTerms> terms;
+}
+
 /// API quản trị hệ thống mà web dùng. Quyền thật do máy chủ kiểm.
 abstract interface class AdminApi {
   /// Nút "Ẩn danh thông tin khách trong app Khách" (`platform_settings`).
@@ -74,6 +162,20 @@ abstract interface class AdminApi {
 
   /// Chỉ gửi trường có giá trị. Không đổi được mã hay "có mã đơn"; không xoá.
   Future<Channel> updateChannel(String code, {String? name, bool? isActive});
+
+  Future<HotelChannelTerms> channelTerms(String hotelCode);
+
+  /// Thêm một dòng từ [effectiveFrom] (phải sau hôm nay của khách sạn). Gửi đủ
+  /// các trường, `null` = chưa biết. Không sửa, không xoá được.
+  Future<ChannelTerms> createChannelTerms(
+    String hotelCode, {
+    required String channelCode,
+    required String effectiveFrom,
+    required int? commissionBps,
+    required int? serviceFeeVnd,
+    required String? settlementCycle,
+    required int? freeCancelMinutes,
+  });
 }
 
 class HttpAdminApi implements AdminApi {
@@ -144,6 +246,36 @@ class HttpAdminApi implements AdminApi {
       'isActive': ?isActive,
     }) as Map<String, Object?>,
   );
+
+  @override
+  Future<HotelChannelTerms> channelTerms(String hotelCode) async =>
+      HotelChannelTerms.fromJson(
+        await client.get(_termsPath(hotelCode)) as Map<String, Object?>,
+      );
+
+  @override
+  Future<ChannelTerms> createChannelTerms(
+    String hotelCode, {
+    required String channelCode,
+    required String effectiveFrom,
+    required int? commissionBps,
+    required int? serviceFeeVnd,
+    required String? settlementCycle,
+    required int? freeCancelMinutes,
+  }) async => ChannelTerms.fromJson(
+    // Không dùng `'x': ?x`: máy chủ đòi đủ trường, null là "chưa biết".
+    await client.post(_termsPath(hotelCode), {
+      'channelCode': channelCode,
+      'effectiveFrom': effectiveFrom,
+      'commissionBps': commissionBps,
+      'serviceFeeVnd': serviceFeeVnd,
+      'settlementCycle': settlementCycle,
+      'freeCancelMinutes': freeCancelMinutes,
+    }) as Map<String, Object?>,
+  );
+
+  static String _termsPath(String hotelCode) =>
+      'platform/hotels/${Uri.encodeComponent(hotelCode)}/channel-terms';
 
   static bool _anonymous(Object? json) =>
       (json as Map<String, Object?>)['anonymous'] as bool;

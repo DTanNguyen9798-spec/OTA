@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +69,22 @@ class _FakeReviews implements PaymentReviewsApi {
     ];
     if (failApprove case final e?) throw e;
     return {'requestId': requestId, 'items': []};
+  }
+}
+
+/// Máy chủ giữ khoản trên danh sách sau khi duyệt (lọc Đã duyệt).
+class _KeepReviews extends _FakeReviews {
+  _KeepReviews(super.items);
+
+  @override
+  Future<Object?> approve({
+    required String requestId,
+    required List<ReviewDecision> items,
+  }) async {
+    final before = this.items;
+    final result = await super.approve(requestId: requestId, items: items);
+    this.items = before;
+    return result;
   }
 }
 
@@ -366,6 +383,152 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('filter-reviewed')));
     await tester.pumpAndSettle();
     expect(api.queries, [null, 'reviewed']);
+  });
+
+  testWidgets('hộp xác nhận liệt kê mã khoản đã chọn', (tester) async {
+    final api = _FakeReviews([_item('p1'), _item('p2'), _item('p3')]);
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.tap(find.byKey(const ValueKey('full-p3')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('approve')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Khoản: MA-p1, MA-p3\n'), findsOneWidget);
+    // Hộp đang mở: nút Duyệt bị khoá, không mở hộp thứ hai với mã mới.
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('approve')))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('số phải nhận đổi sau khi tải lại thì bỏ chọn khoản đó', (
+    tester,
+  ) async {
+    final api = _FakeReviews([_item('p1'), _item('p2')]);
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.tap(find.byKey(const ValueKey('full-p2')));
+    await tester.pump();
+    api.items = [_item('p1', expected: 400000, amount: 500000), _item('p2')];
+    await tester.tap(find.byKey(const ValueKey('reload')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('đã bỏ chọn: MA-p1'), findsOneWidget);
+    expect(find.text('Duyệt 1 khoản'), findsOneWidget);
+    await _approveAndConfirm(tester);
+    expect(api.sent, [
+      ['p2 500000 matched'],
+    ]);
+  });
+
+  testWidgets('duyệt xong ở lọc Đã duyệt thì xoá lựa chọn', (tester) async {
+    final api = _KeepReviews([_item('p1', status: 'reviewed')]);
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('filter-reviewed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.pump();
+    await _approveAndConfirm(tester);
+    expect(api.sent, hasLength(1));
+    expect(find.byKey(const ValueKey('review-p1')), findsOneWidget);
+    expect(find.text('Duyệt'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('approve')))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  group('AuthController.refreshStaff', () {
+    late List<Completer<http.Response>> pending;
+    late AuthController auth;
+
+    Map<String, Object?> me(List<String> permissions, {String id = 'me'}) => {
+      'id': id,
+      'displayName': 'A',
+      'mustChangePassword': false,
+      'role': 'receptionist',
+      'permissions': permissions,
+    };
+
+    http.Response json(Object body, [int status = 200]) =>
+        http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+
+    setUp(() async {
+      pending = [];
+      auth = AuthController(
+        api: ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient((request) async {
+            if (request.url.path == '/auth/login') {
+              return json({
+                'token': 't',
+                'expiresAt': '2999-01-01T00:00:00Z',
+                'staff': me(['approve_payments']),
+              });
+            }
+            final c = Completer<http.Response>();
+            pending.add(c);
+            return c.future;
+          }),
+        ),
+        storage: MemoryStorage(),
+      );
+      await auth.login(hotelCode: 'H', staffCode: 'S', password: 'p');
+      expect(auth.staff!.canApprovePayments, isTrue);
+    });
+
+    test('bị thu quyền thì mất nút', () async {
+      final f = auth.refreshStaff();
+      await Future<void>.delayed(Duration.zero);
+      pending.single.complete(json(me([])));
+      await f;
+      expect(auth.staff!.canApprovePayments, isFalse);
+      expect(auth.status, AuthStatus.signedIn);
+    });
+
+    test('lỗi mạng hay 5xx giữ phiên, không đổi tài khoản', () async {
+      final f = auth.refreshStaff();
+      await Future<void>.delayed(Duration.zero);
+      pending.single.completeError(Exception('offline'));
+      await f;
+      final g = auth.refreshStaff();
+      await Future<void>.delayed(Duration.zero);
+      pending.last.complete(json({'statusCode': 503}, 503));
+      await g;
+      expect(auth.status, AuthStatus.signedIn);
+      expect(auth.staff!.canApprovePayments, isTrue);
+    });
+
+    test('401 thì đăng xuất', () async {
+      final f = auth.refreshStaff();
+      await Future<void>.delayed(Duration.zero);
+      pending.single.complete(json({'statusCode': 401}, 401));
+      await f;
+      expect(auth.status, AuthStatus.signedOut);
+      expect(auth.staff, isNull);
+    });
+
+    test('đăng xuất trong lúc chờ: không vào lại, không giữ quyền', () async {
+      final f = auth.refreshStaff();
+      await Future<void>.delayed(Duration.zero);
+      await auth.expireSession();
+      pending.single.complete(json(me(['approve_payments'])));
+      await f;
+      expect(auth.status, AuthStatus.signedOut);
+      expect(auth.staff, isNull);
+    });
+
+    test('phản hồi của người khác thì bỏ qua', () async {
+      final f = auth.refreshStaff();
+      await Future<void>.delayed(Duration.zero);
+      pending.single.complete(json(me([], id: 'other')));
+      await f;
+      expect(auth.staff!.id, 'me');
+      expect(auth.staff!.canApprovePayments, isTrue);
+    });
   });
 
   group('nút trên màn chính', () {

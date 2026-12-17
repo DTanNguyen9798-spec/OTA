@@ -21,6 +21,10 @@ String reviewErrorText(ApiException error, {required bool reloaded}) =>
 
 /// Nhập liệu của một dòng, giữ qua các lần tải lại.
 class _Draft {
+  _Draft(this.expectedVnd);
+
+  /// Số phải nhận lúc người duyệt nhập liệu; máy chủ đổi số thì bỏ chọn.
+  int expectedVnd;
   final received = TextEditingController();
   bool selected = false;
   bool cancelled = false;
@@ -47,6 +51,10 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   String? _notice;
   bool _busy = false;
 
+  /// Đang mở hộp xác nhận: chặn bấm Duyệt lần hai (mỗi lần là một mã mới,
+  /// máy chủ sẽ ghi hai lượt duyệt).
+  bool _confirming = false;
+
   /// `null` = chờ duyệt và chờ duyệt lại; `reviewed` = đã duyệt (duyệt lại
   /// được, vd. "Chưa thấy tiền" rồi tiền về).
   String? _filter;
@@ -54,12 +62,12 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   /// Lượt duyệt chưa rõ kết quả: giữ nguyên (cả requestId và nội dung) để gửi
   /// lại đúng mã. Còn lượt treo thì khoá mọi lượt duyệt mới.
   Future<Object?> Function()? _pending;
-  int _pendingCount = 0;
+  List<String> _pendingIds = const [];
 
   /// Lần tải gần nhất hỏng: hàng chờ đang hiện có thể đã cũ, khoá duyệt.
   bool _stale = true;
 
-  bool get _canWrite => !_busy && !_stale && _pending == null;
+  bool get _canWrite => !_busy && !_stale && !_confirming && _pending == null;
 
   @override
   void initState() {
@@ -75,7 +83,8 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     super.dispose();
   }
 
-  _Draft _draft(String id) => _drafts.putIfAbsent(id, _Draft.new);
+  _Draft _draft(ReviewQueueItem item) =>
+      _drafts.putIfAbsent(item.paymentId, () => _Draft(item.expectedVnd));
 
   /// Trả `true` khi tải được.
   Future<bool> _load() async {
@@ -93,6 +102,23 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
           d.dispose();
           return true;
         });
+        // Số phải nhận đổi (lễ tân sửa tiền) thì lựa chọn cũ không còn đúng:
+        // bỏ chọn để người duyệt xem lại.
+        final changed = <String>[];
+        for (final i in items) {
+          final d = _drafts[i.paymentId];
+          if (d == null || d.expectedVnd == i.expectedVnd) continue;
+          d.expectedVnd = i.expectedVnd;
+          if (d.selected) {
+            d.selected = false;
+            changed.add(i.bookingCode);
+          }
+        }
+        if (changed.isNotEmpty) {
+          final text =
+              'Số phải nhận đã đổi, đã bỏ chọn: ${changed.join(', ')}.';
+          _notice = _notice == null ? text : '$_notice\n$text';
+        }
       });
       return true;
     } on ApiException catch (e) {
@@ -128,7 +154,11 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
 
   /// Chạy lượt duyệt rồi tải lại. Lỗi không rõ kết quả: giữ lượt làm lượt treo,
   /// tải lại để người duyệt thấy máy chủ đã ghi hay chưa.
-  Future<void> _write(Future<Object?> Function() run, int count) async {
+  Future<void> _write(
+    Future<Object?> Function() run,
+    List<String> paymentIds,
+  ) async {
+    final count = paymentIds.length;
     setState(() {
       _busy = true;
       _error = null;
@@ -141,7 +171,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
       if (e.outcomeUnknown) {
         setState(() {
           _pending = run;
-          _pendingCount = count;
+          _pendingIds = paymentIds;
         });
         final ok = await _load();
         if (!mounted) return;
@@ -158,6 +188,15 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     if (!mounted) return;
     setState(() {
       _pending = null;
+      // Khoản vừa duyệt có thể còn trên màn (lọc Đã duyệt): xoá nhập liệu để
+      // không bấm Duyệt lần nữa thành duyệt lại.
+      for (final id in paymentIds) {
+        final d = _drafts[id];
+        if (d == null) continue;
+        d.selected = false;
+        d.cancelled = false;
+        d.received.clear();
+      }
       _notice = 'Đã duyệt $count khoản.';
     });
     await _load();
@@ -165,12 +204,12 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
 
   Future<void> _resendPending() async {
     final run = _pending;
-    if (run != null) await _write(run, _pendingCount);
+    if (run != null) await _write(run, _pendingIds);
   }
 
   /// Đọc lựa chọn của một dòng. Trả lỗi (chuỗi) nếu chưa hợp lệ.
   (ReviewDecision?, String?) _decision(ReviewQueueItem item) {
-    final d = _draft(item.paymentId);
+    final d = _draft(item);
     final v = parseVnd(d.received.text);
     if (v == null) return (null, 'Chưa nhập thực nhận');
     if (v < 0 || v > maxVnd) {
@@ -193,7 +232,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     final items = _items ?? const [];
     final chosen = [
       for (final i in items)
-        if (_draft(i.paymentId).selected) i,
+        if (_draft(i).selected) i,
     ];
     if (chosen.isEmpty) {
       setState(() => _error = 'Chọn ít nhất một khoản để duyệt.');
@@ -220,22 +259,33 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     for (final d in decisions) {
       counts[d.outcome] = (counts[d.outcome] ?? 0) + 1;
     }
-    final ok = await confirmAction(
-      context,
-      title: 'Duyệt ${decisions.length} khoản chuyển khoản?',
-      body:
-          'Phải nhận: ${formatVnd(expected)}\n'
-          'Thực nhận: ${formatVnd(received)}\n'
-          '${[for (final o in reviewOutcomes)
-            if (counts[o] case final n?) '${reviewOutcomeLabels[o]}: $n'].join('\n')}'
-          '\n\nKết quả ghi vào nhật ký, không xoá được.',
-      action: 'Duyệt',
-    );
-    if (!ok || !mounted) return;
+    final codes = [for (final i in chosen) i.bookingCode];
+    final shown = codes.length <= 10
+        ? codes.join(', ')
+        : '${codes.take(10).join(', ')} và ${codes.length - 10} khoản khác';
+    setState(() => _confirming = true);
+    final bool ok;
+    try {
+      ok = await confirmAction(
+        context,
+        title: 'Duyệt ${decisions.length} khoản chuyển khoản?',
+        body:
+            'Khoản: $shown\n'
+            'Phải nhận: ${formatVnd(expected)}\n'
+            'Thực nhận: ${formatVnd(received)}\n'
+            '${[for (final o in reviewOutcomes)
+              if (counts[o] case final n?) '${reviewOutcomeLabels[o]}: $n'].join('\n')}'
+            '\n\nKết quả ghi vào nhật ký, không xoá được.',
+        action: 'Duyệt',
+      );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+    if (!ok || !mounted || !_canWrite) return;
     final snapshot = List<ReviewDecision>.unmodifiable(decisions);
     await _write(
       () => widget.api.approve(requestId: requestId, items: snapshot),
-      snapshot.length,
+      [for (final d in snapshot) d.paymentId],
     );
   }
 
@@ -245,7 +295,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     final scheme = Theme.of(context).colorScheme;
     final selected = items == null
         ? 0
-        : items.where((i) => _draft(i.paymentId).selected).length;
+        : items.where((i) => _draft(i).selected).length;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Duyệt chuyển khoản'),
@@ -355,7 +405,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   }
 
   Widget _row(ReviewQueueItem item) {
-    final d = _draft(item.paymentId);
+    final d = _draft(item);
     final (decision, problem) = _decision(item);
     final theme = Theme.of(context);
     final channel = item.externalCode == null

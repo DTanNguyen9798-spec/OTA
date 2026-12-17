@@ -79,6 +79,12 @@ export type Confirm = z.infer<typeof confirmSchema>;
 export const externalCodeSchema = z.strictObject({ externalCode });
 export type ExternalCode = z.infer<typeof externalCodeSchema>;
 
+/** Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"). */
+export const nonRefundableSchema = z.strictObject({
+  nonRefundable: z.boolean(),
+});
+export type NonRefundable = z.infer<typeof nonRefundableSchema>;
+
 export const assignRoomSchema = z.strictObject({ roomId: idSchema });
 export type AssignRoom = z.infer<typeof assignRoomSchema>;
 

@@ -63,6 +63,10 @@ interface BookingInfo extends GuestFields {
   checkinCode: string | null;
   /** Giá đã báo cho khách trên app lúc giữ chỗ, chỉ để tham khảo. null: không có. */
   quotedPriceVnd: number | null;
+  /** Đơn không hoàn tiền: huỷ hay không đến vẫn tính công nợ (mục 12). */
+  nonRefundable: boolean;
+  /** Lúc xác nhận. null: chưa từng xác nhận (kể cả đơn huỷ khi còn giữ chỗ). */
+  confirmedAt: Date | null;
   status: BookingStatus;
   holdExpiresAt: Date | null;
   createdAt: Date;
@@ -117,7 +121,8 @@ interface RoomRow extends RoomInfo, RoomStay {
 const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channelCode",
   c.name AS "channelName", b.external_code AS "externalCode",
   b.guest_nickname AS "guestNickname", b.guest_full_name AS "guestFullName",
-  b.checkin_code AS "checkinCode", b.quoted_price_vnd AS "quotedPriceVnd", b.status,
+  b.checkin_code AS "checkinCode", b.quoted_price_vnd AS "quotedPriceVnd",
+  b.non_refundable AS "nonRefundable", b.confirmed_at AS "confirmedAt", b.status,
   b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
   k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
   k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;

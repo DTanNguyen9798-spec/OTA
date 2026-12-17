@@ -979,6 +979,107 @@ describe('bổ sung mã đơn của kênh', () => {
   });
 });
 
+describe('đánh dấu đơn không hoàn tiền', () => {
+  const mark = (token: string, id: string, nonRefundable: unknown) =>
+    request(app.getHttpServer())
+      .put(`/bookings/${id}/non-refundable`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ nonRefundable });
+  const detail = async (id: string) =>
+    (await get(a.tokens.LT, `/bookings/${id}`)).body as BookingView;
+  const settlement = async (id: string) =>
+    (
+      await pool.query<{ state: string }>(
+        'SELECT state FROM booking_settlement WHERE booking_id = $1',
+        [id],
+      )
+    ).rows[0].state;
+
+  it('chủ, quản lý đánh dấu và bỏ được, có nhật ký, gửi lại không ghi thêm', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    expect(await detail(bookingId)).toMatchObject({
+      nonRefundable: false,
+      confirmedAt: expect.any(String),
+    });
+    expect((await mark(a.tokens.QL, bookingId, true).expect(200)).body).toEqual(
+      { bookingId, nonRefundable: true },
+    );
+    await mark(a.tokens.CHU, bookingId, true).expect(200);
+    expect(await detail(bookingId)).toMatchObject({ nonRefundable: true });
+    const listedOne = (
+      await listed(a, { from: inMinutes(0), to: inMinutes(200) })
+    ).find((x) => x.bookingId === bookingId);
+    expect(listedOne).toMatchObject({ nonRefundable: true });
+    await mark(a.tokens.CHU, bookingId, false).expect(200);
+    expect(await detail(bookingId)).toMatchObject({ nonRefundable: false });
+    const log = (await auditLog()).filter(
+      (r) => r.action === 'booking.non_refundable_updated',
+    );
+    expect(log).toEqual([
+      expect.objectContaining({
+        actor_id: a.staff.QL,
+        target_id: bookingId,
+        details: { from: false, to: true, status: 'confirmed' },
+      }),
+      expect.objectContaining({
+        actor_id: a.staff.CHU,
+        details: { from: true, to: false, status: 'confirmed' },
+      }),
+    ]);
+  });
+
+  it('đơn đã huỷ đánh dấu được và đối soát tính công nợ', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    await post(a.tokens.LT, `/bookings/${bookingId}/cancel`).expect(200);
+    await mark(a.tokens.QL, bookingId, true).expect(200);
+    // Chưa có giá thì đơn tính công nợ vẫn chờ người xem (không tự đoán).
+    expect(await settlement(bookingId)).toBe('needs_review');
+    await pool.query(
+      `UPDATE bookings SET list_price_vnd = 200000, hotel_discount_vnd = 0,
+         channel_discount_vnd = 0 WHERE id = $1`,
+      [bookingId],
+    );
+    expect(await settlement(bookingId)).toBe('counted');
+    expect((await auditLog()).at(-1)).toMatchObject({
+      action: 'booking.non_refundable_updated',
+      details: { from: false, to: true, status: 'cancelled' },
+    });
+  });
+
+  it('lễ tân, kế toán 403; khách sạn khác 404; sai body 400', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    await mark(a.tokens.LT, bookingId, true).expect(403);
+    await mark(a.tokens.KT, bookingId, true).expect(403);
+    await mark(b.tokens.CHU, bookingId, true).expect(404);
+    await mark(a.tokens.CHU, UNKNOWN, true).expect(404);
+    await mark(a.tokens.CHU, bookingId, 'true').expect(400);
+    await mark(a.tokens.CHU, bookingId, undefined).expect(400);
+    expect(await detail(bookingId)).toMatchObject({ nonRefundable: false });
+    expect(await actions()).not.toContain('booking.non_refundable_updated');
+  });
+
+  it('đơn đang giữ chỗ 409, khách tại quầy 400', async () => {
+    const held = await hold(a, 60, 120, { channel: 'g2j' });
+    await mark(a.tokens.CHU, held, true).expect(409);
+    await post(a.tokens.LT, `/bookings/${held}/release-hold`).expect(200);
+    // Huỷ khi còn giữ chỗ: chưa từng xác nhận, không có công nợ.
+    expect(await detail(held)).toMatchObject({
+      status: 'cancelled',
+      confirmedAt: null,
+    });
+    await mark(a.tokens.CHU, held, true).expect(409);
+    const walkIn = await post(a.tokens.LT, '/bookings/walk-in', {
+      roomId: a.rooms['102'],
+      stayType: 'hour',
+      endsAt: inMinutes(120),
+    }).expect(201);
+    const walkInId = (walkIn.body as { bookingId: string }).bookingId;
+    await mark(a.tokens.CHU, walkInId, true).expect(400);
+    expect(await detail(walkInId)).toMatchObject({ nonRefundable: false });
+    expect(await actions()).not.toContain('booking.non_refundable_updated');
+  });
+});
+
 describe('danh sách booking', () => {
   it('lọc theo khoảng giờ, trạng thái và chia trang theo giờ vào', async () => {
     const late = await booked(a, 300, 360);

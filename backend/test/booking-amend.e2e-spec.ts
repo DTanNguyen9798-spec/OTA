@@ -435,3 +435,67 @@ describe('giữ tồn phòng đúng', () => {
     expect(await amendRows()).toEqual([]);
   });
 });
+
+describe('trần độ dài lượt (366 ngày) tính trên giờ cuối cùng', () => {
+  const DAY_MINUTES = 24 * 60;
+  const TOO_LONG = 'Khoảng thời gian quá dài, hãy kiểm tra lại ngày';
+
+  it('chỉ gửi giờ ra, ghép với giờ vào đang lưu thành quá dài thì 400', async () => {
+    const stay = await checkedOut(a, '102');
+    const before = await stayRow(stay.stayId);
+    const endsAt = new Date(
+      before.startsAt.getTime() + (366 * DAY_MINUTES + 1) * 60_000,
+    ).toISOString();
+    const response = await amend(a.tokens.LT, stay.stayId, {
+      reason: 'x',
+      endsAt,
+    }).expect(400);
+    expect((response.body as { message: string }).message).toBe(TOO_LONG);
+    expect(await stayRow(stay.stayId)).toEqual(before);
+    expect(await amendRows()).toEqual([]);
+  });
+
+  it('chỉ gửi giờ vào, ghép với giờ ra đang lưu thành quá dài thì 400', async () => {
+    const stay = await noShow(a);
+    const before = await stayRow(stay.stayId);
+    const startsAt = new Date(
+      before.endsAt.getTime() - (366 * DAY_MINUTES + 1) * 60_000,
+    ).toISOString();
+    const response = await amend(a.tokens.LT, stay.stayId, {
+      reason: 'x',
+      startsAt,
+    }).expect(400);
+    expect((response.body as { message: string }).message).toBe(TOO_LONG);
+    expect(await stayRow(stay.stayId)).toEqual(before);
+    expect(await amendRows()).toEqual([]);
+  });
+
+  it('đang ở, phòng có lượt sau: quá dài báo 400 chứ không phải trùng phòng', async () => {
+    const stay = await checkedIn(a, '102');
+    const next = await booked(a, 120, 180);
+    await act(a, next.stayId, 'assign', { roomId: a.rooms['102'] }).expect(200);
+    const before = await stayRow(stay.stayId);
+    const endsAt = new Date(
+      before.startsAt.getTime() + (366 * DAY_MINUTES + 1) * 60_000,
+    ).toISOString();
+    const response = await amend(a.tokens.LT, stay.stayId, {
+      reason: 'x',
+      endsAt,
+    }).expect(400);
+    expect((response.body as { message: string }).message).toBe(TOO_LONG);
+    expect(await stayRow(stay.stayId)).toEqual(before);
+    expect(await amendRows()).toEqual([]);
+  });
+
+  it('đúng 366 ngày sau khi ghép thì vẫn sửa được', async () => {
+    const stay = await checkedOut(a, '102');
+    const before = await stayRow(stay.stayId);
+    const startsAt = new Date(
+      before.endsAt.getTime() - 366 * DAY_MINUTES * 60_000,
+    ).toISOString();
+    await amend(a.tokens.LT, stay.stayId, { reason: 'x', startsAt }).expect(
+      200,
+    );
+    expect((await stayRow(stay.stayId)).startsAt.toISOString()).toBe(startsAt);
+  });
+});

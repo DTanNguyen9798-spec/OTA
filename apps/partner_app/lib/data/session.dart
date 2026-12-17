@@ -33,6 +33,7 @@ class Staff {
     required this.mustChangePassword,
     this.role,
     this.id,
+    this.permissions = const [],
   });
 
   factory Staff.fromJson(Map<String, Object?> json) => Staff(
@@ -40,6 +41,8 @@ class Staff {
     mustChangePassword: json['mustChangePassword'] as bool,
     role: json['role'] as String?,
     id: json['id'] as String?,
+    // Phản hồi đăng nhập chưa có trường này; `auth/me` có.
+    permissions: [...?(json['permissions'] as List<Object?>?)?.cast<String>()],
   );
 
   final String displayName;
@@ -51,6 +54,9 @@ class Staff {
 
   /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
   bool get canManageHotel => role == 'owner' || role == 'manager';
+
+  /// Gán, gỡ khu vực của khách sạn: chỉ chủ (`StaffPolicy.assignHotelArea`).
+  bool get canAssignHotelArea => role == 'owner';
 
   /// Id nhân viên, để màn nhân viên không cho tự sửa tài khoản mình.
   final String? id;
@@ -73,6 +79,14 @@ class Staff {
 
   /// Xem nhật ký thao tác: chỉ chủ (`viewAuditLog`).
   bool get canViewAuditLog => role == 'owner';
+
+  /// Quyền duyệt Chủ cấp riêng (`approve_payments`, `approve_channel_bookings`).
+  final List<String> permissions;
+
+  /// Duyệt chuyển khoản: Chủ luôn có, người khác khi được cấp
+  /// (`StaffPolicy.approvePayments`).
+  bool get canApprovePayments =>
+      role == 'owner' || permissions.contains('approve_payments');
 }
 
 enum AuthStatus {
@@ -269,6 +283,30 @@ class AuthController extends ChangeNotifier {
       }
     }
     await _signOut(null);
+  }
+
+  /// Đọc lại tài khoản (`auth/me`) để biết quyền duyệt vừa được cấp hay thu.
+  /// Phản hồi đăng nhập không có quyền cấp riêng, nên gọi sau khi vào app và
+  /// khi mở lại app. Lỗi thì giữ nguyên; 401 thì `onUnauthorized` lo.
+  Future<void> refreshStaff() async {
+    final token = api.token;
+    if (_status != AuthStatus.signedIn || token == null) return;
+    final Staff staff;
+    try {
+      final me = await api.get('auth/me');
+      staff = _parse(() => Staff.fromJson(me as Map<String, Object?>));
+    } on ApiException {
+      return;
+    }
+    // Đã đăng xuất, đổi phiên, hay phải đổi mật khẩu trong lúc chờ: bỏ qua.
+    if (_status != AuthStatus.signedIn ||
+        api.token != token ||
+        staff.mustChangePassword ||
+        (_staff?.id != null && staff.id != _staff?.id)) {
+      return;
+    }
+    _staff = staff;
+    notifyListeners();
   }
 
   /// Kênh báo đơn bị máy chủ đóng vì phiên không còn.

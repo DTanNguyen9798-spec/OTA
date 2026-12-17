@@ -92,6 +92,26 @@ class FakeSettingsApi implements HotelSettingsApi {
     return _alertsWith(limit: dailyLimit, setLimit: true);
   }
 
+  static const _zero = AckStatsDay(
+    day: '',
+    orders: 0,
+    acknowledgedInTime: 0,
+    acknowledgedLate: 0,
+    notAcknowledged: 0,
+    messages: 0,
+  );
+  AckStats stats = const AckStats(daily: [], totals: _zero);
+  Object? failAckStats;
+  int? ackStatsDays;
+
+  @override
+  Future<AckStats> ackStats({int days = 7}) async {
+    calls.add('ackStats');
+    ackStatsDays = days;
+    if (failAckStats != null) throw failAckStats!;
+    return stats;
+  }
+
   @override
   Future<BookingRules> bookingRules() async {
     rulesLoads++;
@@ -184,6 +204,45 @@ class FakeSettingsApi implements HotelSettingsApi {
     if (removeGate != null) await removeGate!.future;
     contacts = contacts.where((c) => c.id != id).toList();
   }
+
+  List<Area> areaList = const [
+    Area(id: 'a1', name: 'Quận 1'),
+    Area(id: 'a2', name: 'Quận 3'),
+  ];
+  HotelArea area = const HotelArea(areaId: null, areaName: null);
+  Object? failAreas;
+  Object? failAreaUpdate;
+
+  @override
+  Future<List<Area>> areas() async {
+    calls.add('areas');
+    if (failAreas != null) throw failAreas!;
+    return areaList;
+  }
+
+  @override
+  Future<HotelArea> hotelArea() async {
+    calls.add('hotelArea');
+    return area;
+  }
+
+  @override
+  Future<HotelArea> assignHotelArea(String areaId) async {
+    calls.add('assignArea:$areaId');
+    if (failAreaUpdate != null) throw failAreaUpdate!;
+    return area = HotelArea(
+      areaId: areaId,
+      areaName: areaList.firstWhere((a) => a.id == areaId).name,
+    );
+  }
+
+  @override
+  Future<HotelArea> unassignHotelArea() async {
+    calls.add('unassignArea');
+    area = const HotelArea(areaId: null, areaName: null);
+    if (failAreaUpdate != null) throw failAreaUpdate!;
+    return area;
+  }
 }
 
 void main() {
@@ -205,6 +264,7 @@ void main() {
     WidgetTester tester, {
     required bool canManage,
     FakeSettingsApi? fake,
+    bool canAssignArea = false,
   }) async {
     final api = fake ?? FakeSettingsApi();
     tester.view
@@ -213,7 +273,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: HotelSettingsScreen(api: api, canManage: canManage),
+        home: HotelSettingsScreen(
+          api: api,
+          canManage: canManage,
+          canAssignArea: canAssignArea,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -244,7 +308,21 @@ void main() {
       Uri.parse('https://api.example/'),
       client: MockClient((request) async {
         seen.add('${request.method} ${request.url.path}');
+        if (request.url.path == '/hotel/ack-stats') {
+          expect(request.url.queryParameters, {'days': '30'});
+        }
+        if (request.method == 'PUT') {
+          expect(jsonDecode(request.body), {'areaId': 'a1'});
+        }
         final body = switch (request.url.path) {
+          '/areas' => [
+            {'id': 'a1', 'name': 'Quận 1', 'sortOrder': 0},
+          ],
+          '/hotel/area' when request.method == 'DELETE' => {
+            'areaId': null,
+            'areaName': null,
+          },
+          '/hotel/area' => {'areaId': 'a1', 'areaName': 'Quận 1'},
           '/hotel/cleaning' => {'cleaningMinutes': 20},
           '/hotel/guest-privacy' => {
             'anonymous': false,
@@ -271,6 +349,26 @@ void main() {
             'usedToday': 20,
             'limitReached': true,
             'providerConfigured': false,
+          },
+          '/hotel/ack-stats' => {
+            'timezone': 'Asia/Ho_Chi_Minh',
+            'daily': [
+              {
+                'day': '2026-12-17',
+                'orders': 4,
+                'acknowledgedInTime': 3,
+                'acknowledgedLate': 1,
+                'notAcknowledged': 0,
+                'messages': 2,
+              },
+            ],
+            'totals': {
+              'orders': 4,
+              'acknowledgedInTime': 3,
+              'acknowledgedLate': 1,
+              'notAcknowledged': 0,
+              'messages': 2,
+            },
           },
           _ => null,
         };
@@ -302,6 +400,14 @@ void main() {
     expect(alerts.providerConfigured, isFalse);
     await api.updateAlertEnabled(enabled: false);
     await api.updateAlertDailyLimit(null);
+    expect((await api.areas()).single.name, 'Quận 1');
+    expect((await api.hotelArea()).areaId, 'a1');
+    expect((await api.assignHotelArea('a1')).areaName, 'Quận 1');
+    expect((await api.unassignHotelArea()).areaId, isNull);
+    final stats = await api.ackStats(days: 30);
+    expect(stats.daily.single.day, '2026-12-17');
+    expect(stats.totals.inTimePercent, 75);
+    expect(stats.totals.messages, 2);
     expect(seen, [
       'GET /hotel/booking-rules',
       'PATCH /hotel/booking-rules',
@@ -315,6 +421,11 @@ void main() {
       'GET /hotel/alert-settings',
       'PATCH /hotel/alert-settings',
       'PATCH /hotel/alert-settings',
+      'GET /areas',
+      'GET /hotel/area',
+      'PUT /hotel/area',
+      'DELETE /hotel/area',
+      'GET /hotel/ack-stats',
     ]);
   });
 
@@ -329,6 +440,8 @@ void main() {
     expect(field.enabled, isFalse);
     expect(find.text('Số nhận tin khi đơn chưa ai nhận'), findsNothing);
     expect(api.calls, isNot(contains('contacts')));
+    expect(api.calls, isNot(contains('ackStats')));
+    expect(find.text('Nhận đơn 7 ngày qua'), findsNothing);
   });
 
   testWidgets('quản lý sửa quy tắc', (tester) async {
@@ -388,6 +501,125 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Số giờ tối đa từ 1 đến 24'), findsOneWidget);
     expect(api.calls, isNot(contains('update')));
+  });
+
+  group('khu vực', () {
+    Future<FakeSettingsApi> openArea(
+      WidgetTester tester, [
+      FakeSettingsApi? fake,
+    ]) async {
+      final api = await open(
+        tester,
+        canManage: true,
+        canAssignArea: true,
+        fake: fake,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Khu vực'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    bool enabled(WidgetTester tester, String k) =>
+        tester.widget<ButtonStyleButton>(key(k)).enabled;
+
+    test('chỉ chủ được gán, gỡ', () {
+      for (final role in ['owner', 'manager', 'receptionist', 'accountant']) {
+        final staff = Staff(
+          displayName: 'A',
+          mustChangePassword: false,
+          role: role,
+        );
+        expect(staff.canAssignHotelArea, role == 'owner');
+      }
+    });
+
+    testWidgets('không có quyền thì không hiện, không gọi API', (tester) async {
+      final api = await open(tester, canManage: true);
+      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(find.text('Khu vực'), findsNothing);
+      expect(api.calls, isNot(contains('areas')));
+      expect(api.calls, isNot(contains('hotelArea')));
+    });
+
+    testWidgets('gán khu vực', (tester) async {
+      final api = await openArea(tester);
+      expect(find.textContaining('Chưa gán khu vực'), findsOneWidget);
+      expect(key('removeArea'), findsNothing);
+      expect(enabled(tester, 'saveArea'), isFalse);
+      await tester.tap(key('areaChoice'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quận 3').last);
+      await tester.pumpAndSettle();
+      await tester.tap(key('saveArea'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('assignArea:a2'));
+      expect(find.text('Đang gán: Quận 3.'), findsOneWidget);
+      expect(find.text('Đã lưu khu vực'), findsOneWidget);
+      expect(enabled(tester, 'saveArea'), isFalse);
+    });
+
+    testWidgets('gỡ phải xác nhận', (tester) async {
+      final fake = FakeSettingsApi()
+        ..area = const HotelArea(areaId: 'a1', areaName: 'Quận 1');
+      final api = await openArea(tester, fake);
+      await tester.tap(key('removeArea'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(api.calls, isNot(contains('unassignArea')));
+
+      await tester.tap(key('removeArea'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Gỡ'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('unassignArea'));
+      expect(find.textContaining('Chưa gán khu vực'), findsOneWidget);
+    });
+
+    testWidgets('khu vực đang gán không có trong danh sách vẫn hiện', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..area = const HotelArea(areaId: 'a9', areaName: 'Mới tạo');
+      await openArea(tester, fake);
+      expect(find.text('Đang gán: Mới tạo.'), findsOneWidget);
+    });
+
+    testWidgets('chưa có khu vực nào thì báo', (tester) async {
+      await openArea(tester, FakeSettingsApi()..areaList = const []);
+      expect(find.textContaining('Chưa có khu vực nào'), findsOneWidget);
+      expect(enabled(tester, 'saveArea'), isFalse);
+    });
+
+    testWidgets('tải lỗi thì báo, thử lại được', (tester) async {
+      final fake = FakeSettingsApi()
+        ..failAreas = const ApiException('Không tải được', statusCode: 500);
+      await openArea(tester, fake);
+      expect(find.text('Không tải được'), findsOneWidget);
+      fake.failAreas = null;
+      await tester.tap(find.widgetWithText(TextButton, 'Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa gán khu vực'), findsOneWidget);
+    });
+
+    testWidgets('gỡ mà mất phản hồi thì tải lại rồi báo', (tester) async {
+      final fake = FakeSettingsApi()
+        ..area = const HotelArea(areaId: 'a1', areaName: 'Quận 1')
+        ..failAreaUpdate = const ApiException('Mất mạng');
+      await openArea(tester, fake);
+      await tester.tap(key('removeArea'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Gỡ'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Đã tải lại'), findsOneWidget);
+      expect(find.textContaining('Chưa gán khu vực'), findsOneWidget);
+    });
   });
 
   group('báo lại bằng tin nhắn', () {
@@ -486,6 +718,87 @@ void main() {
       await tester.pumpAndSettle();
       await reveal(tester);
       expect(key('alertsEnabled'), findsOneWidget);
+    });
+  });
+
+  group('số đo nhận đơn', () {
+    Future<void> reveal(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.text('Nhận đơn 7 ngày qua'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    AckStatsDay day(String d, int orders, int inTime, int messages) =>
+        AckStatsDay(
+          day: d,
+          orders: orders,
+          acknowledgedInTime: inTime,
+          acknowledgedLate: orders - inTime - (orders > inTime ? 1 : 0),
+          notAcknowledged: orders > inTime ? 1 : 0,
+          messages: messages,
+        );
+
+    testWidgets('hiện tỷ lệ, số tin tổng và từng ngày, mới nhất trước', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..stats = AckStats(
+          daily: [day('2026-12-16', 0, 0, 0), day('2026-12-17', 3, 2, 4)],
+          totals: const AckStatsDay(
+            day: '',
+            orders: 3,
+            acknowledgedInTime: 2,
+            acknowledgedLate: 0,
+            notAcknowledged: 1,
+            messages: 4,
+          ),
+        );
+      await open(tester, canManage: true, fake: fake);
+      await reveal(tester);
+      expect(fake.ackStatsDays, 7);
+      expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsNWidgets(2));
+      expect(find.textContaining('chưa ai nhận 1'), findsOneWidget);
+      expect(find.textContaining('Tin nhắn dự phòng: 4 tin.'), findsOneWidget);
+      expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
+      expect(find.text('17/12'), findsOneWidget);
+      expect(find.text('4 tin'), findsOneWidget);
+      final today = tester.getTopLeft(
+        find.byKey(const ValueKey('ackStats-2026-12-17')),
+      );
+      final before = tester.getTopLeft(
+        find.byKey(const ValueKey('ackStats-2026-12-16')),
+      );
+      expect(today.dy, lessThan(before.dy));
+    });
+
+    testWidgets('tải lỗi thì báo, thử lại được; tải lại bằng nút', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..failAckStats = const ApiException(
+          'Không tải được số đo',
+          statusCode: 500,
+        );
+      await open(tester, canManage: true, fake: fake);
+      await tester.scrollUntilVisible(
+        find.text('Không tải được số đo'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      fake.failAckStats = null;
+      await tester.tap(find.widgetWithText(TextButton, 'Thử lại').last);
+      await tester.pumpAndSettle();
+      await reveal(tester);
+      expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
+
+      fake.failAckStats = const ApiException('Mất mạng', statusCode: 503);
+      await tester.tap(find.byKey(const ValueKey('ackStatsReload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ackStatsStale')), findsOneWidget);
+      expect(fake.calls.where((c) => c == 'ackStats'), hasLength(3));
     });
   });
 

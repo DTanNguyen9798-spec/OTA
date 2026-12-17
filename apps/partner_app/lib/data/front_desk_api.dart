@@ -24,9 +24,11 @@ abstract interface class FrontDeskApi {
 
   /// Giữ chỗ một phòng cho đơn nhập tay (`POST /bookings`), hết hạn sau 10 phút
   /// nếu không xác nhận. Gửi lại sẽ tạo giữ chỗ thứ hai: máy chủ không chống trùng.
+  /// Giữ chỗ một đơn, mỗi phần tử [roomTypeIds] là một phòng (lặp hạng để giữ nhiều
+  /// phòng cùng hạng). Mọi phòng chung loại khách và khung giờ.
   Future<HeldBooking> hold({
     required String channelCode,
-    required String roomTypeId,
+    required List<String> roomTypeIds,
     required StayType stayType,
     required DateTime startsAt,
     required DateTime endsAt,
@@ -61,6 +63,16 @@ abstract interface class FrontDeskApi {
   Future<void> move(String stayId, String roomId);
   Future<void> extend(String stayId, DateTime endsAt);
   Future<void> markNoShow(String stayId);
+
+  /// Sửa giờ vào/ra dự kiến của lượt đã chốt (`POST /booking-rooms/:id/amend`),
+  /// bắt buộc lý do, máy chủ ghi nhật ký. Gửi ít nhất một giờ; gửi lại đúng giờ
+  /// đang có thì máy chủ không đổi gì, nên gửi lại sau lỗi mạng là an toàn.
+  Future<void> amend(
+    String stayId, {
+    required String reason,
+    DateTime? startsAt,
+    DateTime? endsAt,
+  });
 }
 
 class HttpFrontDeskApi implements FrontDeskApi {
@@ -75,6 +87,9 @@ class HttpFrontDeskApi implements FrontDeskApi {
 
   /// Máy chủ đòi giờ kèm múi giờ.
   static String _instant(DateTime t) => t.toUtc().toIso8601String();
+
+  static String? _optionalInstant(DateTime? t) =>
+      t == null ? null : _instant(t);
 
   static List<Map<String, Object?>> _list(Object? data) =>
       (data as List<Object?>).cast<Map<String, Object?>>();
@@ -138,7 +153,7 @@ class HttpFrontDeskApi implements FrontDeskApi {
   @override
   Future<HeldBooking> hold({
     required String channelCode,
-    required String roomTypeId,
+    required List<String> roomTypeIds,
     required StayType stayType,
     required DateTime startsAt,
     required DateTime endsAt,
@@ -148,12 +163,13 @@ class HttpFrontDeskApi implements FrontDeskApi {
       'channelCode': channelCode,
       'guestNickname': ?nickname,
       'rooms': [
-        {
-          'roomTypeId': roomTypeId,
-          'stayType': stayType.wire,
-          'startsAt': _instant(startsAt),
-          'endsAt': _instant(endsAt),
-        },
+        for (final roomTypeId in roomTypeIds)
+          {
+            'roomTypeId': roomTypeId,
+            'stayType': stayType.wire,
+            'startsAt': _instant(startsAt),
+            'endsAt': _instant(endsAt),
+          },
       ],
     }) as Map<String, Object?>,
   );
@@ -231,4 +247,17 @@ class HttpFrontDeskApi implements FrontDeskApi {
   @override
   Future<void> markNoShow(String stayId) =>
       client.post('booking-rooms/$stayId/no-show');
+
+  /// Backend dùng strictObject: giờ không đổi thì không gửi khoá đó.
+  @override
+  Future<void> amend(
+    String stayId, {
+    required String reason,
+    DateTime? startsAt,
+    DateTime? endsAt,
+  }) => client.post('booking-rooms/$stayId/amend', {
+    'reason': reason,
+    'startsAt': ?_optionalInstant(startsAt),
+    'endsAt': ?_optionalInstant(endsAt),
+  });
 }

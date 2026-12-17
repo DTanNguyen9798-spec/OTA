@@ -28,8 +28,8 @@ export class StaffPolicy {
 
   /**
    * Duyệt tiền chuyển khoản (lệch tiền, chưa thấy tiền...): Chủ, hoặc người Chủ cấp quyền
-   * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Chưa có API duyệt nào
-   * dùng quyền này. Nơi gọi phải đọc lại quyền trong transaction (xem
+   * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Dùng ở
+   * `PaymentReviewController` (xem và duyệt hàng chờ). Nơi gọi phải đọc lại quyền trong transaction (xem
    * `StaffService.lockActor`) để người vừa bị thu quyền không hoàn tất thao tác đang dở.
    */
   approvePayments(user: StaffUser | null) {
@@ -98,6 +98,15 @@ export class StaffPolicy {
 
   /** Bật/tắt báo lại và sửa hạn mức tin (tốn tiền), theo quyền số nhận tin. Nơi gọi phải ghi nhật ký. */
   manageAlertSettings(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
+  /**
+   * Xem tỷ lệ đơn nhận trong 60 giây và số tin nhắn mỗi ngày (mục 6 thiết kế nhận đơn).
+   * Tài liệu chưa ghi ai xem: tự chọn chủ và quản lý, theo quyền sửa hạn mức tin. Chưa hỏi
+   * chủ dự án. Chỉ đọc, không ghi nhật ký.
+   */
+  viewAckStats(user: StaffUser | null) {
     return has(user, 'owner', 'manager');
   }
 

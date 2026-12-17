@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
 import '../data/hotel_settings_api.dart';
+import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
 import '../data/session.dart';
 import '../data/staff_api.dart';
@@ -16,6 +17,7 @@ import 'channel_booking_dialog.dart';
 import 'format.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
+import 'payment_review_screen.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
 import 'staff_screen.dart';
@@ -33,6 +35,7 @@ class HomeShell extends StatefulWidget {
     this.settingsApi,
     this.staffApi,
     this.roomRatesApi,
+    this.paymentReviewsApi,
     this.push,
   });
 
@@ -48,6 +51,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn bảng giá phòng.
   final RoomRatesApi? roomRatesApi;
+
+  /// Như [settingsApi], cho màn duyệt chuyển khoản.
+  final PaymentReviewsApi? paymentReviewsApi;
 
   /// Bấm thông báo đơn mới thì mở tab đơn.
   final PushService? push;
@@ -74,14 +80,31 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  void _onAuth() => setState(() {});
+
+  /// Quyền duyệt cấp riêng không có trong phản hồi đăng nhập, và Chủ có thể
+  /// cấp/thu giữa ca: hỏi lại máy chủ. Chủ luôn có quyền nên không cần hỏi.
+  void _refreshPermissions() {
+    if (widget.auth.staff?.role != 'owner') {
+      unawaited(widget.auth.refreshStaff());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.auth.addListener(_onAuth);
+    _refreshPermissions();
     widget.push?.addListener(_onPush);
     // Mở app bằng thông báo khi chưa đăng nhập: vào được thì mở tab đơn luôn.
     if (widget.push?.takeOpenBookings() ?? false) _tab = _bookingsTab;
     // Mở lại app sau khi khoá màn hình: không chờ tới nhịp sau.
-    _lifecycle = AppLifecycleListener(onResume: widget.store.refresh);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        widget.store.refresh();
+        _refreshPermissions();
+      },
+    );
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // Chuông kêu lại mỗi 3 giây tới khi mọi đơn được nhận.
@@ -97,6 +120,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    widget.auth.removeListener(_onAuth);
     widget.push?.removeListener(_onPush);
     _ticker.cancel();
     _lifecycle.dispose();
@@ -110,6 +134,7 @@ class _HomeShellState extends State<HomeShell> {
       builder: (_) => HotelSettingsScreen(
         api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
         canManage: widget.auth.staff?.canManageHotel ?? false,
+        canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
       ),
     ),
   );
@@ -128,6 +153,14 @@ class _HomeShellState extends State<HomeShell> {
   void _openStaff(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => StaffScreen(api: _staffApi, me: me),
+    ),
+  );
+
+  void _openPaymentReviews() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PaymentReviewScreen(
+        api: widget.paymentReviewsApi ?? HttpPaymentReviewsApi(widget.auth.api),
+      ),
     ),
   );
 
@@ -213,6 +246,14 @@ class _HomeShellState extends State<HomeShell> {
               tooltip: 'Nhân viên',
               onPressed: () => _openStaff(me),
               icon: const Icon(Icons.badge_outlined),
+            ),
+          // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
+          if (me != null && me.canApprovePayments)
+            IconButton(
+              key: const ValueKey('paymentReviews'),
+              tooltip: 'Duyệt chuyển khoản',
+              onPressed: _openPaymentReviews,
+              icon: const Icon(Icons.fact_check_outlined),
             ),
           if (me != null && me.canViewAuditLog)
             IconButton(

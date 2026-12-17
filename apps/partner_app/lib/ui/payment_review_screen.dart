@@ -229,6 +229,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   }
 
   Future<void> _approve() async {
+    if (!_canWrite) return;
     final items = _items ?? const [];
     final chosen = [
       for (final i in items)

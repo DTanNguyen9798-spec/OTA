@@ -403,6 +403,23 @@ void main() {
     );
   });
 
+  testWidgets('bấm Duyệt hai lần trong một khung hình chỉ mở một hộp', (
+    tester,
+  ) async {
+    await _pump(tester, _FakeReviews([_item('p1')]));
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.pump();
+    // Gọi thẳng onPressed: tap() lần hai bị Navigator chặn con trỏ, còn phím
+    // Enter hay trợ năng thì không.
+    final approve = tester
+        .widget<FilledButton>(find.byKey(const ValueKey('approve')))
+        .onPressed!;
+    approve();
+    approve();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('confirm')), findsOneWidget);
+  });
+
   testWidgets('số phải nhận đổi sau khi tải lại thì bỏ chọn khoản đó', (
     tester,
   ) async {

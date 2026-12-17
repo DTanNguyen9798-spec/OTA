@@ -51,7 +51,7 @@ export type AckStatsQuery = z.infer<typeof ackStatsQuerySchema>;
 
 /**
  * `$1` khách sạn, `$2` múi giờ, `$3` số ngày tính cả hôm nay. Lọc theo `hotel_id` rồi mốc giờ;
- * `booking_acks` chưa có chỉ mục (hotel_id, waiting_since) nên quét bảng, chấp nhận ở MVP.
+ * Chỉ mục `booking_acks_hotel_waiting_since_idx` (hotel_id, waiting_since) phục vụ đúng hai điều kiện này.
  */
 export const ACK_STATS_SQL = `
 WITH bounds AS (

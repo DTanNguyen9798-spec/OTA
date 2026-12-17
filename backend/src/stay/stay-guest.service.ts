@@ -296,10 +296,18 @@ export class StayGuestService {
     id: string,
     forUpdate: boolean,
   ) {
+    // Khoá dòng bằng câu riêng rồi mới đọc: nếu gộp `FOR UPDATE` vào câu đọc, sau khi chờ
+    // khoá Postgres chỉ đọc lại dòng hồ sơ, còn trạng thái khai (subquery) vẫn theo ảnh
+    // chụp cũ, hai lần bấm cùng lúc thành hai lần khai.
+    if (forUpdate) {
+      await tx.query(
+        'SELECT 1 FROM stay_guests WHERE id = $1 AND hotel_id = $2 FOR UPDATE',
+        [id, actor.hotelId],
+      );
+    }
     const { rows } = await tx.query<Row>(
       `SELECT ${SUMMARY}, ${PROFILE}
-       FROM stay_guests g WHERE g.id = $1 AND g.hotel_id = $2
-       ${forUpdate ? 'FOR UPDATE' : ''}`,
+       FROM stay_guests g WHERE g.id = $1 AND g.hotel_id = $2`,
       [id, actor.hotelId],
     );
     if (!rows[0]) throw new NotFoundException('Không tìm thấy hồ sơ khách');

@@ -26,13 +26,14 @@ const guestRow = (declarationStatus: string) => ({
   phone: null,
 });
 
-/** Trả lần lượt: hồ sơ, trạng thái lượt ở, rồi các lệnh sau (ghi lần khai, đọc lại). */
+/** Trả lần lượt: khoá dòng, hồ sơ, trạng thái lượt ở, rồi các lệnh sau (ghi lần khai, đọc lại). */
 function setup(
   declarationStatus: string,
   stay = { status: 'checked_in', current: true },
 ) {
   const query = vi
     .fn()
+    .mockResolvedValueOnce({ rows: [{}] })
     .mockResolvedValueOnce({ rows: [guestRow(declarationStatus)] })
     .mockResolvedValueOnce({ rows: [stay] })
     .mockResolvedValueOnce({ rows: [] })
@@ -57,7 +58,12 @@ describe('StayGuestService.declare', () => {
     const { service, query, record } = setup('not_declared');
     const result = await service.declare(actor, 'g1');
 
-    const insert = query.mock.calls[2] as [string, unknown[]];
+    // Khoá dòng bằng câu riêng trước khi đọc trạng thái khai (chống bấm hai lần cùng lúc).
+    const [lock, read] = query.mock.calls as [string, unknown[]][];
+    expect(lock[0]).toContain('FOR UPDATE');
+    expect(lock[1]).toEqual(['g1', 'hotel-1']);
+    expect(read[0]).not.toContain('FOR UPDATE');
+    const insert = query.mock.calls[3] as [string, unknown[]];
     expect(insert[0]).toContain('INSERT INTO stay_declarations');
     expect(insert[1]).toEqual(['g1', 'hotel-1', 'staff-1']);
     expect(record).toHaveBeenCalledWith(expect.anything(), {
@@ -88,7 +94,7 @@ describe('StayGuestService.declare', () => {
   it('da khai, ho so chua doi: khong ghi gi', async () => {
     const { service, query, record } = setup('declared');
     const result = await service.declare(actor, 'g1');
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
     expect(result).toMatchObject({ declarationStatus: 'declared' });
   });
@@ -107,7 +113,7 @@ describe('StayGuestService.declare', () => {
     expect((error as ConflictException).getResponse()).toMatchObject({
       errorCode,
     });
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
   });
 
@@ -132,7 +138,7 @@ describe('StayGuestService.declare', () => {
     });
     authorize.mockRejectedValueOnce(new Error('403'));
     await expect(service.declare(actor, 'g1')).rejects.toThrow('403');
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
   });
 });

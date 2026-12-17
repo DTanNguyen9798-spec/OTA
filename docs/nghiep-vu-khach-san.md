@@ -83,6 +83,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Sheet: hoa hồng = 16,2% × (DEBT + BANKING + CASH), **làm tròn từng booking rồi mới cộng**. App tính trên **giá trị đơn** (mục 12), không gồm tiền ở thêm thu tại quầy.
 - Phí dịch vụ (thường 3.000đ/booking) chỉ tính khi khách trả tiền tại khách sạn.
 - Công nợ ròng = DEBT − hoa hồng − phí dịch vụ.
+- **Đã làm (báo cáo chỉ đọc, 17/12/2026):** `GET /settlements/g2j?month=YYYY-MM&half=1|2` (`backend/src/settlement/`), quyền `viewSettlements` (Chủ, Quản lý, Kế toán; **tự chọn**, bảng mục 11 chưa ghi). Số từng đơn lấy nguyên từ view `booking_settlement`; DEBT = gốc hoa hồng − tiền đơn khách sạn thu. Chỉ cộng đơn `counted` có đủ điều khoản; đơn cần xem, chưa trả phòng, huỷ đúng hạn liệt kê riêng. Báo riêng (không đổi tổng): tiền thu thêm (câu 13), đơn còn chuyển khoản chưa duyệt hoặc duyệt lệch. Không trả tên khách. Chưa có: chốt kỳ, VAT 8%.
 
 ### Đối soát EZCloud [Có]
 - Công nợ ròng = DEBT − 8% × tổng tiền − 800.000đ. Ý nghĩa của 8% và 800.000đ **cần xác nhận**.

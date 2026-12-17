@@ -77,6 +77,14 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'receptionist', 'accountant');
   }
 
+  /**
+   * Xem báo cáo đối soát kênh (mục 3), chỉ đọc. Không có trong bảng chốt mục 11: tự chọn
+   * Chủ, Quản lý, Kế toán (việc của kế toán; lễ tân không cần công nợ kênh). Chưa hỏi chủ dự án.
+   */
+  viewSettlements(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'accountant');
+  }
+
   /** Cấp, thu quyền duyệt cho từng nhân viên: chỉ Chủ. Nơi gọi phải ghi nhật ký. */
   grantApprovals(user: StaffUser | null) {
     return has(user, 'owner');

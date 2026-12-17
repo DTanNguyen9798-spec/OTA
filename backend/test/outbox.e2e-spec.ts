@@ -331,7 +331,7 @@ describe('đẩy sự kiện', () => {
     // Ngắn hơn hạn chờ 5 giây của lần gửi đang treo.
     await vi.waitFor(() => expect(received).toEqual([next]), 2_500);
     await app.close();
-  }, 15_000);
+  });
 
   it('start() tự gửi sự kiện mới, đóng app thì chờ gửi xong rồi dừng', async () => {
     const app = await build();

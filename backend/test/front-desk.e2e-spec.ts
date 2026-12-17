@@ -205,7 +205,7 @@ describe('mở kênh', () => {
   it('nối mà không đăng nhập thì bị ngắt sau 5 giây', async () => {
     const desk = new Desk();
     expect(await desk.closed).toEqual({ code: 4401, reason: 'auth_timeout' });
-  }, 10_000);
+  });
 });
 
 describe('kiểm tra định kỳ', () => {
@@ -266,7 +266,7 @@ describe('báo đơn', () => {
     await vi.waitFor(() => expect(other.orders()).toHaveLength(1), 5_000);
     expect(other.orders()[0].data.bookingId).toBe(otherBooking);
     expect(first.orders()).toHaveLength(3);
-  }, 20_000);
+  });
 
   it('tin chỉ có mã và thời gian, không có biệt danh', async () => {
     const desk = await openDesk(a.tokens.LT);
@@ -306,7 +306,7 @@ describe('báo đơn', () => {
     await hold(a);
     await vi.waitFor(() => expect(desk.orders()).toHaveLength(1), 10_000);
     expect(check).toHaveBeenCalledTimes(2);
-  }, 15_000);
+  });
 
   it('đăng xuất thì kênh đang mở bị ngắt và không nhận đơn mới', async () => {
     const token = await login('KSA', 'LT');

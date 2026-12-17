@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/session.dart';
 import 'areas_screen.dart';
+import 'channel_terms_screen.dart';
 import 'channels_screen.dart';
 import 'settings_screen.dart';
 
-/// Khung sau khi đăng nhập: menu trái (Cài đặt, Khu vực, Kênh), tên người quản trị
+/// Khung sau khi đăng nhập: menu trái (Cài đặt, Khu vực, Kênh, Điều khoản kênh),
+/// tên người quản trị
 /// và nút đăng xuất.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.auth, required this.api});
@@ -65,6 +67,11 @@ class _HomeShellState extends State<HomeShell> {
                 selectedIcon: Icon(Icons.hub),
                 label: Text('Kênh'),
               ),
+              NavigationRailDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                selectedIcon: Icon(Icons.receipt_long),
+                label: Text('Điều khoản kênh'),
+              ),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -72,7 +79,8 @@ class _HomeShellState extends State<HomeShell> {
             child: switch (_index) {
               0 => SettingsScreen(api: widget.api),
               1 => AreasScreen(api: widget.api),
-              _ => ChannelsScreen(api: widget.api),
+              2 => ChannelsScreen(api: widget.api),
+              _ => ChannelTermsScreen(api: widget.api),
             },
           ),
         ],

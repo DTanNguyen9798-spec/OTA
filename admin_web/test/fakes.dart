@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:admin_web/data/admin_api.dart';
+import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/data/session.dart';
 
 class MemoryStorage implements SessionStorage {
@@ -163,5 +164,114 @@ class FakeAdminApi implements AdminApi {
     channelList[i] = channel;
     _afterWrite();
     return channel;
+  }
+
+  /// Mã khách sạn → tên. Mã không có thì trả 404 như máy chủ.
+  final termsHotels = <String, String>{};
+  String termsToday = '2026-12-17';
+
+  /// Mã khách sạn → các dòng (trường `current` tính lại lúc đọc).
+  final termRows = <String, List<ChannelTerms>>{};
+
+  ChannelTerms _withCurrent(List<ChannelTerms> rows, ChannelTerms row) {
+    String? latest;
+    for (final other in rows) {
+      if (other.channelCode == row.channelCode &&
+          other.effectiveFrom.compareTo(termsToday) <= 0 &&
+          (latest == null || other.effectiveFrom.compareTo(latest) > 0)) {
+        latest = other.effectiveFrom;
+      }
+    }
+    return ChannelTerms(
+      channelCode: row.channelCode,
+      channelName: row.channelName,
+      effectiveFrom: row.effectiveFrom,
+      commissionBps: row.commissionBps,
+      serviceFeeVnd: row.serviceFeeVnd,
+      settlementCycle: row.settlementCycle,
+      freeCancelMinutes: row.freeCancelMinutes,
+      current: row.effectiveFrom == latest,
+    );
+  }
+
+  String _hotelName(String hotelCode) {
+    final name = termsHotels[hotelCode];
+    if (name == null) {
+      throw const ApiException('Không tìm thấy khách sạn', statusCode: 404);
+    }
+    return name;
+  }
+
+  @override
+  Future<HotelChannelTerms> channelTerms(String hotelCode) async {
+    calls.add('list terms $hotelCode');
+    await _maybeFail();
+    final name = _hotelName(hotelCode);
+    final rows = termRows[hotelCode] ?? const <ChannelTerms>[];
+    final sorted = [...rows]
+      ..sort((a, b) {
+        final byName = a.channelName.toLowerCase().compareTo(
+          b.channelName.toLowerCase(),
+        );
+        if (byName != 0) return byName;
+        final byCode = a.channelCode.compareTo(b.channelCode);
+        if (byCode != 0) return byCode;
+        return b.effectiveFrom.compareTo(a.effectiveFrom);
+      });
+    return HotelChannelTerms(
+      hotelCode: hotelCode,
+      hotelName: name,
+      today: termsToday,
+      terms: [for (final row in sorted) _withCurrent(rows, row)],
+    );
+  }
+
+  @override
+  Future<ChannelTerms> createChannelTerms(
+    String hotelCode, {
+    required String channelCode,
+    required String effectiveFrom,
+    required int? commissionBps,
+    required int? serviceFeeVnd,
+    required String? settlementCycle,
+    required int? freeCancelMinutes,
+  }) async {
+    calls.add(
+      'create terms $hotelCode $channelCode $effectiveFrom $commissionBps '
+      '$serviceFeeVnd $settlementCycle $freeCancelMinutes',
+    );
+    await _maybeFail(write: true);
+    _hotelName(hotelCode);
+    if (effectiveFrom.compareTo(termsToday) <= 0) {
+      throw const ApiException(
+        'Điều khoản mới chỉ áp dụng từ ngày mai trở đi',
+        statusCode: 409,
+        errorCode: 'terms_not_future',
+      );
+    }
+    final rows = termRows.putIfAbsent(hotelCode, () => []);
+    if (rows.any(
+      (r) => r.channelCode == channelCode && r.effectiveFrom == effectiveFrom,
+    )) {
+      throw const ApiException(
+        'Kênh này đã có điều khoản từ ngày đó, hãy chọn ngày khác',
+        statusCode: 409,
+        errorCode: 'terms_date_taken',
+      );
+    }
+    final channel = channelList.firstWhere((c) => c.code == channelCode);
+    final row = ChannelTerms(
+      channelCode: channelCode,
+      channelName: channel.name,
+      effectiveFrom: effectiveFrom,
+      commissionBps: commissionBps,
+      serviceFeeVnd: serviceFeeVnd,
+      settlementCycle: settlementCycle,
+      freeCancelMinutes: freeCancelMinutes,
+      current: false,
+    );
+    rows.add(row);
+    _afterWrite();
+    return _withCurrent(rows, row);
   }
 }

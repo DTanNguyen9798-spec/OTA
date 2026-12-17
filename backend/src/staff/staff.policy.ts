@@ -110,6 +110,15 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /**
+   * Xem tỷ lệ đơn nhận trong 60 giây và số tin nhắn mỗi ngày (mục 6 thiết kế nhận đơn).
+   * Tài liệu chưa ghi ai xem: tự chọn chủ và quản lý, theo quyền sửa hạn mức tin. Chưa hỏi
+   * chủ dự án. Chỉ đọc, không ghi nhật ký.
+   */
+  viewAckStats(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   viewAuditLog(user: StaffUser | null) {
     return has(user, 'owner');
   }

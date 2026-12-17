@@ -16,6 +16,11 @@ import 'format.dart';
 /// Hai bước như máy chủ: giữ chỗ (`POST /bookings`) rồi xác nhận kèm mã đơn của kênh
 /// (`POST /bookings/:id/confirm`). Đã giữ chỗ thì bấm lại chỉ xác nhận lại đúng đơn đó,
 /// không giữ chỗ mới; xác nhận gửi lại nhiều lần vẫn là một đơn.
+///
+/// Chủ, quản lý đánh dấu được "không hoàn tiền" ngay lúc nhập: xác nhận xong app gửi
+/// thêm `PUT /bookings/:id/non-refundable` (máy chủ kiểm quyền, kênh, trạng thái).
+/// Bước này hỏng thì đơn vẫn đã lưu: đóng màn (không giữ chỗ lại, không tạo đơn trùng)
+/// và báo để đánh dấu trong chi tiết đơn.
 Future<void> showChannelBookingDialog(
   BuildContext context,
   FrontDeskStore store,
@@ -54,6 +59,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   HeldBooking? _held;
   SaleChannel? _heldChannel;
   bool _sending = false;
+
+  /// Đánh dấu đơn không hoàn tiền ngay sau khi xác nhận (chỉ chủ, quản lý thấy ô này).
+  bool _nonRefundable = false;
 
   /// Số đêm tối đa của "Theo ngày": trần chống gõ nhầm, không phải quy định khách sạn.
   static const maxNights = 30;
@@ -340,12 +348,41 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
         }
       }
 
+      // Đơn đã xác nhận: từ đây không giữ chỗ lại, không xác nhận lại. Đánh dấu hỏng
+      // thì vẫn đóng màn và báo, để không ai bấm "Lưu đơn" thành đơn thứ hai.
+      String? markError;
+      final mark =
+          _nonRefundable &&
+          channel != null &&
+          _store.canMarkNonRefundableChannel(channel.code);
+      if (mark) {
+        try {
+          await _store.markNonRefundable(held.bookingId, true);
+        } on FrontDeskException catch (error) {
+          final marked = _store.booking(held.bookingId)?.nonRefundable;
+          // Mất mạng nhưng máy chủ đã ghi (danh sách tải lại thấy cờ): coi như xong.
+          if (!(error.outcomeUnknown && marked == true)) {
+            markError = error.outcomeUnknown
+                ? 'Đã lưu đơn ${held.code}$roomsNote, nhưng chưa rõ đã đánh dấu '
+                      'không hoàn tiền hay chưa.\n${error.message}\n'
+                      'Không nhập lại đơn này; mở đơn ${held.code} trong danh sách '
+                      'để xem và đánh dấu nếu cần.'
+                : 'Đã lưu đơn ${held.code}$roomsNote, nhưng chưa đánh dấu được '
+                      'không hoàn tiền: ${error.message}\n'
+                      'Không nhập lại đơn này; mở đơn ${held.code} trong danh sách '
+                      'để đánh dấu.';
+          }
+        }
+      }
+
       if (route.isActive) navigator.removeRoute(route);
       if (navigator.mounted) {
+        final markNote = mark && markError == null ? ', không hoàn tiền' : '';
         ScaffoldMessenger.maybeOf(navigator.context)?.showSnackBar(
-          SnackBar(content: Text('Đã lưu đơn ${held.code}$roomsNote')),
+          SnackBar(content: Text('Đã lưu đơn ${held.code}$roomsNote$markNote')),
         );
       }
+      if (markError != null) await showDeskError(navigator, markError);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -588,6 +625,23 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                       labelText: 'Mã đơn ${channel!.name} (không bắt buộc)',
                       helperText: 'Có mã thì máy chủ chặn nhập trùng đơn',
                       border: const OutlineInputBorder(),
+                    ),
+                  ),
+                if (channel != null &&
+                    store.canMarkNonRefundableChannel(channel.code))
+                  CheckboxListTile(
+                    key: const ValueKey('nonRefundable'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _nonRefundable,
+                    onChanged: _sending
+                        ? null
+                        : (value) =>
+                              setState(() => _nonRefundable = value ?? false),
+                    title: const Text('Không hoàn tiền'),
+                    subtitle: const Text(
+                      'Khách huỷ hay không đến vẫn tính công nợ đối soát. '
+                      'Có ghi nhật ký.',
                     ),
                   ),
               ],

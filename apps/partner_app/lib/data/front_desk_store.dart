@@ -323,11 +323,7 @@ class FrontDeskStore extends ChangeNotifier {
   /// sau khi xác nhận; không có đơn app Khách (`direct`) và khách tại quầy (`walk_in`).
   /// Máy chủ kiểm lại.
   bool canMarkNonRefundable(Booking booking) {
-    final role = this.role?.call();
-    if (role != 'owner' && role != 'manager') return false;
-    if (booking.channelCode == 'direct' || booking.channelCode == 'walk_in') {
-      return false;
-    }
+    if (!canMarkNonRefundableChannel(booking.channelCode)) return false;
     return switch (booking.status) {
       BookingStatus.confirmed => true,
       BookingStatus.cancelled => booking.confirmedAt != null,
@@ -335,8 +331,23 @@ class FrontDeskStore extends ChangeNotifier {
     };
   }
 
+  /// Vai trò và kênh được đánh dấu không hoàn tiền (chủ, quản lý; không có `direct`,
+  /// `walk_in`). Màn nhập đơn kênh dùng để hiện ô đánh dấu ngay lúc nhập. Máy chủ
+  /// kiểm lại.
+  bool canMarkNonRefundableChannel(String? channelCode) {
+    final role = this.role?.call();
+    if (role != 'owner' && role != 'manager') return false;
+    return channelCode != 'direct' && channelCode != 'walk_in';
+  }
+
   Future<void> setNonRefundable(Booking booking, bool nonRefundable) =>
-      _act(() => api.setNonRefundable(booking.id, nonRefundable));
+      markNonRefundable(booking.id, nonRefundable);
+
+  /// Như [setNonRefundable] nhưng theo mã đơn, cho đơn vừa xác nhận ở màn nhập đơn
+  /// kênh (có thể chưa có trong danh sách đã tải). Gửi lại an toàn: máy chủ gặp
+  /// đúng giá trị đang có thì coi là xong.
+  Future<void> markNonRefundable(String bookingId, bool nonRefundable) =>
+      _act(() => api.setNonRefundable(bookingId, nonRefundable));
 
   /// Khách đã nhận phòng thì không huỷ được.
   bool canCancel(Booking booking) =>

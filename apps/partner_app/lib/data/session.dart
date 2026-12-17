@@ -92,6 +92,10 @@ class Staff {
   /// Xem nhật ký thao tác: chỉ chủ (`viewAuditLog`).
   bool get canViewAuditLog => role == 'owner';
 
+  /// Xem báo cáo đối soát kênh: chủ, quản lý, kế toán (`viewSettlements`).
+  bool get canViewSettlements =>
+      role == 'owner' || role == 'manager' || role == 'accountant';
+
   /// Quyền duyệt Chủ cấp riêng (`approve_payments`, `approve_channel_bookings`).
   final List<String> permissions;
 

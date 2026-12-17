@@ -86,6 +86,7 @@ class _RoomTile extends StatelessWidget {
     final current = store.currentStay(room);
     final next = store.nextStay(room);
     final stay = current ?? next;
+    final endingSoon = current != null && store.isEndingSoon(current);
 
     final timing = switch (state) {
       RoomState.occupied =>
@@ -102,7 +103,9 @@ class _RoomTile extends StatelessWidget {
       color: background,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: state == RoomState.free
+        side: endingSoon
+            ? BorderSide(color: scheme.tertiary, width: 4)
+            : state == RoomState.free
             ? BorderSide(color: scheme.outlineVariant)
             : BorderSide.none,
       ),
@@ -141,7 +144,7 @@ class _RoomTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    state.label,
+                    endingSoon ? 'Sắp hết giờ' : state.label,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   if (timing != null) Text(timing),

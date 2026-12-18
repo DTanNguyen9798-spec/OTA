@@ -627,6 +627,37 @@ void main() {
     expect(rules.dayLastStartHour, 27);
   });
 
+  test('quy tắc ô chọn giờ: mức mặc định lấy từ /public/rules, nhớ sau lần đầu', () async {
+    server.reply = (_) async =>
+        json({'maxHours': 10, 'bookableDays': 5, 'dayLastStartHour': 26});
+    final rules = await repo.searchRules();
+    expect(server.last.url.path, '/public/rules');
+    expect(rules.maxHours, 10);
+    expect(rules.bookableDays, 5);
+    expect(rules.dayLastStartHour, 26);
+    await repo.searchRules();
+    expect(server.requests, hasLength(1));
+  });
+
+  test('quy tắc ô chọn giờ: backend cũ chưa có route thì dùng mức ghi cứng, thử lại lần sau', () async {
+    server.reply = (_) async => error(404, 'NOT_FOUND');
+    final rules = await repo.searchRules();
+    expect(rules.maxHours, const BookingRules().maxHours);
+    server.reply = (_) async => json({'maxHours': 10});
+    expect((await repo.searchRules()).maxHours, 10);
+    expect(server.requests, hasLength(2));
+  });
+
+  test('quy tắc ô chọn giờ: giá trị 0, âm hoặc quá lớn thì rơi về mặc định', () async {
+    server.reply = (_) async =>
+        json({'maxHours': 0, 'bookableDays': -3, 'dayLastStartHour': 999});
+    final rules = await repo.searchRules();
+    const d = BookingRules();
+    expect(rules.maxHours, d.maxHours);
+    expect(rules.bookableDays, d.bookableDays);
+    expect(rules.dayLastStartHour, d.dayLastStartHour);
+  });
+
   test('bản nối API không phải dữ liệu mẫu', () {
     expect(repo.isSample, isFalse);
   });

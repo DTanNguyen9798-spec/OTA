@@ -58,12 +58,24 @@ class ApiBookingRepository implements BookingRepository {
       try {
         final r = _map(await api.get('/public/rules'));
         const fallback = BookingRules();
-        _defaults = BookingRules(
-          maxHours: _int(r, 'maxHours') ?? fallback.maxHours,
-          bookableDays: _int(r, 'bookableDays') ?? fallback.bookableDays,
-          dayLastStartHour:
-              _int(r, 'dayLastStartHour') ?? fallback.dayLastStartHour,
-        );
+        final maxHours = _int(r, 'maxHours') ?? fallback.maxHours;
+        final bookableDays = _int(r, 'bookableDays') ?? fallback.bookableDays;
+        final lastStart =
+            _int(r, 'dayLastStartHour') ?? fallback.dayLastStartHour;
+        // Giá trị ngoài khoảng hợp lý làm hỏng ô chọn giờ: dùng mức mặc định.
+        final ok = maxHours >= 1 &&
+            maxHours <= 24 &&
+            bookableDays >= 1 &&
+            bookableDays <= 90 &&
+            lastStart >= 1 &&
+            lastStart <= 47;
+        _defaults = ok
+            ? BookingRules(
+                maxHours: maxHours,
+                bookableDays: bookableDays,
+                dayLastStartHour: lastStart,
+              )
+            : fallback;
       } catch (_) {
         // Giữ mức ghi cứng trong app.
       }

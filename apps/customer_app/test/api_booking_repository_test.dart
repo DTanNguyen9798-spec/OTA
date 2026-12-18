@@ -648,6 +648,16 @@ void main() {
     expect(server.requests, hasLength(2));
   });
 
+  test('quy tắc ô chọn giờ: giá trị 0, âm hoặc quá lớn thì rơi về mặc định', () async {
+    server.reply = (_) async =>
+        json({'maxHours': 0, 'bookableDays': -3, 'dayLastStartHour': 999});
+    final rules = await repo.searchRules();
+    const d = BookingRules();
+    expect(rules.maxHours, d.maxHours);
+    expect(rules.bookableDays, d.bookableDays);
+    expect(rules.dayLastStartHour, d.dayLastStartHour);
+  });
+
   test('bản nối API không phải dữ liệu mẫu', () {
     expect(repo.isSample, isFalse);
   });

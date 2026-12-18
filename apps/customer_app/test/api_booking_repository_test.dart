@@ -61,12 +61,14 @@ Map<String, Object?> bookingJson({
   String status = 'confirmed',
   String stayStatus = 'reserved',
   String? nickname = 'Mây Trắng',
+  String? areaName = 'Quận 1',
 }) => {
   'id': 'booking-1',
   'code': '7K4M2P',
   'checkinCode': '482917',
   'hotelId': 'hotel-1',
   'hotelName': 'Khách sạn Mẫu',
+  'areaName': areaName,
   'roomTypeId': 'rt-1',
   'roomTypeName': 'Phòng đôi',
   'stayType': 'hour',
@@ -442,7 +444,12 @@ void main() {
       bookingJson(stayStatus: 'checked_in'),
       bookingJson(stayStatus: 'no_show'),
       bookingJson(stayStatus: 'checked_out'),
-      bookingJson(status: 'cancelled', stayStatus: 'cancelled', nickname: null),
+      bookingJson(
+        status: 'cancelled',
+        stayStatus: 'cancelled',
+        nickname: null,
+        areaName: null,
+      ),
     ]);
     final list = await repo.bookings();
     expect(server.last.headers[ApiClient.deviceKeyHeader], deviceKey);
@@ -457,6 +464,8 @@ void main() {
     expect(out.label(now), 'Đã trả phòng');
     expect(cancelled.bucket(now), BookingBucket.cancelled);
     expect(cancelled.nickname, isNull);
+    expect(inStay.areaName, 'Quận 1');
+    expect(cancelled.areaName, isNull);
 
     // Chưa nhận phòng, chưa qua giờ ra: huỷ được kể cả đã tới giờ vào.
     final reserved = (await () async {

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
 import type { StaffUser } from '../staff/staff.types.js';
-import { initialReviewStatus } from './payment-review.js';
 import { PaymentReviewService } from './payment-review.service.js';
 import {
   correctPaymentSchema,
@@ -222,11 +221,7 @@ describe('PaymentService.record', () => {
 
     await service.record(actor, BOOKING, { ...input, method: 'banking' });
 
-    const expected = initialReviewStatus({
-      method: 'banking',
-      checkedInBeforePayment: false,
-    });
-    expect(expected).not.toBeNull();
+    const expected = 'pending';
     expect(onRecorded).toHaveBeenCalledWith(
       tx,
       HOTEL,
@@ -239,17 +234,18 @@ describe('PaymentService.record', () => {
     expect(audit.record.mock.calls[0][1].details.reviewStatus).toBe(expected);
   });
 
-  it('banking khi khách đã check-in: trạng thái duyệt theo initialReviewStatus', async () => {
+  it('banking khi khách đã check-in: ghi reconciled_direct', async () => {
     const tx = fakeTx({ insert: echoInsert('p-bank'), checkedIn: true });
     const { service } = setup(tx);
     await service.record(actor, BOOKING, { ...input, method: 'banking' });
-    const expected = initialReviewStatus({
-      method: 'banking',
-      checkedInBeforePayment: true,
-    });
     const reviewInserts = sqlCalls(tx, 'INSERT INTO payment_reviews');
-    expect(reviewInserts).toHaveLength(expected ? 1 : 0);
-    if (expected) expect(reviewInserts[0][1]?.[3]).toBe(expected);
+    expect(reviewInserts).toHaveLength(1);
+    expect(reviewInserts[0][1]).toEqual([
+      'p-bank',
+      HOTEL,
+      BOOKING,
+      'reconciled_direct',
+    ]);
   });
 
   it('booking không tồn tại hoặc khác khách sạn: 404', async () => {
@@ -310,7 +306,7 @@ describe('PaymentService.record', () => {
     ['số tiền khác', { amountVnd: 100_000 }],
     ['hình thức khác', { method: 'banking' as const }],
     ['loại khác', { kind: 'extra' as const }],
-    ['là dòng sửa bớt', { correctsId: 'p0', amountVnd: -200_000 }],
+    ['là dòng sửa bớt', { correctsId: 'p0' }],
   ])('requestId đã dùng (%s): request_id_reused', async (_label, diff) => {
     const existing: Existing = {
       id: 'p-old',
@@ -463,7 +459,9 @@ describe('PaymentService.correct', () => {
   it.each([
     ['trỏ khoản gốc khác', { correctsId: 'p-other' }],
     ['số tiền khác', { amountVnd: -40_000 }],
+    ['không trỏ khoản gốc', { correctsId: null }],
     ['là khoản thu gốc', { correctsId: null, amountVnd: 50_000 }],
+    ['hình thức khác', { method: 'banking' as const }],
   ])('requestId đã dùng (%s): request_id_reused', async (_label, diff) => {
     const existing: Existing = {
       id: 'p-fix',

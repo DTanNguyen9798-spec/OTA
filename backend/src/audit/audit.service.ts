@@ -47,6 +47,7 @@ export type AuditAction =
   | 'stay_guest.updated'
   | 'stay_guest.viewed'
   | 'stay_guest.declared'
+  | 'stay_guest.deleted'
   | 'guest_lookup.searched';
 
 export interface AuditEntry {

@@ -105,6 +105,14 @@ export class StaffPolicy {
     return this.viewCurrentGuestDocuments(user);
   }
 
+  /**
+   * Xoá cứng hồ sơ lưu trú nhập nhầm (mục 5): chỉ Chủ (chủ dự án TL "A", mục 39 hàng chờ).
+   * Không cấp riêng được. Nơi gọi phải ghi nhật ký trong cùng transaction với lệnh xoá.
+   */
+  deleteStayGuests(user: StaffUser | null) {
+    return has(user, 'owner');
+  }
+
   /** Giấy tờ khách cũ. Nơi gọi phải ghi nhật ký mỗi lần xem. */
   viewPastGuestDocuments(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

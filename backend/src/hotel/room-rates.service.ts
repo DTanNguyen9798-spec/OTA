@@ -90,4 +90,39 @@ export class RoomRatesService {
       return { ...before[0], rate };
     });
   }
+
+  /**
+   * Xoá giá của một hạng, đưa hạng về "chưa có giá". Hạng vốn chưa có giá thì không đổi,
+   * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì đã chụp giá vào đơn.
+   */
+  remove(actor: StaffUser, roomTypeId: string): Promise<RoomTypeRate> {
+    return this.db.transaction(async (tx) => {
+      // Khoá dòng hạng phòng như put() để không ghi lẫn nhật ký khi sửa và xoá cùng lúc.
+      const { rows: before } = await tx.query<RoomTypeRate>(
+        `${SELECT} WHERE rt.id = $1 AND rt.hotel_id = $2 FOR NO KEY UPDATE OF rt`,
+        [roomTypeId, actor.hotelId],
+      );
+      if (before.length === 0) throw roomTypeMissing();
+      const old = before[0].rate;
+      if (old === null) return before[0];
+
+      await tx.query(
+        `DELETE FROM room_type_rates WHERE room_type_id = $1 AND hotel_id = $2`,
+        [roomTypeId, actor.hotelId],
+      );
+      const details: Record<string, number | null> = {};
+      for (const key of RATE_KEYS) {
+        details[`${key}From`] = old[key];
+        details[`${key}To`] = null;
+      }
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'hotel.room_rate_deleted',
+        target: { type: 'room_type', id: roomTypeId },
+        details,
+      });
+      return { ...before[0], rate: null };
+    });
+  }
 }

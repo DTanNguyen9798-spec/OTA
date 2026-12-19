@@ -21,6 +21,14 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'receptionist');
   }
 
+  /**
+   * Khoá tạm phòng và nhập số phòng mở bán cho app Khách, kể cả xem danh sách (chủ dự án
+   * chốt: chủ, quản lý, lễ tân; kế toán không). Nơi gọi phải ghi nhật ký.
+   */
+  manageRoomSales(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
   /** Sửa booking đã chốt. Nơi gọi phải bắt ghi lý do và ghi nhật ký. */
   editClosedBookings(user: StaffUser | null) {
     return has(user, 'owner', 'manager', 'receptionist');

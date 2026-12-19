@@ -15,6 +15,8 @@ const as = (role: StaffRole, permissions: StaffPermission[] = []) =>
 const TABLE = {
   operateBookings: ['owner', 'manager', 'receptionist'],
   editClosedBookings: ['owner', 'manager', 'receptionist'],
+  // Khoá phòng và số phòng mở bán: chủ dự án chốt, kế toán không.
+  manageRoomSales: ['owner', 'manager', 'receptionist'],
   // Chốt 15/12/2026: chỉ Chủ duyệt (mục 11, câu 10), trừ khi Chủ cấp riêng (test dưới).
   approvePayments: ['owner'],
   approveChannelBookings: ['owner'],

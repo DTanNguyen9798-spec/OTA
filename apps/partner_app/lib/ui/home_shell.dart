@@ -8,6 +8,8 @@ import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
 import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
+import '../data/room_sales_api.dart';
+import '../data/room_sales_store.dart';
 import '../data/session.dart';
 import '../data/settlements_api.dart';
 import '../data/staff_api.dart';
@@ -25,6 +27,7 @@ import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
+import 'room_sales_screen.dart';
 import 'settlement_screen.dart';
 import 'staff_screen.dart';
 import 'stay_declaration_screen.dart';
@@ -42,6 +45,7 @@ class HomeShell extends StatefulWidget {
     this.settingsApi,
     this.staffApi,
     this.roomRatesApi,
+    this.roomSalesApi,
     this.paymentReviewsApi,
     this.settlementsApi,
     this.guestLookupApi,
@@ -60,6 +64,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn bảng giá phòng.
   final RoomRatesApi? roomRatesApi;
+
+  /// Như [settingsApi], cho khoá tạm phòng và số phòng mở bán.
+  final RoomSalesApi? roomSalesApi;
 
   /// Như [settingsApi], cho màn duyệt chuyển khoản.
   final PaymentReviewsApi? paymentReviewsApi;
@@ -88,6 +95,22 @@ class _HomeShellState extends State<HomeShell> {
   /// Tab danh sách đơn trong [IndexedStack].
   static const _bookingsTab = 1;
 
+  late final _sales = RoomSalesStore(
+    widget.roomSalesApi ?? HttpRoomSalesApi(widget.auth.api),
+  );
+
+  /// Kế toán không thấy khoá phòng và số mở bán (`manageRoomSales`).
+  bool get _sellsRooms => widget.auth.staff?.canManageRoomSales ?? false;
+
+  void _loadSales() {
+    if (_sellsRooms) unawaited(_sales.load());
+  }
+
+  void _refreshAll() {
+    unawaited(widget.store.refresh());
+    _loadSales();
+  }
+
   void _onPush() {
     if (widget.push?.takeOpenBookings() ?? false) {
       setState(() => _tab = _bookingsTab);
@@ -110,13 +133,14 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     widget.auth.addListener(_onAuth);
     _refreshPermissions();
+    _loadSales();
     widget.push?.addListener(_onPush);
     // Mở app bằng thông báo khi chưa đăng nhập: vào được thì mở tab đơn luôn.
     if (widget.push?.takeOpenBookings() ?? false) _tab = _bookingsTab;
     // Mở lại app sau khi khoá màn hình: không chờ tới nhịp sau.
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        widget.store.refresh();
+        _refreshAll();
         _refreshPermissions();
       },
     );
@@ -128,7 +152,7 @@ class _HomeShellState extends State<HomeShell> {
       if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
       _lastPending = pending;
       if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
-      if (++_ticks % refreshEvery.inSeconds == 0) widget.store.refresh();
+      if (++_ticks % refreshEvery.inSeconds == 0) _refreshAll();
       setState(() {});
     });
   }
@@ -139,6 +163,7 @@ class _HomeShellState extends State<HomeShell> {
     widget.push?.removeListener(_onPush);
     _ticker.cancel();
     _lifecycle.dispose();
+    _sales.dispose();
     super.dispose();
   }
 
@@ -153,6 +178,41 @@ class _HomeShellState extends State<HomeShell> {
       ),
     ),
   );
+
+  void _openRoomSales() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => RoomSalesScreen(sales: _sales, desk: widget.store),
+    ),
+  );
+
+  /// Phòng đang khoá và lời nhắc nhập số mở bán, hiện tới khi mở khoá/nhập xong.
+  List<Widget> _salesNotices() {
+    if (!_sellsRooms) return const [];
+    final locks = _sales.locks ?? const <RoomLock>[];
+    return [
+      if (locks.isNotEmpty)
+        ListTile(
+          key: const ValueKey('lockedRooms'),
+          dense: true,
+          leading: const Icon(Icons.lock),
+          title: Text(
+            'App đang ngừng bán phòng ${locks.map((l) => l.roomCode).join(', ')}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openRoomSales,
+        ),
+      if (_sales.needsEntry)
+        ListTile(
+          key: const ValueKey('saleCapReminder'),
+          dense: true,
+          leading: const Badge(child: Icon(Icons.storefront_outlined)),
+          title: const Text('Hôm nay chưa nhập số phòng mở bán trên app'),
+          subtitle: const Text(saleCapHint),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openRoomSales,
+        ),
+    ];
+  }
 
   void _openRoomRates() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -195,8 +255,8 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openDeclarations(StayGuestApi api, Staff me) =>
-      Navigator.of(context).push(
+  void _openDeclarations(StayGuestApi api, Staff me) => Navigator.of(context)
+      .push(
         MaterialPageRoute<void>(
           builder: (_) => StayDeclarationScreen(
             api: api,
@@ -258,9 +318,23 @@ class _HomeShellState extends State<HomeShell> {
         actions: [
           IconButton(
             tooltip: 'Tải lại',
-            onPressed: store.refresh,
+            onPressed: _refreshAll,
             icon: const Icon(Icons.refresh),
           ),
+          // Đứng gần đầu để chấm nhắc không bị khuất trên màn hẹp.
+          if (_sellsRooms)
+            IconButton(
+              key: const ValueKey('roomSales'),
+              tooltip: 'Bán trên app: khoá phòng, số mở bán',
+              onPressed: _openRoomSales,
+              icon: ListenableBuilder(
+                listenable: _sales,
+                builder: (context, _) => Badge(
+                  isLabelVisible: _sales.needsEntry,
+                  child: const Icon(Icons.storefront_outlined),
+                ),
+              ),
+            ),
           // Kế toán không có quyền tạo đơn (`operateBookings`), máy chủ cũng chặn.
           if (me != null && me.receivesBookings)
             IconButton(
@@ -336,7 +410,7 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
       body: ListenableBuilder(
-        listenable: store,
+        listenable: Listenable.merge([store, _sales]),
         builder: (context, _) => Column(
           children: [
             if (!alarmReady)
@@ -370,6 +444,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
             NewBookingBanner(store: store),
             EndingSoonBanner(store: store),
+            ..._salesNotices(),
             Expanded(
               child: Row(
                 children: [

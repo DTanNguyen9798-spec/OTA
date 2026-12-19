@@ -21,6 +21,14 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'receptionist');
   }
 
+  /**
+   * Khoá tạm phòng và nhập số phòng mở bán cho app Khách, kể cả xem danh sách (chủ dự án
+   * chốt: chủ, quản lý, lễ tân; kế toán không). Nơi gọi phải ghi nhật ký.
+   */
+  manageRoomSales(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
   /** Sửa booking đã chốt. Nơi gọi phải bắt ghi lý do và ghi nhật ký. */
   editClosedBookings(user: StaffUser | null) {
     return has(user, 'owner', 'manager', 'receptionist');
@@ -103,6 +111,14 @@ export class StaffPolicy {
    */
   declareStayGuests(user: StaffUser | null) {
     return this.viewCurrentGuestDocuments(user);
+  }
+
+  /**
+   * Xoá cứng hồ sơ lưu trú nhập nhầm (mục 5): chỉ Chủ (chủ dự án TL "A", mục 39 hàng chờ).
+   * Không cấp riêng được. Nơi gọi phải ghi nhật ký trong cùng transaction với lệnh xoá.
+   */
+  deleteStayGuests(user: StaffUser | null) {
+    return has(user, 'owner');
   }
 
   /** Giấy tờ khách cũ. Nơi gọi phải ghi nhật ký mỗi lần xem. */

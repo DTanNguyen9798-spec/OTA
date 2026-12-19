@@ -64,5 +64,5 @@ bằng máy chủ giả (`MockClient` của gói `http`), không cần backend.
 ## Còn thiếu
 - Đã thử với backend thật trên máy dev (14/12/2026, qua `flutter test`), chưa chạy trên máy ảo hay máy thật.
 - Múi giờ khách sạn cố định +07:00 (mọi khách sạn ở TP.HCM). Backend chưa trả múi giờ từng khách sạn.
-- Backend chưa có API quy tắc chung: trước lần tìm đầu, ô chọn giờ dùng mức mặc định (trùng `GUEST_RULES`).
+- Mức mặc định của ô chọn giờ lấy từ `GET /public/rules`; backend cũ chưa có route hoặc mất mạng thì app dùng mức ghi cứng `BookingRules()` (trùng `DEFAULT_BOOKING_RULES`).
 - Đơn từ backend không có khu vực, nên chi tiết đơn không hiện dòng "Khu vực".

@@ -1,0 +1,267 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_store.dart';
+import 'package:partner_app/data/room_sales_api.dart';
+import 'package:partner_app/data/session.dart';
+import 'package:partner_app/ui/audit_log_screen.dart';
+import 'package:partner_app/ui/home_shell.dart';
+
+import 'fake_api.dart';
+
+/// DỮ LIỆU GIẢ.
+class FakeSales implements RoomSalesApi {
+  final calls = <String>[];
+  final locked = <String, String>{};
+  final sent = <({DateTime startsAt, DateTime endsAt, int rooms})>[];
+  bool entered = false;
+  int? latest = 3;
+  ApiException? writeFailure;
+
+  @override
+  Future<List<RoomLock>> roomLocks() async => [
+    for (final e in locked.entries)
+      RoomLock(roomId: e.key, roomCode: e.value, lockedByName: 'Hà'),
+  ];
+
+  Future<void> _record(String call, void Function() apply) async {
+    calls.add(call);
+    if (writeFailure case final failure?) throw failure;
+    apply();
+  }
+
+  @override
+  Future<void> lockRoom(String roomId) =>
+      _record('lock $roomId', () => locked[roomId] = roomId.substring(1));
+
+  @override
+  Future<void> unlockRoom(String roomId) =>
+      _record('unlock $roomId', () => locked.remove(roomId));
+
+  @override
+  Future<SaleCaps> saleCaps() async => SaleCaps(
+    today: DateTime(2026, 12, 12),
+    types: [
+      SaleCapType(
+        roomTypeId: 'rt-std',
+        code: 'STANDARD',
+        name: 'Standard',
+        latest: latest == null
+            ? null
+            : SaleCap(
+                rooms: latest!,
+                startsAt: DateTime(2026, 12, 11, 8),
+                endsAt: DateTime(2026, 12, 12),
+              ),
+        enteredToday: entered,
+      ),
+    ],
+  );
+
+  @override
+  Future<void> setSaleCap({
+    required String roomTypeId,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    required int rooms,
+  }) => _record('cap $roomTypeId $rooms', () {
+    sent.add((startsAt: startsAt, endsAt: endsAt, rooms: rooms));
+    latest = rooms;
+    entered = true;
+  });
+}
+
+void main() {
+  final now = DateTime(2026, 12, 12, 15);
+  const reminder = ValueKey('saleCapReminder');
+  const lockedBanner = ValueKey('lockedRooms');
+  const submit = ValueKey('capSubmit-rt-std');
+  const field = ValueKey('capRooms-rt-std');
+
+  Future<void> open(
+    WidgetTester tester,
+    FakeSales sales, {
+    String role = 'receptionist',
+    Size size = const Size(600, 1000),
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = FrontDeskStore(FakeApi(), clock: () => now);
+    await store.refresh();
+    final staff = {
+      'displayName': 'Hà',
+      'mustChangePassword': false,
+      'role': role,
+    };
+    final auth = AuthController(
+      api: ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient(
+          (request) async => http.Response.bytes(
+            utf8.encode(
+              jsonEncode(
+                request.url.path == '/auth/login'
+                    ? {
+                        'token': 't',
+                        'expiresAt': '2027-01-01T00:00:00Z',
+                        'staff': staff,
+                      }
+                    : staff,
+              ),
+            ),
+            200,
+          ),
+        ),
+      ),
+      storage: MemoryStorage(),
+    );
+    await auth.login(hotelCode: 'MAU', staffCode: 'a', password: 'x');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          store: store,
+          auth: auth,
+          ring: () {},
+          roomSalesApi: sales,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Key key) async {
+    await tester.ensureVisible(find.byKey(key));
+    await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('một chạm khoá, một chạm mở; màn chính báo phòng đang khoá', (
+    tester,
+  ) async {
+    final sales = FakeSales();
+    await open(tester, sales);
+    expect(find.byKey(lockedBanner), findsNothing);
+
+    await tap(tester, const ValueKey('roomSales'));
+    await tap(tester, const ValueKey('lock-r101'));
+    expect(sales.calls, ['lock r101']);
+    expect(find.text('101 · đang khoá'), findsOneWidget);
+    await back(tester);
+    expect(find.text('App đang ngừng bán phòng 101'), findsOneWidget);
+
+    await tap(tester, lockedBanner);
+    await tap(tester, const ValueKey('lock-r101'));
+    expect(sales.calls, ['lock r101', 'unlock r101']);
+    expect(find.text('101 · đang khoá'), findsNothing);
+  });
+
+  testWidgets('điền sẵn số lần trước, xác nhận tới hết hôm nay, hết nhắc', (
+    tester,
+  ) async {
+    final sales = FakeSales();
+    await open(tester, sales);
+    expect(find.byKey(reminder), findsOneWidget);
+    expect(find.textContaining('đã trừ khách đang ở'), findsOneWidget);
+
+    await tap(tester, reminder);
+    expect(tester.widget<TextField>(find.byKey(field)).controller!.text, '3');
+    await tap(tester, submit);
+
+    expect(sales.sent.single, (
+      startsAt: now,
+      endsAt: DateTime(2026, 12, 13),
+      rooms: 3,
+    ));
+    await back(tester);
+    expect(find.byKey(reminder), findsNothing);
+  });
+
+  testWidgets('chưa nhập lần nào thì để trống và không gửi', (tester) async {
+    final sales = FakeSales()..latest = null;
+    await open(tester, sales);
+    await tap(tester, reminder);
+    await tap(tester, submit);
+
+    expect(sales.calls, isEmpty);
+    expect(find.text('Từ 0 đến 1000'), findsOneWidget);
+  });
+
+  testWidgets('chưa rõ kết quả: báo, tải lại, vẫn còn nhắc', (tester) async {
+    final sales = FakeSales()..writeFailure = const ApiException('Mất mạng');
+    await open(tester, sales);
+    await tap(tester, reminder);
+    await tap(tester, submit);
+
+    expect(find.text('Chưa biết đã lưu hay chưa'), findsOneWidget);
+    await tester.tap(find.text('Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('staleSales')), findsNothing);
+    expect(find.text('Hôm nay chưa nhập'), findsOneWidget);
+  });
+
+  testWidgets('điện thoại hẹp: màn bán trên app không tràn', (tester) async {
+    final sales = FakeSales()..locked['r101'] = '101';
+    await open(tester, sales, size: const Size(360, 740));
+    await tap(tester, reminder);
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('kế toán không thấy', (tester) async {
+    final sales = FakeSales()..locked['r101'] = '101';
+    await open(tester, sales, role: 'accountant');
+
+    expect(find.byKey(const ValueKey('roomSales')), findsNothing);
+    expect(find.byKey(reminder), findsNothing);
+    expect(find.byKey(lockedBanner), findsNothing);
+  });
+
+  test('nhật ký có tên tiếng Việt', () {
+    for (final action in [
+      'room.locked',
+      'room.unlocked',
+      'room_type.sale_cap_set',
+    ]) {
+      expect(auditActionLabels, contains(action));
+    }
+  });
+
+  test('gọi đúng đường dẫn và body', () async {
+    final seen = <String>[];
+    final api = HttpRoomSalesApi(
+      ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient((request) async {
+          seen.add('${request.method} ${request.url.path} ${request.body}');
+          return http.Response('{}', 200);
+        }),
+      ),
+    );
+    await api.lockRoom('r1');
+    await api.unlockRoom('r1');
+    await api.setSaleCap(
+      roomTypeId: 't',
+      startsAt: DateTime.utc(2026, 12, 12, 8),
+      endsAt: DateTime.utc(2026, 12, 12, 17),
+      rooms: 2,
+    );
+    expect(seen, [
+      'PUT /room-locks/r1 {}',
+      'DELETE /room-locks/r1 ',
+      'POST /sale-caps {"roomTypeId":"t",'
+          '"startsAt":"2026-12-12T08:00:00.000Z",'
+          '"endsAt":"2026-12-12T17:00:00.000Z","rooms":2}',
+    ]);
+  });
+}

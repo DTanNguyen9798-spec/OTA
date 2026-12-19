@@ -20,9 +20,8 @@ const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} A
  * Bảng giá thường theo hạng phòng của khách sạn người đăng nhập. Không nhận `hotelId` từ
  * client; hạng của khách sạn khác trả 404.
  *
- * Giá ở đây là giá tham khảo app Khách hiện (`room-rate.ts`). Giá được chụp vào đơn lúc
- * giữ chỗ (`guest-booking.service.ts`; hạng chưa có giá thì lưu null), nên đổi giá không
- * làm thay đổi đơn đã có.
+ * Giá ở đây là giá app Khách hiện (`room-rate.ts`). Giá được chụp vào
+ * `bookings.quoted_price_vnd` lúc giữ chỗ, nên đổi hoặc xoá giá không ảnh hưởng đơn đã có.
  */
 @Injectable()
 export class RoomRatesService {
@@ -93,12 +92,12 @@ export class RoomRatesService {
   }
 
   /**
-   * Đưa hạng về "chưa có giá": xoá dòng `room_type_rates` (không có dòng nghĩa là chưa có
-   * giá, xem `RATE_SELECT`). Đơn đã có giữ giá đã báo nên không bị ảnh hưởng. Hạng vốn chưa
-   * có giá thì không ghi nhật ký.
+   * Xoá giá của một hạng, đưa hạng về "chưa có giá". Hạng vốn chưa có giá thì không đổi,
+   * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì giá đã chụp vào `bookings.quoted_price_vnd` lúc giữ chỗ.
    */
   remove(actor: StaffUser, roomTypeId: string): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {
+      // Khoá dòng hạng phòng như put() để không ghi lẫn nhật ký khi sửa và xoá cùng lúc.
       const { rows: before } = await tx.query<RoomTypeRate>(
         `${SELECT} WHERE rt.id = $1 AND rt.hotel_id = $2 FOR NO KEY UPDATE OF rt`,
         [roomTypeId, actor.hotelId],
@@ -119,7 +118,7 @@ export class RoomRatesService {
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
-        action: 'hotel.room_rate_updated',
+        action: 'hotel.room_rate_deleted',
         target: { type: 'room_type', id: roomTypeId },
         details,
       });

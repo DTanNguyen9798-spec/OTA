@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { DEFAULT_BOOKING_RULES } from '../hotel/booking-rules.js';
 import { idSchema } from '../staff/staff.schemas.js';
 import {
   type HotelSearch,
@@ -35,6 +36,13 @@ export class GuestCatalogController {
   @Header('Cache-Control', 'public, max-age=300')
   areas() {
     return this.catalog.areas();
+  }
+
+  /** Mức quy tắc nhận khách mặc định, để app hiển thị ô chọn giờ trước lần tìm đầu. */
+  @Get('rules')
+  @Header('Cache-Control', 'public, max-age=300')
+  rules() {
+    return { ...DEFAULT_BOOKING_RULES };
   }
 
   // Số phòng còn đổi theo từng lần giữ chỗ: không cho lưu tạm.

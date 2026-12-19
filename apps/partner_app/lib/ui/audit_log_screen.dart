@@ -35,6 +35,9 @@ const auditActionLabels = {
   'hotel.room_rate_updated': 'Sửa bảng giá phòng',
   'hotel.guest_anonymous_updated': 'Bật/tắt ẩn danh khách',
   'hotel.alert_settings_updated': 'Sửa báo lại bằng tin nhắn',
+  'room.locked': 'Khoá tạm phòng',
+  'room.unlocked': 'Mở khoá phòng',
+  'room_type.sale_cap_set': 'Nhập số phòng mở bán',
   'booking.held': 'Giữ chỗ',
   'booking.confirmed': 'Xác nhận đơn',
   'booking.cancelled': 'Huỷ đơn',
@@ -61,6 +64,15 @@ const auditActionLabels = {
   'booking.non_refundable_updated': 'Đánh dấu đơn không hoàn tiền',
   'alert_contact.created': 'Thêm số nhận tin',
   'alert_contact.removed': 'Xoá số nhận tin',
+  'area.created': 'Tạo khu vực',
+  'area.updated': 'Sửa khu vực',
+  'channel.created': 'Tạo kênh',
+  'channel.updated': 'Sửa kênh',
+  'channel_terms.created': 'Ghi điều khoản kênh',
+  'platform_admin.granted': 'Cấp quyền quản trị hệ thống',
+  'platform_admin.revoked': 'Thu quyền quản trị hệ thống',
+  'platform_admin.logged_out': 'Quản trị hệ thống đăng xuất',
+  'guest_app.anonymous_updated': 'Bật/tắt ẩn danh app Khách',
 };
 
 String _two(int n) => n.toString().padLeft(2, '0');

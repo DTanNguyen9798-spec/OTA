@@ -354,10 +354,23 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
 2. Thanh toán và duyệt chuyển khoản.
 3. Khai lưu trú và hoá đơn.
 4. Đối soát kênh, chi phí, báo cáo.
-5. Kéo booking từ kênh về qua email (mục 2), rồi mới tới kết nối trực tiếp với EZCloud, G2J.
+5. Kéo booking từ kênh về qua email (mục 2), rồi mới tới kết nối trực tiếp với EZCloud, G2J. **Thiết kế: `docs/thiet-ke-nhan-don-email.md`** (chủ dự án chốt 19/12/2026: hộp Gmail riêng, giữ phòng ngay rồi admin duyệt, G2J trước). Chia 5 PR:
+   - [ ] 5.1 Migration và bộ tách email G2J kèm test mẫu (Sonnet). **Chờ mẫu `.eml`** (câu 18).
+   - [ ] 5.2 Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus).
+   - [ ] 5.3 Tạo đơn từ email, báo khẩn khi hết phòng (Opus, `booking-core`).
+   - [ ] 5.4 App Lễ tân: màn "Đơn kênh chờ duyệt" và "Cần xem tay", quyền `reviewIntake` (Sonnet, review Opus).
+   - [ ] 5.5 Web quản trị: khai người gửi và map hạng phòng theo kênh (Sonnet).
+   - [ ] 5.6 Đợt 2: ezCloud (Agoda, Trip…), chống trùng khi một đơn về 2 email.
 6. App Khách và đặt phòng trực tiếp: giữ ở mức đã làm (mục 8), làm tiếp sau các bước trên. Lễ tân AI để sau cùng.
 
 Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
+
+**Chốt 19/12/2026 (sau khi so với RevPilot), ba việc đi trước danh sách trên:**
+- [ ] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Đang làm ở nhánh `tu-dong/khoa-phong-so-mo-ban`.
+- [ ] Sơ đồ phòng theo giờ, màn chỉ xem.
+- [ ] Tài liệu đào tạo lễ tân.
+
+Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
 
 ## 10. Cần chủ dự án trả lời
 1. EZCloud: 8% và 800.000đ là phí gì, tính theo kỳ nào?
@@ -368,7 +381,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 6. Sheet `CHI` đang nằm ở đâu?
 7. Quy tắc xuất hoá đơn cho khách đặt trực tiếp (kế toán xác nhận)?
 8. ~~Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?~~ Đã chốt 14/12/2026, xem mục 11.
-9. G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không? (đang chờ chủ khách sạn)
+9. ~~G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không?~~ Trả lời 14/12/2026: cả G2J và ezCloud đều gửi email đơn mới (đã có mẫu). ezCloud có API/webhook không thì chưa biết.
 10. ~~Chủ khách sạn nói chỉ mình anh ấy duyệt chuyển khoản, và booking đã chốt bị sửa số tiền thì hiện lại để anh ấy duyệt. Bảng mục 11 đang cho cả quản lý và kế toán duyệt. Giữ bảng chung hay cho từng khách sạn tự chỉnh?~~ Chốt 15/12/2026: **admin** duyệt. Admin là vai trò Chủ, xem mục 11 (chốt 15/12/2026, theo khuyến nghị).
 11. Phần khách sạn tự giảm ghi vào đâu khi quyết toán? Số "tiền về khách sạn" (190k trong ví dụ mục 12) lấy từ đâu: email booking hay bảng đối soát của G2J?
 12. Email G2J có tách được "giá gạch ảo", "G2J giảm" và "khách sạn giảm" không, hay gộp chung một dòng giảm giá?
@@ -377,6 +390,10 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 15. Hoa hồng và chính sách huỷ cụ thể của Agoda, Trip, Traveloka? Mẫu email huỷ, đổi giờ, "trả tại khách sạn" của từng kênh?
 16. App mới thay Google Sheet, PMS (thẻ phòng) hay ezCloud, hay chạy song song với cái nào?
 17. Khách không đến: lễ tân được chốt no-show từ giờ hẹn (như app đang làm) hay phải chờ qua giờ ra? Mục 12 nói khách được đến bất cứ lúc nào trong khung đã đặt.
+18. Nhận đơn qua email (thiết kế mục 10): gửi 2–3 email G2J dạng `.eml` (đơn mới, huỷ, đổi giờ; đã thay tên và số điện thoại khách) và địa chỉ người gửi của G2J.
+19. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?
+20. Giữ thư gốc của email đơn bao nhiêu ngày (đề xuất 30)?
+21. Đơn từ email chưa được admin duyệt có cho check-in không (đề xuất: có)? Kênh bán vượt (hết phòng) thì báo khẩn cho lễ tân và chủ đã đủ chưa?
 
 ## 11. Phân quyền nhân viên (chủ dự án chốt 14/12/2026)
 

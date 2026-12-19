@@ -389,6 +389,16 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 | Quản lý tài khoản lễ tân | ✓ | ✓ | | |
 | Quản lý tài khoản vai trò khác | ✓ | | | |
 | Xem nhật ký thao tác | ✓ | | | |
+| Duyệt tay booking từ kênh (`approveChannelBookings`; Chủ, hoặc người được Chủ cấp `approve_channel_bookings`) | ✓ | | | |
+| Xem đối soát kênh, chỉ đọc (`viewSettlements`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | ✓ |
+| Khai lưu trú, xem ai còn thiếu và đánh dấu đã khai (`declareStayGuests`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | |
+| Tra khách cũ theo giấy tờ, điện thoại, biệt danh (`lookupPastGuests`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Khoá phòng và số phòng mở bán, cả xem lẫn sửa (`manageRoomSales`; chủ dự án chốt 19/12/2026) | ✓ | ✓ | ✓ | |
+| Sửa bảng giá theo hạng phòng (`manageRoomRates`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Ghi giá và khoản thu tại quầy (`recordPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | |
+| Xem giá thật và khoản đã thu (`viewPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | ✓ |
+| Sửa giá booking đã huỷ hoặc đã có khoản thu (`editLockedPrice`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Đánh dấu đơn không hoàn tiền (`markNonRefundable`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
 
 - Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. 
 - **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (đã làm khung quyền 16/12/2026, xem "Quyền duyệt cấp riêng" dưới). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.

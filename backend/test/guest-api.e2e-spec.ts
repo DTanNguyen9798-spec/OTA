@@ -365,6 +365,7 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
       checkinCode: expect.stringMatching(/^[0-9]{6}$/),
       hotelId: hotel.id,
       hotelName: 'KSA',
+      areaName: 'Quận 1',
       roomTypeId: hotel.standard,
       roomTypeName: 'Standard',
       stayType: 'hour',

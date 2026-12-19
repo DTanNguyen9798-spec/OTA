@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { AuthorizationService } from '@nestjs/authorization';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
@@ -140,6 +140,103 @@ describe('StayGuestService.declare', () => {
     await expect(service.declare(actor, 'g1')).rejects.toThrow('403');
     expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+/** Trả lần lượt: khoá dòng, đọc lượt ở và lần khai, xoá. */
+function setupRemove(found = true, declared = false) {
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({ rows: found ? [{}] : [] })
+    .mockResolvedValueOnce({ rows: [{ bookingRoomId: 'br1', declared }] })
+    .mockResolvedValueOnce({ rows: [{ id: 'g1' }], rowCount: 1 });
+  const tx = { query };
+  const transaction = vi.fn((work: (tx: unknown) => unknown) => work(tx));
+  const db = { transaction } as unknown as DatabaseService;
+  const record = vi.fn().mockResolvedValue(undefined);
+  const authorize = vi.fn().mockResolvedValue(undefined);
+  const service = new StayGuestService(
+    db,
+    { record } as unknown as AuditService,
+    { authorize } as unknown as AuthorizationService,
+  );
+  return { service, transaction, tx, query, record, authorize };
+}
+
+describe('StayGuestService.remove', () => {
+  const owner = { ...actor, role: 'owner' } as StaffUser;
+
+  it('chu xoa: xoa cung va ghi nhat ky trong CUNG transaction, nhat ky khong co du lieu khach', async () => {
+    const { service, transaction, tx, query, record, authorize } =
+      setupRemove();
+    await service.remove(owner, 'g1');
+
+    expect(authorize).toHaveBeenCalledWith(
+      expect.anything(),
+      'deleteStayGuests',
+      owner,
+    );
+    expect(transaction).toHaveBeenCalledTimes(1);
+    const [lock, read, del] = query.mock.calls as [string, unknown[]][];
+    expect(lock[0]).toContain('FOR UPDATE');
+    expect(lock[1]).toEqual(['g1', 'hotel-1']);
+    expect(read[0]).toContain('stay_declarations');
+    expect(del[0]).toContain('DELETE FROM stay_guests');
+    expect(del[1]).toEqual(['g1', 'hotel-1']);
+    // Nhật ký ghi bằng đúng transaction đã xoá, sau lệnh xoá.
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0][0]).toBe(tx);
+    expect(record.mock.invocationCallOrder[0]).toBeGreaterThan(
+      query.mock.invocationCallOrder[2],
+    );
+    expect(record).toHaveBeenCalledWith(tx, {
+      hotelId: 'hotel-1',
+      actorId: 'staff-1',
+      action: 'stay_guest.deleted',
+      target: { type: 'stay_guest', id: 'g1' },
+      details: { bookingRoomId: 'br1' },
+    });
+    // Không đọc hồ sơ ra khi xoá: không có cột dữ liệu khách trong câu nào.
+    for (const [sql] of query.mock.calls as [string][]) {
+      for (const column of ['full_name', 'document_number', 'phone']) {
+        expect(sql).not.toContain(column);
+      }
+    }
+  });
+
+  it('vai tro khac bi chan: khong mo transaction, khong xoa, khong ghi', async () => {
+    const { service, transaction, query, record, authorize } = setupRemove();
+    authorize.mockRejectedValueOnce(new Error('403'));
+    await expect(service.remove(actor, 'g1')).rejects.toThrow('403');
+    expect(transaction).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('ho so khong co hoac cua khach san khac: 404, khong xoa, khong ghi', async () => {
+    const { service, query, record } = setupRemove(false);
+    await expect(service.remove(owner, 'g1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('ho so da danh dau khai: 409 stay_guest_declared, khong xoa, khong ghi', async () => {
+    const { service, query, record } = setupRemove(true, true);
+    const error = await service.remove(owner, 'g1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      errorCode: 'stay_guest_declared',
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('ghi nhat ky loi thi loi noi ra transaction (xoa bi huy theo)', async () => {
+    const { service, record } = setupRemove();
+    record.mockRejectedValueOnce(new Error('audit down'));
+    await expect(service.remove(owner, 'g1')).rejects.toThrow('audit down');
   });
 });
 

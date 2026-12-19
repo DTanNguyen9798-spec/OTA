@@ -290,6 +290,59 @@ export class StayGuestService {
     });
   }
 
+  /**
+   * Chủ xoá cứng hồ sơ nhập nhầm (mục 5). Xoá và ghi `stay_guest.deleted` trong MỘT
+   * transaction: ghi nhật ký lỗi thì hồ sơ còn nguyên. Nhật ký chỉ có mã hồ sơ, mã lượt ở,
+   * người xoá, thời điểm; không đọc hay chép dữ liệu khách. Không có xoá tự động, không có
+   * thời hạn lưu (chưa chốt).
+   *
+   * Hồ sơ đã đánh dấu khai thì `409 stay_guest_declared`: lần khai chỉ thêm, không xoá
+   * (`stay_declarations`), và xoá sẽ mất dấu vết đã khai. Cách xử lý chưa chốt.
+   */
+  async remove(actor: StaffUser, id: string): Promise<void> {
+    // Kiểm cả ở đây, không chỉ ở route: service gọi từ chỗ khác vẫn chỉ Chủ xoá được.
+    await this.authorization.authorize(StaffPolicy, 'deleteStayGuests', actor);
+    await this.db.transaction(async (tx) => {
+      // Khoá dòng bằng câu riêng (như `load`): `declare` cũng khoá dòng này, nên lần khai
+      // đang ghi dở hoặc thấy ở câu đọc dưới, hoặc chờ đến khi xoá xong.
+      const locked = await tx.query(
+        'SELECT 1 FROM stay_guests WHERE id = $1 AND hotel_id = $2 FOR UPDATE',
+        [id, actor.hotelId],
+      );
+      if (!locked.rows[0]) {
+        throw new NotFoundException('Không tìm thấy hồ sơ khách');
+      }
+      const { rows } = await tx.query<{
+        bookingRoomId: string;
+        declared: boolean;
+      }>(
+        `SELECT g.booking_room_id AS "bookingRoomId",
+           EXISTS (SELECT 1 FROM stay_declarations d WHERE d.stay_guest_id = g.id)
+             AS declared
+         FROM stay_guests g WHERE g.id = $1 AND g.hotel_id = $2`,
+        [id, actor.hotelId],
+      );
+      if (rows[0].declared) {
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Hồ sơ đã đánh dấu khai, không xoá được',
+          errorCode: 'stay_guest_declared',
+        });
+      }
+      await tx.query(
+        'DELETE FROM stay_guests WHERE id = $1 AND hotel_id = $2',
+        [id, actor.hotelId],
+      );
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'stay_guest.deleted',
+        target: { type: 'stay_guest', id },
+        details: { bookingRoomId: rows[0].bookingRoomId },
+      });
+    });
+  }
+
   private async load(
     tx: pg.ClientBase,
     actor: StaffUser,

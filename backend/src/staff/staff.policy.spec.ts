@@ -26,6 +26,8 @@ const TABLE = {
   // Tra khách cũ dùng giấy tờ khách cũ: theo quyền trên (chặt nhất, chưa hỏi).
   lookupPastGuests: ['owner', 'manager'],
   viewAuditLog: ['owner'],
+  // Xoá hồ sơ lưu trú nhập nhầm: chỉ Chủ (chủ dự án TL "A", mục 39 hàng chờ).
+  deleteStayGuests: ['owner'],
   manageStaff: ['owner', 'manager'],
   // Q5 chưa chốt, đang theo đề xuất trong docs/thiet-ke-nhan-don.md.
   manageAlertContacts: ['owner', 'manager'],
@@ -84,6 +86,7 @@ describe('StaffPolicy', () => {
         }
         expect(policy.grantApprovals(user)).toBe(false);
         expect(policy.viewAuditLog(user)).toBe(false);
+        expect(policy.deleteStayGuests(user)).toBe(false);
       }
     }
   });

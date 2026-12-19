@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { AuthorizationService } from '@nestjs/authorization';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
@@ -140,6 +140,94 @@ describe('StayGuestService.declare', () => {
     await expect(service.declare(actor, 'g1')).rejects.toThrow('403');
     expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('StayGuestService.view', () => {
+  /** Lần lượt: hồ sơ, trạng thái lượt ở, kênh của đơn, hai nút ẩn danh. */
+  function setupView(
+    flags: { hotelAnonymous: boolean; guestAppAnonymous: boolean },
+    channelCode = 'zalo',
+  ) {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [guestRow('declared')] })
+      .mockResolvedValueOnce({ rows: [{ status: 'checked_in', current: true }] })
+      .mockResolvedValueOnce({ rows: [{ channelCode }] })
+      .mockResolvedValueOnce({ rows: [flags] });
+    const db = {
+      transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+    } as unknown as DatabaseService;
+    const record = vi.fn().mockResolvedValue(undefined);
+    const service = new StayGuestService(
+      db,
+      { record } as unknown as AuditService,
+      {
+        authorize: vi.fn().mockResolvedValue(undefined),
+      } as unknown as AuthorizationService,
+    );
+    return { service, query, record };
+  }
+
+  it('an danh tat: tra ho so, ghi stay_guest.viewed', async () => {
+    const { service, query, record } = setupView({
+      hotelAnonymous: false,
+      guestAppAnonymous: true,
+    });
+    const result = await service.view(actor, 'g1');
+    expect(result.profile.documentNumber).toBe('079090001234');
+    expect(query.mock.calls[2][1]).toEqual(['br1', 'hotel-1']);
+    expect(record.mock.calls[0][1]).toMatchObject({
+      action: 'stay_guest.viewed',
+    });
+  });
+
+  it.each([
+    ['nut khach san bat', { hotelAnonymous: true, guestAppAnonymous: false }, 'zalo'],
+    ['don app Khach, nut app bat', { hotelAnonymous: false, guestAppAnonymous: true }, 'direct'],
+  ])('%s: 404 nhu ho so khong ton tai, khong tra ho so', async (_, flags, channel) => {
+    const { service, record } = setupView(flags, channel);
+    const error = await service.view(actor, 'g1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NotFoundException);
+    const body = (error as NotFoundException).getResponse();
+    // Giống hệt lỗi khi id không có trong khách sạn.
+    const missing = await missingView().catch((e: unknown) => e);
+    expect(body).toEqual((missing as NotFoundException).getResponse());
+    for (const secret of ['Khách', '079090001234', '1990-05-17', 'anonym']) {
+      expect(JSON.stringify(body)).not.toContain(secret);
+    }
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  /** Id không có trong khách sạn người gọi. */
+  function missingView() {
+    const query = vi.fn().mockResolvedValueOnce({ rows: [] });
+    return new StayGuestService(
+      {
+        transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+      } as unknown as DatabaseService,
+      { record: vi.fn() } as unknown as AuditService,
+      { authorize: vi.fn() } as unknown as AuthorizationService,
+    ).view(actor, 'g1');
+  }
+
+  it('thieu dong cai dat an danh: coi nhu an, 404', async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [guestRow('declared')] })
+      .mockResolvedValueOnce({ rows: [{ status: 'checked_in', current: true }] })
+      .mockResolvedValueOnce({ rows: [{ channelCode: 'zalo' }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const service = new StayGuestService(
+      {
+        transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+      } as unknown as DatabaseService,
+      { record: vi.fn() } as unknown as AuditService,
+      { authorize: vi.fn() } as unknown as AuthorizationService,
+    );
+    await expect(service.view(actor, 'g1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });
 

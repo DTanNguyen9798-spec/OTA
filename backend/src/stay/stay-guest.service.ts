@@ -7,6 +7,10 @@ import { AuthorizationService } from '@nestjs/authorization';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  guestDetailsVisible,
+  readGuestPrivacy,
+} from '../privacy/guest-privacy.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
@@ -222,11 +226,15 @@ export class StayGuestService {
     });
   }
 
-  /** Xem đầy đủ: ghi nhật ký trong cùng transaction, không ghi được thì không trả hồ sơ. */
+  /**
+   * Xem đầy đủ: ghi nhật ký trong cùng transaction, không ghi được thì không trả hồ sơ.
+   * Đơn đang ẩn danh (hai nút, `guestDetailsVisible`): 404 như hồ sơ không tồn tại, không ghi nhật ký xem.
+   */
   async view(actor: StaffUser, id: string): Promise<StayGuestView> {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, false);
       await this.authorizeStay(actor, state);
+      await this.assertDetailsVisible(tx, actor, row.bookingRoomId);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
@@ -340,6 +348,34 @@ export class StayGuestService {
     );
     if (!rows[0]?.status) throw new NotFoundException('Không tìm thấy lượt ở');
     return rows[0];
+  }
+
+  /** Chặn ở máy chủ khi đơn của lượt ở đang ẩn danh. Lỗi không chứa dữ liệu khách. */
+  private async assertDetailsVisible(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+    bookingRoomId: string,
+  ) {
+    const { rows } = await tx.query<{ channelCode: string }>(
+      `SELECT b.channel_code AS "channelCode" FROM booking_rooms br
+       JOIN bookings b ON b.id = br.booking_id AND b.hotel_id = br.hotel_id
+       WHERE br.id = $1 AND br.hotel_id = $2`,
+      [bookingRoomId, actor.hotelId],
+    );
+    if (!rows[0]) throw new NotFoundException('Không tìm thấy hồ sơ khách');
+    const privacy = await readGuestPrivacy(
+      {
+        query: async <T extends pg.QueryResultRow>(
+          sql: string,
+          params: unknown[],
+        ) => (await tx.query<T>(sql, params)).rows,
+      },
+      actor.hotelId,
+    );
+    // Cùng lỗi với hồ sơ không tồn tại (`load`): không lộ hồ sơ có hay không, đơn có ẩn hay không.
+    if (!guestDetailsVisible(privacy, rows[0].channelCode)) {
+      throw new NotFoundException('Không tìm thấy hồ sơ khách');
+    }
   }
 
   /** Route đã chặn ai không xem được giấy tờ khách đang ở; khách cũ cần thêm quyền. */

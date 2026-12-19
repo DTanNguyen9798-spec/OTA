@@ -7,6 +7,7 @@ import type { StaffUser } from '../staff/staff.types.js';
 import { PaymentReviewService } from './payment-review.service.js';
 import {
   correctPaymentSchema,
+  MAX_VND,
   recordPaymentSchema,
   setPriceSchema,
   type PaymentRow,
@@ -172,6 +173,199 @@ describe('payment schemas', () => {
         channelDiscountVnd: null,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('payment schemas: biên và trường thừa', () => {
+  const ok = (r: { success: boolean }) => expect(r.success).toBe(true);
+  const bad = (r: { success: boolean }) => expect(r.success).toBe(false);
+  const notNumbers = [
+    '100',
+    NaN,
+    Infinity,
+    -Infinity,
+    null,
+    undefined,
+    true,
+    {},
+  ] as unknown[];
+
+  it('MAX_VND là 1 tỷ', () => {
+    expect(MAX_VND).toBe(1_000_000_000);
+  });
+
+  describe('recordPaymentSchema', () => {
+    const base = {
+      requestId: REQ,
+      kind: 'booking',
+      method: 'cash',
+      amountVnd: 100_000,
+    };
+
+    it('nhận đúng biên 1 và MAX_VND, mọi kind/method hợp lệ', () => {
+      ok(recordPaymentSchema.safeParse({ ...base, amountVnd: 1 }));
+      ok(recordPaymentSchema.safeParse({ ...base, amountVnd: MAX_VND }));
+      for (const kind of ['booking', 'extra']) {
+        for (const method of ['banking', 'cash']) {
+          ok(recordPaymentSchema.safeParse({ ...base, kind, method }));
+        }
+      }
+    });
+
+    it.each([0, -0, -1, 0.5, 99_999.9, MAX_VND + 1, Number.MAX_SAFE_INTEGER])(
+      'từ chối amountVnd = %s',
+      (amountVnd) => {
+        bad(recordPaymentSchema.safeParse({ ...base, amountVnd }));
+      },
+    );
+
+    it('từ chối amountVnd không phải số (không ép kiểu chuỗi)', () => {
+      for (const amountVnd of notNumbers) {
+        bad(recordPaymentSchema.safeParse({ ...base, amountVnd }));
+      }
+    });
+
+    it('từ chối kind/method lạ, thiếu trường, trường thừa', () => {
+      bad(recordPaymentSchema.safeParse({ ...base, kind: 'refund' }));
+      bad(recordPaymentSchema.safeParse({ ...base, method: 'card' }));
+      bad(recordPaymentSchema.safeParse({ ...base, method: 'CASH' }));
+      for (const key of Object.keys(base)) {
+        const { [key as keyof typeof base]: _drop, ...rest } = base;
+        bad(recordPaymentSchema.safeParse(rest));
+      }
+      bad(recordPaymentSchema.safeParse({ ...base, correctsId: REQ2 }));
+      bad(recordPaymentSchema.safeParse({ ...base, hotelId: REQ2 }));
+    });
+  });
+
+  describe('correctPaymentSchema', () => {
+    const base = {
+      requestId: REQ,
+      correctsId: REQ2,
+      method: 'banking',
+      amountVnd: 50_000,
+    };
+
+    it('nhận đúng biên 1 và MAX_VND', () => {
+      ok(correctPaymentSchema.safeParse({ ...base, amountVnd: 1 }));
+      ok(correctPaymentSchema.safeParse({ ...base, amountVnd: MAX_VND }));
+    });
+
+    it.each([0, -1, -50_000, 1.5, MAX_VND + 1])(
+      'từ chối amountVnd = %s',
+      (amountVnd) => {
+        bad(correctPaymentSchema.safeParse({ ...base, amountVnd }));
+      },
+    );
+
+    it('từ chối amountVnd không phải số', () => {
+      for (const amountVnd of notNumbers) {
+        bad(correctPaymentSchema.safeParse({ ...base, amountVnd }));
+      }
+    });
+
+    it('correctsId phải là uuid, được đổi về chữ thường', () => {
+      bad(correctPaymentSchema.safeParse({ ...base, correctsId: 'p-orig' }));
+      bad(correctPaymentSchema.safeParse({ ...base, requestId: 'abc' }));
+      const parsed = correctPaymentSchema.safeParse({
+        ...base,
+        correctsId: '2A2A2A2A-2222-4222-8222-222222222222',
+      });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.correctsId).toBe(
+        '2a2a2a2a-2222-4222-8222-222222222222',
+      );
+    });
+
+    it('từ chối trường thừa (kind lấy từ khoản gốc, không cho gửi)', () => {
+      bad(correctPaymentSchema.safeParse({ ...base, kind: 'booking' }));
+      bad(correctPaymentSchema.safeParse({ ...base, extra: 1 }));
+      bad(correctPaymentSchema.safeParse({ ...base, method: 'card' }));
+    });
+  });
+
+  describe('setPriceSchema', () => {
+    const base = {
+      listPriceVnd: 300_000,
+      hotelDiscountVnd: 50_000,
+      channelDiscountVnd: 20_000,
+    };
+
+    it('nhận 0, MAX_VND, toàn null', () => {
+      ok(
+        setPriceSchema.safeParse({
+          listPriceVnd: 0,
+          hotelDiscountVnd: 0,
+          channelDiscountVnd: 0,
+        }),
+      );
+      ok(
+        setPriceSchema.safeParse({
+          listPriceVnd: MAX_VND,
+          hotelDiscountVnd: null,
+          channelDiscountVnd: null,
+        }),
+      );
+      ok(
+        setPriceSchema.safeParse({
+          listPriceVnd: null,
+          hotelDiscountVnd: null,
+          channelDiscountVnd: null,
+        }),
+      );
+    });
+
+    it('tổng giảm bằng đúng giá thật thì nhận, hơn 1 đồng thì từ chối', () => {
+      ok(
+        setPriceSchema.safeParse({
+          listPriceVnd: 100,
+          hotelDiscountVnd: 60,
+          channelDiscountVnd: 40,
+        }),
+      );
+      bad(
+        setPriceSchema.safeParse({
+          listPriceVnd: 100,
+          hotelDiscountVnd: 60,
+          channelDiscountVnd: 41,
+        }),
+      );
+      bad(
+        setPriceSchema.safeParse({
+          listPriceVnd: 100,
+          hotelDiscountVnd: null,
+          channelDiscountVnd: 101,
+        }),
+      );
+      bad(
+        setPriceSchema.safeParse({
+          listPriceVnd: 0,
+          hotelDiscountVnd: 1,
+          channelDiscountVnd: null,
+        }),
+      );
+    });
+
+    it.each(['listPriceVnd', 'hotelDiscountVnd', 'channelDiscountVnd'])(
+      '%s: từ chối âm, lẻ, vượt MAX_VND, không phải số',
+      (key) => {
+        for (const v of [-1, 0.5, MAX_VND + 1, '100', NaN, Infinity]) {
+          bad(setPriceSchema.safeParse({ ...base, [key]: v }));
+        }
+      },
+    );
+
+    it('phải gửi đủ ba trường (undefined không thay cho null)', () => {
+      for (const key of Object.keys(base)) {
+        const { [key as keyof typeof base]: _drop, ...rest } = base;
+        bad(setPriceSchema.safeParse(rest));
+      }
+    });
+
+    it('từ chối trường thừa (kể cả guestTotalVnd)', () => {
+      bad(setPriceSchema.safeParse({ ...base, guestTotalVnd: 230_000 }));
+      bad(setPriceSchema.safeParse({ ...base, extra: 1 }));
+    });
   });
 });
 

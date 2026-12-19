@@ -284,10 +284,21 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
   });
 
   it('hạng của khách sạn khác hoặc không tồn tại thì 404; mã sai dạng 400', async () => {
+    await pool.query(
+      `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 2, 100000, 40000, 200000, 300000)
+       ON CONFLICT (room_type_id) DO NOTHING`,
+      [typeB, hotelB],
+    );
+    const auditBefore = (await auditOf(hotelA)).length;
+    await as('CHU').remove(typeB).expect(404);
     await as('CHUB').remove(standard).expect(404);
     await as('CHU').remove('00000000-0000-4000-8000-000000000000').expect(404);
     await as('CHU').remove('khong-phai-uuid').expect(400);
     expect(await rateRow(standard)).toBeDefined();
+    expect(await rateRow(typeB)).toBeDefined();
+    expect(await auditOf(hotelA)).toHaveLength(auditBefore);
     expect(await auditOf(hotelB)).toEqual([]);
   });
 

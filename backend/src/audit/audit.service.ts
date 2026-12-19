@@ -18,6 +18,7 @@ export type AuditAction =
   | 'hotel.booking_rules_updated'
   | 'hotel.cleaning_minutes_updated'
   | 'hotel.room_rate_updated'
+  | 'hotel.room_rate_deleted'
   | 'hotel.area_assigned'
   | 'hotel.area_unassigned'
   | 'hotel.guest_anonymous_updated'

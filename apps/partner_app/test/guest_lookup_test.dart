@@ -133,8 +133,9 @@ void main() {
   group('mở hồ sơ', () {
     Future<FakeStayGuestApi> openWith(
       WidgetTester tester,
-      List<String> ids,
-    ) async {
+      List<String> ids, {
+      bool anonymous = false,
+    }) async {
       final stay = FakeStayGuestApi()
         ..saved['g1'] = {
           for (final f in stayGuestFields) f: null,
@@ -146,7 +147,7 @@ void main() {
         bookingCode: 'MA1',
         guestNickname: 'Bin',
         guestFullName: null,
-        guestAnonymous: true,
+        guestAnonymous: anonymous,
         lastStayAt: DateTime(2025, 3, 4, 21, 5),
         roomCode: '102',
         matchedBy: const ['document'],
@@ -189,6 +190,16 @@ void main() {
     testWidgets('không có id thì không có nút', (tester) async {
       await openWith(tester, const []);
       expect(find.textContaining('Mở hồ sơ'), findsNothing);
+    });
+
+    testWidgets('đơn ẩn danh thì không có nút, không gọi xem hồ sơ', (
+      tester,
+    ) async {
+      final stay = await openWith(tester, ['g1'], anonymous: true);
+      expect(find.text('Bin'), findsOneWidget);
+      expect(key('guest-lookup-open-g1'), findsNothing);
+      expect(find.textContaining('Mở hồ sơ'), findsNothing);
+      expect(stay.calls, isEmpty);
     });
   });
 

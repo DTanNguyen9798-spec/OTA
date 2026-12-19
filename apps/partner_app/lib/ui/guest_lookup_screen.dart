@@ -102,7 +102,9 @@ class _GuestLookupScreenState extends State<GuestLookupScreen> {
       'Lần ở gần nhất: ${formatVisit(hit.lastStayAt)}',
       'Khớp: $kinds',
     ];
-    final api = widget.stayGuests;
+    // Đơn đang ẩn danh: khách sạn chỉ thấy mã đơn, mã check-in, biệt danh
+    // (CLAUDE.md), nên không cho mở hồ sơ lưu trú từ màn tra.
+    final api = hit.guestAnonymous ? null : widget.stayGuests;
     final ids = api == null ? const <String>[] : hit.stayGuestIds;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -224,7 +226,8 @@ class StayGuestProfileDialog extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: Text(stayGuestFieldLabels[f] ?? f),
-              subtitle: SelectableText(
+              // Text, không SelectableText: không chép số giấy tờ/điện thoại.
+              subtitle: Text(
                 switch (guest.profile[f]) {
                   null => 'Chưa nhập',
                   final String v when stayGuestChoices[f] != null =>

@@ -20,8 +20,9 @@ const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} A
  * Bảng giá thường theo hạng phòng của khách sạn người đăng nhập. Không nhận `hotelId` từ
  * client; hạng của khách sạn khác trả 404.
  *
- * Giá ở đây chỉ là giá tham khảo app Khách hiện (`room-rate.ts`), chưa chụp vào đơn, nên
- * đổi giá không làm thay đổi đơn đã có.
+ * Giá ở đây là giá tham khảo app Khách hiện (`room-rate.ts`). Giá được chụp vào đơn lúc
+ * giữ chỗ (`guest-booking.service.ts`; hạng chưa có giá thì lưu null), nên đổi giá không
+ * làm thay đổi đơn đã có.
  */
 @Injectable()
 export class RoomRatesService {

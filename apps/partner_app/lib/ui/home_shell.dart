@@ -28,6 +28,7 @@ import 'payment_review_screen.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
 import 'room_sales_screen.dart';
+import 'room_timeline.dart';
 import 'settlement_screen.dart';
 import 'staff_screen.dart';
 import 'stay_declaration_screen.dart';
@@ -94,6 +95,7 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Tab danh sách đơn trong [IndexedStack].
   static const _bookingsTab = 1;
+  static const _timelineTab = 2;
 
   late final _sales = RoomSalesStore(
     widget.roomSalesApi ?? HttpRoomSalesApi(widget.auth.api),
@@ -462,6 +464,10 @@ class _HomeShellState extends State<HomeShell> {
                           icon: Icon(Icons.receipt_long),
                           label: Text('Đơn'),
                         ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.view_timeline_outlined),
+                          label: Text('Theo giờ'),
+                        ),
                       ],
                     ),
                   Expanded(
@@ -473,6 +479,17 @@ class _HomeShellState extends State<HomeShell> {
                         children: [
                           RoomBoard(store: store),
                           BookingList(store: store),
+                          // Chỉ dựng khi đang xem: mở tab là cuộn tới giờ hiện tại.
+                          _tab == _timelineTab
+                              ? RoomTimeline(
+                                  store: store,
+                                  lockedRoomCodes: {
+                                    for (final lock
+                                        in _sales.locks ?? const <RoomLock>[])
+                                      lock.roomCode,
+                                  },
+                                )
+                              : const SizedBox.shrink(),
                         ],
                       ),
                     ),
@@ -496,6 +513,10 @@ class _HomeShellState extends State<HomeShell> {
                 NavigationDestination(
                   icon: Icon(Icons.receipt_long),
                   label: 'Đơn',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.view_timeline_outlined),
+                  label: 'Theo giờ',
                 ),
               ],
             ),

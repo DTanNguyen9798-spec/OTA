@@ -402,7 +402,7 @@ void main() {
       expect(server.requests, hasLength(before));
 
       // Bấm lại: máy chủ trả đúng đơn đã có.
-      server.reply = (_) async => json(bookingJson());
+      server.reply = (_) async => json(bookingJson(areaName: null));
       final b = await repo.confirmHold(holdId: 'hold-1', nickname: 'Mây Trắng');
       expect(server.last.url.path, '/public/holds/hold-1/confirm');
       expect(b.code, '7K4M2P');

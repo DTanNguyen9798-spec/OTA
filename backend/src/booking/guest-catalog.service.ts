@@ -11,6 +11,7 @@ import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { isGuestWindow } from './guest-window.js';
 import { overstayBlocksSql, readOverstayHoldMinutes } from './overstay.js';
 import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
+import { guestLeftSql } from './sale-limits.js';
 
 const HOTEL_SELECT = `
   SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now,
@@ -172,7 +173,8 @@ export class GuestCatalogService {
 
   /**
    * Số phòng còn giữ được của từng hạng trong SUỐT khung giờ, cùng cách tính với
-   * BookingService.findAvailability nhưng không ghi gì: chỗ giữ đã quá hạn mà chưa được
+   * BookingService.findAvailability, cộng thêm khoá phòng và số phòng mở bán (chỉ áp cho
+   * app, cùng công thức với lúc giữ chỗ, sale-limits.ts), và không ghi gì: chỗ giữ đã quá hạn mà chưa được
    * nhả vẫn nằm trong `held`, nên cộng trả lại ở đây thay vì gọi releaseExpiredHolds.
    */
   private roomTypes(
@@ -209,9 +211,14 @@ export class GuestCatalogService {
        SELECT rt.hotel_id AS "hotelId", rt.id AS "roomTypeId", rt.name,
          GREATEST(0, LEAST(n.active, (
            -- Mọi block trong khung: block chưa có dòng tồn phòng vẫn có thể bận vì quá giờ.
-           SELECT min(COALESCE(a.total_rooms, n.active)
+           -- Trừ thêm phòng khoá và áp số phòng mở bán như lúc giữ chỗ (sale-limits.ts).
+           SELECT min(${guestLeftSql(
+             'rt.id',
+             's.blk',
+             `COALESCE(a.total_rooms, n.active)
                - COALESCE(a.booked + a.held + a.blocked, 0)
-               + COALESCE(o.n, 0) - COALESCE(ov.n, 0))
+               + COALESCE(o.n, 0) - COALESCE(ov.n, 0)`,
+           )})
              FROM blocks_of(span.blocks) AS s (blk)
              LEFT JOIN room_availability a
                ON a.room_type_id = rt.id AND a.block_start = s.blk

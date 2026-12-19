@@ -39,6 +39,10 @@ const as = (who: string) => ({
       .put(`/hotel/room-rates/${roomTypeId}`)
       .set('Authorization', `Bearer ${tokens[who]}`)
       .send(body as object),
+  remove: (roomTypeId: string) =>
+    http()
+      .delete(`/hotel/room-rates/${roomTypeId}`)
+      .set('Authorization', `Bearer ${tokens[who]}`),
 });
 const auditOf = async (hotelId: string) =>
   (
@@ -261,5 +265,94 @@ describe('PUT /hotel/room-rates/:roomTypeId', () => {
       rate: edge,
     });
     expect(await rateRow(deluxe)).toMatchObject({ hour_first_hours: 24 });
+  });
+});
+
+describe('DELETE /hotel/room-rates/:roomTypeId', () => {
+  it('lễ tân, kế toán không xoá được; chưa đăng nhập 401', async () => {
+    for (const who of ['LT', 'KT']) {
+      await as(who).remove(standard).expect(403);
+    }
+    await http().delete(`/hotel/room-rates/${standard}`).expect(401);
+    expect(await rateRow(standard)).toBeDefined();
+  });
+
+  it('hạng của khách sạn khác hoặc không tồn tại thì 404, không đổi gì', async () => {
+    await pool.query(
+      `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 2, 100000, 40000, 200000, 300000)`,
+      [typeB, hotelB],
+    );
+    const auditBefore = (await auditOf(hotelA)).length;
+    await as('CHU').remove(typeB).expect(404);
+    await as('CHUB').remove(standard).expect(404);
+    await as('CHU').remove('00000000-0000-4000-8000-000000000000').expect(404);
+    await as('CHU').remove('khong-phai-uuid').expect(400);
+    expect(await rateRow(typeB)).toBeDefined();
+    expect(await rateRow(standard)).toBeDefined();
+    expect(await auditOf(hotelA)).toHaveLength(auditBefore);
+    expect(await auditOf(hotelB)).toEqual([]);
+  });
+
+  it('chủ và quản lý xoá được, hạng về chưa có giá, nhật ký ghi giá mới null', async () => {
+    const auditBefore = (await auditOf(hotelA)).length;
+    expect((await as('QL').remove(standard).expect(200)).body).toEqual({
+      roomTypeId: standard,
+      code: 'STANDARD',
+      name: 'Standard',
+      rate: null,
+    });
+    expect(await rateRow(standard)).toBeUndefined();
+    // Xoá lại hạng đã chưa có giá: vẫn 200, không ghi nhật ký.
+    await as('QL').remove(standard).expect(200);
+    await as('CHU').remove(deluxe).expect(200);
+
+    const list = (await as('LT').list().expect(200)).body as {
+      rate: unknown;
+    }[];
+    expect(list.map((r) => r.rate)).toEqual([null, null]);
+
+    const added = (await auditOf(hotelA)).slice(auditBefore);
+    expect(added).toEqual([
+      {
+        action: 'hotel.room_rate_updated',
+        actor_id: ids.QL,
+        target_type: 'room_type',
+        target_id: standard,
+        details: {
+          hourFirstHoursFrom: 2,
+          hourFirstHoursTo: null,
+          hourFirstVndFrom: 150_000,
+          hourFirstVndTo: null,
+          hourExtraVndFrom: 50_000,
+          hourExtraVndTo: null,
+          nightVndFrom: 350_000,
+          nightVndTo: null,
+          dayVndFrom: 0,
+          dayVndTo: null,
+        },
+      },
+      {
+        action: 'hotel.room_rate_updated',
+        actor_id: ids.CHU,
+        target_type: 'room_type',
+        target_id: deluxe,
+        details: {
+          hourFirstHoursFrom: 24,
+          hourFirstHoursTo: null,
+          hourFirstVndFrom: 0,
+          hourFirstVndTo: null,
+          hourExtraVndFrom: 1_000_000_000,
+          hourExtraVndTo: null,
+          nightVndFrom: 0,
+          nightVndTo: null,
+          dayVndFrom: 1_000_000_000,
+          dayVndTo: null,
+        },
+      },
+    ]);
+    // Giá của khách sạn B còn nguyên.
+    expect(await rateRow(typeB)).toBeDefined();
   });
 });

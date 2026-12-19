@@ -203,7 +203,8 @@ beforeEach(async () => {
   await pool.query(`
     ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
     TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
-    ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;`);
+    ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
+    UPDATE hotels SET guest_anonymous = false;`);
 });
 
 describe('nhap ho so', () => {
@@ -363,6 +364,26 @@ describe('xem ho so', () => {
     ).toEqual([id]);
     // Lượt cũ đã đóng nhưng khách vẫn đang ở: lễ tân vẫn xem được.
     await call(a.tokens.LT, 'get', `/stay-guests/${id}`).expect(200);
+  });
+
+  it('khach san bat an danh: xem day du tra 404, khong ghi nhat ky xem', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    for (const who of ['LT', 'QL', 'CHU']) {
+      const res = await call(a.tokens[who], 'get', `/stay-guests/${id}`).expect(
+        404,
+      );
+      for (const secret of SECRETS) {
+        expect(JSON.stringify(res.body)).not.toContain(secret);
+      }
+    }
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
   });
 });
 

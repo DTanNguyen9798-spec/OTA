@@ -93,7 +93,7 @@ export class RoomRatesService {
 
   /**
    * Xoá giá của một hạng, đưa hạng về "chưa có giá". Hạng vốn chưa có giá thì không đổi,
-   * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì đã chụp giá vào đơn.
+   * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì giá chỉ là tham khảo, chưa chụp vào đơn.
    */
   remove(actor: StaffUser, roomTypeId: string): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {

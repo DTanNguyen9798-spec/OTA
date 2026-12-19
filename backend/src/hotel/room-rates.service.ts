@@ -20,8 +20,8 @@ const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} A
  * Bảng giá thường theo hạng phòng của khách sạn người đăng nhập. Không nhận `hotelId` từ
  * client; hạng của khách sạn khác trả 404.
  *
- * Giá ở đây chỉ là giá tham khảo app Khách hiện (`room-rate.ts`), chưa chụp vào đơn, nên
- * đổi giá không làm thay đổi đơn đã có.
+ * Giá ở đây là giá app Khách hiện (`room-rate.ts`). Giá được chụp vào
+ * `bookings.quoted_price_vnd` lúc giữ chỗ, nên đổi hoặc xoá giá không ảnh hưởng đơn đã có.
  */
 @Injectable()
 export class RoomRatesService {
@@ -93,7 +93,7 @@ export class RoomRatesService {
 
   /**
    * Xoá giá của một hạng, đưa hạng về "chưa có giá". Hạng vốn chưa có giá thì không đổi,
-   * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì giá chỉ là tham khảo, chưa chụp vào đơn.
+   * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì giá đã chụp vào `bookings.quoted_price_vnd` lúc giữ chỗ.
    */
   remove(actor: StaffUser, roomTypeId: string): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {

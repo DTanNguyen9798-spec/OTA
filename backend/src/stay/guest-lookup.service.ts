@@ -27,7 +27,7 @@ export interface GuestLookupHit {
   lastStayAt: Date;
   roomCode: string | null;
   matchedBy: GuestLookupKind[];
-  /** Hồ sơ lưu trú khớp giấy tờ hoặc điện thoại, để mở xem (có ghi nhật ký). */
+  /** Hồ sơ lưu trú khớp giấy tờ hoặc điện thoại, để mở xem (có ghi nhật ký). Rỗng khi ẩn danh. */
   stayGuestIds: string[];
 }
 
@@ -41,8 +41,6 @@ type Row = Omit<GuestLookupHit, 'guestAnonymous'> & {
   stayGuestName: string | null;
   /** Loại khớp đến từ hồ sơ của phòng đang giữ hoặc đang ở. */
   currentMatchedBy: GuestLookupKind[];
-  /** Hồ sơ khớp thuộc phòng đang giữ hoặc đang ở. */
-  currentStayGuestIds: string[];
 };
 
 /**
@@ -109,9 +107,6 @@ export class GuestLookupService {
               FILTER (WHERE h.stay_guest_id IS NOT NULL), '{}')::text[] AS "stayGuestIds",
            COALESCE(array_agg(DISTINCT h.kind) FILTER (WHERE h.cur), '{}')::text[]
              AS "currentMatchedBy",
-           COALESCE(array_agg(DISTINCT h.stay_guest_id::text)
-              FILTER (WHERE h.cur AND h.stay_guest_id IS NOT NULL), '{}')::text[]
-             AS "currentStayGuestIds",
            last.at AS "lastStayAt", last.room_code AS "roomCode"
          FROM hits h
          JOIN bookings b ON b.id = h.booking_id AND b.hotel_id = $1
@@ -138,7 +133,7 @@ export class GuestLookupService {
       const results = rows.slice(0, GUEST_LOOKUP_LIMIT).flatMap((row) => {
         const visible = guestDetailsVisible(privacy, row.channelCode);
         // SQL đã lọc; chặn thêm ở đây theo TỪNG phòng: khi ẩn danh chỉ giữ biệt danh và
-        // những gì khớp hồ sơ của phòng đang ở (đơn nhiều phòng có thể có phòng đã trả).
+        // loại khớp từ hồ sơ của phòng đang ở (đơn nhiều phòng có thể có phòng đã trả).
         const matchedBy = visible
           ? row.matchedBy
           : row.matchedBy.filter(
@@ -157,7 +152,9 @@ export class GuestLookupService {
           lastStayAt: row.lastStayAt,
           roomCode: row.roomCode,
           matchedBy,
-          stayGuestIds: visible ? row.stayGuestIds : row.currentStayGuestIds,
+          // Ẩn danh: không trả id hồ sơ lưu trú, kể cả khách đang ở (app không mở hồ sơ
+          // từ màn tra khi ẩn danh; hồ sơ khách cũ ẩn danh cũng 404 ở /stay-guests/:id).
+          stayGuestIds: visible ? row.stayGuestIds : [],
         };
       });
       // Chỉ loại đã thử và số kết quả, không có chuỗi đã gõ.

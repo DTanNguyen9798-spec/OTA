@@ -18,13 +18,11 @@ const row = (i: number, channelCode = 'zalo') => ({
   matchedBy: ['document'],
   stayGuestIds: [`g${i}`],
   currentMatchedBy: ['document'],
-  currentStayGuestIds: [`g${i}`],
 });
 
 const pastRow = (i: number) => ({
   ...row(i),
   currentMatchedBy: [] as string[],
-  currentStayGuestIds: [] as string[],
 });
 
 function setup(
@@ -102,6 +100,29 @@ describe('GuestLookupService', () => {
       null,
       'Nguyễn Văn Khách',
     ]);
+    // Don an danh: khong co ho so luu tru de mo; don thuong van co.
+    expect(results.map((r) => r.stayGuestIds)).toEqual([[], ['g2']]);
+  });
+
+  it('an danh bat: chi con ma don, biet danh; khong lo id ho so', async () => {
+    const { service } = setup([row(1)]);
+    const [hit] = (await service.search(actor, '079090001234')).results;
+    expect(hit.stayGuestIds).toEqual([]);
+    expect(hit.bookingCode).toBe('C1');
+    expect(JSON.stringify(hit)).not.toContain('g1');
+  });
+
+  it('an danh tat ca hai nut: tra du stayGuestIds nhu cu', async () => {
+    const { service } = setup([row(1, 'direct')], {
+      hotelAnonymous: false,
+      guestAppAnonymous: false,
+    });
+    const [hit] = (await service.search(actor, '079090001234')).results;
+    expect(hit).toMatchObject({
+      guestFullName: 'Nguyễn Văn Khách',
+      guestAnonymous: false,
+      stayGuestIds: ['g1'],
+    });
   });
 
   describe('an danh bat, khach cu (cau 63, 64)', () => {
@@ -128,7 +149,7 @@ describe('GuestLookupService', () => {
       expect(sql).not.toContain('cur.booking_id');
     });
 
-    it('don hai phong: phong 1 da tra, phong 2 dang o; chi lo ho so phong 2', async () => {
+    it('don hai phong: phong 1 da tra, phong 2 dang o; chi con loai khop cua phong 2', async () => {
       const { service } = setup([
         {
           ...row(1),
@@ -136,15 +157,15 @@ describe('GuestLookupService', () => {
           stayGuestIds: ['g-phong1', 'g-phong2'],
           // Phòng 1 khớp giấy tờ (đã trả), phòng 2 khớp điện thoại (đang ở).
           currentMatchedBy: ['phone'],
-          currentStayGuestIds: ['g-phong2'],
         },
       ]);
       const { results } = await service.search(actor, '0901234567');
       expect(results[0]).toMatchObject({
         matchedBy: ['phone'],
-        stayGuestIds: ['g-phong2'],
+        stayGuestIds: [],
         guestFullName: null,
       });
+      expect(JSON.stringify(results)).not.toContain('g-phong');
     });
 
     it('don hai phong deu da tra: bo ca dong', async () => {
@@ -166,7 +187,6 @@ describe('GuestLookupService', () => {
             matchedBy: ['document', 'phone'],
             stayGuestIds: ['g-phong1', 'g-phong2'],
             currentMatchedBy: ['phone'],
-            currentStayGuestIds: ['g-phong2'],
           },
         ],
         { hotelAnonymous: false, guestAppAnonymous: false },
@@ -199,12 +219,12 @@ describe('GuestLookupService', () => {
       });
     });
 
-    it('khach dang o: giu nguyen matchedBy va stayGuestIds', async () => {
+    it('khach dang o: giu nguyen matchedBy, khong tra id ho so', async () => {
       const { service } = setup([row(1)]);
       const { results } = await service.search(actor, '079090001234');
       expect(results[0]).toMatchObject({
         matchedBy: ['document'],
-        stayGuestIds: ['g1'],
+        stayGuestIds: [],
       });
     });
 

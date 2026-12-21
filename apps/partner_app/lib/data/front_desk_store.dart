@@ -14,6 +14,31 @@ enum RoomState { free, awaiting, occupied, overdue, inactive }
 /// chưa nêu ngưỡng, 15 phút là số tạm chọn.
 const endingSoonWithin = Duration(minutes: 15);
 
+/// Cảnh báo "Full Day" của một ngày lịch, một hạng. Chỉ có số đếm, không có gì về
+/// khách.
+class FullDayAlert {
+  const FullDayAlert({
+    required this.date,
+    required this.type,
+    required this.dayStays,
+    required this.totalRooms,
+    required this.otherStays,
+  });
+
+  /// Ngày lịch, 00:00 giờ máy.
+  final DateTime date;
+  final RoomType type;
+
+  /// Số lượt theo ngày chiếm ngày đó.
+  final int dayStays;
+
+  /// Số phòng của hạng (không tính phòng ngừng dùng).
+  final int totalRooms;
+
+  /// Số lượt theo giờ và qua đêm cùng hạng vào ngày đó.
+  final int otherStays;
+}
+
 /// Thao tác không làm được. [message] hiển thị thẳng cho lễ tân.
 class FrontDeskException implements Exception {
   const FrontDeskException(this.message, {this.outcomeUnknown = false});
@@ -110,6 +135,17 @@ class FrontDeskStore extends ChangeNotifier {
   bool get busy => _busy;
 
   Booking? booking(String id) => _bookings.where((b) => b.id == id).firstOrNull;
+
+  /// Đơn chạm khoảng [from, to), chỉ để xem (sơ đồ ngày đã qua). Không đổi danh
+  /// sách đơn của quầy, không báo [notifyListeners].
+  Future<List<Booking>> bookingsBetween(DateTime from, DateTime to) async {
+    try {
+      final bookings = await api.bookings(from, to);
+      return bookings.where((b) => b.stays.isNotEmpty).toList(growable: false);
+    } catch (error) {
+      throw FrontDeskException(_describe(error));
+    }
+  }
 
   Future<void> refresh() async {
     if (_disposed) return;
@@ -231,6 +267,77 @@ class FrontDeskStore extends ChangeNotifier {
       if (currentStay(room) case final stay? when isEndingSoon(stay))
         (room, stay),
   ]..sort((a, b) => a.$2.endsAt.compareTo(b.$2.endsAt));
+
+  /// Lượt được đếm cho "Full Day": đơn đang giữ hoặc đã xác nhận, lượt chưa nhận hoặc
+  /// đang ở. Đã trả, đã huỷ, không đến, giữ chỗ hết hạn thì không đếm.
+  static bool _countsForFullDay(Booking booking, Stay stay) =>
+      (booking.status == BookingStatus.held ||
+          booking.status == BookingStatus.confirmed) &&
+      (stay.status == StayStatus.reserved ||
+          stay.status == StayStatus.checkedIn);
+
+  static DateTime _calendarDay(DateTime time) =>
+      DateTime(time.year, time.month, time.day);
+
+  /// Ngày lịch lượt theo ngày chiếm: từ ngày vào tới trước ngày ra (vào 14:00 hôm
+  /// nay, ra 12:00 mai là một ngày). Ra cùng ngày vào thì tính ngày vào.
+  static Iterable<DateTime> _daysCovered(Stay stay) sync* {
+    final last = _calendarDay(stay.endsAt);
+    var day = _calendarDay(stay.startsAt);
+    do {
+      yield day;
+      day = DateTime(day.year, day.month, day.day + 1);
+    } while (day.isBefore(last));
+  }
+
+  /// Cảnh báo "Full Day" (nghiệp vụ mục 1), chốt câu 61: tính theo ngày lịch, từ hôm
+  /// nay. Một ngày một hạng bị cảnh báo khi số lượt theo ngày bằng (hoặc vượt) số
+  /// phòng của hạng mà ngày đó vẫn còn lượt theo giờ hoặc qua đêm cùng hạng (theo ngày
+  /// vào). Chỉ nhắc trên màn lễ tân, không chặn đặt phòng. Sớm nhất đứng đầu.
+  List<FullDayAlert> get fullDays {
+    final today = _calendarDay(now);
+    final totals = <RoomType, int>{};
+    for (final room in _rooms) {
+      if (room.active) totals[room.type] = (totals[room.type] ?? 0) + 1;
+    }
+    final dayCounts = <(DateTime, RoomType), int>{};
+    final otherCounts = <(DateTime, RoomType), int>{};
+    for (final booking in _bookings) {
+      for (final stay in booking.stays) {
+        if (!_countsForFullDay(booking, stay)) continue;
+        final days = stay.stayType == StayType.day
+            ? _daysCovered(stay)
+            : [_calendarDay(stay.startsAt)];
+        final counts = stay.stayType == StayType.day ? dayCounts : otherCounts;
+        for (final day in days) {
+          if (day.isBefore(today)) continue;
+          final key = (day, stay.type);
+          counts[key] = (counts[key] ?? 0) + 1;
+        }
+      }
+    }
+    final alerts = <FullDayAlert>[];
+    for (final MapEntry(key: (day, type), value: dayStays)
+        in dayCounts.entries) {
+      final total = totals[type] ?? 0;
+      final others = otherCounts[(day, type)] ?? 0;
+      if (dayStays >= total && others > 0) {
+        alerts.add(
+          FullDayAlert(
+            date: day,
+            type: type,
+            dayStays: dayStays,
+            totalRooms: total,
+            otherStays: others,
+          ),
+        );
+      }
+    }
+    return alerts..sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.type.code.compareTo(b.type.code);
+    });
+  }
 
   Booking bookingOf(Stay stay) =>
       _bookings.firstWhere((b) => b.stays.any((s) => s.id == stay.id));

@@ -18,10 +18,14 @@ export type AuditAction =
   | 'hotel.booking_rules_updated'
   | 'hotel.cleaning_minutes_updated'
   | 'hotel.room_rate_updated'
+  | 'hotel.room_rate_deleted'
   | 'hotel.area_assigned'
   | 'hotel.area_unassigned'
   | 'hotel.guest_anonymous_updated'
   | 'hotel.alert_settings_updated'
+  | 'room.locked'
+  | 'room.unlocked'
+  | 'room_type.sale_cap_set'
   | 'booking.held'
   | 'booking.confirmed'
   | 'booking.cancelled'
@@ -47,6 +51,7 @@ export type AuditAction =
   | 'stay_guest.updated'
   | 'stay_guest.viewed'
   | 'stay_guest.declared'
+  | 'stay_guest.deleted'
   | 'guest_lookup.searched';
 
 export interface AuditEntry {

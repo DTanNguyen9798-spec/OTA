@@ -1,0 +1,75 @@
+# Đào tạo lễ tân (bản ngắn)
+
+Tài liệu cho lễ tân dùng app Lễ tân. Quy tắc gốc nằm ở `docs/nghiep-vu-khach-san.md` (mục 2, 3, 5, 8, 11). Ví dụ dưới đây là giả ("Khách A", đơn "ABC234"), không phải khách thật.
+
+Nguyên tắc chung: không đọc to hay gửi tên, số điện thoại, giấy tờ khách qua tin nhắn nhóm. Mọi thao tác nhạy cảm đều có nhật ký ai làm.
+
+## 1. Nhận đơn trong 60 giây
+- Đơn mới từ app Khách làm app **reo**. Bấm **Nhận đơn** để báo "đã có người thấy đơn".
+- Nhận đơn **không** đổi gì với đơn: phòng vẫn giữ, đơn không tự huỷ. Nó chỉ báo cho hệ thống là đã có người xem.
+- Quá **60 giây** chưa ai nhận thì hệ thống gửi tin nhắn dự phòng (SMS/Zalo; hiện chưa bật). Vậy nên thấy reo thì nhận ngay.
+- Hai người cùng bấm thì không sao: người bấm sau vẫn được, app cho biết ai nhận trước.
+- Xếp phòng, nhận phòng hoặc chốt không đến cũng tự tính là đã nhận.
+- Đơn do lễ tân nhập tay và khách tại quầy thì không cần nhận.
+
+## 2. Nhập đơn kênh
+Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ thống chưa tự kéo về.
+1. Bấm **Nhập đơn kênh**, chọn kênh, loại khách (giờ / qua đêm / theo ngày), giờ vào, số giờ hoặc số đêm, hạng phòng, biệt danh.
+2. Kênh có cấp mã đơn (G2J, EZ) thì nhập mã đơn của kênh. Quên thì bổ sung sau ở chi tiết đơn (nút "Bổ sung mã"). Mã đã có thì không sửa được. Trùng mã thì app báo lỗi.
+3. Một đơn nhiều phòng: bấm thêm phòng theo hạng (tối đa 20 phòng/đơn, không quá số còn trống). Các phòng dùng chung giờ và loại khách.
+4. Bấm **Lưu đơn**. Không bấm hai lần; nút tự khoá khi đang gửi.
+- Giờ vào đã qua thì không gửi được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
+- Mất mạng giữa chừng: **mở danh sách đơn xem đã có chưa** trước khi nhập lại, vì quầy khác có thể vừa nhập. Chỗ giữ thừa tự hết hạn sau 10 phút.
+- "Bỏ đơn" chỉ dùng được khi đơn còn đang giữ chỗ. Đơn đã xác nhận muốn bỏ thì huỷ trong danh sách.
+- Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): chỉ Chủ và Quản lý đánh dấu.
+
+## 3. Check-in bằng mã
+- Đơn từ app Khách có **mã check-in 6 chữ số** (khác mã đơn 6 ký tự). Khách đọc mã, lễ tân tìm đơn theo mã.
+- Đơn đã huỷ vẫn hiện mã cũ, nên **bỏ qua đơn đã huỷ** khi tìm.
+- Các bước: xếp phòng (app gợi ý phòng, lễ tân tự chọn) → **Nhận phòng** → nhập hồ sơ khai lưu trú từng người ở (xem mục 8).
+- Khách chưa tới: được chốt **Không đến** từ giờ hẹn, phòng nhả ngay. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt. Hết giờ đặt mới đến thì chốt không đến rồi tạo lượt mới.
+- Khách tới không đặt trước: dùng **khách tại quầy** (tạo đơn và nhận phòng một lần).
+
+## 4. Gia hạn
+- Mở lượt đang ở, **chọn giờ ra mới** (không nhập "thêm mấy giờ"). Dùng được cho cả ba loại khách, kể cả khách đã quá giờ.
+- Nếu phòng đó đã xếp cho khách sau, hoặc hạng hết phòng, app báo lỗi như hết phòng. Khi đó báo khách, không tự ép.
+- Tiền gia hạn: thu tại quầy rồi ghi thu loại "thu thêm" (mục 6). Kênh không có thao tác gia hạn; khách đặt thêm qua app là đơn mới.
+
+## 5. Trả phòng
+- Bấm **Trả phòng** khi khách trả phòng. **Không bấm sớm hay quên bấm**: khách quá giờ mà chưa bấm thì phòng bị coi là còn bận và app báo hết phòng sớm hơn thực tế.
+- Trả phòng, huỷ và chốt không đến luôn bấm được, không bị chặn.
+- Danh sách "chưa chốt" là đơn đã hết giờ mà chưa nhận hoặc chưa trả phòng. Dọn danh sách này mỗi ca.
+- Khách chuyển phòng giữa chừng: dùng **Chuyển phòng**, không trả rồi nhận lại.
+
+## 6. Ghi thu
+- Mở chi tiết đơn → **Thanh toán**. Chọn loại: **tiền đơn** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
+- Bấm nhầm thì dùng **sửa/hoàn bớt**, không xoá. Không hoàn quá số đã thu.
+- Lễ tân ghi được khoản thu. Sửa **giá đơn** sau khi đã có tiền hoặc đã huỷ thì phải nhờ Quản lý hoặc Chủ.
+- Đơn đang giữ chỗ (chưa xác nhận) chưa ghi thu được.
+- Khoản chuyển khoản vào hàng chờ duyệt (mục 7), trừ khi khách đã check-in trước khi thanh toán.
+
+## 7. Duyệt chuyển khoản
+- **Chỉ Chủ duyệt**, hoặc người Chủ cấp quyền riêng. Lễ tân không có quyền thì chỉ ghi thu, không duyệt.
+- Người duyệt nhập **số thực nhận** rồi chọn: Đã khớp / Lệch tiền / Chưa thấy tiền / Không nhận tiền – Đã huỷ booking. Duyệt hàng loạt được.
+- Lễ tân sửa số tiền sau khi đã duyệt thì đơn về **Chờ duyệt lại**.
+- Việc của lễ tân: ghi đúng số tiền khách chuyển để Chủ đối chiếu với tài khoản.
+
+## 8. Ẩn danh
+- Khách sạn có công tắc **ẩn danh** trong Cài đặt; app Khách có công tắc riêng do quản trị hệ thống giữ. Hai công tắc độc lập. Mặc định cả hai **bật**.
+- Bật: lễ tân chỉ thấy **mã đơn, mã check-in, biệt danh**. Chỉ khi cả hai tắt mới thấy họ tên đầy đủ (đơn từ app Khách). Đơn kênh khác và đơn tại quầy chỉ theo công tắc của khách sạn.
+- Công tắc khách sạn: Chủ và Quản lý đổi được; tắt phải xác nhận. Mọi lần đổi có nhật ký.
+- Tên hiển thị: có biệt danh thì dùng biệt danh, không có thì họ tên.
+- Hồ sơ khai lưu trú (họ tên, giấy tờ...) nhập lúc check-in, mỗi lần xem đầy đủ đều ghi nhật ký. Lễ tân xem được hồ sơ khách **đang ở**, không xem được khách cũ. Tra khách cũ chỉ Chủ và Quản lý.
+- Không chụp ảnh, không gửi giấy tờ qua Zalo cá nhân; không ghi tên, số điện thoại vào ghi chú hay tin nhắn.
+
+## Chưa chốt
+Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi gặp:
+1. **Không đến:** app cho chốt từ giờ hẹn, nhưng chưa chốt có phải chờ tới giờ ra không (khách được đến bất cứ lúc nào trong khung đã đặt) (nghiep-vu mục 10, câu 17).
+2. **Khách quá giờ chưa trả phòng:** quy tắc giữ phòng 30 phút là do lập trình tự chọn, chủ dự án chưa xác nhận. **Phụ thu quá giờ**, **tiền gia hạn**, giá khi chuyển phòng hoặc dời giờ: chưa có quy tắc, lễ tân tự thoả thuận và ghi thu thực tế.
+3. **Phòng đang khoá:** quầy và kênh vẫn xếp khách vào phòng khoá được; chưa chốt có nên chặn.
+4. **Quyền ghi thu** (Chủ, Quản lý, Lễ tân) và **thu thêm có tính hoa hồng kênh không**: do lập trình tự chọn, chưa hỏi chủ dự án / chờ xác nhận.
+5. **Đơn trả trước thông thường khách không đến**: có tính công nợ, và huỷ sau hạn miễn phí thu bao nhiêu, chưa chốt (đơn nằm ở trạng thái cần xem lại).
+6. **Thời hạn lưu và cách xoá hồ sơ giấy tờ khách:** chưa chốt.
+7. **Tra khách cũ cho lễ tân:** hiện chưa cho lễ tân, chưa hỏi chủ dự án.
+8. **Mẫu email huỷ / đổi giờ của từng kênh** và việc kéo đơn kênh tự động: chưa có, lễ tân vẫn nhập tay.
+9. **Nguồn gốc quy tắc:** yêu cầu nêu "mục 9, Chốt 19/12/2026", nhưng mục 9 trong file nguồn là "Thứ tự làm" (không có đoạn chốt ngày đó). Chỉ có chốt 19/12/2026 về khoá phòng và số phòng mở bán (mục 8). Cần chủ dự án cho biết đoạn đúng để đối chiếu lại tài liệu này.

@@ -8,11 +8,13 @@ import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/guest_lookup_api.dart';
 import 'package:partner_app/data/session.dart';
+import 'package:partner_app/data/stay_guest_api.dart';
 import 'package:partner_app/ui/audit_log_screen.dart';
 import 'package:partner_app/ui/guest_lookup_screen.dart';
 import 'package:partner_app/ui/home_shell.dart';
 
 import 'fake_api.dart';
+import 'stay_guests_test.dart' show FakeStayGuestApi;
 
 class FakeGuestLookupApi implements GuestLookupApi {
   FakeGuestLookupApi(this.reply);
@@ -128,6 +130,79 @@ void main() {
     expect(find.text('Bin'), findsNothing);
   });
 
+  group('mở hồ sơ', () {
+    Future<FakeStayGuestApi> openWith(
+      WidgetTester tester,
+      List<String> ids, {
+      bool anonymous = false,
+    }) async {
+      final stay = FakeStayGuestApi()
+        ..saved['g1'] = {
+          for (final f in stayGuestFields) f: null,
+          'fullName': 'Nguyễn Văn A',
+          'gender': 'male',
+        };
+      final found = GuestLookupHit(
+        bookingId: '1',
+        bookingCode: 'MA1',
+        guestNickname: 'Bin',
+        guestFullName: null,
+        guestAnonymous: anonymous,
+        lastStayAt: DateTime(2025, 3, 4, 21, 5),
+        roomCode: '102',
+        matchedBy: const ['document'],
+        stayGuestIds: ids,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GuestLookupScreen(
+            api: FakeGuestLookupApi(
+              (_) => GuestLookupResult(results: [found], truncated: false),
+            ),
+            stayGuests: stay,
+          ),
+        ),
+      );
+      await search(tester, 'Bin1');
+      return stay;
+    }
+
+    testWidgets('bấm mở hồ sơ thì tải đúng id, hiện chỉ đọc', (tester) async {
+      final stay = await openWith(tester, ['g1']);
+      await tester.tap(key('guest-lookup-open-g1'));
+      await tester.pumpAndSettle();
+      expect(stay.calls, ['view g1']);
+      expect(key('guest-lookup-profile-g1'), findsOneWidget);
+      expect(find.text('Nguyễn Văn A'), findsOneWidget);
+      expect(find.text('Nam'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget); // chỉ ô tra
+    });
+
+    testWidgets('lỗi tải hồ sơ thì báo, giữ kết quả tra', (tester) async {
+      final stay = await openWith(tester, ['g1']);
+      stay.viewError = const ApiException('Không có quyền', statusCode: 403);
+      await tester.tap(key('guest-lookup-open-g1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Không có quyền'), findsOneWidget);
+      expect(find.text('Bin'), findsOneWidget);
+    });
+
+    testWidgets('không có id thì không có nút', (tester) async {
+      await openWith(tester, const []);
+      expect(find.textContaining('Mở hồ sơ'), findsNothing);
+    });
+
+    testWidgets('đơn ẩn danh thì không có nút, không gọi xem hồ sơ', (
+      tester,
+    ) async {
+      final stay = await openWith(tester, ['g1'], anonymous: true);
+      expect(find.text('Bin'), findsOneWidget);
+      expect(key('guest-lookup-open-g1'), findsNothing);
+      expect(find.textContaining('Mở hồ sơ'), findsNothing);
+      expect(stay.calls, isEmpty);
+    });
+  });
+
   group('HttpGuestLookupApi', () {
     (GuestLookupApi, List<http.Request>) server(Object? body) {
       final sent = <http.Request>[];
@@ -170,6 +245,7 @@ void main() {
       expect(sent.single.url.toString(), isNot(contains('0901234567')));
       expect(jsonDecode(sent.single.body), {'query': '0901234567'});
       expect(result.results.single.matchedBy, ['phone', 'nickname']);
+      expect(result.results.single.stayGuestIds, ['g1']);
       expect(result.results.single.displayName, 'Khách ẩn danh');
     });
 

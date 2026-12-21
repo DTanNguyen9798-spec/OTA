@@ -46,11 +46,45 @@ class ApiBookingRepository implements BookingRepository {
   /// Quy tắc của các khách sạn đã tải, để [searchRules] lấy mức rộng nhất.
   final Map<String, BookingRules> _rules = {};
 
-  /// Backend chưa có API quy tắc chung: lấy mức rộng nhất trong các khách sạn đã
-  /// tải, không thấp hơn mức mặc định (trùng `GUEST_RULES` của backend).
+  /// Mức mặc định lấy từ `GET /public/rules`, nhớ sau lần đầu thành công. Lỗi
+  /// mạng hoặc backend cũ chưa có route: dùng `BookingRules()` trong app (trùng
+  /// `DEFAULT_BOOKING_RULES` của backend) và thử lại lần sau.
+  BookingRules? _defaults;
+
+  /// Mức rộng nhất trong các khách sạn đã tải, không thấp hơn mức mặc định.
   @override
-  Future<BookingRules> searchRules() async =>
-      BookingRules.widest(_rules.values);
+  Future<BookingRules> searchRules() async {
+    if (_defaults == null) {
+      try {
+        final r = _map(await api.get('/public/rules'));
+        const fallback = BookingRules();
+        final maxHours = _int(r, 'maxHours') ?? fallback.maxHours;
+        final bookableDays = _int(r, 'bookableDays') ?? fallback.bookableDays;
+        final lastStart =
+            _int(r, 'dayLastStartHour') ?? fallback.dayLastStartHour;
+        // Giá trị ngoài khoảng hợp lý làm hỏng ô chọn giờ: dùng mức mặc định.
+        final ok = maxHours >= 1 &&
+            maxHours <= 24 &&
+            bookableDays >= 1 &&
+            bookableDays <= 90 &&
+            lastStart >= 1 &&
+            lastStart <= 47;
+        _defaults = ok
+            ? BookingRules(
+                maxHours: maxHours,
+                bookableDays: bookableDays,
+                dayLastStartHour: lastStart,
+              )
+            : fallback;
+      } catch (_) {
+        // Giữ mức ghi cứng trong app.
+      }
+    }
+    return BookingRules.widest(
+      _rules.values,
+      base: _defaults ?? const BookingRules(),
+    );
+  }
 
   @override
   Future<List<HotelListing>> searchHotels({
@@ -381,6 +415,8 @@ Booking _booking(Object? raw) {
     code: _str(b, 'code'),
     checkinCode: _str(b, 'checkinCode'),
     hotelName: _str(b, 'hotelName'),
+    // Máy chủ cũ không trả, hoặc khách sạn chưa gán khu vực: null, ẩn dòng.
+    areaName: b['areaName'] as String?,
     roomType: RoomType(
       id: _str(b, 'roomTypeId'),
       name: _str(b, 'roomTypeName'),

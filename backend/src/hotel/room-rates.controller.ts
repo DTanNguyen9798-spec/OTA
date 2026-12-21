@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { idSchema } from '../staff/staff.schemas.js';
@@ -26,5 +26,15 @@ export class RoomRatesController {
     @Body({ schema: putRoomRateSchema }) body: PutRoomRate,
   ) {
     return this.rates.put(user, roomTypeId, body);
+  }
+
+  /** Đưa hạng về "chưa có giá". Cùng quyền với sửa giá (chủ, quản lý). */
+  @Delete(':roomTypeId')
+  @Can(StaffPolicy, 'manageRoomRates')
+  remove(
+    @CurrentUser() user: StaffUser,
+    @Param('roomTypeId', { schema: idSchema }) roomTypeId: string,
+  ) {
+    return this.rates.remove(user, roomTypeId);
   }
 }

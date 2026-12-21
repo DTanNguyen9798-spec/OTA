@@ -122,7 +122,8 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Trường (chỉ những gì mục này nêu, đều được bỏ trống): `fullName`, `birthDate` (YYYY-MM-DD), `gender` (`male`/`female`), `documentType` (`cccd`/`passport`/`other`), `documentNumber`, `nationality` (mã 2 chữ cái), `address` (một dòng), `phone`. Chỗ tài liệu chưa rõ chọn phương án thu ít nhất, **chưa chốt**: giới tính hai giá trị như giấy tờ, địa chỉ không tách cấp, không thu ảnh giấy tờ.
 - API (quyền mục 11; khách đang ở = chuỗi lượt còn lượt `reserved`/`checked_in`; khách cũ = còn lại, chỉ chủ và quản lý): `GET /booking-rooms/:id/guests` (chỉ id, `missingFields`, không có dữ liệu khách, không ghi nhật ký xem), `POST /booking-rooms/:id/guests`, `GET /stay-guests/:id` (xem đầy đủ, **mỗi lần ghi `stay_guest.viewed`**), `PUT /stay-guests/:id` (thay cả hồ sơ, ghi `stay_guest.updated` kèm tên trường đổi). Lượt huỷ, không đến: `409` (`stay_not_open`). Nhật ký không chứa dữ liệu khách.
 - Ẩn danh (hai nút) không chặn phần này: hồ sơ do chính lễ tân nhập lúc check-in (tự chọn, chưa hỏi chủ dự án).
-- **Thời hạn lưu: chưa chốt**, chưa có xoá. Chưa có: xoá hồ sơ nhập nhầm.
+- **Thời hạn lưu: chưa chốt**, không có xoá tự động.
+- **Xoá hồ sơ nhập nhầm** (chủ dự án TL "A", 19/12/2026): `DELETE /stay-guests/:id` → `204`, chỉ Chủ (`StaffPolicy.deleteStayGuests`, không cấp riêng được). Xoá cứng và ghi `stay_guest.deleted` vào `audit_log` trong cùng transaction (chỉ mã hồ sơ, `bookingRoomId`, người xoá, thời điểm; không có dữ liệu khách, không có lý do). Hồ sơ đã đánh dấu khai: `409 stay_guest_declared` (lần khai chỉ thêm, **chưa chốt** cách xử lý). Khách sạn khác hoặc không có: `404`.
 
 **Đã làm 17/12/2026: trạng thái khai** (`backend/src/stay/`, migration `trang-thai-khai-luu-tru`, app Lễ tân). Không gửi gì ra ngoài: quầy khai ở nơi khác rồi bấm "Đã khai" trong app.
 - Bảng `stay_declarations`: mỗi dòng một **lần khai** (ai, lúc nào, sha256 của hồ sơ lúc khai). Chỉ thêm. Trạng thái tính khi đọc: chưa có lần khai `not_declared` (CHƯA KHAI); hash hồ sơ hiện tại khớp lần khai cuối `declared` (ĐÃ KHAI); khác `outdated` (ĐÃ KHAI — HỒ SƠ ĐÃ CẬP NHẬT, khai lại thì thành lần khai mới).
@@ -180,7 +181,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Code đổi trạng thái lượt ở phải khoá dòng `bookings` trước, rồi mới sửa `booking_rooms`, để tránh deadlock.
 - Khách được nâng hạng thì tính vào hạng của phòng thật.
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
-- Cột `blocked` dành cho phòng bảo trì, chưa dùng. Không chừa phòng cho khách đêm (câu 4, chốt 14/12/2026): booking đêm nhập như mọi booking khác.
+- Cột `blocked` dành cho phòng bảo trì, chưa dùng (khoá tạm phòng cho app Khách dùng bảng `room_locks` riêng, xem "Khoá phòng và số phòng mở bán"). Không chừa phòng cho khách đêm (câu 4, chốt 14/12/2026): booking đêm nhập như mọi booking khác.
 
 **Outbox:** mỗi lần booking được tạo hoặc đổi trạng thái, trigger ghi một dòng vào `outbox_events` trong cùng transaction. Đơn được bấm nhận cũng vậy (`booking.acknowledged`). Code **không tự ghi** bảng này.
 - Sự kiện chỉ chứa ID, không có biệt danh. Gửi xong thì xoá dòng.
@@ -225,6 +226,19 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Phòng khách quá giờ mà đã xếp cho lượt sau thì đếm cả hai (khách sau cần phòng khác cùng hạng), nên có thể báo hết sớm hơn thực tế.
 - Khách quá giờ tự gia hạn thì phần giữ trước thành giờ đã bán, không đếm hai lần.
 - Chưa làm: phụ thu quá giờ; sơ đồ phòng và gợi ý phòng theo **từng phòng** vẫn chỉ nhìn khoảng chiếm đã ghi (nhận khách vào chính phòng đó thì database vẫn chặn vì phòng đang có khách).
+
+**Khoá phòng và số phòng mở bán** (làm 19/12/2026, chủ dự án chốt quy tắc; migration `khoa-phong-so-mo-ban`, code `backend/src/booking/sale-limits.ts`, `room-sales.*`). Cả hai **chỉ chặn đơn mới của app Khách** (tra phòng `roomsLeft` và `POST /public/holds`). Quầy, kênh, khách tại quầy, tra phòng của nhân viên (`GET /bookings/availability`) và đơn đã có (kể cả chỗ app đang giữ) **giữ nguyên hành vi cũ**. Không dùng cột `room_availability.blocked` (cột đó chặn mọi kênh).
+- **Khoá tạm từng phòng:** không có giờ kết thúc, mở khoá là bán lại ngay. Phòng đang khoá làm số app còn bán của hạng bớt 1, trừ ở block mà chính phòng đó đã có lượt ở chiếm (đã trừ qua tồn phòng, không trừ hai lần). Phòng ngừng hoạt động thì không tính.
+  - `GET /room-locks` → `[{ roomId, roomCode, roomTypeId, roomTypeName, locked, lockedAt, lockedBy: { id, displayName } }]` (phòng đang khoá, theo mã phòng).
+  - `PUT /room-locks/:roomId` khoá, `DELETE /room-locks/:roomId` mở; trả cùng dạng trên cho phòng đó (`locked` true/false). Gọi lại khi đã ở trạng thái đó thì không đổi, không ghi nhật ký. Phòng khách sạn khác `404`. Nhật ký `room.locked`/`room.unlocked` (đích là phòng, kèm `roomCode`, `roomTypeId`).
+- **Số phòng mở bán theo hạng:** lễ tân nhập N = số phòng còn bán được ngay lúc nhập, có mốc đầu và mốc cuối. Trong mốc: app bán `min(số mặc định, N − đơn app tạo SAU lúc nhập đang chiếm block đó − phòng khoá SAU lúc nhập còn trống ở block đó)`. Ngoài mốc hoặc chưa nhập: số mặc định = tồn thật trừ phòng khoá. N chỉ làm giảm, không bao giờ làm tăng số bán được.
+  - Tính theo block 30 phút như tồn phòng (N là số phòng cùng lúc, không phải tổng số đơn trong mốc). Khung giờ nhiều block lấy số nhỏ nhất; mỗi block theo lần nhập **mới nhất** có mốc chạm block đó, nên đơn ghép hai mốc bị xét theo cả hai.
+  - Đơn app huỷ, hết hạn giữ chỗ (kể cả quá hạn chưa dọn), đổi giờ thì số tự trả lại hoặc dịch theo giờ mới. Đơn app có trước lúc nhập, đơn quầy/kênh không trừ vào N (chỉ trừ vào số mặc định). Khoá có trước lúc nhập không trừ lần hai; mở khoá đó sau lúc nhập cũng **không** cộng vào N.
+  - `GET /sale-caps` → `{ today, types: [{ roomTypeId, code, name, latest, enteredToday }] }`: `latest` là lần nhập gần nhất của hạng (`{ id, roomTypeId, rooms, startsAt, endsAt, createdAt, createdBy }`, `null` khi chưa nhập) để app điền sẵn; `enteredToday` theo ngày giờ khách sạn (`today`).
+  - `POST /sale-caps` `{ roomTypeId, startsAt, endsAt, rooms }` → `201` lần nhập vừa ghi (dạng `latest`). Giờ kèm múi giờ; mốc cuối sau mốc đầu, dài tối đa 31 ngày, mốc cuối phải chưa qua; `rooms` 0–1000 (trần kỹ thuật, chưa chốt). Sai `400`, hạng khách sạn khác `404`. Chỉ thêm, không sửa hay xoá lần nhập cũ (muốn bỏ thì nhập số lớn cho mốc đó). Nhật ký `room_type.sale_cap_set` kèm `rooms`, `startsAt`, `endsAt`.
+- Quyền cả hai: `manageRoomSales` (chủ, quản lý, lễ tân; kế toán không), kể cả xem danh sách.
+- Đồng thời: giữ chỗ của app, khoá/mở khoá và nhập số đều khoá dòng hạng phòng trước khi ghi, nên xếp hàng với nhau; giữ chỗ kiểm lại số app còn bán sau khi ghi trong cùng transaction (`409 sold_out`). Mốc "lúc nhập" và giờ tạo đơn app lấy `clock_timestamp()` sau khi đã có khoá. Chống bán vượt tồn thật vẫn là ràng buộc CHECK của `room_availability`.
+- **Chưa chốt, đang giữ hành vi cũ:** quầy/kênh nhập đơn hoặc xếp khách vào phòng đang khoá vẫn được; đơn quầy không trừ N; sơ đồ phòng (`GET /rooms`) và tra phòng của nhân viên chưa hiện khoá/N. Phòng khoá mà có khách quá giờ thì bị trừ cả hai (báo hết sớm hơn, không bán vượt).
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/release-hold`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`. (`GET /channels` cũng cho quầy đọc kênh.)
@@ -289,7 +303,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
   - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
   - `GET /public/hotels/:id/offers?stayType&startsAt&endsAt` → `[{ roomTypeId, name, description, amenities, roomsLeft, priceVnd }]`, gồm cả hạng đã hết. Khách sạn không có hoặc không nhận đặt: `404` (`hotel_not_found`).
-  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm` luôn `null` (chưa có toạ độ); `description` là `""`, `amenities` là `[]`.
+  - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm` là khoảng cách từ tâm khu vực tới khách sạn (haversine, 1 chữ số thập phân; chốt 21/12), `null` khi khu vực hoặc khách sạn chưa có toạ độ (cột `areas.center_lat/center_lng`, `hotels.lat/lng`, chưa có dữ liệu thật); không dùng vị trí khách; `description` là `""`, `amenities` là `[]`.
   - **Giá** lấy từ bảng `room_type_rates` (giá thường, mỗi hạng một dòng, số nguyên VND): theo giờ = gói giờ đầu (`hour_first_hours`, `hour_first_vnd`) + mỗi giờ thêm (`hour_extra_vnd`); qua đêm `night_vnd`, theo ngày `day_vnd` (một đêm). Hạng chưa có dòng giá thì `priceVnd` là `null`. `fromPriceVnd` = giá thấp nhất trong các hạng còn phòng; các hạng còn phòng đều chưa có giá thì `null` (không lấy giá của hạng đã hết); không hạng nào có giá thì `null`. Code: `backend/src/booking/room-rate.ts`, chỉ dùng cho app Khách.
   - Hai quy tắc **tự chọn, chưa chốt** (chủ dự án chưa xác nhận): khách sạn hết phòng mọi hạng thì `fromPriceVnd` lấy giá thấp nhất trong mọi hạng; theo giờ mà có giờ lẻ thì làm tròn lên một giờ (app Khách hiện chỉ gửi giờ chẵn).
   - **Giá đã báo chụp vào đơn** (làm 16/12/2026, migration `gia-da-bao`; phương án tự chọn theo hướng an toàn, chủ dự án đổi được): `POST /public/holds` tính giá bằng đúng hàm của tìm phòng và ghi vào `bookings.quoted_price_vnd`, trả lại trong `priceVnd`. Gửi lại đúng chỗ đang giữ, xác nhận, xem đơn (`GET /public/bookings`) đều trả số đã chụp; đổi bảng giá sau khi giữ không làm dịch đơn. Hạng chưa có giá lúc giữ thì `null`. Đơn từ kênh, đơn quầy nhập, khách tại quầy và đơn cũ để `null`. Quầy xem ở `quotedPriceVnd` của `GET /bookings`, `GET /bookings/:id`.
@@ -340,10 +354,23 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
 2. Thanh toán và duyệt chuyển khoản.
 3. Khai lưu trú và hoá đơn.
 4. Đối soát kênh, chi phí, báo cáo.
-5. Kéo booking từ kênh về qua email (mục 2), rồi mới tới kết nối trực tiếp với EZCloud, G2J.
+5. Kéo booking từ kênh về qua email (mục 2), rồi mới tới kết nối trực tiếp với EZCloud, G2J. **Thiết kế: `docs/thiet-ke-nhan-don-email.md`** (chủ dự án chốt 19/12/2026: hộp Gmail riêng, giữ phòng ngay rồi admin duyệt, G2J trước). Chia 5 PR:
+   - [ ] 5.1 Migration và bộ tách email G2J kèm test mẫu (Sonnet). **Chờ mẫu `.eml`** (câu 18).
+   - [ ] 5.2 Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus).
+   - [ ] 5.3 Tạo đơn từ email, báo khẩn khi hết phòng (Opus, `booking-core`).
+   - [ ] 5.4 App Lễ tân: màn "Đơn kênh chờ duyệt" và "Cần xem tay", quyền `reviewIntake` (Sonnet, review Opus).
+   - [ ] 5.5 Web quản trị: khai người gửi và map hạng phòng theo kênh (Sonnet).
+   - [ ] 5.6 Đợt 2: ezCloud (Agoda, Trip…), chống trùng khi một đơn về 2 email.
 6. App Khách và đặt phòng trực tiếp: giữ ở mức đã làm (mục 8), làm tiếp sau các bước trên. Lễ tân AI để sau cùng.
 
 Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
+
+**Chốt 19/12/2026 (sau khi so với RevPilot), ba việc đi trước danh sách trên:**
+- [ ] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Đang làm ở nhánh `tu-dong/khoa-phong-so-mo-ban`.
+- [ ] Sơ đồ phòng theo giờ, màn chỉ xem.
+- [ ] Tài liệu đào tạo lễ tân.
+
+Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
 
 ## 10. Cần chủ dự án trả lời
 1. EZCloud: 8% và 800.000đ là phí gì, tính theo kỳ nào?
@@ -354,7 +381,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 6. Sheet `CHI` đang nằm ở đâu?
 7. Quy tắc xuất hoá đơn cho khách đặt trực tiếp (kế toán xác nhận)?
 8. ~~Ai được duyệt tiền, sửa booking đã chốt và xem giấy tờ khách?~~ Đã chốt 14/12/2026, xem mục 11.
-9. G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không? (đang chờ chủ khách sạn)
+9. ~~G2J và EZCloud báo booking qua email hay chỉ qua app đối tác? EZCloud có gửi email hoặc cho xuất file booking không?~~ Trả lời 14/12/2026: cả G2J và ezCloud đều gửi email đơn mới (đã có mẫu). ezCloud có API/webhook không thì chưa biết.
 10. ~~Chủ khách sạn nói chỉ mình anh ấy duyệt chuyển khoản, và booking đã chốt bị sửa số tiền thì hiện lại để anh ấy duyệt. Bảng mục 11 đang cho cả quản lý và kế toán duyệt. Giữ bảng chung hay cho từng khách sạn tự chỉnh?~~ Chốt 15/12/2026: **admin** duyệt. Admin là vai trò Chủ, xem mục 11 (chốt 15/12/2026, theo khuyến nghị).
 11. Phần khách sạn tự giảm ghi vào đâu khi quyết toán? Số "tiền về khách sạn" (190k trong ví dụ mục 12) lấy từ đâu: email booking hay bảng đối soát của G2J?
 12. Email G2J có tách được "giá gạch ảo", "G2J giảm" và "khách sạn giảm" không, hay gộp chung một dòng giảm giá?
@@ -363,6 +390,10 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 15. Hoa hồng và chính sách huỷ cụ thể của Agoda, Trip, Traveloka? Mẫu email huỷ, đổi giờ, "trả tại khách sạn" của từng kênh?
 16. App mới thay Google Sheet, PMS (thẻ phòng) hay ezCloud, hay chạy song song với cái nào?
 17. Khách không đến: lễ tân được chốt no-show từ giờ hẹn (như app đang làm) hay phải chờ qua giờ ra? Mục 12 nói khách được đến bất cứ lúc nào trong khung đã đặt.
+18. Nhận đơn qua email (thiết kế mục 10): gửi 2–3 email G2J dạng `.eml` (đơn mới, huỷ, đổi giờ; đã thay tên và số điện thoại khách) và địa chỉ người gửi của G2J.
+19. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?
+20. Giữ thư gốc của email đơn bao nhiêu ngày (đề xuất 30)?
+21. Đơn từ email chưa được admin duyệt có cho check-in không (đề xuất: có)? Kênh bán vượt (hết phòng) thì báo khẩn cho lễ tân và chủ đã đủ chưa?
 
 ## 11. Phân quyền nhân viên (chủ dự án chốt 14/12/2026)
 
@@ -375,6 +406,16 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 | Quản lý tài khoản lễ tân | ✓ | ✓ | | |
 | Quản lý tài khoản vai trò khác | ✓ | | | |
 | Xem nhật ký thao tác | ✓ | | | |
+| Duyệt tay booking từ kênh (`approveChannelBookings`; Chủ, hoặc người được Chủ cấp `approve_channel_bookings`) | ✓ | | | |
+| Xem đối soát kênh, chỉ đọc (`viewSettlements`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | ✓ |
+| Khai lưu trú, xem ai còn thiếu và đánh dấu đã khai (`declareStayGuests`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | |
+| Tra khách cũ theo giấy tờ, điện thoại, biệt danh (`lookupPastGuests`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Khoá phòng và số phòng mở bán, cả xem lẫn sửa (`manageRoomSales`; chủ dự án chốt 19/12/2026) | ✓ | ✓ | ✓ | |
+| Sửa bảng giá theo hạng phòng (`manageRoomRates`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Ghi giá và khoản thu tại quầy (`recordPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | |
+| Xem giá thật và khoản đã thu (`viewPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | ✓ |
+| Sửa giá booking đã huỷ hoặc đã có khoản thu (`editLockedPrice`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Đánh dấu đơn không hoàn tiền (`markNonRefundable`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
 
 - Chốt 15/12/2026: việc **duyệt tay booking từ kênh** (mục 2) và **duyệt chuyển khoản** (mục 3, câu 10) do **admin** làm, và cần có phân quyền. 
 - **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (đã làm khung quyền 16/12/2026, xem "Quyền duyệt cấp riêng" dưới). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.
@@ -392,8 +433,10 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - **Phút dọn phòng** (`backend/src/hotel/cleaning.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/cleaning` → `{ cleaningMinutes }`; chủ và quản lý sửa `PATCH /hotel/cleaning` `{ cleaningMinutes }`, ghi nhật ký `hotel.cleaning_minutes_updated` kèm giá trị cũ và mới (không đổi thì không ghi). Khoảng 0–1440 phút như CHECK của database; cận trên và bước nhảy chủ dự án chưa chốt. Sai thì `400`.
 - **Bảng giá theo hạng phòng** (`backend/src/hotel/room-rates.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/room-rates` → `[{ roomTypeId, code, name, rate }]` (mọi hạng của khách sạn mình; `rate` là `null` khi hạng chưa có giá); chủ và quản lý sửa `PUT /hotel/room-rates/:roomTypeId` gửi **đủ năm trường** `{ hourFirstHours, hourFirstVnd, hourExtraVnd, nightVnd, dayVnd }` (thêm mới hoặc thay cả dòng), ghi nhật ký `hotel.room_rate_updated` (đích là hạng phòng) kèm giá trị cũ và mới của trường đổi, lần đầu thì giá cũ là `null`; không đổi gì thì không ghi.
   - Khoảng hợp lệ: `hourFirstHours` 1–24 như CHECK của database; tiền là số nguyên VND 0–1.000.000.000. Cận trên tiền là trần kỹ thuật, chủ dự án chưa chốt mức tối đa hay bước làm tròn. Sai thì `400`; hạng của khách sạn khác hoặc không có thì `404`.
-  - Giá là giá tham khảo app Khách hiện; giữ chỗ chụp số đã báo vào đơn (`bookings.quoted_price_vnd`), nên đổi giá không ảnh hưởng đơn đã có hay chỗ đang giữ. Chưa có API xoá giá của hạng (đưa hạng về "chưa có giá").
+  - Giá là giá tham khảo app Khách hiện; giữ chỗ chụp số đã báo vào đơn (`bookings.quoted_price_vnd`), nên đổi giá không ảnh hưởng đơn đã có hay chỗ đang giữ.
+  - Xoá giá (đưa hạng về "chưa có giá"): `DELETE /hotel/room-rates/:roomTypeId`, cùng quyền sửa (`manageRoomRates`: chủ, quản lý), trả hạng với `rate: null`. Ghi nhật ký `hotel.room_rate_deleted` (đích là hạng phòng) kèm giá cũ của đủ năm trường (`...From`, `...To` là `null`); hạng vốn chưa có giá thì trả `200`, không ghi. Hạng của khách sạn khác hoặc không có thì `404`. Không ảnh hưởng đơn đã có hay chỗ đang giữ (đã chụp giá).
 - **Báo lại bằng tin nhắn** (`backend/src/alert/alert-settings.*`, chưa có trong bảng chốt): xem `GET /hotel/alert-settings` cho chủ, quản lý, lễ tân (`viewAlertSettings`: quầy cần biết khi tin nhắn dự phòng hết hạn mức; kế toán không cần); sửa `PATCH /hotel/alert-settings` cho chủ, quản lý (`manageAlertSettings`, theo quyền số nhận tin vì tốn tiền), ghi `hotel.alert_settings_updated`. Chi tiết ở mục 8.
+- **Khoá phòng và số phòng mở bán** (chủ dự án chốt 19/12/2026): `manageRoomSales` = chủ, quản lý, lễ tân (kế toán không), cả xem lẫn sửa. Chi tiết ở mục 8.
 - **Số đo nhận đơn** (`backend/src/alert/ack-stats.*`, chưa có trong bảng chốt): `GET /hotel/ack-stats` cho chủ, quản lý (`viewAckStats`, tự chọn theo quyền sửa hạn mức tin; lễ tân, kế toán không xem). Chi tiết ở mục 8.
 - Màn nhật ký thao tác trong app Đối tác (`apps/partner_app/lib/ui/audit_log_screen.dart`) hiện tên tiếng Việt cho `hotel.room_rate_updated` ("Sửa bảng giá phòng"), `hotel.alert_settings_updated` ("Sửa báo lại bằng tin nhắn"), `booking.amended` ("Sửa giờ đơn đã chốt") và `booking.non_refundable_updated` ("Đánh dấu đơn không hoàn tiền"); mã chưa có tên thì hiện nguyên mã.
 - **Đánh dấu đơn không hoàn tiền** (`markNonRefundable`, chưa có trong bảng chốt): tự chọn Chủ, Quản lý như `editLockedPrice`, vì đổi công nợ đối soát. Chi tiết ở mục 8.

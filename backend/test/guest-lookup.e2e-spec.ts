@@ -299,7 +299,7 @@ describe('tra khach cu', () => {
     }
   });
 
-  it('an danh bat, don hai phong: chi tra ho so cua phong dang o', async () => {
+  it('an danh bat, don hai phong: chi khop ho so cua phong dang o', async () => {
     const { bookingId, stayIds } = await confirmedStays(a, 2);
     // Hai hồ sơ chung số điện thoại, khác giấy tờ.
     const leftGuest = await checkInWithGuest(a, stayIds[0], '102', PROFILE);
@@ -329,12 +329,14 @@ describe('tra khach cu', () => {
             guestFullName: null,
             guestAnonymous: true,
             matchedBy: [kind],
-            stayGuestIds: [stayingGuest],
+            // Ẩn danh: không trả id hồ sơ, kể cả khách đang ở.
+            stayGuestIds: [],
           }),
         ],
         truncated: false,
       });
       expect(JSON.stringify(response.body)).not.toContain(leftGuest);
+      expect(JSON.stringify(response.body)).not.toContain(stayingGuest);
       for (const secret of [...SECRETS, 'Trần', '079090005678']) {
         expect(JSON.stringify(response.body)).not.toContain(secret);
       }
@@ -343,7 +345,7 @@ describe('tra khach cu', () => {
 
   it('an danh bat, khach chuyen phong: tra giay to luot cu ra khach dang o', async () => {
     const { bookingId, stayIds } = await confirmedStays(a, 1);
-    const guestId = await checkInWithGuest(a, stayIds[0], '102', PROFILE);
+    await checkInWithGuest(a, stayIds[0], '102', PROFILE);
     await call(a.tokens.QL, 'post', `/booking-rooms/${stayIds[0]}/move`, {
       roomId: a.rooms['202'],
     }).expect(200);
@@ -357,7 +359,7 @@ describe('tra khach cu', () => {
           guestAnonymous: true,
           roomCode: '202',
           matchedBy: ['document'],
-          stayGuestIds: [guestId],
+          stayGuestIds: [],
         }),
       ],
       truncated: false,

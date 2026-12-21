@@ -1,0 +1,215 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import pg from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import { AreaService } from './area.service.js';
+
+const admin = { id: 'adm-1' } as never;
+const staff = { id: 'st-1', hotelId: 'h-1' } as never;
+
+function setup() {
+  const dbQuery = vi.fn();
+  const txQuery = vi.fn();
+  const tx = { query: txQuery };
+  const db = {
+    query: dbQuery,
+    transaction: vi.fn((work: (t: typeof tx) => Promise<unknown>) => work(tx)),
+  };
+  const audit = { record: vi.fn().mockResolvedValue(undefined) };
+  const platformAudit = { record: vi.fn().mockResolvedValue(undefined) };
+  const service = new AreaService(
+    db as never,
+    audit as never,
+    platformAudit as never,
+  );
+  return { service, db, dbQuery, txQuery, tx, audit, platformAudit };
+}
+
+const q = (rows: unknown[]) => ({ rows });
+
+describe('AreaService', () => {
+  it('list: tra ve cac khu vuc tu db', async () => {
+    const { service, dbQuery } = setup();
+    const rows = [{ id: '1', name: 'Q1', sortOrder: 0 }];
+    dbQuery.mockResolvedValueOnce(rows);
+    await expect(service.list()).resolves.toBe(rows);
+    expect(dbQuery.mock.calls[0][0]).toContain('FROM areas');
+  });
+
+  describe('create', () => {
+    it('them khu vuc va ghi nhat ky he thong', async () => {
+      const { service, txQuery, platformAudit, tx } = setup();
+      const area = { id: 'a-1', name: 'Quan 1', sortOrder: 3 };
+      txQuery.mockResolvedValueOnce(q([area]));
+      await expect(
+        service.create(admin, { name: 'Quan 1', sortOrder: 3 }),
+      ).resolves.toEqual(area);
+      expect(txQuery.mock.calls[0][1]).toEqual(['Quan 1', 3]);
+      expect(platformAudit.record).toHaveBeenCalledWith(tx, {
+        actorId: 'adm-1',
+        action: 'area.created',
+        target: { type: 'area', id: 'a-1' },
+        details: { name: 'Quan 1', sortOrder: 3 },
+      });
+    });
+
+    it('trung ten (areas_name_key) thi nem 409 area_name_taken', async () => {
+      const { service, txQuery } = setup();
+      const err = new pg.DatabaseError('dup', 0, 'error');
+      err.constraint = 'areas_name_key';
+      txQuery.mockRejectedValueOnce(err);
+      const promise = service.create(admin, { name: 'Quan 1', sortOrder: 0 });
+      await expect(promise).rejects.toBeInstanceOf(ConflictException);
+      await expect(promise).rejects.toMatchObject({
+        response: { errorCode: 'area_name_taken' },
+      });
+    });
+
+    it('loi khac thi nem lai nguyen ven', async () => {
+      const { service, txQuery } = setup();
+      const err = new Error('mat ket noi');
+      txQuery.mockRejectedValueOnce(err);
+      await expect(
+        service.create(admin, { name: 'X', sortOrder: 0 }),
+      ).rejects.toBe(err);
+    });
+  });
+
+  describe('update', () => {
+    const before = { id: 'a-1', name: 'Cu', sortOrder: 1 };
+
+    it('khong tim thay thi nem NotFound va khong ghi nhat ky', async () => {
+      const { service, txQuery, platformAudit } = setup();
+      txQuery.mockResolvedValueOnce(q([]));
+      await expect(service.update(admin, 'a-1', {})).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(platformAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('ghi nhat ky voi gia tri cu va moi chi cho truong doi', async () => {
+      const { service, txQuery, platformAudit, tx } = setup();
+      const after = { ...before, name: 'Moi' };
+      txQuery.mockResolvedValueOnce(q([before])).mockResolvedValueOnce(q([after]));
+      await expect(
+        service.update(admin, 'a-1', { name: 'Moi' }),
+      ).resolves.toEqual(after);
+      expect(txQuery.mock.calls[1][1]).toEqual(['a-1', 'Moi', null]);
+      expect(platformAudit.record).toHaveBeenCalledWith(tx, {
+        actorId: 'adm-1',
+        action: 'area.updated',
+        target: { type: 'area', id: 'a-1' },
+        details: { nameFrom: 'Cu', nameTo: 'Moi' },
+      });
+    });
+
+    it('khong co gia tri nao doi thi khong ghi nhat ky', async () => {
+      const { service, txQuery, platformAudit } = setup();
+      txQuery.mockResolvedValueOnce(q([before])).mockResolvedValueOnce(q([before]));
+      await service.update(admin, 'a-1', { sortOrder: 1 });
+      expect(platformAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('doi sang ten da co thi nem 409', async () => {
+      const { service, txQuery } = setup();
+      const err = new pg.DatabaseError('dup', 0, 'error');
+      err.constraint = 'areas_name_key';
+      txQuery
+        .mockResolvedValueOnce(q([before]))
+        .mockRejectedValueOnce(err);
+      await expect(
+        service.update(admin, 'a-1', { name: 'Trung' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('hotelArea', () => {
+    it('tra ve khu vuc cua khach san dang dang nhap', async () => {
+      const { service, dbQuery } = setup();
+      dbQuery.mockResolvedValueOnce([{ areaId: 'a-1', areaName: 'Quan 1' }]);
+      await expect(service.hotelArea(staff)).resolves.toEqual({
+        areaId: 'a-1',
+        areaName: 'Quan 1',
+      });
+      expect(dbQuery.mock.calls[0][1]).toEqual(['h-1']);
+    });
+
+    it('khong thay khach san thi nem NotFound', async () => {
+      const { service, dbQuery } = setup();
+      dbQuery.mockResolvedValueOnce([]);
+      await expect(service.hotelArea(staff)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('setHotelArea', () => {
+    it('khong thay khach san thi nem NotFound', async () => {
+      const { service, txQuery } = setup();
+      txQuery.mockResolvedValueOnce(q([]));
+      await expect(service.setHotelArea(staff, null)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('khu vuc khong ton tai thi nem NotFound, khong cap nhat', async () => {
+      const { service, txQuery, audit } = setup();
+      txQuery
+        .mockResolvedValueOnce(q([{ areaId: null }]))
+        .mockResolvedValueOnce(q([]));
+      await expect(service.setHotelArea(staff, 'a-x')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(txQuery).toHaveBeenCalledTimes(2);
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it('gan khu vuc moi: cap nhat va ghi nhat ky assigned', async () => {
+      const { service, txQuery, audit, tx } = setup();
+      txQuery
+        .mockResolvedValueOnce(q([{ areaId: null }]))
+        .mockResolvedValueOnce(q([{ name: 'Quan 1' }]))
+        .mockResolvedValueOnce(q([]));
+      await expect(service.setHotelArea(staff, 'a-1')).resolves.toEqual({
+        areaId: 'a-1',
+        areaName: 'Quan 1',
+      });
+      expect(txQuery.mock.calls[2][1]).toEqual(['h-1', 'a-1']);
+      expect(audit.record).toHaveBeenCalledWith(tx, {
+        hotelId: 'h-1',
+        actorId: 'st-1',
+        action: 'hotel.area_assigned',
+        target: { type: 'hotel', id: 'h-1' },
+        details: { areaIdFrom: null, areaIdTo: 'a-1' },
+      });
+    });
+
+    it('go khu vuc: khong tra cuu khu vuc, ghi nhat ky unassigned', async () => {
+      const { service, txQuery, audit } = setup();
+      txQuery
+        .mockResolvedValueOnce(q([{ areaId: 'a-1' }]))
+        .mockResolvedValueOnce(q([]));
+      await expect(service.setHotelArea(staff, null)).resolves.toEqual({
+        areaId: null,
+        areaName: null,
+      });
+      expect(txQuery).toHaveBeenCalledTimes(2);
+      expect(audit.record.mock.calls[0][1]).toMatchObject({
+        action: 'hotel.area_unassigned',
+        details: { areaIdFrom: 'a-1', areaIdTo: null },
+      });
+    });
+
+    it('gan lai cung khu vuc thi khong cap nhat, khong ghi nhat ky', async () => {
+      const { service, txQuery, audit } = setup();
+      txQuery
+        .mockResolvedValueOnce(q([{ areaId: 'a-1' }]))
+        .mockResolvedValueOnce(q([{ name: 'Quan 1' }]));
+      await expect(service.setHotelArea(staff, 'a-1')).resolves.toEqual({
+        areaId: 'a-1',
+        areaName: 'Quan 1',
+      });
+      expect(txQuery).toHaveBeenCalledTimes(2);
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+  });
+});

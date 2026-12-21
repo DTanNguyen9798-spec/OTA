@@ -61,12 +61,14 @@ Map<String, Object?> bookingJson({
   String status = 'confirmed',
   String stayStatus = 'reserved',
   String? nickname = 'Mây Trắng',
+  String? areaName = 'Quận 1',
 }) => {
   'id': 'booking-1',
   'code': '7K4M2P',
   'checkinCode': '482917',
   'hotelId': 'hotel-1',
   'hotelName': 'Khách sạn Mẫu',
+  'areaName': areaName,
   'roomTypeId': 'rt-1',
   'roomTypeName': 'Phòng đôi',
   'stayType': 'hour',
@@ -400,7 +402,7 @@ void main() {
       expect(server.requests, hasLength(before));
 
       // Bấm lại: máy chủ trả đúng đơn đã có.
-      server.reply = (_) async => json(bookingJson());
+      server.reply = (_) async => json(bookingJson(areaName: null));
       final b = await repo.confirmHold(holdId: 'hold-1', nickname: 'Mây Trắng');
       expect(server.last.url.path, '/public/holds/hold-1/confirm');
       expect(b.code, '7K4M2P');
@@ -442,7 +444,12 @@ void main() {
       bookingJson(stayStatus: 'checked_in'),
       bookingJson(stayStatus: 'no_show'),
       bookingJson(stayStatus: 'checked_out'),
-      bookingJson(status: 'cancelled', stayStatus: 'cancelled', nickname: null),
+      bookingJson(
+        status: 'cancelled',
+        stayStatus: 'cancelled',
+        nickname: null,
+        areaName: null,
+      ),
     ]);
     final list = await repo.bookings();
     expect(server.last.headers[ApiClient.deviceKeyHeader], deviceKey);
@@ -457,6 +464,8 @@ void main() {
     expect(out.label(now), 'Đã trả phòng');
     expect(cancelled.bucket(now), BookingBucket.cancelled);
     expect(cancelled.nickname, isNull);
+    expect(inStay.areaName, 'Quận 1');
+    expect(cancelled.areaName, isNull);
 
     // Chưa nhận phòng, chưa qua giờ ra: huỷ được kể cả đã tới giờ vào.
     final reserved = (await () async {
@@ -625,6 +634,37 @@ void main() {
     expect(rules.maxHours, 12);
     expect(rules.bookableDays, 7);
     expect(rules.dayLastStartHour, 27);
+  });
+
+  test('quy tắc ô chọn giờ: mức mặc định lấy từ /public/rules, nhớ sau lần đầu', () async {
+    server.reply = (_) async =>
+        json({'maxHours': 10, 'bookableDays': 5, 'dayLastStartHour': 26});
+    final rules = await repo.searchRules();
+    expect(server.last.url.path, '/public/rules');
+    expect(rules.maxHours, 10);
+    expect(rules.bookableDays, 5);
+    expect(rules.dayLastStartHour, 26);
+    await repo.searchRules();
+    expect(server.requests, hasLength(1));
+  });
+
+  test('quy tắc ô chọn giờ: backend cũ chưa có route thì dùng mức ghi cứng, thử lại lần sau', () async {
+    server.reply = (_) async => error(404, 'NOT_FOUND');
+    final rules = await repo.searchRules();
+    expect(rules.maxHours, const BookingRules().maxHours);
+    server.reply = (_) async => json({'maxHours': 10});
+    expect((await repo.searchRules()).maxHours, 10);
+    expect(server.requests, hasLength(2));
+  });
+
+  test('quy tắc ô chọn giờ: giá trị 0, âm hoặc quá lớn thì rơi về mặc định', () async {
+    server.reply = (_) async =>
+        json({'maxHours': 0, 'bookableDays': -3, 'dayLastStartHour': 999});
+    final rules = await repo.searchRules();
+    const d = BookingRules();
+    expect(rules.maxHours, d.maxHours);
+    expect(rules.bookableDays, d.bookableDays);
+    expect(rules.dayLastStartHour, d.dayLastStartHour);
   });
 
   test('bản nối API không phải dữ liệu mẫu', () {

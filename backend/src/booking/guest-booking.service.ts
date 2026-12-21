@@ -40,6 +40,7 @@ import {
 import { isGuestWindow } from './guest-window.js';
 import { assertTypeCapacity, EMPTY_TYPE_BLOCKS } from './overstay.js';
 import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
+import { assertGuestSaleable } from './sale-limits.js';
 
 /** Trần kỹ thuật cho một lần tải, không phải quy định. */
 const LIST_LIMIT = 100;
@@ -59,6 +60,8 @@ export interface GuestBookingView {
   checkinCode: string;
   hotelId: string;
   hotelName: string;
+  /** Tên khu vực của khách sạn. null: khách sạn chưa gán khu vực. */
+  areaName: string | null;
   roomTypeId: string;
   roomTypeName: string;
   stayType: StayType;
@@ -240,17 +243,19 @@ export class GuestBookingService {
           }
         }
 
+        const ids = held.map((booking) => booking.id);
+        // Khoá cả hạng cũ lẫn hạng mới một lượt theo thứ tự id, tránh deadlock. Luôn khoá
+        // hạng mới TRƯỚC khi tạo đơn: xếp hàng với khoá phòng và nhập số mở bán
+        // (sale-limits.ts), để "đơn tạo sau lúc nhập" là đơn lấy được khoá sau.
+        await tx.query(
+          `SELECT 1 FROM room_types WHERE id IN (
+             SELECT room_type_id FROM booking_rooms WHERE booking_id = ANY ($1::uuid[])
+             UNION SELECT $2::uuid
+           )
+           ORDER BY id FOR NO KEY UPDATE`,
+          [ids, request.roomTypeId],
+        );
         if (held.length > 0) {
-          const ids = held.map((booking) => booking.id);
-          // Khoá cả hạng cũ lẫn hạng mới một lượt theo thứ tự id, tránh deadlock.
-          await tx.query(
-            `SELECT 1 FROM room_types WHERE id IN (
-               SELECT room_type_id FROM booking_rooms WHERE booking_id = ANY ($1)
-               UNION SELECT $2::uuid
-             )
-             ORDER BY id FOR NO KEY UPDATE`,
-            [ids, request.roomTypeId],
-          );
           await tx.query(
             `UPDATE bookings SET status = 'expired' WHERE id = ANY ($1)`,
             [ids],
@@ -272,10 +277,13 @@ export class GuestBookingService {
         const quoted = rate && quoteVnd(rate, stayType, startsAt, endsAt);
         const { rows } = await tx.query<{ id: string; expiresAt: Date }>(
           // needs_ack: quầy phải bấm nhận đơn này. Máy chủ tự đặt, không nhận từ app.
+          // created_at lấy giờ SAU khi đã khoá hạng (không phải giờ mở transaction), để so
+          // đúng với mốc lúc nhập số mở bán (sale_cap_left).
           `INSERT INTO bookings
              (hotel_id, channel_code, status, hold_expires_at, device_hash, needs_ack,
-              quoted_price_vnd)
-           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true, $4)
+              quoted_price_vnd, created_at)
+           VALUES ($1, 'direct', 'held', now() + make_interval(mins => $2), $3, true, $4,
+             clock_timestamp())
            RETURNING id, hold_expires_at AS "expiresAt"`,
           [request.hotelId, HOLD_MINUTES, device, quoted],
         );
@@ -297,6 +305,13 @@ export class GuestBookingService {
           tx,
           request.hotelId,
           EMPTY_TYPE_BLOCKS,
+          [stay[0].id],
+          this.bookings.overstayMinutes,
+        );
+        // Khoá phòng và số phòng mở bán chỉ chặn đơn mới của app (sale-limits.ts).
+        await assertGuestSaleable(
+          tx,
+          request.hotelId,
           [stay[0].id],
           this.bookings.overstayMinutes,
         );
@@ -405,12 +420,13 @@ export class GuestBookingService {
     >(
       // Quầy chuyển phòng thì có nhiều lượt: lấy lượt mới nhất, giờ vào lấy lượt đầu.
       `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
-         h.id AS "hotelId", h.name AS "hotelName",
+         h.id AS "hotelId", h.name AS "hotelName", a.name AS "areaName",
          rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
          s.first_start AS "startsAt", s.ends_at AS "endsAt", b.quoted_price_vnd AS "priceVnd",
          b.guest_nickname AS nickname, b.status, s.status AS "stayStatus"
        FROM bookings b
        JOIN hotels h ON h.id = b.hotel_id
+       LEFT JOIN areas a ON a.id = h.area_id
        CROSS JOIN LATERAL (
          SELECT br.*, min(br.starts_at) OVER () AS first_start
          FROM booking_rooms br WHERE br.booking_id = b.id

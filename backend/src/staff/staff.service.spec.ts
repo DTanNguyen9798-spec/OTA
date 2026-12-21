@@ -244,6 +244,21 @@ describe('StaffService.create', () => {
     expect(check[1]).toEqual(['actor', 'ss-actor']);
   });
 
+  // LỖ HỔNG ĐÃ BIẾT, CHƯA SỬA (chờ chủ dự án duyệt): lockActor chỉ kiểm revoked_at, không
+  // kiểm expires_at. Phiên hết hạn giữa lúc findUser và lúc vào transaction vẫn thao tác được.
+  // SessionService.findUser/findActiveIds/revokeAll đều đã kiểm `expires_at > now()`.
+  // Bỏ `.skip` khi đã sửa StaffService.lockActor.
+  it.skip('[ĐỎ - lỗ hổng] lockActor phải loại phiên đã hết hạn', async () => {
+    const { service, txQuery } = setup('owner');
+    await service.create(actorOf('owner'), {
+      code: 'LT03',
+      displayName: 'Le tan',
+      role: 'receptionist',
+    });
+    const check = txQuery.mock.calls.find((c) => c[0].includes('JOIN staff_sessions'))!;
+    expect(check[0]).toMatch(/ss\.expires_at > now\(\)/);
+  });
+
   it('trùng mã nhân viên thì Conflict', async () => {
     const { service, txQuery } = setup('owner');
     const err = new pg.DatabaseError('dup', 0, 'error');
@@ -449,6 +464,130 @@ describe('StaffService.setPermission', () => {
     ).rejects.toThrow(UnauthorizedException);
     expect(sqls().some((s) => s.includes('INSERT INTO staff_permissions'))).toBe(false);
     expect(audit.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('StaffService: thu quyền duyệt (bổ sung)', () => {
+  const hasSql = (s: ReturnType<typeof setup>, part: string) =>
+    s.sqls().some((q) => q.includes(part));
+
+  it('gửi lại đúng vai trò cũ: không thu quyền, không đăng xuất, không ghi fromRole', async () => {
+    const s = setup('owner', {
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+      revokedPermissions: ['approve_payments'],
+    });
+    const updated = await s.service.update(actorOf('owner'), 'target', {
+      role: 'receptionist',
+    });
+    expect(updated.permissions).toEqual(['approve_payments']);
+    expect(hasSql(s, 'RETURNING permission')).toBe(false);
+    expect(s.sessions.revokeAll).not.toHaveBeenCalled();
+    const details = (s.audit.record.mock.calls[0][1] as { details: object }).details;
+    expect(details).not.toHaveProperty('fromRole');
+    expect(details).not.toHaveProperty('permissionsRevoked');
+  });
+
+  it('thu nhiều quyền: nhật ký nối bằng dấu phẩy theo thứ tự chữ cái', async () => {
+    const s = setup('owner', {
+      revokedPermissions: ['approve_payments', 'approve_channel_bookings'],
+    });
+    await s.service.update(actorOf('owner'), 'target', { isActive: false });
+    expect(s.audit.record.mock.calls[0][1]).toMatchObject({
+      details: {
+        isActive: false,
+        permissionsRevoked: 'approve_channel_bookings,approve_payments',
+      },
+    });
+  });
+
+  it('thu quyền chạy trước UPDATE staff (để RETURNING trả đúng quyền còn lại)', async () => {
+    const s = setup('owner');
+    await s.service.update(actorOf('owner'), 'target', { role: 'accountant' });
+    const order = s.sqls();
+    const del = order.findIndex((q) => q.includes('RETURNING permission'));
+    const upd = order.findIndex((q) => q.includes('UPDATE staff SET display_name'));
+    expect(del).toBeGreaterThanOrEqual(0);
+    expect(del).toBeLessThan(upd);
+    const call = s.txQuery.mock.calls[del];
+    expect(call[1]).toEqual(['target']);
+  });
+
+  it('khoá tài khoản vốn đã khoá: không thu quyền lại, vẫn đăng xuất mọi máy', async () => {
+    const s = setup('owner', {
+      target: accountOf('receptionist', { isActive: false }),
+    });
+    await s.service.update(actorOf('owner'), 'target', { isActive: false });
+    expect(hasSql(s, 'RETURNING permission')).toBe(false);
+    expect(s.sessions.revokeAll).toHaveBeenCalledWith(s.tx, 'target');
+    const details = (s.audit.record.mock.calls[0][1] as { details: object }).details;
+    expect(details).not.toHaveProperty('isActive');
+    expect(details).not.toHaveProperty('permissionsRevoked');
+  });
+
+  it('mở khoá tài khoản: không thu quyền, không đăng xuất', async () => {
+    const s = setup('owner', {
+      target: accountOf('receptionist', { isActive: false }),
+    });
+    await s.service.update(actorOf('owner'), 'target', { isActive: true });
+    expect(hasSql(s, 'RETURNING permission')).toBe(false);
+    expect(s.sessions.revokeAll).not.toHaveBeenCalled();
+    expect(s.audit.record.mock.calls[0][1]).toMatchObject({
+      details: { isActive: true },
+    });
+  });
+
+  it('thu quyền qua setPermission có hiệu lực ngay, không đăng xuất người bị thu', async () => {
+    const s = setup('owner', {
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+    });
+    await s.service.setPermission(actorOf('owner'), 'target', 'approve_payments', false);
+    expect(s.sessions.revokeAll).not.toHaveBeenCalled();
+    const del = s.txQuery.mock.calls.find((c) =>
+      c[0].includes('DELETE FROM staff_permissions WHERE staff_id = $1 AND permission = $2'),
+    )!;
+    expect(del[1]).toEqual(['target', 'approve_payments']);
+    expect(s.audit.record.mock.calls[0][1]).toMatchObject({
+      action: 'staff.permission_revoked',
+      target: { type: 'staff', id: 'target' },
+      details: { permission: 'approve_payments' },
+    });
+  });
+
+  it('tài khoản đang khoá vẫn thu quyền được (chỉ cấp mới bị chặn)', async () => {
+    const s = setup('owner', {
+      target: accountOf('receptionist', {
+        isActive: false,
+        permissions: ['approve_payments'],
+      }),
+    });
+    await expect(
+      s.service.setPermission(actorOf('owner'), 'target', 'approve_payments', false),
+    ).resolves.toMatchObject({ permissions: [] });
+    expect(actions(s.audit)).toEqual(['staff.permission_revoked']);
+  });
+
+  it('chỉ chủ thu quyền: quản lý, lễ tân, kế toán bị chặn, không chạm bảng quyền', async () => {
+    for (const role of ['manager', 'receptionist', 'accountant'] as const) {
+      const s = setup(role, {
+        target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+      });
+      await expect(
+        s.service.setPermission(actorOf(role), 'target', 'approve_payments', false),
+      ).rejects.toThrow(ForbiddenException);
+      expect(hasSql(s, 'DELETE FROM staff_permissions')).toBe(false);
+      expect(s.audit.record).not.toHaveBeenCalled();
+    }
+  });
+
+  it('chủ có phiên đã thu hồi thì không thu quyền được', async () => {
+    const s = setup('owner', {
+      dbRole: null,
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+    });
+    await expect(
+      s.service.setPermission(actorOf('owner'), 'target', 'approve_payments', false),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(hasSql(s, 'DELETE FROM staff_permissions')).toBe(false);
   });
 });
 

@@ -103,7 +103,7 @@ describe('SessionService', () => {
       txQuery.mockResolvedValue({ rows: [{ expiresAt: new Date() }] });
       await service.open(tx as never, 'st-1');
       const [sql, params] = txQuery.mock.calls[0];
-      expect(sql).toContain('now() + make_interval');
+      expect(sql).toMatch(/now\(\s*\)\s*\+\s*make_interval\s*\(/i);
       expect(params.some((p: unknown) => p instanceof Date)).toBe(false);
     });
 
@@ -112,8 +112,9 @@ describe('SessionService', () => {
       dbQuery.mockResolvedValue([]);
       await service.findUser('tok');
       const [sql] = dbQuery.mock.calls[0];
-      expect(sql).toMatch(/ss\.expires_at > now\(\)/);
-      expect(sql).not.toMatch(/expires_at >= now\(\)/);
+      // Không phụ thuộc alias bảng hay khoảng trắng; vẫn bắt buộc so chặt với now().
+      expect(sql).toMatch(/\bexpires_at\s*>\s*now\(\s*\)/i);
+      expect(sql).not.toMatch(/\bexpires_at\s*>=\s*now\(\s*\)/i);
     });
 
     it('findActiveIds: không phiên nào còn hạn thì Set rỗng', async () => {
@@ -122,24 +123,27 @@ describe('SessionService', () => {
       await expect(service.findActiveIds(['ss-1'])).resolves.toEqual(new Set());
     });
 
-    it('findUser trả đúng danh sách quyền database đang có (vừa thu thì rỗng)', async () => {
+    it('findUser đọc lại quyền từ database mỗi lần: vừa thu thì lần sau rỗng', async () => {
       const { service, dbQuery } = setup();
-      dbQuery.mockResolvedValue([
-        { id: 'st-1', sessionId: 'ss-1', role: 'receptionist', permissions: [] },
-      ]);
-      await expect(service.findUser('tok')).resolves.toMatchObject({
-        permissions: [],
-      });
-    });
+      const base = { id: 'st-1', sessionId: 'ss-1', role: 'receptionist' };
+      // Trạng thái database thay đổi giữa hai lần đọc: trước có quyền, sau khi thu thì hết.
+      dbQuery
+        .mockResolvedValueOnce([{ ...base, permissions: ['approve_payments'] }])
+        .mockResolvedValueOnce([{ ...base, permissions: [] }]);
 
-    it('revokeAll chỉ đếm phiên còn hạn và chưa thu hồi', async () => {
-      const { service, txQuery, tx } = setup();
-      txQuery.mockResolvedValue({ rowCount: 0 });
-      await expect(service.revokeAll(tx as never, 'st-1')).resolves.toBe(0);
-      const [sql] = txQuery.mock.calls[0];
-      expect(sql).toContain('revoked_at IS NULL');
-      expect(sql).toContain('expires_at > now()');
-      expect(sql).toContain('staff_id = $1');
+      const before = await service.findUser('tok');
+      const after = await service.findUser('tok');
+
+      expect(before?.permissions).toEqual(['approve_payments']);
+      expect(after?.permissions).toEqual([]);
+      // Không đệm kết quả: lần đọc sau vẫn chạy lại cùng câu SQL lấy quyền theo đúng nhân viên.
+      expect(dbQuery).toHaveBeenCalledTimes(2);
+      const [sqlBefore] = dbQuery.mock.calls[0];
+      const [sqlAfter] = dbQuery.mock.calls[1];
+      expect(sqlAfter).toBe(sqlBefore);
+      expect(sqlAfter).toMatch(
+        /FROM\s+staff_permissions\s+(\w+)\s+WHERE\s+\1\.staff_id\s*=\s*\w+\.id\s+ORDER\s+BY\s+\1\.permission/i,
+      );
     });
   });
 
@@ -156,7 +160,18 @@ describe('SessionService', () => {
       expect(params).toEqual(['st-1', 'ss-1']);
     });
 
-    it('không trừ phiên nào thì truyền null; rowCount null coi như 0', async () => {
+    it('không trừ phiên nào: chỉ thu phiên còn hạn, chưa thu hồi, trả đúng số dòng', async () => {
+      const { service, txQuery, tx } = setup();
+      txQuery.mockResolvedValue({ rowCount: 2 });
+      await expect(service.revokeAll(tx as never, 'st-1')).resolves.toBe(2);
+      const [sql, params] = txQuery.mock.calls[0];
+      expect(sql).toMatch(/\bstaff_id\s*=\s*\$1\b/);
+      expect(sql).toMatch(/\brevoked_at\s+IS\s+NULL\b/i);
+      expect(sql).toMatch(/\bexpires_at\s*>\s*now\(\s*\)/i);
+      expect(params).toEqual(['st-1', null]);
+    });
+
+    it('rowCount null coi như 0', async () => {
       const { service, txQuery, tx } = setup();
       txQuery.mockResolvedValue({ rowCount: null });
       await expect(service.revokeAll(tx as never, 'st-1')).resolves.toBe(0);

@@ -95,7 +95,9 @@ function setup(actorRole: StaffRole, opts: Options = {}) {
       };
     }
     if (sql.includes('RETURNING permission')) {
-      const perms = opts.revokedPermissions ?? [];
+      // Thu hết quyền: xoá thật khỏi trạng thái giả để UPDATE ... RETURNING đọc lại đúng.
+      const perms = opts.revokedPermissions ?? [...granted];
+      granted.clear();
       return { rows: perms.map((permission) => ({ permission })) };
     }
     if (sql.includes('UPDATE staff SET display_name')) {
@@ -112,6 +114,8 @@ function setup(actorRole: StaffRole, opts: Options = {}) {
             displayName: displayName ?? target!.displayName,
             role: role ?? target!.role,
             isActive: isActive ?? target!.isActive,
+            // Quyền lấy từ trạng thái giả hiện tại, không lấy bản sẵn của target.
+            permissions: [...granted].sort(),
           },
         ],
       };
@@ -247,8 +251,8 @@ describe('StaffService.create', () => {
   // LỖ HỔNG ĐÃ BIẾT, CHƯA SỬA (chờ chủ dự án duyệt): lockActor chỉ kiểm revoked_at, không
   // kiểm expires_at. Phiên hết hạn giữa lúc findUser và lúc vào transaction vẫn thao tác được.
   // SessionService.findUser/findActiveIds/revokeAll đều đã kiểm `expires_at > now()`.
-  // Bỏ `.skip` khi đã sửa StaffService.lockActor.
-  it.skip('[ĐỎ - lỗ hổng] lockActor phải loại phiên đã hết hạn', async () => {
+  // `it.fails`: pass khi lỗ hổng còn; khi sửa lockActor test này sẽ báo đỏ, lúc đó đổi về `it`.
+  it.fails('[ĐỎ - lỗ hổng] lockActor phải loại phiên đã hết hạn', async () => {
     const { service, txQuery } = setup('owner');
     await service.create(actorOf('owner'), {
       code: 'LT03',
@@ -256,7 +260,7 @@ describe('StaffService.create', () => {
       role: 'receptionist',
     });
     const check = txQuery.mock.calls.find((c) => c[0].includes('JOIN staff_sessions'))!;
-    expect(check[0]).toMatch(/ss\.expires_at > now\(\)/);
+    expect(check[0]).toMatch(/\bexpires_at\s*>\s*now\(\s*\)/i);
   });
 
   it('trùng mã nhân viên thì Conflict', async () => {
@@ -323,12 +327,14 @@ describe('StaffService.update', () => {
 
   it('đổi vai trò: thu quyền duyệt, đăng xuất mọi máy, ghi nhật ký', async () => {
     const { service, tx, sessions, audit } = setup('owner', {
-      revokedPermissions: ['approve_payments'],
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
     });
     const updated = await service.update(actorOf('owner'), 'target', {
       role: 'accountant',
     });
     expect(updated.role).toBe('accountant');
+    // RETURNING đọc sau khi thu: quyền cũ không còn.
+    expect(updated.permissions).toEqual([]);
     expect(sessions.revokeAll).toHaveBeenCalledWith(tx, 'target');
     expect(audit.record.mock.calls[0][1]).toMatchObject({
       action: 'staff.updated',
@@ -474,11 +480,11 @@ describe('StaffService: thu quyền duyệt (bổ sung)', () => {
   it('gửi lại đúng vai trò cũ: không thu quyền, không đăng xuất, không ghi fromRole', async () => {
     const s = setup('owner', {
       target: accountOf('receptionist', { permissions: ['approve_payments'] }),
-      revokedPermissions: ['approve_payments'],
     });
     const updated = await s.service.update(actorOf('owner'), 'target', {
       role: 'receptionist',
     });
+    // Mock UPDATE đọc trạng thái quyền giả: nếu code lỡ thu thì danh sách này rỗng.
     expect(updated.permissions).toEqual(['approve_payments']);
     expect(hasSql(s, 'RETURNING permission')).toBe(false);
     expect(s.sessions.revokeAll).not.toHaveBeenCalled();
@@ -540,12 +546,23 @@ describe('StaffService: thu quyền duyệt (bổ sung)', () => {
     const s = setup('owner', {
       target: accountOf('receptionist', { permissions: ['approve_payments'] }),
     });
-    await s.service.setPermission(actorOf('owner'), 'target', 'approve_payments', false);
+    const result = await s.service.setPermission(
+      actorOf('owner'),
+      'target',
+      'approve_payments',
+      false,
+    );
     expect(s.sessions.revokeAll).not.toHaveBeenCalled();
-    const del = s.txQuery.mock.calls.find((c) =>
-      c[0].includes('DELETE FROM staff_permissions WHERE staff_id = $1 AND permission = $2'),
-    )!;
-    expect(del[1]).toEqual(['target', 'approve_payments']);
+    const order = s.sqls();
+    const delAt = order.findIndex((q) =>
+      q.includes('DELETE FROM staff_permissions WHERE staff_id = $1 AND permission = $2'),
+    );
+    const readAt = order.findIndex((q) => q.trimEnd().endsWith('FROM staff WHERE id = $1'));
+    expect(delAt).toBeGreaterThanOrEqual(0);
+    expect(s.txQuery.mock.calls[delAt][1]).toEqual(['target', 'approve_payments']);
+    // Đọc lại sau DELETE, trên trạng thái giả đã đổi thật (trước đó có approve_payments).
+    expect(readAt).toBeGreaterThan(delAt);
+    expect(result.permissions).toEqual([]);
     expect(s.audit.record.mock.calls[0][1]).toMatchObject({
       action: 'staff.permission_revoked',
       target: { type: 'staff', id: 'target' },

@@ -7,6 +7,7 @@ export type PlatformAuditAction =
   | 'platform_admin.logged_out'
   | 'area.created'
   | 'area.updated'
+  | 'area.deleted'
   | 'channel.created'
   | 'channel.updated'
   | 'channel_terms.created'

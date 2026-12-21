@@ -96,11 +96,14 @@ void main() {
       expect(list.single.sortOrder, 1);
       await api.createArea(name: 'Quận 1', sortOrder: 1);
       await api.updateArea('a1', sortOrder: 2);
+      await api.deleteArea('a1');
       expect(sent.map((r) => '${r.method} ${r.url.path}'), [
         'GET /api/platform/areas',
         'POST /api/platform/areas',
         'PATCH /api/platform/areas/a1',
+        'DELETE /api/platform/areas/a1',
       ]);
+      expect(sent[3].body, isEmpty);
       expect(jsonDecode(sent[1].body), {'name': 'Quận 1', 'sortOrder': 1});
       expect(jsonDecode(sent[2].body), {'sortOrder': 2});
     });

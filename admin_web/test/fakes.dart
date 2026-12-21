@@ -113,6 +113,25 @@ class FakeAdminApi implements AdminApi {
     return area;
   }
 
+  /// Mã khu vực đang gắn khách sạn: xoá thì 409 như máy chủ.
+  final areasInUse = <String>{};
+
+  @override
+  Future<void> deleteArea(String id) async {
+    calls.add('delete area $id');
+    await _maybeFail(write: true);
+    if (areasInUse.contains(id)) {
+      throw const ApiException(
+        'Khu vực đang có 1 khách sạn gắn, hãy gỡ khu vực khỏi các khách sạn '
+        'đó trước khi xoá',
+        statusCode: 409,
+        errorCode: 'area_in_use',
+      );
+    }
+    areaList.removeWhere((a) => a.id == id);
+    _afterWrite();
+  }
+
   @override
   Future<List<Channel>> channels() async {
     calls.add('list channels');

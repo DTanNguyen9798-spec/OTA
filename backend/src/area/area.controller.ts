@@ -39,7 +39,7 @@ export class AreaController {
 }
 
 /**
- * Tạo, đổi tên, đổi thứ tự khu vực: chỉ quản trị toàn hệ thống (phương án B, chốt
+ * Tạo, đổi tên, đổi thứ tự, xoá khu vực: chỉ quản trị toàn hệ thống (phương án B, chốt
  * 15/12/2026). Token nhân viên khách sạn, kể cả chủ, không dùng được ở đây (401).
  */
 @Controller('platform/areas')
@@ -68,6 +68,15 @@ export class PlatformAreaController {
     @Body({ schema: updateAreaSchema }) body: UpdateArea,
   ) {
     return this.areas.update(admin, id, body);
+  }
+
+  /** Chỉ xoá được khu vực chưa gắn khách sạn nào (409 `area_in_use`). */
+  @Delete(':id')
+  remove(
+    @CurrentUser() admin: PlatformAdmin,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.areas.remove(admin, id);
   }
 }
 

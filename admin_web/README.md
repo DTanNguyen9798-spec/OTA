@@ -5,7 +5,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 Đã có:
 - **Đăng nhập** bằng token quản trị hệ thống. Backend không có mật khẩu cho quản trị hệ thống: chạy trên máy chủ `npm run platform:admin grant <mã> "<tên>"` (thư mục `backend`), dán token `pa_...` in ra (dùng 12 giờ, chỉ hiện một lần). Web gọi `GET /platform/me` để kiểm; nút đăng xuất gọi `POST /platform/logout` (thu hồi phiên, ghi `platform_audit_log`).
 - **Cài đặt:** công tắc "Ẩn danh thông tin khách trong app Khách" (`GET/PATCH /platform/guest-privacy`, bảng `platform_settings`). Tắt ẩn danh phải xác nhận. Đơn app Khách chỉ hiện họ tên khi cả nút này và nút của khách sạn đều tắt (xem `docs/nghiep-vu-khach-san.md` mục 5 và 11).
-- **Khu vực:** xem, thêm, đổi tên, đổi thứ tự (`GET/POST /platform/areas`, `PATCH /platform/areas/:id`). Backend chưa có xoá khu vực.
+- **Khu vực:** xem, thêm, đổi tên, đổi thứ tự, xoá (`GET/POST /platform/areas`, `PATCH/DELETE /platform/areas/:id`). Xoá phải xác nhận và chỉ được khi chưa có khách sạn nào gắn khu vực; còn gắn thì máy chủ trả 409 `area_in_use`, gỡ khu vực khỏi các khách sạn đó trước.
 - **Kênh:** xem, thêm, đổi tên, bật/tắt kênh bán (`GET/POST /platform/channels`, `PATCH /platform/channels/:code`). Không xoá, không đổi mã, "có mã đơn" chỉ chọn lúc tạo. Tắt kênh phải xác nhận; kênh app Khách và tại quầy luôn bật.
 
 Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.

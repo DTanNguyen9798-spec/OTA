@@ -12,7 +12,10 @@ export class PlatformPolicy {
     return isPlatformAdmin(user);
   }
 
-  /** Tạo, đổi tên, đổi thứ tự khu vực (phương án B, chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống. */
+  /**
+   * Tạo, đổi tên, đổi thứ tự, xoá (khi chưa gắn khách sạn) khu vực (phương án B, chốt
+   * 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
+   */
   manageAreas(user: PlatformAdmin | null) {
     return isPlatformAdmin(user);
   }

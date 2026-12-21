@@ -153,6 +153,10 @@ abstract interface class AdminApi {
   /// Chỉ gửi trường có giá trị.
   Future<Area> updateArea(String id, {String? name, int? sortOrder});
 
+  /// Chỉ xoá được khu vực chưa gắn khách sạn nào; còn gắn thì máy chủ trả 409
+  /// `area_in_use`.
+  Future<void> deleteArea(String id);
+
   Future<List<Channel>> channels();
   Future<Channel> createChannel({
     required String code,
@@ -215,6 +219,11 @@ class HttpAdminApi implements AdminApi {
           'sortOrder': ?sortOrder,
         }) as Map<String, Object?>,
       );
+
+  @override
+  Future<void> deleteArea(String id) async {
+    await client.delete('platform/areas/${Uri.encodeComponent(id)}');
+  }
 
   @override
   Future<List<Channel>> channels() async => [

@@ -149,6 +149,28 @@ describe('GuestLookupService', () => {
       expect(sql).not.toContain('cur.booking_id');
     });
 
+    it('ma phong, gio nhan lay theo chuoi phong khop (uu tien dang o), khong theo ca don', async () => {
+      const { service, txQuery } = setup([]);
+      await service.search(actor, '0901234567');
+      const sql = txQuery.mock.calls[0][0] as string;
+      // Chuỗi từ phòng của hồ sơ khớp, đi theo moved_from_id, cùng khách sạn.
+      expect(sql).toContain('SELECT booking_room_id AS id, CASE WHEN cur THEN 0 ELSE 1 END AS prio');
+      expect(sql).toContain('JOIN hit_chain c ON n.moved_from_id = c.id AND n.hotel_id = $1');
+      // Chọn lượt: chuỗi đang ở, rồi chuỗi đã trả, rồi (chỉ biệt danh) phòng khác của đơn.
+      expect(sql).toMatch(
+        /ORDER BY COALESCE\(\s*\(SELECT min\(c\.prio\) FROM hit_chain c WHERE c\.id = br\.id\), 2\),\s*1 DESC/,
+      );
+    });
+
+    it('don hai phong: tra roomCode, lastStayAt cua dong SQL (phong dang o), khong doi', async () => {
+      const at = new Date('2026-12-20T10:00:00Z');
+      const { service } = setup([
+        { ...row(1), roomCode: '202', lastStayAt: at, currentMatchedBy: ['document'] },
+      ]);
+      const [hit] = (await service.search(actor, '079090001234')).results;
+      expect(hit).toMatchObject({ roomCode: '202', lastStayAt: at });
+    });
+
     it('don hai phong: phong 1 da tra, phong 2 dang o; chi con loai khop cua phong 2', async () => {
       const { service } = setup([
         {

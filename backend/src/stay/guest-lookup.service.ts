@@ -23,7 +23,10 @@ export interface GuestLookupHit {
   /** `null` khi ẩn danh (hai nút, `guestDetailsVisible`). */
   guestFullName: string | null;
   guestAnonymous: boolean;
-  /** Lần nhận phòng gần nhất của đơn. */
+  /**
+   * Lần nhận phòng gần nhất của phòng khớp (chuỗi chuyển phòng, ưu tiên phòng đang ở);
+   * chỉ khớp biệt danh thì của cả đơn. `roomCode` cùng lượt đó.
+   */
   lastStayAt: Date;
   roomCode: string | null;
   matchedBy: GuestLookupKind[];
@@ -74,8 +77,9 @@ export class GuestLookupService {
     const privacy = await readGuestPrivacy(this.db, actor.hotelId);
     return this.db.transaction(async (tx) => {
       const { rows } = await tx.query<Row>(
-        `WITH stay_hits AS (
-           SELECT br.booking_id, g.id AS stay_guest_id, g.full_name AS stay_name,
+        `WITH RECURSIVE stay_hits AS (
+           SELECT br.booking_id, br.id AS booking_room_id,
+             g.id AS stay_guest_id, g.full_name AS stay_name,
              CASE WHEN g.document_number = $2 THEN 'document' ELSE 'phone' END AS kind,
              gb.channel_code, ${currentRoom('br')} AS cur
            FROM stay_guests g
@@ -87,15 +91,25 @@ export class GuestLookupService {
                   '^84([0-9]{9})$', '0\\1') = $3)
          ),
          hits AS (
-           SELECT booking_id, stay_guest_id, stay_name, kind, cur FROM stay_hits
+           SELECT booking_id, booking_room_id, stay_guest_id, stay_name, kind, cur
+           FROM stay_hits
            -- Câu 63, 64: ẩn danh bật thì khách cũ (theo phòng) không khớp giấy tờ, điện thoại.
            WHERE NOT ($6::boolean
                OR ($7::boolean AND channel_code = '${GUEST_APP_CHANNEL}'))
              OR cur
            UNION ALL
-           SELECT b.id, NULL, NULL, 'nickname', false FROM bookings b
+           SELECT b.id, NULL, NULL, NULL, 'nickname', false FROM bookings b
            WHERE b.hotel_id = $1
              AND guest_key(b.guest_nickname, NULL) = guest_key($4, NULL)
+         ),
+         -- Phòng khớp và các lượt chuyển phòng sau nó (moved_from_id). prio 0: chuỗi đang
+         -- ở, 1: chuỗi đã trả. Phòng/giờ trả về lấy theo chuỗi này, không theo cả đơn.
+         hit_chain AS (
+           SELECT booking_room_id AS id, CASE WHEN cur THEN 0 ELSE 1 END AS prio
+           FROM hits WHERE booking_room_id IS NOT NULL
+           UNION ALL
+           SELECT n.id, c.prio FROM booking_rooms n
+           JOIN hit_chain c ON n.moved_from_id = c.id AND n.hotel_id = $1
          )
          SELECT b.id AS "bookingId", b.code AS "bookingCode",
            b.channel_code AS "channelCode", b.guest_nickname AS "guestNickname",
@@ -114,7 +128,11 @@ export class GuestLookupService {
            SELECT COALESCE(br.checked_in_at, br.starts_at) AS at, r.code AS room_code
            FROM booking_rooms br LEFT JOIN rooms r ON r.id = br.room_id
            WHERE br.booking_id = b.id AND br.status IN ('checked_in', 'checked_out')
-           ORDER BY 1 DESC LIMIT 1
+           -- Chỉ khớp biệt danh (không có chuỗi): lượt nhận gần nhất của đơn.
+           ORDER BY COALESCE(
+               (SELECT min(c.prio) FROM hit_chain c WHERE c.id = br.id), 2),
+             1 DESC
+           LIMIT 1
          ) last
          GROUP BY b.id, last.at, last.room_code
          ORDER BY last.at DESC, b.id

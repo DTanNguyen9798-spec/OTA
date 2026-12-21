@@ -366,6 +366,78 @@ describe('tra khach cu', () => {
     });
   });
 
+  it('chuyen phong roi tra phong, an danh bat thi khong khop', async () => {
+    const { bookingId, stayIds } = await confirmedStays(a, 1);
+    const guestId = await checkInWithGuest(a, stayIds[0], '102', PROFILE);
+    await call(a.tokens.QL, 'post', `/booking-rooms/${stayIds[0]}/move`, {
+      roomId: a.rooms['202'],
+    }).expect(200);
+    const moved = await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE moved_from_id = $1',
+      [stayIds[0]],
+    );
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${moved.rows[0].id}/check-out`,
+    ).expect(200);
+
+    for (const query of ['079090001234', '0901234567']) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({ results: [], truncated: false });
+    }
+    // Biệt danh vẫn ra, nhưng không lộ hồ sơ.
+    const response = await lookup(a.tokens.CHU, 'Gau Truc').expect(200);
+    expect(response.body).toEqual({
+      results: [
+        expect.objectContaining({
+          bookingId,
+          guestFullName: null,
+          guestAnonymous: true,
+          roomCode: '202',
+          matchedBy: ['nickname'],
+          stayGuestIds: [],
+        }),
+      ],
+      truncated: false,
+    });
+    expect(JSON.stringify(response.body)).not.toContain(guestId);
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(response.body)).not.toContain(secret);
+    }
+  });
+
+  it('don hai phong: ma phong lay theo phong khop dang o, khong theo phong nhan sau cung', async () => {
+    const { bookingId, stayIds } = await confirmedStays(a, 2);
+    await checkInWithGuest(a, stayIds[0], '102', PROFILE);
+    await checkInWithGuest(a, stayIds[1], '202', {
+      ...PROFILE,
+      fullName: 'Trần Thị Ở',
+      documentNumber: '079090005678',
+      phone: '0911111111',
+    });
+    // Phòng 202 nhận sau cùng rồi trả; khách 102 vẫn đang ở.
+    await pool.query(
+      `UPDATE booking_rooms SET checked_in_at = checked_in_at - interval '5 minutes'
+       WHERE id = $1`,
+      [stayIds[0]],
+    );
+    await call(a.tokens.LT, 'post', `/booking-rooms/${stayIds[1]}/check-out`).expect(
+      200,
+    );
+    const response = await lookup(a.tokens.CHU, '079090001234').expect(200);
+    expect(response.body).toEqual({
+      results: [
+        expect.objectContaining({
+          bookingId,
+          roomCode: '102',
+          matchedBy: ['document'],
+        }),
+      ],
+      truncated: false,
+    });
+  });
+
   it('chi khop dung: mot phan so, ten that khong ra ket qua', async () => {
     await pastGuest(a);
     for (const query of ['0790900', '090123456', 'Gau', PROFILE.fullName]) {

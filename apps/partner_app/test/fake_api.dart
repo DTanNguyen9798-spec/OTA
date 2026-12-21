@@ -23,6 +23,7 @@ Stay stay(
   DateTime endsAt, {
   Room? room,
   StayStatus status = StayStatus.reserved,
+  DateTime? occupiedUntil,
 }) => Stay(
   id: id,
   type: standard,
@@ -34,6 +35,7 @@ Stay stay(
   status: status,
   checkedInAt: status == StayStatus.checkedIn ? startsAt : null,
   checkedOutAt: status == StayStatus.checkedOut ? endsAt : null,
+  occupiedUntil: occupiedUntil,
 );
 
 Booking booking(

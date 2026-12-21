@@ -15,18 +15,31 @@ const _labelWidth = 64.0;
 const _headerHeight = 28.0;
 const _dayWidth = 24 * _hourWidth;
 
-/// Một thanh trên sơ đồ: lượt ở và khoảng nó chiếm phòng.
+/// Một thanh trên sơ đồ: lượt ở, khoảng khách dùng phòng và phần dọn phòng sau đó.
 class _Bar {
-  _Bar(this.booking, this.stay, this.from, this.to);
+  _Bar(this.booking, this.stay, this.from, this.to, this.cleaning);
 
   final Booking booking;
   final Stay stay;
   final DateTime from;
   final DateTime to;
+
+  /// Phần dọn phòng database đã giữ, null khi không có phút dọn.
+  final (DateTime, DateTime)? cleaning;
+
+  /// Hết chỗ thanh chiếm trên sơ đồ, kể cả phần dọn.
+  DateTime get end {
+    final clean = cleaning?.$2;
+    return clean != null && clean.isAfter(to) ? clean : to;
+  }
 }
 
-/// Khoảng chiếm phòng thật: đến sớm tính từ lúc đến, đã trả tính tới lúc trả, khách
+/// Khoảng khách dùng phòng: đến sớm tính từ lúc đến, đã trả tính tới lúc trả, khách
 /// quá giờ còn trong phòng thì tính tới bây giờ.
+///
+/// Phần dọn lấy đúng như database ghi (`occupiedUntil`, phút dọn chụp lúc thêm lượt):
+/// bắt đầu từ giờ ra, hoặc giờ trả nếu trả sớm. Trả muộn, quá giờ thì database không
+/// kéo dài khoảng chiếm, nên phần dọn nằm dưới thanh khách.
 _Bar _barFor(Booking booking, Stay stay, DateTime now) {
   final arrived = stay.checkedInAt;
   final from = arrived != null && arrived.isBefore(stay.startsAt)
@@ -37,14 +50,25 @@ _Bar _barFor(Booking booking, Stay stay, DateTime now) {
     StayStatus.checkedIn when stay.isOverdue(now) => now,
     _ => stay.endsAt,
   };
-  return _Bar(booking, stay, from, to);
+
+  // Cùng công thức với trigger `booking_rooms`: giờ ra hoặc giờ trả sớm, không trước
+  // giờ vào.
+  final occupiedFrom = arrived ?? stay.startsAt;
+  final out = stay.checkedOutAt;
+  var cleanFrom = out != null && out.isBefore(stay.endsAt) ? out : stay.endsAt;
+  if (cleanFrom.isBefore(occupiedFrom)) cleanFrom = occupiedFrom;
+  final until = stay.occupiedUntil;
+  final cleaning = until != null && until.isAfter(cleanFrom)
+      ? (cleanFrom, until)
+      : null;
+  return _Bar(booking, stay, from, to, cleaning);
 }
 
 /// Sơ đồ phòng theo giờ của một ngày, chỉ để xem: không kéo thả, không sửa giờ.
 /// Bấm vào thanh thì mở chi tiết đơn.
 ///
 /// Dùng danh sách đơn [FrontDeskStore] đã tải, nên chỉ xem từ hôm nay trở đi.
-/// Thanh chưa vẽ phút dọn phòng.
+/// Đơn huỷ, hết hạn giữ chỗ và lượt huỷ, không đến không chiếm phòng nên không vẽ.
 class RoomTimeline extends StatefulWidget {
   const RoomTimeline({
     super.key,
@@ -110,7 +134,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
           continue;
         }
         final bar = _barFor(booking, stay, now);
-        if (!bar.from.isBefore(end) || !bar.to.isAfter(day)) continue;
+        if (!bar.from.isBefore(end) || !bar.end.isAfter(day)) continue;
         final room = stay.roomId;
         room == null ? unassigned.add(bar) : (byRoom[room] ??= []).add(bar);
       }
@@ -120,7 +144,9 @@ class _RoomTimelineState extends State<RoomTimeline> {
     unassigned.sort((a, b) => a.from.compareTo(b.from));
     final lanes = <List<_Bar>>[];
     for (final bar in unassigned) {
-      final lane = lanes.where((l) => !l.last.to.isAfter(bar.from)).firstOrNull;
+      final lane = lanes
+          .where((l) => !l.last.end.isAfter(bar.from))
+          .firstOrNull;
       lane == null ? lanes.add([bar]) : lane.add(bar);
     }
 
@@ -273,6 +299,16 @@ class _RoomTimelineState extends State<RoomTimeline> {
                 child: ColoredBox(color: line.color.withValues(alpha: 0.5)),
               ),
             ),
+          // Phần dọn vẽ trước để thanh khách luôn nằm trên.
+          for (final bar in bars)
+            if (bar.cleaning case (final from, final until))
+              Positioned(
+                left: x(from),
+                width: x(until) - x(from),
+                top: 4,
+                bottom: 4,
+                child: _cleaningView(bar.stay, from, until, scheme),
+              ),
           for (final bar in bars)
             Positioned(
               left: x(bar.from),
@@ -298,6 +334,23 @@ class _RoomTimelineState extends State<RoomTimeline> {
       ),
     );
   }
+
+  Widget _cleaningView(
+    Stay stay,
+    DateTime from,
+    DateTime until,
+    ColorScheme scheme,
+  ) => Tooltip(
+    message: 'Dọn phòng ${until.difference(from).inMinutes} phút',
+    child: DecoratedBox(
+      key: ValueKey('timeline-clean-${stay.id}'),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        border: Border.all(color: scheme.outline),
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(6)),
+      ),
+    ),
+  );
 
   Widget _barView(_Bar bar, DateTime now, ColorScheme scheme) {
     final stay = bar.stay;

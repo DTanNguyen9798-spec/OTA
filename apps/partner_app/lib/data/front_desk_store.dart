@@ -136,6 +136,17 @@ class FrontDeskStore extends ChangeNotifier {
 
   Booking? booking(String id) => _bookings.where((b) => b.id == id).firstOrNull;
 
+  /// Đơn chạm khoảng [from, to), chỉ để xem (sơ đồ ngày đã qua). Không đổi danh
+  /// sách đơn của quầy, không báo [notifyListeners].
+  Future<List<Booking>> bookingsBetween(DateTime from, DateTime to) async {
+    try {
+      final bookings = await api.bookings(from, to);
+      return bookings.where((b) => b.stays.isNotEmpty).toList(growable: false);
+    } catch (error) {
+      throw FrontDeskException(_describe(error));
+    }
+  }
+
   Future<void> refresh() async {
     if (_disposed) return;
     final sequence = ++_refreshSequence;

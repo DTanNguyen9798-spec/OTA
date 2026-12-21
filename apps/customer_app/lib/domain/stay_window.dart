@@ -41,8 +41,11 @@ class BookingRules {
   final int dayLastStartHour;
 
   /// Mức rộng nhất của nhiều khách sạn, dùng khi khách chưa chọn khách sạn.
-  static BookingRules widest(Iterable<BookingRules> all) => all.fold(
-    const BookingRules(),
+  static BookingRules widest(
+    Iterable<BookingRules> all, {
+    BookingRules base = const BookingRules(),
+  }) => all.fold(
+    base,
     (a, b) => BookingRules(
       maxHours: max(a.maxHours, b.maxHours),
       bookableDays: max(a.bookableDays, b.bookableDays),

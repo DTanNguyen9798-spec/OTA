@@ -26,7 +26,7 @@ export interface GuestLookupHit {
   lastStayAt: Date;
   roomCode: string | null;
   matchedBy: GuestLookupKind[];
-  /** Hồ sơ lưu trú khớp giấy tờ hoặc điện thoại, để mở xem (có ghi nhật ký). */
+  /** Hồ sơ lưu trú khớp giấy tờ hoặc điện thoại, để mở xem (có ghi nhật ký). Rỗng khi ẩn danh. */
   stayGuestIds: string[];
 }
 
@@ -114,7 +114,8 @@ export class GuestLookupService {
           lastStayAt: row.lastStayAt,
           roomCode: row.roomCode,
           matchedBy: row.matchedBy,
-          stayGuestIds: row.stayGuestIds,
+          // Ẩn danh: không trả hồ sơ lưu trú (GET /stay-guests/:id cũng trả 404).
+          stayGuestIds: visible ? row.stayGuestIds : [],
         };
       });
       // Chỉ loại đã thử và số kết quả, không có chuỗi đã gõ.

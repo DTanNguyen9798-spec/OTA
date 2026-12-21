@@ -18,6 +18,7 @@ class GuestLookupHit {
     required this.lastStayAt,
     required this.roomCode,
     required this.matchedBy,
+    this.stayGuestIds = const [],
   });
 
   factory GuestLookupHit.fromJson(Map<String, Object?> json) {
@@ -36,6 +37,9 @@ class GuestLookupHit {
       lastStayAt: DateTime.parse(json['lastStayAt'] as String).toLocal(),
       roomCode: json['roomCode'] as String?,
       matchedBy: matchedBy,
+      stayGuestIds: [
+        for (final id in json['stayGuestIds'] as List<Object?>) id as String,
+      ],
     );
   }
 
@@ -47,6 +51,10 @@ class GuestLookupHit {
   final DateTime lastStayAt;
   final String? roomCode;
   final List<String> matchedBy;
+
+  /// Hồ sơ lưu trú khớp giấy tờ hoặc điện thoại; mở bằng `GET /stay-guests/:id`
+  /// (máy chủ ghi nhật ký mỗi lần xem). Có thể rỗng.
+  final List<String> stayGuestIds;
 
   /// Có biệt danh thì lấy biệt danh, không có thì họ tên (CLAUDE.md, Riêng tư).
   String get displayName =>

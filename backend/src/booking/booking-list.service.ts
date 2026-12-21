@@ -32,6 +32,14 @@ export interface StayView {
   endsAt: Date;
   checkedInAt: Date | null;
   checkedOutAt: Date | null;
+  /**
+   * Khoảng phòng bị chiếm database đã ghi (`booking_rooms.occupied`, trigger tính, gồm
+   * phút dọn), đúng khoảng ràng buộc chống trùng phòng dùng. Cho sơ đồ phòng theo giờ.
+   * Không gồm phần giữ trước cho khách quá giờ (`overstay.ts`, chỉ tính lúc tra).
+   * Lượt huỷ, không đến vẫn có khoảng này nhưng không chiếm phòng.
+   */
+  occupiedFrom: Date;
+  occupiedUntil: Date;
 }
 
 export interface AckView {
@@ -278,7 +286,8 @@ export class BookingListService {
          br.room_id AS "roomId", r.code AS "roomCode", br.moved_from_id AS "movedFromId",
          br.stay_type AS "stayType", br.status, br.starts_at AS "startsAt",
          br.ends_at AS "endsAt", br.checked_in_at AS "checkedInAt",
-         br.checked_out_at AS "checkedOutAt"
+         br.checked_out_at AS "checkedOutAt",
+         lower(br.occupied) AS "occupiedFrom", upper(br.occupied) AS "occupiedUntil"
        FROM booking_rooms br
        JOIN room_types rt ON rt.id = br.room_type_id
        LEFT JOIN rooms r ON r.id = br.room_id

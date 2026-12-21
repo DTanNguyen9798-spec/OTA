@@ -3,7 +3,7 @@
     <!-- allowBackup tắt: phiên đăng nhập không đi theo bản sao lưu. -->
     <application
         android:allowBackup="false"
-        android:label="Lễ tân"
+        android:label="OmegaV"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

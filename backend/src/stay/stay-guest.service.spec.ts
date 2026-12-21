@@ -507,6 +507,198 @@ describe('StayGuestService.remove', () => {
   });
 });
 
+/** Xem hồ sơ: đọc hồ sơ, trạng thái lượt ở, rồi (khách cũ) kênh của đơn và hai nút ẩn danh. */
+function setupView(
+  stay: { status: string; current: boolean },
+  privacy = { hotelAnonymous: false, guestAppAnonymous: false },
+  channelCode = 'walk_in',
+) {
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({ rows: [guestRow('declared')] })
+    .mockResolvedValueOnce({ rows: [stay] })
+    .mockResolvedValueOnce({ rows: [{ channelCode }] })
+    .mockResolvedValueOnce({ rows: [privacy] });
+  const db = {
+    transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+  } as unknown as DatabaseService;
+  const record = vi.fn().mockResolvedValue(undefined);
+  const authorize = vi.fn().mockResolvedValue(undefined);
+  const service = new StayGuestService(
+    db,
+    { record } as unknown as AuditService,
+    { authorize } as unknown as AuthorizationService,
+  );
+  return { service, query, record };
+}
+
+describe('StayGuestService.view khi an danh (cau 63, 64)', () => {
+  const past = { status: 'checked_out', current: false };
+  const anonymous = { hotelAnonymous: true, guestAppAnonymous: false };
+
+  it('khach dang o: an danh bat van xem duoc, khong doc nut an danh', async () => {
+    const { service, query, record } = setupView(
+      { status: 'checked_in', current: true },
+      anonymous,
+    );
+    const result = await service.view(actor, 'g1');
+    expect(result.profile.documentNumber).toBe('079090001234');
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledOnce();
+  });
+
+  it('khach cu, khach san bat an danh: 404, khong ghi nhat ky xem', async () => {
+    const { service, record } = setupView(past, anonymous);
+    await expect(service.view(actor, 'g1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('khach cu, don app Khach va nut app Khach bat: 404', async () => {
+    const { service } = setupView(
+      past,
+      { hotelAnonymous: false, guestAppAnonymous: true },
+      'direct',
+    );
+    await expect(service.view(actor, 'g1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('khach cu, an danh tat: xem duoc, kenh doc trong khach san nguoi goi', async () => {
+    const { service, query } = setupView(past);
+    const result = await service.view(actor, 'g1');
+    expect(result.profile.fullName).toBe('Nguyễn Văn Khách');
+    expect(query.mock.calls[2][1]).toEqual(['br1', 'hotel-1']);
+  });
+});
+
+describe('StayGuestService an danh, cac ca con lai (cau 63, 64)', () => {
+  const past = { status: 'checked_out', current: false };
+
+  it('khong tim thay kenh cua don: 404, khong doc nut an danh', async () => {
+    const { service, query, record } = setupView(past);
+    query.mockReset();
+    query
+      .mockResolvedValueOnce({ rows: [guestRow('declared')] })
+      .mockResolvedValueOnce({ rows: [past] })
+      .mockResolvedValueOnce({ rows: [] });
+    await expect(service.view(actor, 'g1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('don khong phai direct, chi nut app Khach bat: khach cu van xem duoc', async () => {
+    const { service } = setupView(
+      past,
+      { hotelAnonymous: false, guestAppAnonymous: true },
+      'walk_in',
+    );
+    const result = await service.view(actor, 'g1');
+    expect(result.profile.documentNumber).toBe('079090001234');
+  });
+});
+
+/** Sửa hoặc thêm hồ sơ: các lệnh trả lần lượt theo `results`. */
+function setupWrite(results: unknown[][]) {
+  const query = vi.fn();
+  for (const rows of results) query.mockResolvedValueOnce({ rows });
+  const db = {
+    transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+  } as unknown as DatabaseService;
+  const record = vi.fn().mockResolvedValue(undefined);
+  const authorize = vi.fn().mockResolvedValue(undefined);
+  const service = new StayGuestService(
+    db,
+    { record } as unknown as AuditService,
+    { authorize } as unknown as AuthorizationService,
+  );
+  return { service, query, record };
+}
+
+const sameProfile = () => {
+  const { fullName, birthDate, gender, documentType, documentNumber } =
+    guestRow('declared');
+  return {
+    fullName,
+    birthDate,
+    gender,
+    documentType,
+    documentNumber,
+    nationality: 'VN',
+    address: '12 Đường Thử',
+  } as never;
+};
+
+describe('StayGuestService.replace khi an danh (cau 63, 64)', () => {
+  const past = { status: 'checked_out', current: false };
+  const anonymous = { hotelAnonymous: true, guestAppAnonymous: false };
+  const pastAnonymous = () => [
+    [{}],
+    [guestRow('declared')],
+    [past],
+    [{ channelCode: 'walk_in' }],
+    [anonymous],
+    [guestRow('declared')],
+  ];
+
+  it('khach cu, gui lai dung ho so: 404, khong tra ho so', async () => {
+    const { service, query, record } = setupWrite(pastAnonymous());
+    await expect(
+      service.replace(actor, 'g1', sameProfile()),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(query).toHaveBeenCalledTimes(5);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('khach cu, co doi: 404, khong UPDATE, khong ghi nhat ky', async () => {
+    const { service, query, record } = setupWrite(pastAnonymous());
+    await expect(
+      service.replace(actor, 'g1', {
+        ...(sameProfile() as object),
+        phone: '0901234567',
+      } as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    for (const [sql] of query.mock.calls as [string][]) {
+      expect(sql).not.toContain('UPDATE stay_guests');
+    }
+    expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('StayGuestService.create khi an danh (cau 63, 64)', () => {
+  it('khach cu: 404 nhu khong co luot, khong INSERT, khong ghi nhat ky', async () => {
+    const { service, query, record } = setupWrite([
+      [{ status: 'checked_out', current: false }],
+      [{ channelCode: 'walk_in' }],
+      [{ hotelAnonymous: true, guestAppAnonymous: true }],
+      [guestRow('not_declared')],
+    ]);
+    const error = await service
+      .create(actor, 'br1', sameProfile())
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).message).toBe('Không tìm thấy lượt ở');
+    for (const [sql] of query.mock.calls as [string][]) {
+      expect(sql).not.toContain('INSERT');
+    }
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('khach dang o: an danh bat van them duoc', async () => {
+    const { service, record } = setupWrite([
+      [{ status: 'checked_in', current: true }],
+      [guestRow('not_declared')],
+    ]);
+    const result = await service.create(actor, 'br1', sameProfile());
+    expect(result.id).toBe('g1');
+    expect(record).toHaveBeenCalledOnce();
+  });
+});
+
 describe('PROFILE_HASH', () => {
   it('bam moi truong theo dung thu tu, ngay sinh dang chu', () => {
     let last = -1;

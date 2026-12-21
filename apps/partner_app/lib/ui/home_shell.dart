@@ -253,6 +253,7 @@ class _HomeShellState extends State<HomeShell> {
     MaterialPageRoute<void>(
       builder: (_) => GuestLookupScreen(
         api: widget.guestLookupApi ?? HttpGuestLookupApi(widget.auth.api),
+        stayGuests: widget.store.stayGuests,
       ),
     ),
   );

@@ -7,6 +7,10 @@ import { AuthorizationService } from '@nestjs/authorization';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  guestDetailsVisible,
+  readGuestPrivacy,
+} from '../privacy/guest-privacy.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
@@ -124,29 +128,35 @@ export class StayGuestService {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  /**
+   * Khách cũ mà đơn đang ẩn danh: danh sách rỗng, không lộ id hồ sơ (xem, sửa, khai theo
+   * id cũng 404). Khách đang ở vẫn thấy cả hồ sơ của lượt trước khi chuyển phòng.
+   */
   async list(actor: StaffUser, bookingRoomId: string): Promise<StayGuestList> {
-    await this.authorizeStay(
-      actor,
-      await this.stayState(
-        (sql, params) => this.db.query<StayState>(sql, params),
-        actor,
-        bookingRoomId,
-      ),
-    );
-    // Hồ sơ nhập ở lượt trước khi chuyển phòng vẫn hiện ở lượt mới.
-    const guests = await this.db.query<StayGuestSummary>(
-      `WITH RECURSIVE chain AS (
-         SELECT id, moved_from_id FROM booking_rooms WHERE id = $1 AND hotel_id = $2
-         UNION ALL
-         SELECT br.id, br.moved_from_id FROM booking_rooms br
-         JOIN chain c ON br.id = c.moved_from_id
-       )
-       SELECT ${SUMMARY} FROM stay_guests g
-       WHERE g.hotel_id = $2 AND g.booking_room_id IN (SELECT id FROM chain)
-       ORDER BY g.created_at, g.id`,
-      [bookingRoomId, actor.hotelId],
-    );
-    return { guests };
+    return this.db.transaction(async (tx) => {
+      const state = await this.stayState(rowsOf(tx), actor, bookingRoomId);
+      await this.authorizeStay(actor, state);
+      if (
+        !state.current &&
+        !(await this.detailsVisible(tx, actor, bookingRoomId))
+      ) {
+        return { guests: [] };
+      }
+      // Hồ sơ nhập ở lượt trước khi chuyển phòng vẫn hiện ở lượt mới.
+      const { rows: guests } = await tx.query<StayGuestSummary>(
+        `WITH RECURSIVE chain AS (
+           SELECT id, moved_from_id FROM booking_rooms WHERE id = $1 AND hotel_id = $2
+           UNION ALL
+           SELECT br.id, br.moved_from_id FROM booking_rooms br
+           JOIN chain c ON br.id = c.moved_from_id
+         )
+         SELECT ${SUMMARY} FROM stay_guests g
+         WHERE g.hotel_id = $2 AND g.booking_room_id IN (SELECT id FROM chain)
+         ORDER BY g.created_at, g.id`,
+        [bookingRoomId, actor.hotelId],
+      );
+      return { guests };
+    });
   }
 
   async create(
@@ -190,7 +200,10 @@ export class StayGuestService {
     });
   }
 
-  /** Thay cả hồ sơ. Gửi lại đúng hồ sơ đang có thì không ghi gì. */
+  /**
+   * Thay cả hồ sơ. Gửi lại đúng hồ sơ đang có thì không ghi gì. Khách cũ mà đơn đang ẩn
+   * danh: 404 như `view`.
+   */
   async replace(
     actor: StaffUser,
     id: string,
@@ -199,6 +212,7 @@ export class StayGuestService {
     const profile = normalizeProfile(input);
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, true);
+      await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
       await this.authorizeStay(actor, state);
       const changed = STAY_GUEST_FIELDS.filter((f) => row[f] !== profile[f]);
       if (changed.length === 0) return viewOf(row);
@@ -222,10 +236,16 @@ export class StayGuestService {
     });
   }
 
-  /** Xem đầy đủ: ghi nhật ký trong cùng transaction, không ghi được thì không trả hồ sơ. */
+  /**
+   * Xem đầy đủ: ghi nhật ký trong cùng transaction, không ghi được thì không trả hồ sơ.
+   * Khách cũ (lượt ở đã đóng) mà đơn đang ẩn danh (hai nút, `guestDetailsVisible`): 404 như
+   * hồ sơ không tồn tại, không ghi nhật ký xem. Khách đang ở vẫn xem được (câu 63, 64: A).
+   */
   async view(actor: StaffUser, id: string): Promise<StayGuestView> {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, false);
+      // Ẩn danh trước quyền: lễ tân mở khách cũ ẩn danh nhận 404, không phải 403.
+      await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
       await this.authorizeStay(actor, state);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
@@ -242,11 +262,12 @@ export class StayGuestService {
    * Quầy đánh dấu đã khai (mục 5): ghi một lần khai với hash hồ sơ hiện tại. Đã khai và
    * hồ sơ chưa đổi thì không ghi gì (bấm hai lần không thành hai lần khai). Không gửi đi
    * đâu, không bắt đủ trường (tài liệu không nêu điều kiện). Trả bản tóm tắt, không có
-   * dữ liệu khách; nhật ký chỉ có số trường còn thiếu.
+   * dữ liệu khách; nhật ký chỉ có số trường còn thiếu. Khách cũ mà đơn đang ẩn danh: 404.
    */
   async declare(actor: StaffUser, id: string): Promise<StayGuestSummary> {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, true);
+      await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
       if (!DECLARABLE.has(state.status)) {
         throw new ConflictException(
           state.status === 'reserved'
@@ -393,6 +414,48 @@ export class StayGuestService {
     );
     if (!rows[0]?.status) throw new NotFoundException('Không tìm thấy lượt ở');
     return rows[0];
+  }
+
+  /**
+   * Chặn ở máy chủ khi khách cũ mà đơn đang ẩn danh: 404 như hồ sơ không tồn tại. Khách
+   * đang ở thì bỏ qua (câu 63, 64: A). Lỗi không chứa dữ liệu khách.
+   */
+  private async assertPastVisible(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+    bookingRoomId: string,
+    state: StayState,
+  ) {
+    if (state.current) return;
+    // Cùng lỗi với hồ sơ không tồn tại (`load`): không lộ hồ sơ có hay không, đơn có ẩn hay không.
+    if (!(await this.detailsVisible(tx, actor, bookingRoomId))) {
+      throw new NotFoundException('Không tìm thấy hồ sơ khách');
+    }
+  }
+
+  /** Đơn của lượt ở đang hiện thông tin khách (hai nút ẩn danh). Không thấy đơn: coi như ẩn. */
+  private async detailsVisible(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+    bookingRoomId: string,
+  ): Promise<boolean> {
+    const { rows } = await tx.query<{ channelCode: string }>(
+      `SELECT b.channel_code AS "channelCode" FROM booking_rooms br
+       JOIN bookings b ON b.id = br.booking_id AND b.hotel_id = br.hotel_id
+       WHERE br.id = $1 AND br.hotel_id = $2`,
+      [bookingRoomId, actor.hotelId],
+    );
+    if (!rows[0]) return false;
+    const privacy = await readGuestPrivacy(
+      {
+        query: async <T extends pg.QueryResultRow>(
+          sql: string,
+          params: unknown[],
+        ) => (await tx.query<T>(sql, params)).rows,
+      },
+      actor.hotelId,
+    );
+    return guestDetailsVisible(privacy, rows[0].channelCode);
   }
 
   /** Route đã chặn ai không xem được giấy tờ khách đang ở; khách cũ cần thêm quyền. */

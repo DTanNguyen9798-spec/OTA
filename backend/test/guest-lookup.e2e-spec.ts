@@ -202,7 +202,8 @@ describe('tra khach cu', () => {
             guestAnonymous: true,
             roomCode: '102',
             matchedBy: [kind],
-            stayGuestIds: kind === 'nickname' ? [] : [past.guestId],
+            // Ẩn danh: không trả id hồ sơ lưu trú (GET/PUT hồ sơ cũng 404).
+            stayGuestIds: [],
           }),
         ],
         truncated: false,

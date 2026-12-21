@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/room_timeline.dart';
@@ -65,14 +66,75 @@ void main() {
       booking('a', [stay('a1', at(24), at(26), room: r101)]),
     ]);
     expect(bar('a1'), findsNothing);
-    final previous = tester.widget<IconButton>(
-      find.byKey(const ValueKey('timelinePrevious')),
-    );
-    expect(previous.onPressed, isNull);
 
     await tester.tap(find.byKey(const ValueKey('timelineNext')));
     await tester.pump();
 
+    expect(bar('a1'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ngày đã qua chỉ xem: lượt đã trả tô xám, bấm không mở chi tiết',
+    (tester) async {
+      final out = Stay(
+        id: 'a1',
+        type: standard,
+        stayType: StayType.hour,
+        startsAt: at(-24),
+        endsAt: at(-22),
+        roomId: r101.id,
+        roomCode: r101.code,
+        status: StayStatus.checkedOut,
+        checkedInAt: at(-24),
+        checkedOutAt: at(-22),
+      );
+      await open(tester, [
+        booking('a', [out]),
+      ]);
+      expect(bar('a1'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('timelinePrevious')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Đã qua, chỉ xem'), findsOneWidget);
+      expect(bar('a1'), findsOneWidget);
+      expect(find.textContaining('Đã trả'), findsOneWidget);
+      final scheme = Theme.of(tester.element(bar('a1'))).colorScheme;
+      final material = tester.widget<Material>(
+        find.ancestor(of: bar('a1'), matching: find.byType(Material)).first,
+      );
+      expect(material.color, scheme.surfaceContainerHighest);
+      expect(tester.widget<InkWell>(bar('a1')).onTap, isNull);
+
+      await tester.tap(bar('a1'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('MA-a'), findsNothing);
+    },
+  );
+
+  testWidgets('ngày đã qua tải hỏng thì báo và cho thử lại', (tester) async {
+    final api = FakeApi(
+      bookings: [
+        booking('a', [stay('a1', at(-24), at(-22), room: r101)]),
+      ],
+    );
+    final store = FrontDeskStore(api, clock: () => now);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: RoomTimeline(store: store)),
+      ),
+    );
+    api.loadFailure = const ApiException('Máy chủ lỗi');
+
+    await tester.tap(find.byKey(const ValueKey('timelinePrevious')));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ lỗi'), findsOneWidget);
+
+    api.loadFailure = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
     expect(bar('a1'), findsOneWidget);
   });
 

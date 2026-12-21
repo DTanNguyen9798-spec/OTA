@@ -67,7 +67,9 @@ _Bar _barFor(Booking booking, Stay stay, DateTime now) {
 /// Sơ đồ phòng theo giờ của một ngày, chỉ để xem: không kéo thả, không sửa giờ.
 /// Bấm vào thanh thì mở chi tiết đơn.
 ///
-/// Dùng danh sách đơn [FrontDeskStore] đã tải, nên chỉ xem từ hôm nay trở đi.
+/// Từ hôm nay trở đi dùng danh sách đơn [FrontDeskStore] đã tải. Ngày đã qua tải
+/// riêng từ máy chủ và chỉ đọc: lượt đã trả tô xám, bấm thanh không mở chi tiết
+/// (không thao tác được trên ngày đã qua).
 /// Đơn huỷ, hết hạn giữ chỗ và lượt huỷ, không đến không chiếm phòng nên không vẽ.
 class RoomTimeline extends StatefulWidget {
   const RoomTimeline({
@@ -86,8 +88,17 @@ class RoomTimeline extends StatefulWidget {
 }
 
 class _RoomTimelineState extends State<RoomTimeline> {
-  /// Số ngày sau hôm nay. Giữ theo số ngày để qua nửa đêm vẫn đúng "hôm nay".
+  /// Số ngày sau hôm nay, âm là ngày đã qua. Giữ theo số ngày để qua nửa đêm vẫn
+  /// đúng "hôm nay".
   int _ahead = 0;
+
+  /// Ngày đã qua đang xem và đơn của ngày đó (`null` là đang tải hoặc lỗi).
+  DateTime? _pastDay;
+  List<Booking>? _pastBookings;
+  String? _pastError;
+  int _pastSequence = 0;
+
+  bool get _past => _ahead < 0;
   late final ScrollController _body;
   late final ScrollController _header;
 
@@ -102,6 +113,31 @@ class _RoomTimelineState extends State<RoomTimeline> {
 
   void _sync() {
     if (_header.hasClients) _header.jumpTo(_body.offset);
+  }
+
+  /// Tải đơn của một ngày đã qua. Lần tải cũ về muộn không đè lên ngày đang xem.
+  void _loadPast(DateTime day) {
+    final sequence = ++_pastSequence;
+    _pastDay = day;
+    _pastBookings = null;
+    _pastError = null;
+    final end = DateTime(day.year, day.month, day.day + 1);
+    widget.store
+        .bookingsBetween(day, end)
+        .then(
+          (bookings) {
+            if (!mounted || sequence != _pastSequence) return;
+            setState(() => _pastBookings = bookings);
+          },
+          onError: (Object error) {
+            if (!mounted || sequence != _pastSequence) return;
+            setState(
+              () => _pastError = error is FrontDeskException
+                  ? error.message
+                  : 'Không tải được sơ đồ ngày này',
+            );
+          },
+        );
   }
 
   @override
@@ -121,9 +157,41 @@ class _RoomTimelineState extends State<RoomTimeline> {
     final day = DateTime(now.year, now.month, now.day + _ahead);
     final end = DateTime(day.year, day.month, day.day + 1);
 
+    final List<Booking> source;
+    if (_past) {
+      if (_pastDay != day) _loadPast(day);
+      final loaded = _pastBookings;
+      if (loaded == null) {
+        return Column(
+          children: [
+            _dayPicker(day),
+            Expanded(
+              child: Center(
+                child: _pastError == null
+                    ? const CircularProgressIndicator()
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_pastError!, textAlign: TextAlign.center),
+                          TextButton(
+                            onPressed: () => setState(() => _loadPast(day)),
+                            child: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        );
+      }
+      source = loaded;
+    } else {
+      source = store.bookings;
+    }
+
     final byRoom = <String, List<_Bar>>{};
     final unassigned = <_Bar>[];
-    for (final booking in store.bookings) {
+    for (final booking in source) {
       if (booking.status != BookingStatus.confirmed &&
           booking.status != BookingStatus.held) {
         continue;
@@ -252,13 +320,14 @@ class _RoomTimelineState extends State<RoomTimeline> {
         IconButton(
           key: const ValueKey('timelinePrevious'),
           tooltip: 'Ngày trước',
-          onPressed: _ahead == 0 ? null : () => setState(() => _ahead--),
+          onPressed: () => setState(() => _ahead--),
           icon: const Icon(Icons.chevron_left),
         ),
-        Text(
-          _ahead == 0 ? 'Hôm nay $date' : date,
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        Text(switch (_ahead) {
+          0 => 'Hôm nay $date',
+          < 0 => '$date · Đã qua, chỉ xem',
+          _ => date,
+        }, style: Theme.of(context).textTheme.titleSmall),
         IconButton(
           key: const ValueKey('timelineNext'),
           tooltip: 'Ngày sau',
@@ -377,7 +446,10 @@ class _RoomTimelineState extends State<RoomTimeline> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('timeline-${stay.id}'),
-          onTap: () => showBookingDetail(context, widget.store, bar.booking.id),
+          // Ngày đã qua chỉ đọc: chi tiết đơn có nút thao tác nên không mở.
+          onTap: _past
+              ? null
+              : () => showBookingDetail(context, widget.store, bar.booking.id),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Align(

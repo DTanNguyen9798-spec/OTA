@@ -17,7 +17,7 @@ const CONTACT = '00000000-0000-4000-8000-0000000000c1';
 const BOOKING = '00000000-0000-4000-8000-0000000000b1';
 const MESSAGE = '101';
 // Dữ liệu riêng tư: không được lọt vào log hay tin nhắn.
-const PHONE = '0901234567';
+const PHONE = '0900000000';
 const NICKNAME = 'Be Na';
 
 interface Call {
@@ -392,6 +392,7 @@ describe('EscalationWorker.sendDue (buoc B, gui)', () => {
       MESSAGE,
       'daily_limit',
     ]);
+    expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith(HOTEL);
     // Đếm bằng câu lệnh riêng sau khi khoá dòng cấu hình, theo múi giờ khách sạn.
     const [count] = find(USED_TODAY_SQL);
@@ -399,11 +400,42 @@ describe('EscalationWorker.sendDue (buoc B, gui)', () => {
   });
 
   it('listener het han muc nem loi: khong lam hong vong gui', async () => {
-    const { worker } = setup({ ...due, used: 20 });
-    worker.onDailyLimit(() => {
+    const { worker, send, find } = setup({ ...due, used: 20 });
+    const listener = vi.fn((hotelId: string) => {
+      void hotelId;
       throw new Error(PHONE);
     });
+    worker.onDailyLimit(listener);
     await expect(worker.sendDue()).resolves.toBe(0);
+    // Listener đã chạy đúng một lần với đúng khách sạn, rồi lỗi của nó bị nuốt.
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(HOTEL);
+    expect(send).not.toHaveBeenCalled();
+    expect(find("SET status = 'skipped'")[0].params).toEqual([
+      MESSAGE,
+      'daily_limit',
+    ]);
+    expectPrivateLogs();
+  });
+
+  it('tat may chu giua luc chuan bi va luc goi: tra ve pending, khong gui, khong tinh lan thu', async () => {
+    const { worker, send, decrypt, find, transaction } = setup(due);
+    const prepare = transaction.getMockImplementation()!;
+    transaction.mockImplementation(async (work) => {
+      const job = await prepare(work);
+      // Tắt máy chủ sau khi tin đã sang `sending`, trước khi gọi nhà cung cấp.
+      await worker.onModuleDestroy();
+      return job;
+    });
+    expect(await worker.sendDue()).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(decrypt).not.toHaveBeenCalled();
+    const [rollback] = find("SET status = 'pending', attempts = attempts - 1");
+    expect(rollback.inTx).toBe(false);
+    expect(rollback.params).toEqual([MESSAGE, 1]);
+    // Không ghi kết quả cuối (accepted/unknown/skipped...) cho tin này.
+    expect(find("SET status = 'skipped'")).toHaveLength(0);
+    expect(find('finished_at = clock_timestamp() WHERE')).toHaveLength(0);
     expectPrivateLogs();
   });
 

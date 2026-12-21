@@ -14,6 +14,31 @@ enum RoomState { free, awaiting, occupied, overdue, inactive }
 /// chưa nêu ngưỡng, 15 phút là số tạm chọn.
 const endingSoonWithin = Duration(minutes: 15);
 
+/// Một ngày một hạng bị lượt theo ngày lấp hết trong khi vẫn còn khách giờ/đêm.
+/// Chỉ có số đếm, không có gì về khách.
+class FullDayAlert {
+  const FullDayAlert({
+    required this.date,
+    required this.type,
+    required this.dayStays,
+    required this.totalRooms,
+    required this.otherStays,
+  });
+
+  /// Ngày lịch (00:00 giờ máy).
+  final DateTime date;
+  final RoomType type;
+
+  /// Số lượt theo ngày chiếm ngày đó.
+  final int dayStays;
+
+  /// Số phòng đang dùng của hạng.
+  final int totalRooms;
+
+  /// Số lượt theo giờ và qua đêm vào ngày đó.
+  final int otherStays;
+}
+
 /// Thao tác không làm được. [message] hiển thị thẳng cho lễ tân.
 class FrontDeskException implements Exception {
   const FrontDeskException(this.message, {this.outcomeUnknown = false});
@@ -231,6 +256,76 @@ class FrontDeskStore extends ChangeNotifier {
       if (currentStay(room) case final stay? when isEndingSoon(stay))
         (room, stay),
   ]..sort((a, b) => a.$2.endsAt.compareTo(b.$2.endsAt));
+
+  /// Lượt còn chiếm phòng: đơn đang giữ hoặc đã xác nhận, lượt chưa trả, chưa huỷ,
+  /// chưa ghi không đến.
+  static bool _holdsRoom(Booking booking, Stay stay) =>
+      (booking.status == BookingStatus.held ||
+          booking.status == BookingStatus.confirmed) &&
+      (stay.status == StayStatus.reserved ||
+          stay.status == StayStatus.checkedIn);
+
+  static DateTime _dateOf(DateTime time) =>
+      DateTime(time.year, time.month, time.day);
+
+  /// Ngày lịch lượt theo ngày chiếm: từ ngày vào tới trước ngày ra (vào 14:00 hôm nay,
+  /// ra 12:00 mai là một ngày, hôm nay). Ra cùng ngày vẫn tính ngày vào.
+  static Iterable<DateTime> _daysOf(Stay stay) sync* {
+    final first = _dateOf(stay.startsAt);
+    final last = _dateOf(stay.endsAt);
+    var day = first;
+    do {
+      yield day;
+      day = DateTime(day.year, day.month, day.day + 1);
+    } while (day.isBefore(last));
+  }
+
+  /// Cảnh báo "Full Day" (nghiệp vụ mục 1), chỉ để nhắc, không chặn đặt hay lưu.
+  /// Tính theo ngày lịch, từ hôm nay: số lượt theo ngày của một hạng đã bằng hoặc
+  /// vượt số phòng đang dùng của hạng, mà ngày đó vẫn còn lượt theo giờ hoặc qua đêm
+  /// cùng hạng (tính theo ngày vào). Chỉ đếm lượt còn chiếm phòng (xem [_holdsRoom]).
+  /// Sớm nhất đứng đầu, cùng ngày thì theo mã hạng.
+  List<FullDayAlert> get fullDays {
+    final today = _dateOf(now);
+    final totals = <RoomType, int>{};
+    for (final room in _rooms) {
+      if (room.active) totals[room.type] = (totals[room.type] ?? 0) + 1;
+    }
+    final dayCounts = <(DateTime, RoomType), int>{};
+    final otherCounts = <(DateTime, RoomType), int>{};
+    for (final booking in _bookings) {
+      for (final stay in booking.stays) {
+        if (!_holdsRoom(booking, stay)) continue;
+        if (stay.stayType == StayType.day) {
+          for (final day in _daysOf(stay)) {
+            final key = (day, stay.type);
+            dayCounts[key] = (dayCounts[key] ?? 0) + 1;
+          }
+        } else {
+          final key = (_dateOf(stay.startsAt), stay.type);
+          otherCounts[key] = (otherCounts[key] ?? 0) + 1;
+        }
+      }
+    }
+    final alerts = [
+      for (final MapEntry(key: (day, type), value: dayStays)
+          in dayCounts.entries)
+        if (!day.isBefore(today) &&
+            dayStays >= (totals[type] ?? 0) &&
+            (otherCounts[(day, type)] ?? 0) > 0)
+          FullDayAlert(
+            date: day,
+            type: type,
+            dayStays: dayStays,
+            totalRooms: totals[type] ?? 0,
+            otherStays: otherCounts[(day, type)]!,
+          ),
+    ];
+    return alerts..sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.type.code.compareTo(b.type.code);
+    });
+  }
 
   Booking bookingOf(Stay stay) =>
       _bookings.firstWhere((b) => b.stays.any((s) => s.id == stay.id));

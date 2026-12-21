@@ -19,6 +19,7 @@ import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
 import 'ending_soon_banner.dart';
 import 'format.dart';
+import 'full_day_banner.dart';
 import 'guest_lookup_screen.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
@@ -195,8 +196,8 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openDeclarations(StayGuestApi api, Staff me) =>
-      Navigator.of(context).push(
+  void _openDeclarations(StayGuestApi api, Staff me) => Navigator.of(context)
+      .push(
         MaterialPageRoute<void>(
           builder: (_) => StayDeclarationScreen(
             api: api,
@@ -370,6 +371,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
             NewBookingBanner(store: store),
             EndingSoonBanner(store: store),
+            FullDayBanner(store: store),
             Expanded(
               child: Row(
                 children: [

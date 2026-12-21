@@ -76,6 +76,100 @@ void main() {
     expect(bar('a1'), findsOneWidget);
   });
 
+  Finder cleaning(String stayId) =>
+      find.byKey(ValueKey('timeline-clean-$stayId'));
+
+  testWidgets('vẽ phút dọn ngay sau giờ ra', (tester) async {
+    final until = at(3).add(const Duration(minutes: 30));
+    await open(tester, [
+      booking('a', [
+        stay('a1', at(1), at(3), room: r101, occupiedUntil: until),
+      ]),
+      booking('b', [
+        stay('b1', at(1), at(3), room: r102, occupiedUntil: at(3)),
+      ]),
+      booking('c', [stay('c1', at(1), at(3), room: r202)]),
+    ]);
+
+    expect(tester.getSize(bar('a1')).width, 112);
+    expect(tester.getSize(cleaning('a1')).width, 28);
+    expect(
+      tester.getTopLeft(cleaning('a1')).dx,
+      tester.getTopRight(bar('a1')).dx,
+    );
+    // Không có phút dọn, hoặc máy chủ chưa trả khoảng chiếm.
+    expect(cleaning('b1'), findsNothing);
+    expect(cleaning('c1'), findsNothing);
+  });
+
+  testWidgets('trả phòng sớm thì phút dọn tính từ lúc trả', (tester) async {
+    final out = Stay(
+      id: 'a1',
+      type: standard,
+      stayType: StayType.hour,
+      startsAt: at(-3),
+      endsAt: at(1),
+      roomId: r101.id,
+      roomCode: r101.code,
+      status: StayStatus.checkedOut,
+      checkedInAt: at(-3),
+      checkedOutAt: at(-2),
+      occupiedUntil: at(-2).add(const Duration(minutes: 30)),
+    );
+    await open(tester, [
+      booking('a', [out]),
+    ]);
+
+    expect(tester.getSize(bar('a1')).width, 56);
+    expect(tester.getSize(cleaning('a1')).width, 28);
+    expect(
+      tester.getTopLeft(cleaning('a1')).dx,
+      tester.getTopRight(bar('a1')).dx,
+    );
+  });
+
+  testWidgets('đơn đã huỷ không vẽ, kể cả phút dọn', (tester) async {
+    await open(tester, [
+      booking('a', [
+        stay('a1', at(1), at(3), room: r101, occupiedUntil: at(4)),
+      ], status: BookingStatus.cancelled),
+      booking('b', [
+        stay(
+          'b1',
+          at(1),
+          at(3),
+          room: r102,
+          status: StayStatus.cancelled,
+          occupiedUntil: at(4),
+        ),
+      ]),
+    ]);
+
+    expect(bar('a1'), findsNothing);
+    expect(cleaning('a1'), findsNothing);
+    expect(bar('b1'), findsNothing);
+    expect(cleaning('b1'), findsNothing);
+  });
+
+  testWidgets('đơn chưa xếp: phút dọn không đè lên lượt sau', (tester) async {
+    await open(tester, [
+      booking('a', [
+        stay(
+          'a1',
+          at(1),
+          at(3),
+          occupiedUntil: at(3).add(const Duration(minutes: 30)),
+        ),
+      ]),
+      booking('b', [stay('b1', at(3), at(5))]),
+    ]);
+
+    expect(
+      tester.getTopLeft(bar('a1')).dy,
+      isNot(tester.getTopLeft(bar('b1')).dy),
+    );
+  });
+
   testWidgets('bấm thanh thì mở chi tiết đơn', (tester) async {
     await open(tester, [
       booking('a', [stay('a1', at(1), at(3), room: r101)]),

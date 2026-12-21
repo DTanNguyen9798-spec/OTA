@@ -86,6 +86,7 @@ class Stay {
     this.status = StayStatus.reserved,
     this.checkedInAt,
     this.checkedOutAt,
+    this.occupiedUntil,
   });
 
   factory Stay.fromJson(Map<String, Object?> json) => Stay(
@@ -99,6 +100,7 @@ class Stay {
     status: StayStatus.values.firstWhere((s) => s.wire == json['status']),
     checkedInAt: _optionalTime(json['checkedInAt']),
     checkedOutAt: _optionalTime(json['checkedOutAt']),
+    occupiedUntil: _optionalTime(json['occupiedUntil']),
   );
 
   /// `bookingRoomId`, dùng cho mọi thao tác trên lượt ở.
@@ -114,6 +116,10 @@ class Stay {
   final StayStatus status;
   final DateTime? checkedInAt;
   final DateTime? checkedOutAt;
+
+  /// Hết khoảng chiếm phòng database đã ghi (`booking_rooms.occupied`), gồm phút dọn
+  /// chụp lúc thêm lượt. Chỉ để vẽ sơ đồ; null khi máy chủ cũ chưa trả.
+  final DateTime? occupiedUntil;
 
   bool isOverdue(DateTime now) =>
       status == StayStatus.checkedIn && now.isAfter(endsAt);

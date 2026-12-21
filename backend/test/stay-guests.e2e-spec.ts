@@ -366,24 +366,86 @@ describe('xem ho so', () => {
     await call(a.tokens.LT, 'get', `/stay-guests/${id}`).expect(200);
   });
 
-  it('khach san bat an danh: xem day du tra 404, khong ghi nhat ky xem', async () => {
+  it('khach san bat an danh, khach dang o: le tan van xem duoc', async () => {
     const { stayId } = await checkedIn(a);
     const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
       .body as GuestBody;
     await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
       a.id,
     ]);
-    for (const who of ['LT', 'QL', 'CHU']) {
+    await call(a.tokens.LT, 'get', `/stay-guests/${id}`).expect(200);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.viewed',
+    ]);
+  });
+
+  it('khach san bat an danh, khach cu: xem day du tra 404, khong ghi nhat ky xem', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    for (const who of ['QL', 'CHU']) {
       const res = await call(a.tokens[who], 'get', `/stay-guests/${id}`).expect(
         404,
       );
       for (const secret of SECRETS) {
         expect(JSON.stringify(res.body)).not.toContain(secret);
       }
+      // Sửa, khai cũng 404; danh sách không lộ id hồ sơ.
+      await call(a.tokens[who], 'put', `/stay-guests/${id}`, {
+        ...PROFILE,
+        address: '34 Đường Khác',
+      }).expect(404);
+      await markDeclared(a.tokens[who], id).expect(404);
+      const list = await call(
+        a.tokens[who],
+        'get',
+        `/booking-rooms/${stayId}/guests`,
+      ).expect(200);
+      expect(list.body).toEqual({ guests: [] });
     }
+    // Lễ tân (không có quyền khách cũ): 404 như hồ sơ không tồn tại, không phải 403.
+    await call(a.tokens.LT, 'get', `/stay-guests/${id}`).expect(404);
+    await call(a.tokens.LT, 'put', `/stay-guests/${id}`, PROFILE).expect(404);
     expect((await auditOf(id)).map((e) => e.action)).toEqual([
       'stay_guest.created',
     ]);
+    const { rows } = await pool.query<{ address: string; n: number }>(
+      `SELECT g.address, (SELECT count(*)::int FROM stay_declarations d
+         WHERE d.stay_guest_id = g.id) AS n FROM stay_guests g WHERE g.id = $1`,
+      [id],
+    );
+    expect(rows[0]).toEqual({ address: PROFILE.address, n: 0 });
+  });
+
+  it('khach san bat an danh, khach dang o: van sua va khai duoc', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    await call(a.tokens.LT, 'put', `/stay-guests/${id}`, {
+      ...PROFILE,
+      address: '34 Đường Khác',
+    }).expect(200);
+    await markDeclared(a.tokens.LT, id).expect(200);
+    const list = await call(
+      a.tokens.LT,
+      'get',
+      `/booking-rooms/${stayId}/guests`,
+    ).expect(200);
+    expect(
+      (list.body as { guests: GuestBody[] }).guests.map((g) => g.id),
+    ).toEqual([id]);
   });
 });
 

@@ -17,7 +17,10 @@ const row = (i: number, channelCode = 'zalo') => ({
   roomCode: '102',
   matchedBy: ['document'],
   stayGuestIds: [`g${i}`],
+  current: true,
 });
+
+const pastRow = (i: number) => ({ ...row(i), current: false });
 
 function setup(
   rows: ReturnType<typeof row>[],
@@ -48,6 +51,8 @@ describe('GuestLookupService', () => {
       '079090001234',
       '079090001234',
       GUEST_LOOKUP_LIMIT + 1,
+      true,
+      true,
     ]);
   });
 
@@ -92,5 +97,58 @@ describe('GuestLookupService', () => {
       null,
       'Nguyễn Văn Khách',
     ]);
+  });
+
+  describe('an danh bat, khach cu (cau 63, 64)', () => {
+    it('SQL loai khop giay to, dien thoai cua khach cu theo hai nut', async () => {
+      const { service, txQuery } = setup([], {
+        hotelAnonymous: false,
+        guestAppAnonymous: true,
+      });
+      await service.search(actor, '0901234567');
+      const [sql, params] = txQuery.mock.calls[0] as [string, unknown[]];
+      expect(sql).toContain("$7::boolean AND gb.channel_code = 'direct'");
+      expect(sql).toContain("cur.status IN ('reserved', 'checked_in')");
+      expect(params.slice(5)).toEqual([false, true]);
+    });
+
+    it('khach cu chi khop giay to: bo ca dong, khong lo matchedBy, stayGuestIds', async () => {
+      const { service, record } = setup([pastRow(1)]);
+      const result = await service.search(actor, '079090001234');
+      expect(result.results).toEqual([]);
+      expect(record.mock.calls[0][1]).toMatchObject({
+        details: { results: 0 },
+      });
+    });
+
+    it('khach cu khop ca biet danh: chi con nickname, khong co stayGuestIds', async () => {
+      const { service } = setup([
+        { ...pastRow(1), matchedBy: ['document', 'nickname'] },
+      ]);
+      const { results } = await service.search(actor, 'Gau Truc');
+      expect(results[0]).toMatchObject({
+        matchedBy: ['nickname'],
+        stayGuestIds: [],
+        guestFullName: null,
+      });
+    });
+
+    it('khach dang o: giu nguyen matchedBy va stayGuestIds', async () => {
+      const { service } = setup([row(1)]);
+      const { results } = await service.search(actor, '079090001234');
+      expect(results[0]).toMatchObject({
+        matchedBy: ['document'],
+        stayGuestIds: ['g1'],
+      });
+    });
+
+    it('an danh tat: khach cu van khop giay to', async () => {
+      const { service } = setup([pastRow(1)], {
+        hotelAnonymous: false,
+        guestAppAnonymous: false,
+      });
+      const { results } = await service.search(actor, '079090001234');
+      expect(results[0]).toMatchObject({ stayGuestIds: ['g1'] });
+    });
   });
 });

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
+  GUEST_APP_CHANNEL,
   guestDetailsVisible,
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
@@ -38,7 +39,14 @@ export interface GuestLookupResult {
 
 type Row = Omit<GuestLookupHit, 'guestAnonymous'> & {
   stayGuestName: string | null;
+  /** Đơn còn lượt đang giữ hoặc đang ở. */
+  current: boolean;
 };
+
+/** Đơn `alias` còn lượt đang giữ hoặc đang ở: khách đang ở, ẩn danh không chặn tra. */
+const currentStay = (alias: string) => `EXISTS (SELECT 1 FROM booking_rooms cur
+  WHERE cur.booking_id = ${alias}.id AND cur.hotel_id = ${alias}.hotel_id
+    AND cur.status IN ('reserved', 'checked_in'))`;
 
 /**
  * Tra khách cũ ở quầy (mục 2 bước 1). Chỉ trong khách sạn của người gọi, chỉ đơn đã nhận
@@ -62,10 +70,15 @@ export class GuestLookupService {
              CASE WHEN g.document_number = $2 THEN 'document' ELSE 'phone' END AS kind
            FROM stay_guests g
            JOIN booking_rooms br ON br.id = g.booking_room_id AND br.hotel_id = g.hotel_id
+           JOIN bookings gb ON gb.id = br.booking_id AND gb.hotel_id = g.hotel_id
            WHERE g.hotel_id = $1 AND (
              g.document_number = $2
              OR regexp_replace(regexp_replace(g.phone, '[^0-9]', '', 'g'),
                   '^84([0-9]{9})$', '0\\1') = $3)
+             -- Câu 63, 64: ẩn danh bật thì khách cũ không khớp theo giấy tờ, điện thoại.
+             AND (NOT ($6::boolean
+                 OR ($7::boolean AND gb.channel_code = '${GUEST_APP_CHANNEL}'))
+               OR ${currentStay('gb')})
            UNION ALL
            SELECT b.id, NULL, NULL, 'nickname' FROM bookings b
            WHERE b.hotel_id = $1
@@ -79,7 +92,8 @@ export class GuestLookupService {
            array_agg(DISTINCT h.kind)::text[] AS "matchedBy",
            COALESCE(array_agg(DISTINCT h.stay_guest_id::text)
               FILTER (WHERE h.stay_guest_id IS NOT NULL), '{}')::text[] AS "stayGuestIds",
-           last.at AS "lastStayAt", last.room_code AS "roomCode"
+           last.at AS "lastStayAt", last.room_code AS "roomCode",
+           ${currentStay('b')} AS current
          FROM hits h
          JOIN bookings b ON b.id = h.booking_id AND b.hotel_id = $1
          CROSS JOIN LATERAL (
@@ -97,11 +111,19 @@ export class GuestLookupService {
           terms.phone,
           terms.nickname,
           GUEST_LOOKUP_LIMIT + 1,
+          privacy.hotelAnonymous,
+          privacy.guestAppAnonymous,
         ],
       );
       const truncated = rows.length > GUEST_LOOKUP_LIMIT;
-      const results = rows.slice(0, GUEST_LOOKUP_LIMIT).map((row) => {
+      const results = rows.slice(0, GUEST_LOOKUP_LIMIT).flatMap((row) => {
         const visible = guestDetailsVisible(privacy, row.channelCode);
+        // SQL đã lọc; chặn thêm ở đây: khách cũ khi ẩn danh chỉ còn khớp theo biệt danh.
+        const hidePast = !visible && !row.current;
+        const matchedBy = hidePast
+          ? row.matchedBy.filter((k) => k === 'nickname')
+          : row.matchedBy;
+        if (matchedBy.length === 0) return [];
         return {
           bookingId: row.bookingId,
           bookingCode: row.bookingCode,
@@ -113,8 +135,8 @@ export class GuestLookupService {
           guestAnonymous: !visible,
           lastStayAt: row.lastStayAt,
           roomCode: row.roomCode,
-          matchedBy: row.matchedBy,
-          stayGuestIds: row.stayGuestIds,
+          matchedBy,
+          stayGuestIds: hidePast ? [] : row.stayGuestIds,
         };
       });
       // Chỉ loại đã thử và số kết quả, không có chuỗi đã gõ.

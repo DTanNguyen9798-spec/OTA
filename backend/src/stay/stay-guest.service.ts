@@ -7,6 +7,10 @@ import { AuthorizationService } from '@nestjs/authorization';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  guestDetailsVisible,
+  readGuestPrivacy,
+} from '../privacy/guest-privacy.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
@@ -165,6 +169,14 @@ export class StayGuestService {
         });
       }
       await this.authorizeStay(actor, state);
+      // Khách cũ khi ẩn danh: không thêm hồ sơ (POST trả lại hồ sơ), 404 như không có lượt.
+      await this.assertPastProfileVisible(
+        tx,
+        actor,
+        state,
+        bookingRoomId,
+        'Không tìm thấy lượt ở',
+      );
       const columns = STAY_GUEST_FIELDS.map((f) => COLUMNS[f]).join(', ');
       const values = STAY_GUEST_FIELDS.map((_, i) => `$${i + 5}`).join(', ');
       const { rows } = await tx.query<Row>(
@@ -200,6 +212,8 @@ export class StayGuestService {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, true);
       await this.authorizeStay(actor, state);
+      // PUT cũng trả lại hồ sơ: khách cũ khi ẩn danh thì chặn như xem.
+      await this.assertPastProfileVisible(tx, actor, state, row.bookingRoomId);
       const changed = STAY_GUEST_FIELDS.filter((f) => row[f] !== profile[f]);
       if (changed.length === 0) return viewOf(row);
       const sets = STAY_GUEST_FIELDS.map(
@@ -227,6 +241,7 @@ export class StayGuestService {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, false);
       await this.authorizeStay(actor, state);
+      await this.assertPastProfileVisible(tx, actor, state, row.bookingRoomId);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
@@ -340,6 +355,38 @@ export class StayGuestService {
     );
     if (!rows[0]?.status) throw new NotFoundException('Không tìm thấy lượt ở');
     return rows[0];
+  }
+
+  /**
+   * Câu 63, 64 (chốt A): ẩn danh bật thì máy chủ không trả hồ sơ của KHÁCH CŨ (404 như
+   * không có); khách đang ở không bị ảnh hưởng. Theo `guestDetailsVisible` (kênh của đơn).
+   */
+  private async assertPastProfileVisible(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+    state: StayState,
+    bookingRoomId: string,
+    notFound = 'Không tìm thấy hồ sơ khách',
+  ) {
+    if (state.current) return;
+    const db = {
+      query: async <T extends pg.QueryResultRow>(
+        sql: string,
+        params: unknown[] = [],
+      ) =>
+        (await tx.query<T>(sql, params)).rows,
+    };
+    const privacy = await readGuestPrivacy(db, actor.hotelId);
+    const { rows } = await tx.query<{ channelCode: string }>(
+      `SELECT b.channel_code AS "channelCode" FROM booking_rooms br
+       JOIN bookings b ON b.id = br.booking_id AND b.hotel_id = br.hotel_id
+       WHERE br.id = $1 AND br.hotel_id = $2`,
+      [bookingRoomId, actor.hotelId],
+    );
+    const channel = rows[0]?.channelCode;
+    if (channel === undefined || !guestDetailsVisible(privacy, channel)) {
+      throw new NotFoundException(notFound);
+    }
   }
 
   /** Route đã chặn ai không xem được giấy tờ khách đang ở; khách cũ cần thêm quyền. */

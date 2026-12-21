@@ -2,6 +2,7 @@
 import { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -62,10 +63,10 @@ const call = (
 const lookup = (token: string, query: unknown) =>
   call(token, 'post', '/guest-lookup', { query });
 
-/** Đơn Zalo, nhận phòng 102, nhập hồ sơ, rồi trả phòng: thành khách cũ. */
-async function pastGuest(hotel: Hotel) {
+/** Đơn Zalo (hoặc `channelCode`), nhận phòng 102, nhập hồ sơ, rồi trả phòng: khách cũ. */
+async function pastGuest(hotel: Hotel, channelCode = 'zalo') {
   const held = await call(hotel.tokens.LT, 'post', '/bookings', {
-    channelCode: 'zalo',
+    channelCode,
     guestNickname: 'Gau Truc',
     rooms: [
       {
@@ -106,7 +107,11 @@ async function pastGuest(hotel: Hotel) {
 }
 
 /** Đơn Zalo `count` phòng, đã xác nhận; trả mã đơn và các lượt ở (chưa nhận phòng). */
-async function confirmedStays(hotel: Hotel, count: number) {
+async function confirmedStays(
+  hotel: Hotel,
+  count: number,
+  channelCode = 'zalo',
+) {
   const room = {
     roomTypeId: hotel.type,
     stayType: 'hour',
@@ -114,7 +119,7 @@ async function confirmedStays(hotel: Hotel, count: number) {
     endsAt: inMinutes(90),
   };
   const held = await call(hotel.tokens.LT, 'post', '/bookings', {
-    channelCode: 'zalo',
+    channelCode,
     guestNickname: 'Gau Truc',
     rooms: Array.from({ length: count }, () => room),
   }).expect(201);
@@ -206,6 +211,9 @@ beforeAll(async () => {
     await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PasswordHasher)
       .useValue(new PasswordHasher({ logN: 10 }))
+      // Giới hạn 30 lần tra/phút theo IP: cả file tra quá số đó trong một phút.
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
       .compile()
   ).createNestApplication<INestApplication<App>>();
   await app.init();
@@ -224,7 +232,8 @@ beforeEach(async () => {
     ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
     TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
     ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
-    UPDATE hotels SET guest_anonymous = true;`);
+    UPDATE hotels SET guest_anonymous = true;
+    UPDATE platform_settings SET guest_app_anonymous = true;`);
 });
 
 describe('tra khach cu', () => {
@@ -492,6 +501,93 @@ describe('tra khach cu', () => {
     expect((response.body as Result).results[0]).toMatchObject({
       guestFullName: PROFILE.fullName,
       guestAnonymous: false,
+    });
+  });
+
+  it('nut an danh app Khach bat (khach san tat), don app Khach: chi khop khach dang o', async () => {
+    const past = await pastGuest(a, 'direct');
+    const { bookingId: stayingId, stayIds } = await confirmedStays(
+      a,
+      1,
+      'direct',
+    );
+    const stayingGuest = await checkInWithGuest(a, stayIds[0], '202', {
+      ...PROFILE,
+      fullName: 'Trần Thị Ở',
+      documentNumber: '079090005678',
+      phone: '0911111111',
+    });
+    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
+      a.id,
+    ]);
+
+    // Khách đã trả phòng: giấy tờ, điện thoại không khớp.
+    for (const query of ['079090001234', '0901234567']) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({ results: [], truncated: false });
+    }
+    // Khách đang ở vẫn khớp, nhưng ẩn họ tên và id hồ sơ.
+    for (const [query, kind] of [
+      ['079090005678', 'document'],
+      ['0911 111 111', 'phone'],
+    ]) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({
+        results: [
+          expect.objectContaining({
+            bookingId: stayingId,
+            channelCode: 'direct',
+            guestFullName: null,
+            guestAnonymous: true,
+            roomCode: '202',
+            matchedBy: [kind],
+            stayGuestIds: [],
+          }),
+        ],
+        truncated: false,
+      });
+      expect(JSON.stringify(response.body)).not.toContain(stayingGuest);
+      expect(JSON.stringify(response.body)).not.toContain('Trần');
+    }
+    const byNickname = await lookup(a.tokens.CHU, 'Gau Truc').expect(200);
+    expect(JSON.stringify(byNickname.body)).not.toContain(past.guestId);
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(byNickname.body)).not.toContain(secret);
+    }
+
+    // Đối chứng: tắt nút app Khách thì khách cũ khớp lại, đủ họ tên và hồ sơ.
+    await pool.query('UPDATE platform_settings SET guest_app_anonymous = false');
+    const shown = await lookup(a.tokens.CHU, '079090001234').expect(200);
+    expect(shown.body).toEqual({
+      results: [
+        expect.objectContaining({
+          bookingId: past.bookingId,
+          guestFullName: PROFILE.fullName,
+          guestAnonymous: false,
+          matchedBy: ['document'],
+          stayGuestIds: [past.guestId],
+        }),
+      ],
+      truncated: false,
+    });
+  });
+
+  it('nut an danh app Khach bat khong che don kenh khac', async () => {
+    const past = await pastGuest(a);
+    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
+      a.id,
+    ]);
+    const response = await lookup(a.tokens.CHU, '079090001234').expect(200);
+    expect(response.body).toEqual({
+      results: [
+        expect.objectContaining({
+          bookingId: past.bookingId,
+          guestFullName: PROFILE.fullName,
+          guestAnonymous: false,
+          stayGuestIds: [past.guestId],
+        }),
+      ],
+      truncated: false,
     });
   });
 

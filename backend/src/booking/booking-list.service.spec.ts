@@ -223,6 +223,27 @@ describe('BookingListService.bookings: loc va phan trang theo khach san', () => 
     expect((staysCall as unknown[])[1]).toEqual([[B1, B2]]);
   });
 
+  it('luot o kem khoang chiem phong database da ghi (gom phut don) cho so do theo gio', async () => {
+    const occupiedFrom = new Date('2026-12-18T04:50:00Z');
+    const occupiedUntil = new Date('2026-12-18T07:15:00Z');
+    const { svc, query } = service({
+      privacy: VISIBLE,
+      bookings: [bookingRow()],
+      stays: [{ ...stayRow(B1, 's1'), occupiedFrom, occupiedUntil }],
+    });
+    const [view] = await svc.bookings(HOTEL, FILTER);
+    expect(view.stays[0]).toMatchObject({ occupiedFrom, occupiedUntil });
+
+    // Đọc đúng cột trigger tính (cột mà ràng buộc chống trùng dùng), không tự tính lại.
+    const staysSql = query.mock.calls.find(([sql]) =>
+      (sql as string).includes('= ANY'),
+    )?.[0] as string;
+    expect(staysSql).toContain('lower(br.occupied) AS "occupiedFrom"');
+    expect(staysSql).toContain('upper(br.occupied) AS "occupiedUntil"');
+    // Chỉ đọc.
+    expect(staysSql).not.toMatch(/\b(UPDATE|INSERT|DELETE)\b/i);
+  });
+
   it('don khong co dong cho nhan thi ack la null', async () => {
     const { svc } = service({
       privacy: VISIBLE,

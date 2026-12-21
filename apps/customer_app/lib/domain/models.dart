@@ -13,10 +13,13 @@ enum Amenity {
 
 /// Hạng phòng do từng khách sạn tự đặt (bảng `room_types` ở backend).
 class RoomType {
-  const RoomType({required this.id, required this.name});
+  const RoomType({required this.id, required this.name, this.imageUrl});
 
   final String id;
   final String name;
+
+  /// null: chưa có ảnh.
+  final String? imageUrl;
 
   @override
   bool operator ==(Object other) => other is RoomType && other.id == id;

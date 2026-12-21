@@ -407,6 +407,43 @@ describe('tra khach cu', () => {
     }
   });
 
+  it('chuyen phong roi tra phong, an danh bat: GET /stay-guests/:id luot cu 404', async () => {
+    const { stayIds } = await confirmedStays(a, 1);
+    const guestId = await checkInWithGuest(a, stayIds[0], '102', PROFILE);
+    await call(a.tokens.QL, 'post', `/booking-rooms/${stayIds[0]}/move`, {
+      roomId: a.rooms['202'],
+    }).expect(200);
+    // Còn đang ở (phòng mới): hồ sơ gắn lượt cũ vẫn xem được.
+    await call(a.tokens.CHU, 'get', `/stay-guests/${guestId}`).expect(200);
+    const moved = await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE moved_from_id = $1',
+      [stayIds[0]],
+    );
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${moved.rows[0].id}/check-out`,
+    ).expect(200);
+
+    const viewedBefore = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_log WHERE action = 'stay_guest.viewed'`,
+    );
+    for (const who of ['CHU', 'QL', 'LT']) {
+      const response = await call(
+        a.tokens[who],
+        'get',
+        `/stay-guests/${guestId}`,
+      ).expect(404);
+      for (const secret of SECRETS) {
+        expect(JSON.stringify(response.body)).not.toContain(secret);
+      }
+    }
+    const viewedAfter = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_log WHERE action = 'stay_guest.viewed'`,
+    );
+    expect(viewedAfter.rows[0].n).toBe(viewedBefore.rows[0].n);
+  });
+
   it('don hai phong: ma phong lay theo phong khop dang o, khong theo phong nhan sau cung', async () => {
     const { bookingId, stayIds } = await confirmedStays(a, 2);
     await checkInWithGuest(a, stayIds[0], '102', PROFILE);

@@ -10,8 +10,7 @@ export type PlatformAuditAction =
   | 'channel.created'
   | 'channel.updated'
   | 'channel_terms.created'
-  | 'guest_app.anonymous_updated'
-  | 'guest_device.no_show_reset';
+  | 'guest_app.anonymous_updated';
 
 export interface PlatformAuditEntry {
   /** null khi chạy lệnh trên máy chủ. */

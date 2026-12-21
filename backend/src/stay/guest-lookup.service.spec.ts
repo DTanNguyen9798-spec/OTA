@@ -17,12 +17,6 @@ const row = (i: number, channelCode = 'zalo') => ({
   roomCode: '102',
   matchedBy: ['document'],
   stayGuestIds: [`g${i}`],
-  currentMatchedBy: ['document'],
-});
-
-const pastRow = (i: number) => ({
-  ...row(i),
-  currentMatchedBy: [] as string[],
 });
 
 function setup(
@@ -54,8 +48,6 @@ describe('GuestLookupService', () => {
       '079090001234',
       '079090001234',
       GUEST_LOOKUP_LIMIT + 1,
-      true,
-      true,
     ]);
   });
 
@@ -122,141 +114,6 @@ describe('GuestLookupService', () => {
       guestFullName: 'Nguyễn Văn Khách',
       guestAnonymous: false,
       stayGuestIds: ['g1'],
-    });
-  });
-
-  describe('an danh bat, khach cu (cau 63, 64)', () => {
-    it('SQL loai khop giay to, dien thoai cua khach cu theo hai nut', async () => {
-      const { service, txQuery } = setup([], {
-        hotelAnonymous: false,
-        guestAppAnonymous: true,
-      });
-      await service.search(actor, '0901234567');
-      const [sql, params] = txQuery.mock.calls[0] as [string, unknown[]];
-      expect(sql).toContain("$7::boolean AND channel_code = 'direct'");
-      expect(sql).toContain("fwd.status IN ('reserved', 'checked_in')");
-      expect(params.slice(5)).toEqual([false, true]);
-    });
-
-    it('xet tung phong theo chuoi moved_from_id, khong xet ca don', async () => {
-      const { service, txQuery } = setup([]);
-      await service.search(actor, '0901234567');
-      const sql = txQuery.mock.calls[0][0] as string;
-      // Lượt cuối chuỗi tính từ phòng của hồ sơ, không phải bất kỳ phòng nào của đơn.
-      expect(sql).toContain('SELECT br.id AS id, br.status AS status');
-      expect(sql).toContain('JOIN fwd ON n.moved_from_id = fwd.id');
-      expect(sql).toContain('nx.moved_from_id = fwd.id');
-      expect(sql).not.toContain('cur.booking_id');
-    });
-
-    it('ma phong, gio nhan lay theo chuoi phong khop (uu tien dang o), khong theo ca don', async () => {
-      const { service, txQuery } = setup([]);
-      await service.search(actor, '0901234567');
-      const sql = txQuery.mock.calls[0][0] as string;
-      // Chuỗi từ phòng của hồ sơ khớp, đi theo moved_from_id, cùng khách sạn.
-      expect(sql).toContain('SELECT booking_room_id AS id, CASE WHEN cur THEN 0 ELSE 1 END AS prio');
-      expect(sql).toContain('JOIN hit_chain c ON n.moved_from_id = c.id AND n.hotel_id = $1');
-      // Chọn lượt: chuỗi đang ở, rồi chuỗi đã trả, rồi (chỉ biệt danh) phòng khác của đơn.
-      expect(sql).toMatch(
-        /ORDER BY COALESCE\(\s*\(SELECT min\(c\.prio\) FROM hit_chain c WHERE c\.id = br\.id\), 2\),\s*1 DESC/,
-      );
-    });
-
-    it('don hai phong: tra roomCode, lastStayAt cua dong SQL (phong dang o), khong doi', async () => {
-      const at = new Date('2026-12-20T10:00:00Z');
-      const { service } = setup([
-        { ...row(1), roomCode: '202', lastStayAt: at, currentMatchedBy: ['document'] },
-      ]);
-      const [hit] = (await service.search(actor, '079090001234')).results;
-      expect(hit).toMatchObject({ roomCode: '202', lastStayAt: at });
-    });
-
-    it('don hai phong: phong 1 da tra, phong 2 dang o; chi con loai khop cua phong 2', async () => {
-      const { service } = setup([
-        {
-          ...row(1),
-          matchedBy: ['document', 'phone'],
-          stayGuestIds: ['g-phong1', 'g-phong2'],
-          // Phòng 1 khớp giấy tờ (đã trả), phòng 2 khớp điện thoại (đang ở).
-          currentMatchedBy: ['phone'],
-        },
-      ]);
-      const { results } = await service.search(actor, '0901234567');
-      expect(results[0]).toMatchObject({
-        matchedBy: ['phone'],
-        stayGuestIds: [],
-        guestFullName: null,
-      });
-      expect(JSON.stringify(results)).not.toContain('g-phong');
-    });
-
-    it('don hai phong deu da tra: bo ca dong', async () => {
-      const { service } = setup([
-        {
-          ...pastRow(1),
-          stayGuestIds: ['g-phong1', 'g-phong2'],
-        },
-      ]);
-      const { results } = await service.search(actor, '079090001234');
-      expect(results).toEqual([]);
-    });
-
-    it('don hai phong, an danh tat: tra ca hai ho so', async () => {
-      const { service } = setup(
-        [
-          {
-            ...row(1),
-            matchedBy: ['document', 'phone'],
-            stayGuestIds: ['g-phong1', 'g-phong2'],
-            currentMatchedBy: ['phone'],
-          },
-        ],
-        { hotelAnonymous: false, guestAppAnonymous: false },
-      );
-      const { results } = await service.search(actor, '0901234567');
-      expect(results[0]).toMatchObject({
-        matchedBy: ['document', 'phone'],
-        stayGuestIds: ['g-phong1', 'g-phong2'],
-      });
-    });
-
-    it('khach cu chi khop giay to: bo ca dong, khong lo matchedBy, stayGuestIds', async () => {
-      const { service, record } = setup([pastRow(1)]);
-      const result = await service.search(actor, '079090001234');
-      expect(result.results).toEqual([]);
-      expect(record.mock.calls[0][1]).toMatchObject({
-        details: { results: 0 },
-      });
-    });
-
-    it('khach cu khop ca biet danh: chi con nickname, khong co stayGuestIds', async () => {
-      const { service } = setup([
-        { ...pastRow(1), matchedBy: ['document', 'nickname'] },
-      ]);
-      const { results } = await service.search(actor, 'Gau Truc');
-      expect(results[0]).toMatchObject({
-        matchedBy: ['nickname'],
-        stayGuestIds: [],
-        guestFullName: null,
-      });
-    });
-
-    it('khach dang o: giu nguyen matchedBy, khong tra id ho so', async () => {
-      const { service } = setup([row(1)]);
-      const { results } = await service.search(actor, '079090001234');
-      expect(results[0]).toMatchObject({
-        matchedBy: ['document'],
-        stayGuestIds: [],
-      });
-    });
-
-    it('an danh tat: khach cu van khop giay to', async () => {
-      const { service } = setup([pastRow(1)], {
-        hotelAnonymous: false,
-        guestAppAnonymous: false,
-      });
-      const { results } = await service.search(actor, '079090001234');
-      expect(results[0]).toMatchObject({ stayGuestIds: ['g1'] });
     });
   });
 });

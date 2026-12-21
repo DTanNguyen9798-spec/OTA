@@ -174,15 +174,6 @@ export class StayGuestService {
           errorCode: 'stay_not_open',
         });
       }
-      // Khách cũ khi ẩn danh: không thêm hồ sơ (POST trả lại hồ sơ), 404 như không có lượt.
-      // Ẩn danh trước quyền như `view`: lễ tân nhận 404, không phải 403.
-      await this.assertPastVisible(
-        tx,
-        actor,
-        bookingRoomId,
-        state,
-        'Không tìm thấy lượt ở',
-      );
       await this.authorizeStay(actor, state);
       const columns = STAY_GUEST_FIELDS.map((f) => COLUMNS[f]).join(', ');
       const values = STAY_GUEST_FIELDS.map((_, i) => `$${i + 5}`).join(', ');
@@ -427,20 +418,18 @@ export class StayGuestService {
 
   /**
    * Chặn ở máy chủ khi khách cũ mà đơn đang ẩn danh: 404 như hồ sơ không tồn tại. Khách
-   * đang ở thì bỏ qua (câu 63, 64: A). Lỗi không chứa dữ liệu khách. `notFound`: cùng câu
-   * với lỗi "không có" của chỗ gọi (thêm hồ sơ thì là lượt ở).
+   * đang ở thì bỏ qua (câu 63, 64: A). Lỗi không chứa dữ liệu khách.
    */
   private async assertPastVisible(
     tx: pg.ClientBase,
     actor: StaffUser,
     bookingRoomId: string,
     state: StayState,
-    notFound = 'Không tìm thấy hồ sơ khách',
   ) {
     if (state.current) return;
     // Cùng lỗi với hồ sơ không tồn tại (`load`): không lộ hồ sơ có hay không, đơn có ẩn hay không.
     if (!(await this.detailsVisible(tx, actor, bookingRoomId))) {
-      throw new NotFoundException(notFound);
+      throw new NotFoundException('Không tìm thấy hồ sơ khách');
     }
   }
 

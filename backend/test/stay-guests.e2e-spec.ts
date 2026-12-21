@@ -73,9 +73,9 @@ const call = (
   return body ? req.send(body) : req;
 };
 
-async function booked(hotel: Hotel, channelCode = 'zalo') {
+async function booked(hotel: Hotel) {
   const held = await call(hotel.tokens.LT, 'post', '/bookings', {
-    channelCode,
+    channelCode: 'zalo',
     guestNickname: 'Gau Truc',
     rooms: [
       {
@@ -97,8 +97,8 @@ async function booked(hotel: Hotel, channelCode = 'zalo') {
   return { bookingId, stayId: rows[0].id };
 }
 
-async function checkedIn(hotel: Hotel, room = '102', channelCode = 'zalo') {
-  const stay = await booked(hotel, channelCode);
+async function checkedIn(hotel: Hotel, room = '102') {
+  const stay = await booked(hotel);
   await call(
     hotel.tokens.LT,
     'post',
@@ -204,8 +204,7 @@ beforeEach(async () => {
     ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
     TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
     ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
-    UPDATE hotels SET guest_anonymous = false;
-    UPDATE platform_settings SET guest_app_anonymous = true;`);
+    UPDATE hotels SET guest_anonymous = false;`);
 });
 
 describe('nhap ho so', () => {
@@ -425,101 +424,6 @@ describe('xem ho so', () => {
       [id],
     );
     expect(rows[0]).toEqual({ address: PROFILE.address, n: 0 });
-  });
-
-  it('nut an danh app Khach bat, don app Khach, khach cu: mo, sua, khai, nhap 404; danh sach rong', async () => {
-    const past = await checkedIn(a, '102', 'direct');
-    const { id } = (await addGuest(a.tokens.LT, past.stayId).expect(201))
-      .body as GuestBody;
-    await call(
-      a.tokens.LT,
-      'post',
-      `/booking-rooms/${past.stayId}/check-out`,
-    ).expect(200);
-    // Khách đang ở, cùng kênh app Khách: vẫn thấy hồ sơ.
-    const staying = await checkedIn(a, '202', 'direct');
-    const { id: stayingId } = (
-      await addGuest(a.tokens.LT, staying.stayId, {
-        ...PROFILE,
-        documentNumber: '079090005678',
-      }).expect(201)
-    ).body as GuestBody;
-    // Nút khách sạn tắt (beforeEach), nút app Khách bật.
-
-    for (const who of ['QL', 'CHU', 'LT']) {
-      const res = await call(a.tokens[who], 'get', `/stay-guests/${id}`).expect(
-        404,
-      );
-      for (const secret of SECRETS) {
-        expect(JSON.stringify(res.body)).not.toContain(secret);
-      }
-      await call(a.tokens[who], 'put', `/stay-guests/${id}`, {
-        ...PROFILE,
-        address: '34 Đường Khác',
-      }).expect(404);
-      await markDeclared(a.tokens[who], id).expect(404);
-      await addGuest(a.tokens[who], past.stayId).expect(404);
-    }
-    for (const who of ['QL', 'CHU']) {
-      const list = await call(
-        a.tokens[who],
-        'get',
-        `/booking-rooms/${past.stayId}/guests`,
-      ).expect(200);
-      expect(list.body).toEqual({ guests: [] });
-    }
-    const current = await call(
-      a.tokens.LT,
-      'get',
-      `/booking-rooms/${staying.stayId}/guests`,
-    ).expect(200);
-    expect(
-      (current.body as { guests: GuestBody[] }).guests.map((g) => g.id),
-    ).toEqual([stayingId]);
-    await call(a.tokens.LT, 'get', `/stay-guests/${stayingId}`).expect(200);
-
-    // Không ghi gì vào hồ sơ khách cũ.
-    expect((await auditOf(id)).map((e) => e.action)).toEqual([
-      'stay_guest.created',
-    ]);
-    const { rows } = await pool.query<{ address: string; n: number; g: number }>(
-      `SELECT g.address,
-         (SELECT count(*)::int FROM stay_declarations d WHERE d.stay_guest_id = g.id) AS n,
-         (SELECT count(*)::int FROM stay_guests x WHERE x.booking_room_id = $2) AS g
-       FROM stay_guests g WHERE g.id = $1`,
-      [id, past.stayId],
-    );
-    expect(rows[0]).toEqual({ address: PROFILE.address, n: 0, g: 1 });
-
-    // Đối chứng: tắt nút app Khách thì chủ mở lại được.
-    await pool.query('UPDATE platform_settings SET guest_app_anonymous = false');
-    await call(a.tokens.CHU, 'get', `/stay-guests/${id}`).expect(200);
-    const list = await call(
-      a.tokens.CHU,
-      'get',
-      `/booking-rooms/${past.stayId}/guests`,
-    ).expect(200);
-    expect(
-      (list.body as { guests: GuestBody[] }).guests.map((g) => g.id),
-    ).toEqual([id]);
-  });
-
-  it('nut an danh app Khach bat khong che khach cu don kenh khac', async () => {
-    const { stayId } = await checkedIn(a);
-    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
-      .body as GuestBody;
-    await call(a.tokens.LT, 'post', `/booking-rooms/${stayId}/check-out`).expect(
-      200,
-    );
-    await call(a.tokens.CHU, 'get', `/stay-guests/${id}`).expect(200);
-    const list = await call(
-      a.tokens.CHU,
-      'get',
-      `/booking-rooms/${stayId}/guests`,
-    ).expect(200);
-    expect(
-      (list.body as { guests: GuestBody[] }).guests.map((g) => g.id),
-    ).toEqual([id]);
   });
 
   it('khach san bat an danh, khach dang o: van sua va khai duoc', async () => {

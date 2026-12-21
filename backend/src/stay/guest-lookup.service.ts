@@ -39,14 +39,25 @@ export interface GuestLookupResult {
 
 type Row = Omit<GuestLookupHit, 'guestAnonymous'> & {
   stayGuestName: string | null;
-  /** Đơn còn lượt đang giữ hoặc đang ở. */
-  current: boolean;
+  /** Loại khớp đến từ hồ sơ của phòng đang giữ hoặc đang ở. */
+  currentMatchedBy: GuestLookupKind[];
+  /** Hồ sơ khớp thuộc phòng đang giữ hoặc đang ở. */
+  currentStayGuestIds: string[];
 };
 
-/** Đơn `alias` còn lượt đang giữ hoặc đang ở: khách đang ở, ẩn danh không chặn tra. */
-const currentStay = (alias: string) => `EXISTS (SELECT 1 FROM booking_rooms cur
-  WHERE cur.booking_id = ${alias}.id AND cur.hotel_id = ${alias}.hotel_id
-    AND cur.status IN ('reserved', 'checked_in'))`;
+/**
+ * Lượt `alias` (một phòng của đơn) là khách đang ở: lượt cuối chuỗi chuyển phòng
+ * (`moved_from_id`) tính từ nó đang giữ hoặc đang ở. Xét TỪNG phòng, không xét cả đơn:
+ * đơn nhiều phòng có phòng khác đang ở không làm hồ sơ phòng đã trả thành "đang ở".
+ */
+const currentRoom = (alias: string) => `EXISTS (WITH RECURSIVE fwd AS (
+    SELECT ${alias}.id AS id, ${alias}.status AS status
+    UNION ALL
+    SELECT n.id, n.status FROM booking_rooms n
+    JOIN fwd ON n.moved_from_id = fwd.id AND n.hotel_id = ${alias}.hotel_id
+  )
+  SELECT 1 FROM fwd WHERE fwd.status IN ('reserved', 'checked_in')
+    AND NOT EXISTS (SELECT 1 FROM booking_rooms nx WHERE nx.moved_from_id = fwd.id))`;
 
 /**
  * Tra khách cũ ở quầy (mục 2 bước 1). Chỉ trong khách sạn của người gọi, chỉ đơn đã nhận
@@ -65,9 +76,10 @@ export class GuestLookupService {
     const privacy = await readGuestPrivacy(this.db, actor.hotelId);
     return this.db.transaction(async (tx) => {
       const { rows } = await tx.query<Row>(
-        `WITH hits AS (
+        `WITH stay_hits AS (
            SELECT br.booking_id, g.id AS stay_guest_id, g.full_name AS stay_name,
-             CASE WHEN g.document_number = $2 THEN 'document' ELSE 'phone' END AS kind
+             CASE WHEN g.document_number = $2 THEN 'document' ELSE 'phone' END AS kind,
+             gb.channel_code, ${currentRoom('br')} AS cur
            FROM stay_guests g
            JOIN booking_rooms br ON br.id = g.booking_room_id AND br.hotel_id = g.hotel_id
            JOIN bookings gb ON gb.id = br.booking_id AND gb.hotel_id = g.hotel_id
@@ -75,12 +87,15 @@ export class GuestLookupService {
              g.document_number = $2
              OR regexp_replace(regexp_replace(g.phone, '[^0-9]', '', 'g'),
                   '^84([0-9]{9})$', '0\\1') = $3)
-             -- Câu 63, 64: ẩn danh bật thì khách cũ không khớp theo giấy tờ, điện thoại.
-             AND (NOT ($6::boolean
-                 OR ($7::boolean AND gb.channel_code = '${GUEST_APP_CHANNEL}'))
-               OR ${currentStay('gb')})
+         ),
+         hits AS (
+           SELECT booking_id, stay_guest_id, stay_name, kind, cur FROM stay_hits
+           -- Câu 63, 64: ẩn danh bật thì khách cũ (theo phòng) không khớp giấy tờ, điện thoại.
+           WHERE NOT ($6::boolean
+               OR ($7::boolean AND channel_code = '${GUEST_APP_CHANNEL}'))
+             OR cur
            UNION ALL
-           SELECT b.id, NULL, NULL, 'nickname' FROM bookings b
+           SELECT b.id, NULL, NULL, 'nickname', false FROM bookings b
            WHERE b.hotel_id = $1
              AND guest_key(b.guest_nickname, NULL) = guest_key($4, NULL)
          )
@@ -92,8 +107,12 @@ export class GuestLookupService {
            array_agg(DISTINCT h.kind)::text[] AS "matchedBy",
            COALESCE(array_agg(DISTINCT h.stay_guest_id::text)
               FILTER (WHERE h.stay_guest_id IS NOT NULL), '{}')::text[] AS "stayGuestIds",
-           last.at AS "lastStayAt", last.room_code AS "roomCode",
-           ${currentStay('b')} AS current
+           COALESCE(array_agg(DISTINCT h.kind) FILTER (WHERE h.cur), '{}')::text[]
+             AS "currentMatchedBy",
+           COALESCE(array_agg(DISTINCT h.stay_guest_id::text)
+              FILTER (WHERE h.cur AND h.stay_guest_id IS NOT NULL), '{}')::text[]
+             AS "currentStayGuestIds",
+           last.at AS "lastStayAt", last.room_code AS "roomCode"
          FROM hits h
          JOIN bookings b ON b.id = h.booking_id AND b.hotel_id = $1
          CROSS JOIN LATERAL (
@@ -118,11 +137,13 @@ export class GuestLookupService {
       const truncated = rows.length > GUEST_LOOKUP_LIMIT;
       const results = rows.slice(0, GUEST_LOOKUP_LIMIT).flatMap((row) => {
         const visible = guestDetailsVisible(privacy, row.channelCode);
-        // SQL đã lọc; chặn thêm ở đây: khách cũ khi ẩn danh chỉ còn khớp theo biệt danh.
-        const hidePast = !visible && !row.current;
-        const matchedBy = hidePast
-          ? row.matchedBy.filter((k) => k === 'nickname')
-          : row.matchedBy;
+        // SQL đã lọc; chặn thêm ở đây theo TỪNG phòng: khi ẩn danh chỉ giữ biệt danh và
+        // những gì khớp hồ sơ của phòng đang ở (đơn nhiều phòng có thể có phòng đã trả).
+        const matchedBy = visible
+          ? row.matchedBy
+          : row.matchedBy.filter(
+              (k) => k === 'nickname' || row.currentMatchedBy.includes(k),
+            );
         if (matchedBy.length === 0) return [];
         return {
           bookingId: row.bookingId,
@@ -136,7 +157,7 @@ export class GuestLookupService {
           lastStayAt: row.lastStayAt,
           roomCode: row.roomCode,
           matchedBy,
-          stayGuestIds: hidePast ? [] : row.stayGuestIds,
+          stayGuestIds: visible ? row.stayGuestIds : row.currentStayGuestIds,
         };
       });
       // Chỉ loại đã thử và số kết quả, không có chuỗi đã gõ.

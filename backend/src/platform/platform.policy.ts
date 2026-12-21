@@ -38,13 +38,4 @@ export class PlatformPolicy {
   manageGuestAppPrivacy(user: PlatformAdmin | null) {
     return isPlatformAdmin(user);
   }
-
-  /**
-   * Mở tay máy khách bị chặn giữ chỗ vì không đến (câu 62, TL: A, 21/12/2026). Lượt đếm
-   * tính ở mọi khách sạn nên không giao cho nhân viên một khách sạn. Nơi gọi phải ghi
-   * nhật ký hệ thống.
-   */
-  resetGuestNoShows(user: PlatformAdmin | null) {
-    return isPlatformAdmin(user);
-  }
 }

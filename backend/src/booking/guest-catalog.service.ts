@@ -7,6 +7,7 @@ import {
 import { invalidWindow } from './booking.errors.js';
 import { STAY_TYPES, type StayType } from './booking.service.js';
 import type { HotelSearch, OffersQuery } from './guest.schemas.js';
+import { distanceKm } from './geo-distance.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { isGuestWindow } from './guest-window.js';
 import { overstayBlocksSql, readOverstayHoldMinutes } from './overstay.js';
@@ -14,6 +15,7 @@ import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 
 const HOTEL_SELECT = `
   SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now,
+    a.center_lat AS "areaLat", a.center_lng AS "areaLng", h.lat AS "hotelLat", h.lng AS "hotelLng",
     ${BOOKING_RULES_SELECT} AS rules
   FROM hotels h JOIN areas a ON a.id = h.area_id`;
 
@@ -27,8 +29,11 @@ export interface HotelListingView {
   name: string;
   areaId: string;
   areaName: string;
-  /** null: chưa có toạ độ khách sạn, và app không gửi vị trí khách. */
-  distanceKm: null;
+  /**
+   * Từ tâm khu vực tới khách sạn (1 chữ số thập phân), không phải từ khách: app không gửi
+   * vị trí khách. null: khu vực hoặc khách sạn chưa có toạ độ.
+   */
+  distanceKm: number | null;
   stayTypes: StayType[];
   /** Quy tắc nhận khách của khách sạn này. */
   rules: BookingRules;
@@ -57,6 +62,10 @@ interface HotelRow {
   timezone: string;
   areaId: string;
   areaName: string;
+  areaLat: number | null;
+  areaLng: number | null;
+  hotelLat: number | null;
+  hotelLng: number | null;
   now: Date;
   rules: BookingRules;
 }
@@ -117,7 +126,10 @@ export class GuestCatalogService {
         name: hotel.name,
         areaId: hotel.areaId,
         areaName: hotel.areaName,
-        distanceKm: null,
+        distanceKm: distanceKm(
+          { lat: hotel.areaLat, lng: hotel.areaLng },
+          { lat: hotel.hotelLat, lng: hotel.hotelLng },
+        ),
         stayTypes: [...STAY_TYPES],
         rules: hotel.rules,
         fromPriceVnd: this.fromPrice(byHotel.get(hotel.id) ?? [], search),

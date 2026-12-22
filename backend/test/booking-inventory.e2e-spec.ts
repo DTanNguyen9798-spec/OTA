@@ -565,6 +565,43 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
     );
   });
 
+  it('hạng mới chỉ đầy vì chỗ giữ đã hết hạn thì vẫn chuyển được, còn hạn thì chặn', async () => {
+    const [id] = await guestsIn(['102'], 120);
+    // Deluxe chỉ có phòng 101, chưa gán cho ai nhưng đang bị giữ chỗ.
+    const { bookingId } = await bookings.hold(ACTOR, {
+      channelCode: 'direct',
+      rooms: [
+        {
+          roomTypeId: deluxe,
+          stayType: 'hour',
+          startsAt: minutesFromNow(0),
+          endsAt: minutesFromNow(120),
+        },
+      ],
+    });
+    const holdStatus = async () =>
+      (
+        await pool.query<{ status: string }>(
+          'SELECT status FROM bookings WHERE id = $1',
+          [bookingId],
+        )
+      ).rows[0].status;
+
+    await expect(bookings.moveGuest(ACTOR, id, rooms['101'])).rejects.toThrow(
+      ConflictException,
+    );
+    expect(await holdStatus()).toBe('held');
+
+    await overdue(bookingId);
+    const moved = await bookings.moveGuest(ACTOR, id, rooms['101']);
+    const { rows } = await pool.query(
+      'SELECT room_id, status FROM booking_rooms WHERE id = $1',
+      [moved.bookingRoomId],
+    );
+    expect(rows).toEqual([{ room_id: rooms['101'], status: 'checked_in' }]);
+    expect(await holdStatus()).toBe('expired');
+  });
+
   it('phòng mới đang có khách thì giữ nguyên khách ở phòng cũ', async () => {
     const id = await stay('102', minutesFromNow(-60), minutesFromNow(60));
     await checkIn(id, minutesFromNow(-60));

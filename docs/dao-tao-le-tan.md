@@ -21,7 +21,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Giờ vào đã qua thì không gửi được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
 - Mất mạng giữa chừng: **mở danh sách đơn xem đã có chưa** trước khi nhập lại, vì quầy khác có thể vừa nhập. Chỗ giữ thừa tự hết hạn sau 10 phút.
 - "Bỏ đơn" chỉ dùng được khi đơn còn đang giữ chỗ. Đơn đã xác nhận muốn bỏ thì huỷ trong danh sách.
-- Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): chỉ Chủ và Quản lý đánh dấu.
+- Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): Chủ, Quản lý và Lễ tân đánh dấu được, nhưng chỉ với kênh Chủ đang bật.
 
 ## 3. Check-in bằng mã
 - Đơn từ app Khách có **mã check-in 6 chữ số** (khác mã đơn 6 ký tự). Khách đọc mã, lễ tân tìm đơn theo mã.
@@ -72,4 +72,3 @@ Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi g�
 6. **Thời hạn lưu hồ sơ giấy tờ khách và xoá theo thời hạn:** chưa chốt. Xoá hồ sơ nhập nhầm đã có, chỉ Chủ được xoá (nghiep-vu mục 5).
 7. **Tra khách cũ cho lễ tân:** chủ dự án chốt 22/12/2026 là chưa cho lễ tân, chỉ Chủ và Quản lý.
 8. **Mẫu email huỷ / đổi giờ của từng kênh** và việc kéo đơn kênh tự động: chưa có, lễ tân vẫn nhập tay.
-9. **Nguồn gốc quy tắc:** yêu cầu nêu "mục 9, Chốt 19/12/2026", nhưng mục 9 trong file nguồn là "Thứ tự làm" (không có đoạn chốt ngày đó). Chỉ có chốt 19/12/2026 về khoá phòng và số phòng mở bán (mục 8). Cần chủ dự án cho biết đoạn đúng để đối chiếu lại tài liệu này.

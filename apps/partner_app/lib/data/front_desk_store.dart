@@ -10,8 +10,8 @@ import 'stay_guest_api.dart';
 
 enum RoomState { free, awaiting, occupied, overdue, inactive }
 
-/// Khách đang ở còn từng này giờ trở xuống thì quầy được nhắc. Chủ dự án
-/// chốt 22/12/2026: 15 phút, chỉ nhắc trên màn hình, không gửi tin cho khách.
+/// Khách đang ở còn từng này giờ trở xuống thì quầy được nhắc. Tài liệu nghiệp vụ
+/// chưa nêu ngưỡng, 15 phút là số tạm chọn.
 const endingSoonWithin = Duration(minutes: 15);
 
 /// Cảnh báo "Full Day" của một ngày lịch, một hạng. Chỉ có số đếm, không có gì về
@@ -436,12 +436,15 @@ class FrontDeskStore extends ChangeNotifier {
       channelHasExternalCode(booking) == true;
 
   /// Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (backend
-  /// `StaffPolicy.markNonRefundable`: chủ, quản lý, lễ tân). Chỉ đơn đã xác nhận, hoặc
-  /// đã huỷ sau khi xác nhận. Đánh dấu thì kênh phải được Chủ bật; bỏ đánh dấu thì
-  /// không cần. Máy chủ kiểm lại.
+  /// `StaffPolicy.markNonRefundable`: chủ, quản lý, lễ tân). Chỉ đơn đã xác nhận, hoặc đã huỷ
+  /// sau khi xác nhận; không có đơn app Khách (`direct`) và khách tại quầy (`walk_in`).
+  /// Đơn đã đánh dấu thì bỏ được cả khi Chủ đã tắt kênh. Máy chủ kiểm lại.
   bool canMarkNonRefundable(Booking booking) {
-    if (!_marksNonRefundable) return false;
-    if (!booking.nonRefundable && !booking.allowsNonRefundable) return false;
+    final code = booking.channelCode;
+    if (!_mayMarkNonRefundable(code)) return false;
+    if (!booking.nonRefundable && !canMarkNonRefundableChannel(code)) {
+      return false;
+    }
     return switch (booking.status) {
       BookingStatus.confirmed => true,
       BookingStatus.cancelled => booking.confirmedAt != null,
@@ -449,15 +452,24 @@ class FrontDeskStore extends ChangeNotifier {
     };
   }
 
-  bool get _marksNonRefundable =>
-      const {'owner', 'manager', 'receptionist'}.contains(role?.call());
-
-  /// Vai trò được đánh dấu và kênh đã được Chủ bật ở màn Cài đặt (chốt 22/12/2026).
-  /// Màn nhập đơn kênh dùng để hiện ô đánh dấu ngay lúc nhập. Máy chủ kiểm lại.
+  /// Vai trò và kênh được đánh dấu không hoàn tiền: không có `direct`, `walk_in` và kênh
+  /// Chủ đã tắt trong Cài đặt khách sạn. Màn nhập đơn kênh dùng để hiện ô đánh dấu ngay
+  /// lúc nhập. Kênh không có trong danh sách đã tải thì chưa biết, vẫn cho: máy chủ kiểm.
   bool canMarkNonRefundableChannel(String? channelCode) =>
-      _marksNonRefundable &&
-      (_channels?.any((c) => c.code == channelCode && c.allowsNonRefundable) ??
-          false);
+      _mayMarkNonRefundable(channelCode) &&
+      (_channels
+              ?.where((c) => c.code == channelCode)
+              .firstOrNull
+              ?.nonRefundableAllowed ??
+          true);
+
+  bool _mayMarkNonRefundable(String? channelCode) {
+    final role = this.role?.call();
+    if (role != 'owner' && role != 'manager' && role != 'receptionist') {
+      return false;
+    }
+    return channelCode != 'direct' && channelCode != 'walk_in';
+  }
 
   Future<void> setNonRefundable(
     Booking booking,

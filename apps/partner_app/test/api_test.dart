@@ -362,12 +362,10 @@ void main() {
       expect((plain.nonRefundable, plain.confirmedAt), (false, null));
       final marked = Booking.fromJson({
         ...bookingJson('a'),
-        'allowsNonRefundable': true,
         'nonRefundable': true,
         'confirmedAt': '2026-12-12T04:00:00.000Z',
       });
       expect(marked.nonRefundable, isTrue);
-      expect(marked.allowsNonRefundable, isTrue);
       expect(marked.confirmedAt, DateTime.utc(2026, 12, 12, 4).toLocal());
     },
   );

@@ -52,7 +52,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 ## 5. Tạo đơn (phần Opus, `booking-core`)
 
 - Dùng lại `hold` + `confirm` nhưng gộp trong **một transaction** với tác nhân hệ thống (`actorId = null`, nhật ký `booking.held`/`booking.confirmed` kèm `source: 'email'`). Không để đơn ở trạng thái `held` 10 phút: kênh đã bán thì không có chuyện khách bỏ ngang.
-- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hourly`. Email ghi qua đêm/theo ngày thì làm theo loại trong email.
+- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hour`. Email ghi qua đêm/theo ngày thì làm theo loại trong email.
 - Giá: ghi `listPriceVnd` và các khoản giảm **chỉ khi email tách rõ** (câu 12 mục 10 còn mở). Gộp chung thì để `null` cho view `booking_settlement` ra `needs_review`. **Không đoán.**
 - **Hết phòng** (kênh bán vượt): không giữ được thì vẫn ghi thư là `needs_manual` lý do `no_capacity`, và báo **khẩn** cho lễ tân và chủ (cùng đường báo như đơn mới, kèm SMS/Zalo ngay, không chờ 60 giây). Lễ tân tự xử lý: đổi hạng, gọi kênh.
 - Email huỷ, đổi giờ: **chưa có mẫu**, nên đợt 1 nhận ra loại thư theo tiêu đề rồi cho vào "cần xem tay", không tự huỷ hay sửa đơn.
@@ -66,7 +66,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 
 ## 7. Giao diện
 
-- **App Lễ tân, màn "Đơn kênh chờ duyệt"** (chỉ quyền mới `reviewIntake`, mặc định Chủ theo mục 11):
+- **App Lễ tân, màn "Đơn kênh chờ duyệt"** (chỉ quyền `approveChannelBookings` đã có trong code, mặc định Chủ theo mục 11):
   - mỗi đơn: mã đơn kênh, hạng phòng, giờ vào/ra, số tiền trong email, tên theo quy tắc ẩn danh;
   - nút **Duyệt** và **Duyệt tất cả**; nút **Huỷ đơn** dùng luồng huỷ có sẵn;
   - tab **Cần xem tay**: thư không tạo được đơn, kèm lý do. Nút "Nhập đơn kênh" mở form có sẵn, điền trước số liệu đọc được.
@@ -84,7 +84,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Cần mẫu email trước.**
 2. Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus: bảo mật).
 3. Tạo đơn từ email, báo hết phòng (Opus, `booking-core`).
-4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `reviewIntake` (Sonnet; review Opus).
+4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `approveChannelBookings` (Sonnet; review Opus).
 5. Màn khai người gửi và map hạng phòng trên web quản trị (Sonnet).
 
 ## 10. Cần chủ dự án trả lời / gửi

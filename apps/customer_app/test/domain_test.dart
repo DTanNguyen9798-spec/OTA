@@ -180,6 +180,46 @@ void main() {
     });
   });
 
+  group('đặt trước 1 ngày, lúc 23:40', () {
+    const rules = BookingRules(bookableDays: 1);
+    final now = DateTime.utc(2026, 12, 14, 23, 40);
+
+    test('vào 00:00 vẫn thuộc đêm nay, đêm mai thì ngoài hạn', () {
+      for (final type in [StayType.night, StayType.day]) {
+        bool ok(DateTime start, DateTime end) => isBookableWindow(
+          StayWindow(type: type, start: start, end: end),
+          now,
+          rules: rules,
+        );
+        final noon = DateTime.utc(2026, 12, 15, 12);
+        final nextNoon = DateTime.utc(2026, 12, 16, 12);
+        expect(ok(DateTime.utc(2026, 12, 15), noon), isTrue);
+        expect(ok(DateTime.utc(2026, 12, 15, 3), noon), isTrue);
+        expect(ok(DateTime.utc(2026, 12, 15, 3, 30), noon), isFalse);
+        expect(ok(DateTime.utc(2026, 12, 15, 22), nextNoon), isFalse);
+        expect(ok(DateTime.utc(2026, 12, 16), nextNoon), isFalse);
+      }
+    });
+
+    test('khung mặc định qua đêm và theo ngày là 00:00', () {
+      for (final type in [StayType.night, StayType.day]) {
+        final w = defaultWindowFor(type, now, rules: rules);
+        expect(w.start, DateTime.utc(2026, 12, 15));
+        expect(w.end, DateTime.utc(2026, 12, 15, 12));
+      }
+    });
+
+    test('theo giờ vẫn tính theo ngày của giờ vào', () {
+      final w = hourlyWindow(
+        date: DateTime.utc(2026, 12, 15),
+        startMinute: 0,
+        hours: 2,
+      );
+      expect(isBookableWindow(w, now, rules: rules), isFalse);
+      expect(isBookableWindow(w, now), isTrue);
+    });
+  });
+
   group('khung giờ mặc định', () {
     test('theo giờ: giờ vào sớm nhất, 2 giờ', () {
       final w = defaultWindowFor(

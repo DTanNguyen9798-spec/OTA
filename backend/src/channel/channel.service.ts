@@ -23,8 +23,8 @@ export interface DeskChannelView {
   code: string;
   name: string;
   hasExternalCode: boolean;
-  /** Chủ khách sạn cho đánh dấu đơn không hoàn tiền ở kênh này. */
-  allowsNonRefundable: boolean;
+  /** Khách sạn này được đánh dấu đơn không hoàn tiền của kênh (Chủ cài, câu 52). */
+  nonRefundableAllowed: boolean;
 }
 
 // Kênh hệ thống: trùng danh sách trong trigger `channels_guard`.
@@ -93,8 +93,7 @@ export class ChannelService {
   listActive(hotelId: string): Promise<DeskChannelView[]> {
     return this.db.query<DeskChannelView>(
       `SELECT code, name, has_external_code AS "hasExternalCode",
-         EXISTS (SELECT 1 FROM hotel_non_refundable_channels n
-                 WHERE n.hotel_id = $1 AND n.channel_code = channels.code) AS "allowsNonRefundable"
+         non_refundable_allowed($1, code) AS "nonRefundableAllowed"
        FROM channels WHERE is_active ORDER BY lower(name), code`,
       [hotelId],
     );

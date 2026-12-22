@@ -58,15 +58,9 @@ Booking booking(
   nickname: nickname,
   waitingSince: waitingSince,
   checkinCode: checkinCode,
-  allowsNonRefundable: channelCode == 'g2j',
 );
 
-const g2jChannel = SaleChannel(
-  code: 'g2j',
-  name: 'G2J',
-  hasExternalCode: true,
-  allowsNonRefundable: true,
-);
+const g2jChannel = SaleChannel(code: 'g2j', name: 'G2J', hasExternalCode: true);
 const zaloChannel = SaleChannel(
   code: 'zalo',
   name: 'Zalo',
@@ -385,7 +379,6 @@ class FakeApi implements FrontDeskApi {
         externalCode: b.externalCode,
         confirmedAt: b.confirmedAt,
         nonRefundable: nonRefundable,
-        allowsNonRefundable: b.allowsNonRefundable,
       );
     }
     if (failure != null) throw failure;

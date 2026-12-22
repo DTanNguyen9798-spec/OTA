@@ -108,33 +108,6 @@ void main() {
       expect(jsonDecode(sent[2].body), {'sortOrder': 2});
     });
 
-    test('khu vực: toạ độ đi theo cặp, xoá thì gửi null cả hai', () async {
-      final area = {
-        'id': 'a1',
-        'name': 'Quận 1',
-        'sortOrder': 1,
-        'centerLat': 10.7769,
-        'centerLng': 106,
-      };
-      final (api, sent) = apiWith(
-        (r) => reply(r.method == 'GET' ? [area] : area),
-      );
-      expect((await api.areas()).single.center, (lat: 10.7769, lng: 106.0));
-      await api.createArea(
-        name: 'Quận 1',
-        sortOrder: 1,
-        center: (lat: 10.5, lng: 106.5),
-      );
-      await api.updateArea('a1', center: () => null);
-      expect(jsonDecode(sent[1].body), {
-        'name': 'Quận 1',
-        'sortOrder': 1,
-        'centerLat': 10.5,
-        'centerLng': 106.5,
-      });
-      expect(jsonDecode(sent[2].body), {'centerLat': null, 'centerLng': null});
-    });
-
     test('kênh: danh sách, thêm, sửa chỉ gửi trường đổi', () async {
       final channel = {
         'code': 'g2j',

@@ -55,10 +55,6 @@ class Staff {
   /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
   bool get canManageHotel => role == 'owner' || role == 'manager';
 
-  /// Bật/tắt kênh được đánh dấu không hoàn tiền: chỉ chủ
-  /// (`StaffPolicy.manageNonRefundableChannels`).
-  bool get canManageNonRefundableChannels => role == 'owner';
-
   /// Khoá tạm phòng, số phòng mở bán cho app Khách: mọi vai trò trừ kế toán
   /// (`StaffPolicy.manageRoomSales`).
   bool get canManageRoomSales =>
@@ -81,6 +77,10 @@ class Staff {
 
   /// Gán, gỡ khu vực của khách sạn: chỉ chủ (`StaffPolicy.assignHotelArea`).
   bool get canAssignHotelArea => role == 'owner';
+
+  /// Chọn kênh được đánh dấu không hoàn tiền: chỉ chủ
+  /// (`StaffPolicy.manageNonRefundableChannels`).
+  bool get canManageNonRefundableChannels => role == 'owner';
 
   /// Id nhân viên, để màn nhân viên không cho tự sửa tài khoản mình.
   final String? id;

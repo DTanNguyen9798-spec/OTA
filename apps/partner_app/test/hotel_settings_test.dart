@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -206,48 +206,6 @@ class FakeSettingsApi implements HotelSettingsApi {
     contacts = contacts.where((c) => c.id != id).toList();
   }
 
-  List<NonRefundableChannel> refundChannels = const [
-    NonRefundableChannel(
-      code: 'g2j',
-      name: 'G2J',
-      isActive: true,
-      enabled: false,
-    ),
-    NonRefundableChannel(
-      code: 'cu',
-      name: 'Kênh cũ',
-      isActive: false,
-      enabled: true,
-    ),
-  ];
-  Object? failRefundUpdate;
-
-  @override
-  Future<List<NonRefundableChannel>> nonRefundableChannels() async {
-    calls.add('refundChannels');
-    return refundChannels;
-  }
-
-  @override
-  Future<List<NonRefundableChannel>> setNonRefundableChannel(
-    String code, {
-    required bool enabled,
-  }) async {
-    calls.add('refundChannel:$code:$enabled');
-    if (failRefundUpdate != null) throw failRefundUpdate!;
-    return refundChannels = [
-      for (final c in refundChannels)
-        c.code == code
-            ? NonRefundableChannel(
-                code: c.code,
-                name: c.name,
-                isActive: c.isActive,
-                enabled: enabled,
-              )
-            : c,
-    ];
-  }
-
   List<Area> areaList = const [
     Area(id: 'a1', name: 'Quận 1'),
     Area(id: 'a2', name: 'Quận 3'),
@@ -279,6 +237,46 @@ class FakeSettingsApi implements HotelSettingsApi {
     );
   }
 
+  List<NonRefundableChannel> nonRefundable = const [
+    NonRefundableChannel(
+      code: 'g2j',
+      name: 'G2J',
+      isActive: true,
+      enabled: true,
+    ),
+    NonRefundableChannel(
+      code: 'cu',
+      name: 'Kênh cũ',
+      isActive: false,
+      enabled: false,
+    ),
+  ];
+  Object? failNonRefundableUpdate;
+
+  @override
+  Future<List<NonRefundableChannel>> nonRefundableChannels() async {
+    calls.add('nonRefundable');
+    return nonRefundable;
+  }
+
+  @override
+  Future<NonRefundableChannel> updateNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  }) async {
+    calls.add('nonRefundable:$code:$enabled');
+    if (failNonRefundableUpdate != null) throw failNonRefundableUpdate!;
+    final old = nonRefundable.firstWhere((c) => c.code == code);
+    final next = NonRefundableChannel(
+      code: code,
+      name: old.name,
+      isActive: old.isActive,
+      enabled: enabled,
+    );
+    nonRefundable = [for (final c in nonRefundable) c.code == code ? next : c];
+    return next;
+  }
+
   @override
   Future<HotelArea> unassignHotelArea() async {
     calls.add('unassignArea');
@@ -308,7 +306,7 @@ void main() {
     required bool canManage,
     FakeSettingsApi? fake,
     bool canAssignArea = false,
-    bool canManageNonRefundableChannels = false,
+    bool canSetNonRefundable = false,
   }) async {
     final api = fake ?? FakeSettingsApi();
     tester.view
@@ -321,7 +319,7 @@ void main() {
           api: api,
           canManage: canManage,
           canAssignArea: canAssignArea,
-          canManageNonRefundableChannels: canManageNonRefundableChannels,
+          canSetNonRefundable: canSetNonRefundable,
         ),
       ),
     );
@@ -548,6 +546,102 @@ void main() {
     expect(api.calls, isNot(contains('update')));
   });
 
+  group('kênh không hoàn tiền', () {
+    test('API: đúng đường dẫn và nội dung; chỉ Chủ có quyền', () async {
+      final sent = <http.Request>[];
+      const g2j = {
+        'code': 'g2j',
+        'name': 'G2J',
+        'isActive': true,
+        'enabled': false,
+      };
+      final api = HttpHotelSettingsApi(
+        ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient((request) async {
+            sent.add(request);
+            return http.Response(
+              jsonEncode(request.method == 'GET' ? [g2j] : g2j),
+              200,
+            );
+          }),
+        ),
+      );
+      expect((await api.nonRefundableChannels()).single.enabled, isFalse);
+      await api.updateNonRefundableChannel('g2j', enabled: false);
+      expect(sent.map((r) => '${r.method} ${r.url.path}'), [
+        'GET /hotel/non-refundable-channels',
+        'PUT /hotel/non-refundable-channels/g2j',
+      ]);
+      expect(jsonDecode(sent[1].body), {'enabled': false});
+      for (final (role, can) in [
+        ('owner', true),
+        ('manager', false),
+        ('receptionist', false),
+        ('accountant', false),
+      ]) {
+        final staff = Staff(
+          displayName: 'A',
+          mustChangePassword: false,
+          role: role,
+        );
+        expect(staff.canManageNonRefundableChannels, can, reason: role);
+      }
+    });
+
+    testWidgets('không phải Chủ: không hiện, không gọi máy chủ', (
+      tester,
+    ) async {
+      final api = await open(tester, canManage: true);
+      expect(api.calls, isNot(contains('nonRefundable')));
+    });
+
+    Future<void> reveal(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        key('nonRefundable-cu'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    bool on(WidgetTester tester, String code) =>
+        tester.widget<SwitchListTile>(key('nonRefundable-$code')).value;
+
+    testWidgets('Chủ thấy từng kênh, bật tắt được', (tester) async {
+      final api = await open(
+        tester,
+        canManage: true,
+        canSetNonRefundable: true,
+      );
+      await reveal(tester);
+      expect((on(tester, 'g2j'), on(tester, 'cu')), (true, false));
+      expect(find.text('Kênh đã ngừng nhận đơn mới'), findsOneWidget);
+      await tester.tap(key('nonRefundable-g2j'));
+      await tester.pumpAndSettle();
+      expect(api.calls.last, 'nonRefundable:g2j:false');
+      expect((on(tester, 'g2j'), on(tester, 'cu')), (false, false));
+    });
+
+    testWidgets('lưu lỗi thì giữ giá trị cũ và báo', (tester) async {
+      await open(
+        tester,
+        canManage: true,
+        canSetNonRefundable: true,
+        fake: FakeSettingsApi()
+          ..failNonRefundableUpdate = const ApiException(
+            'Không có quyền',
+            statusCode: 403,
+          ),
+      );
+      await reveal(tester);
+      await tester.tap(key('nonRefundable-g2j'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Không có quyền'), findsOneWidget);
+      expect(on(tester, 'g2j'), isTrue);
+    });
+  });
+
   group('khu vực', () {
     Future<FakeSettingsApi> openArea(
       WidgetTester tester, [
@@ -766,47 +860,6 @@ void main() {
     });
   });
 
-  group('kênh không hoàn tiền', () {
-    testWidgets('không phải chủ thì không hiện, không hỏi máy chủ', (
-      tester,
-    ) async {
-      final api = await open(tester, canManage: true);
-      expect(find.text('Đơn không hoàn tiền'), findsNothing);
-      expect(api.calls, isNot(contains('refundChannels')));
-    });
-
-    testWidgets('chủ bật kênh; máy chủ từ chối thì giữ trạng thái cũ', (
-      tester,
-    ) async {
-      final api = await open(
-        tester,
-        canManage: false,
-        canManageNonRefundableChannels: true,
-      );
-      bool on(String code) =>
-          tester.widget<SwitchListTile>(key('refundChannel-$code')).value;
-      await tester.scrollUntilVisible(
-        key('refundChannel-cu'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect((on('g2j'), on('cu')), (false, true));
-      expect(find.text('Kênh đang tắt'), findsOneWidget);
-
-      await tester.tap(key('refundChannel-g2j'));
-      await tester.pumpAndSettle();
-      expect(api.calls, contains('refundChannel:g2j:true'));
-      expect(on('g2j'), isTrue);
-
-      api.failRefundUpdate = const ApiException('Không lưu', statusCode: 500);
-      await tester.tap(key('refundChannel-g2j'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Không lưu'), findsOneWidget);
-      expect(on('g2j'), isTrue);
-    });
-  });
-
   group('số đo nhận đơn', () {
     Future<void> reveal(WidgetTester tester) async {
       await tester.scrollUntilVisible(
@@ -826,39 +879,6 @@ void main() {
           notAcknowledged: orders > inTime ? 1 : 0,
           messages: messages,
         );
-
-    testWidgets('hiện tỷ lệ, số tin tổng và từng ngày, mới nhất trước', (
-      tester,
-    ) async {
-      final fake = FakeSettingsApi()
-        ..stats = AckStats(
-          daily: [day('2026-12-16', 0, 0, 0), day('2026-12-17', 3, 2, 4)],
-          totals: const AckStatsDay(
-            day: '',
-            orders: 3,
-            acknowledgedInTime: 2,
-            acknowledgedLate: 0,
-            notAcknowledged: 1,
-            messages: 4,
-          ),
-        );
-      await open(tester, canManage: true, fake: fake);
-      await reveal(tester);
-      expect(fake.ackStatsDays, 7);
-      expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsNWidgets(2));
-      expect(find.text('Chưa ai nhận 1'), findsOneWidget);
-      expect(find.text('Tin nhắn dự phòng: 4 tin'), findsOneWidget);
-      expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
-      expect(find.text('17/12'), findsOneWidget);
-      expect(find.text('4 tin'), findsOneWidget);
-      final today = tester.getTopLeft(
-        find.byKey(const ValueKey('ackStats-2026-12-17')),
-      );
-      final before = tester.getTopLeft(
-        find.byKey(const ValueKey('ackStats-2026-12-16')),
-      );
-      expect(today.dy, lessThan(before.dy));
-    });
 
     testWidgets('đổi khoảng ngày thì tải lại theo số ngày đã chọn', (
       tester,
@@ -884,24 +904,88 @@ void main() {
       expect(find.byKey(const ValueKey('ackStatsTotal')), findsNothing);
     });
 
-    testWidgets('đưa chuột vào tiêu đề thì hiện giải thích', (tester) async {
-      await open(tester, canManage: true, fake: FakeSettingsApi());
+    testWidgets('hiện tỷ lệ, số tin tổng và từng ngày, mới nhất trước', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi()
+        ..stats = AckStats(
+          daily: [day('2026-12-16', 0, 0, 0), day('2026-12-17', 3, 2, 4)],
+          totals: const AckStatsDay(
+            day: '',
+            orders: 3,
+            acknowledgedInTime: 2,
+            acknowledgedLate: 0,
+            notAcknowledged: 1,
+            messages: 4,
+          ),
+        );
+      await open(tester, canManage: true, fake: fake);
       await reveal(tester);
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(find.text('Nhận đơn 7 ngày qua')));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Đơn huỷ hoặc hết hạn không tính'),
-        findsOneWidget,
+      expect(fake.ackStatsDays, 7);
+      expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsOneWidget);
+      expect(find.text('2/3 đơn (67%)'), findsOneWidget);
+      // Số phải nằm đúng hàng của tên tham số.
+      for (final (id, value) in [('late', '0 đơn'), ('notAck', '1 đơn')]) {
+        final row = find.ancestor(
+          of: find.byKey(ValueKey('ackHelp-$id')),
+          matching: find.byType(Row),
+        );
+        expect(
+          find.descendant(of: row.first, matching: find.text(value)),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
+      expect(find.text('17/12'), findsOneWidget);
+      // Một ở tổng, một ở dòng ngày 17/12.
+      expect(find.text('4 tin'), findsNWidgets(2));
+      final today = tester.getTopLeft(
+        find.byKey(const ValueKey('ackStats-2026-12-17')),
       );
-      await mouse.moveTo(tester.getCenter(find.text('Nhận muộn 0')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Đơn có người nhận, nhưng sau 60 giây.'),
-        findsOneWidget,
+      final before = tester.getTopLeft(
+        find.byKey(const ValueKey('ackStats-2026-12-16')),
       );
+      expect(today.dy, lessThan(before.dy));
+
+      final help = tester.widget<Tooltip>(
+        find.byKey(const ValueKey('ackStatsHelp'), skipOffstage: false),
+      );
+      expect(help.message, contains('Đơn huỷ hoặc hết hạn không tính'));
+    });
+
+    testWidgets('chạm hoặc rê chuột vào tên từng tham số thì hiện giải thích', (
+      tester,
+    ) async {
+      await open(tester, canManage: true);
+      await reveal(tester);
+      const params = {
+        'inTime': ('Nhận trong 60 giây', 'trên tổng số đơn cần nhận'),
+        'late': ('Nhận muộn', 'nhưng sau 60 giây'),
+        'notAck': ('Chưa ai nhận', 'quá 60 giây mà chưa ai bấm'),
+        'messages': ('Tin nhắn dự phòng', 'tính vào hạn mức'),
+      };
+      for (final MapEntry(:key, value: (label, help)) in params.entries) {
+        final title = find.descendant(
+          of: find.byKey(ValueKey('ackHelp-$key')),
+          matching: find.text(label),
+        );
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        await tester.tap(title);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(help), findsOneWidget);
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(title));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(help), findsOneWidget);
+        await mouse.removePointer();
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('tải lỗi thì báo, thử lại được; tải lại bằng nút', (
@@ -1351,12 +1435,15 @@ void main() {
 
   group('ẩn danh thông tin khách', () {
     // Ô nhập cũng có Scrollable riêng: cuộn đúng danh sách của màn.
-    Future<void> show(WidgetTester tester, Finder finder) =>
-        tester.scrollUntilVisible(
-          finder,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
+    Future<void> show(WidgetTester tester, Finder finder) async {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // Cuộn tới xong phải dựng lại thì vị trí chạm mới đúng.
+      await tester.pump();
+    }
 
     Future<void> toggle(WidgetTester tester) async {
       await show(tester, key('guestAnonymous'));

@@ -73,8 +73,6 @@ interface BookingInfo extends GuestFields {
   quotedPriceVnd: number | null;
   /** Đơn không hoàn tiền: huỷ hay không đến vẫn tính công nợ (mục 12). */
   nonRefundable: boolean;
-  /** Chủ đã bật đánh dấu không hoàn tiền cho kênh của đơn, kể cả kênh đang tắt. */
-  allowsNonRefundable: boolean;
   /** Lúc xác nhận. null: chưa từng xác nhận (kể cả đơn huỷ khi còn giữ chỗ). */
   confirmedAt: Date | null;
   status: BookingStatus;
@@ -132,10 +130,7 @@ const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channel
   c.name AS "channelName", b.external_code AS "externalCode",
   b.guest_nickname AS "guestNickname", b.guest_full_name AS "guestFullName",
   b.checkin_code AS "checkinCode", b.quoted_price_vnd AS "quotedPriceVnd",
-  b.non_refundable AS "nonRefundable",
-  EXISTS (SELECT 1 FROM hotel_non_refundable_channels n
-          WHERE n.hotel_id = b.hotel_id AND n.channel_code = b.channel_code)
-    AS "allowsNonRefundable", b.confirmed_at AS "confirmedAt", b.status,
+  b.non_refundable AS "nonRefundable", b.confirmed_at AS "confirmedAt", b.status,
   b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
   k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
   k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;

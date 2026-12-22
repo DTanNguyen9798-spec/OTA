@@ -144,7 +144,6 @@ class Booking {
     this.checkinCode,
     this.quotedPriceVnd,
     this.nonRefundable = false,
-    this.allowsNonRefundable = false,
     this.confirmedAt,
   });
 
@@ -172,7 +171,6 @@ class Booking {
       checkinCode: json['checkinCode'] as String?,
       quotedPriceVnd: (json['quotedPriceVnd'] as num?)?.toInt(),
       nonRefundable: json['nonRefundable'] as bool? ?? false,
-      allowsNonRefundable: json['allowsNonRefundable'] as bool? ?? false,
       confirmedAt: _optionalTime(json['confirmedAt']),
       stays: [
         for (final s in stays)
@@ -216,9 +214,6 @@ class Booking {
   /// Đơn không hoàn tiền (mục 12): huỷ hay không đến vẫn tính công nợ với kênh.
   final bool nonRefundable;
 
-  /// Chủ đã bật đánh dấu không hoàn tiền cho kênh của đơn, đúng cả khi kênh đã tắt.
-  final bool allowsNonRefundable;
-
   /// Lúc xác nhận. `null`: chưa từng xác nhận (kể cả đơn huỷ khi còn giữ chỗ), hoặc
   /// máy chủ không gửi.
   final DateTime? confirmedAt;
@@ -239,14 +234,14 @@ class SaleChannel {
     required this.code,
     required this.name,
     required this.hasExternalCode,
-    this.allowsNonRefundable = false,
+    this.nonRefundableAllowed = true,
   });
 
   factory SaleChannel.fromJson(Map<String, Object?> json) => SaleChannel(
     code: json['code'] as String,
     name: json['name'] as String,
     hasExternalCode: json['hasExternalCode'] as bool,
-    allowsNonRefundable: json['allowsNonRefundable'] as bool? ?? false,
+    nonRefundableAllowed: json['nonRefundableAllowed'] as bool? ?? true,
   );
 
   final String code;
@@ -255,8 +250,9 @@ class SaleChannel {
   /// Kênh cấp mã đơn riêng (G2J, EZ...): lễ tân nhập mã lúc xác nhận.
   final bool hasExternalCode;
 
-  /// Chủ khách sạn cho đánh dấu đơn không hoàn tiền ở kênh này (màn Cài đặt).
-  final bool allowsNonRefundable;
+  /// Chủ cho đánh dấu đơn không hoàn tiền của kênh này. Máy chủ bản cũ chưa gửi thì
+  /// coi là được, máy chủ vẫn kiểm.
+  final bool nonRefundableAllowed;
 }
 
 /// Một hạng phòng trong `GET /bookings/availability`: số phòng còn bán được trong

@@ -38,6 +38,9 @@ import 'stay_declaration_screen.dart';
 /// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
 const refreshEvery = Duration(seconds: 20);
 
+/// Một nút trên thanh trên cùng: khoá, nhãn, biểu tượng, việc làm.
+typedef _ShellAction = (String, String, IconData, VoidCallback);
+
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -172,17 +175,22 @@ class _HomeShellState extends State<HomeShell> {
 
   void _select(int index) => setState(() => _tab = index);
 
-  void _openSettings() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => HotelSettingsScreen(
-        api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
-        canManage: widget.auth.staff?.canManageHotel ?? false,
-        canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
-        canManageNonRefundableChannels:
-            widget.auth.staff?.canManageNonRefundableChannels ?? false,
+  Future<void> _openSettings() async {
+    final canSetNonRefundable =
+        widget.auth.staff?.canManageNonRefundableChannels ?? false;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HotelSettingsScreen(
+          api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
+          canManage: widget.auth.staff?.canManageHotel ?? false,
+          canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
+          canSetNonRefundable: canSetNonRefundable,
+        ),
       ),
-    ),
-  );
+    );
+    // Kênh không hoàn tiền có thể vừa đổi: tải lại để ô đánh dấu đúng ngay.
+    if (canSetNonRefundable && mounted) await widget.store.refresh();
+  }
 
   void _openRoomSales() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -310,6 +318,109 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  /// Màn hẹp (điện thoại) không đủ chỗ cho cả hàng nút: giữ các nút dùng
+  /// liên tục, phần còn lại vào menu "Thêm".
+  List<Widget> _appBarActions(
+    FrontDeskStore store,
+    Staff? me, {
+    required bool wide,
+  }) {
+    // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
+    final more = <_ShellAction>[
+      if (me != null && me.canLookupPastGuests)
+        ('guestLookup', 'Tra khách cũ', Icons.person_search, _openGuestLookup),
+      if (store.stayGuests case final api?
+          when me != null && me.canDeclareStays)
+        (
+          'stayDeclarations',
+          'Khai lưu trú',
+          Icons.assignment_ind_outlined,
+          () => _openDeclarations(api, me),
+        ),
+      ('hotelSettings', 'Cài đặt khách sạn', Icons.tune, _openSettings),
+      ('roomRates', 'Bảng giá phòng', Icons.sell_outlined, _openRoomRates),
+      if (me != null && me.canManageStaff)
+        (
+          'staffManage',
+          'Nhân viên',
+          Icons.badge_outlined,
+          () => _openStaff(me),
+        ),
+      if (me != null && me.canApprovePayments)
+        (
+          'paymentReviews',
+          'Duyệt chuyển khoản',
+          Icons.fact_check_outlined,
+          _openPaymentReviews,
+        ),
+      if (me != null && me.canViewSettlements)
+        (
+          'settlements',
+          'Đối soát và báo cáo kênh',
+          Icons.account_balance_outlined,
+          _openSettlements,
+        ),
+      if (me != null && me.canViewAuditLog)
+        ('auditLog', 'Nhật ký thao tác', Icons.history, _openAuditLog),
+      ('logout', 'Đăng xuất', Icons.logout, _logout),
+    ];
+    return [
+      IconButton(
+        tooltip: 'Tải lại',
+        onPressed: _refreshAll,
+        icon: const Icon(Icons.refresh),
+      ),
+      // Đứng gần đầu và không vào menu để chấm nhắc luôn thấy được.
+      if (_sellsRooms)
+        IconButton(
+          key: const ValueKey('roomSales'),
+          tooltip: 'Bán trên app: khoá phòng, số mở bán',
+          onPressed: _openRoomSales,
+          icon: ListenableBuilder(
+            listenable: _sales,
+            builder: (context, _) => Badge(
+              isLabelVisible: _sales.needsEntry,
+              child: const Icon(Icons.storefront_outlined),
+            ),
+          ),
+        ),
+      // Kế toán không có quyền tạo đơn (`operateBookings`), máy chủ cũng chặn.
+      if (me != null && me.receivesBookings)
+        IconButton(
+          key: const ValueKey('channelBooking'),
+          tooltip: 'Nhập đơn kênh',
+          onPressed: () => showChannelBookingDialog(context, store),
+          icon: const Icon(Icons.post_add),
+        ),
+      if (wide)
+        for (final (key, label, icon, open) in more)
+          IconButton(
+            key: ValueKey(key),
+            tooltip: label,
+            onPressed: open,
+            icon: Icon(icon),
+          )
+      else
+        PopupMenuButton<VoidCallback>(
+          key: const ValueKey('moreActions'),
+          tooltip: 'Thêm',
+          onSelected: (open) => open(),
+          itemBuilder: (context) => [
+            for (final (key, label, icon, open) in more)
+              PopupMenuItem(
+                key: ValueKey(key),
+                value: open,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(icon),
+                  title: Text(label),
+                ),
+              ),
+          ],
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -322,99 +433,7 @@ class _HomeShellState extends State<HomeShell> {
           'Lễ tân · ${widget.auth.staff?.displayName ?? ''}',
           overflow: TextOverflow.ellipsis,
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Tải lại',
-            onPressed: _refreshAll,
-            icon: const Icon(Icons.refresh),
-          ),
-          // Đứng gần đầu để chấm nhắc không bị khuất trên màn hẹp.
-          if (_sellsRooms)
-            IconButton(
-              key: const ValueKey('roomSales'),
-              tooltip: 'Bán trên app: khoá phòng, số mở bán',
-              onPressed: _openRoomSales,
-              icon: ListenableBuilder(
-                listenable: _sales,
-                builder: (context, _) => Badge(
-                  isLabelVisible: _sales.needsEntry,
-                  child: const Icon(Icons.storefront_outlined),
-                ),
-              ),
-            ),
-          // Kế toán không có quyền tạo đơn (`operateBookings`), máy chủ cũng chặn.
-          if (me != null && me.receivesBookings)
-            IconButton(
-              key: const ValueKey('channelBooking'),
-              tooltip: 'Nhập đơn kênh',
-              onPressed: () => showChannelBookingDialog(context, store),
-              icon: const Icon(Icons.post_add),
-            ),
-          // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần tra.
-          if (me != null && me.canLookupPastGuests)
-            IconButton(
-              key: const ValueKey('guestLookup'),
-              tooltip: 'Tra khách cũ',
-              onPressed: _openGuestLookup,
-              icon: const Icon(Icons.person_search),
-            ),
-          // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
-          if (store.stayGuests case final api?
-              when me != null && me.canDeclareStays)
-            IconButton(
-              key: const ValueKey('stayDeclarations'),
-              tooltip: 'Khai lưu trú',
-              onPressed: () => _openDeclarations(api, me),
-              icon: const Icon(Icons.assignment_ind_outlined),
-            ),
-          IconButton(
-            key: const ValueKey('hotelSettings'),
-            tooltip: 'Cài đặt khách sạn',
-            onPressed: _openSettings,
-            icon: const Icon(Icons.tune),
-          ),
-          IconButton(
-            key: const ValueKey('roomRates'),
-            tooltip: 'Bảng giá phòng',
-            onPressed: _openRoomRates,
-            icon: const Icon(Icons.sell_outlined),
-          ),
-          if (me != null && me.canManageStaff)
-            IconButton(
-              key: const ValueKey('staffManage'),
-              tooltip: 'Nhân viên',
-              onPressed: () => _openStaff(me),
-              icon: const Icon(Icons.badge_outlined),
-            ),
-          // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
-          if (me != null && me.canApprovePayments)
-            IconButton(
-              key: const ValueKey('paymentReviews'),
-              tooltip: 'Duyệt chuyển khoản',
-              onPressed: _openPaymentReviews,
-              icon: const Icon(Icons.fact_check_outlined),
-            ),
-          if (me != null && me.canViewSettlements)
-            IconButton(
-              key: const ValueKey('settlements'),
-              tooltip: 'Đối soát và báo cáo kênh',
-              onPressed: _openSettlements,
-              icon: const Icon(Icons.account_balance_outlined),
-            ),
-          if (me != null && me.canViewAuditLog)
-            IconButton(
-              key: const ValueKey('auditLog'),
-              tooltip: 'Nhật ký thao tác',
-              onPressed: _openAuditLog,
-              icon: const Icon(Icons.history),
-            ),
-          IconButton(
-            key: const ValueKey('logout'),
-            tooltip: 'Đăng xuất',
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
+        actions: _appBarActions(store, me, wide: wide),
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([store, _sales]),

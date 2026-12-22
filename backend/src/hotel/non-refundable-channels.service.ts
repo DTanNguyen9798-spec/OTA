@@ -3,27 +3,24 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { StaffUser } from '../staff/staff.types.js';
-import {
-  NON_REFUNDABLE_EXCLUDED_CHANNELS,
-  type NonRefundableChannel,
+import type {
+  NonRefundableChannel,
+  UpdateNonRefundableChannel,
 } from './non-refundable-channels.js';
 
-const LIST_SQL = `
-SELECT c.code, c.name, c.is_active AS "isActive",
-  n.channel_code IS NOT NULL AS enabled
-FROM channels c
-LEFT JOIN hotel_non_refundable_channels n
-  ON n.channel_code = c.code AND n.hotel_id = $1
-WHERE c.code <> ALL ($2::text[])
-ORDER BY c.is_active DESC, lower(c.name), c.code`;
+const VIEW = `c.code, c.name, c.is_active AS "isActive",
+  non_refundable_allowed($1, c.code) AS enabled`;
+
+/** Trùng CHECK `hotel_non_refundable_channels_not_system`. */
+const SYSTEM_CHANNELS = ['direct', 'walk_in'];
 
 /**
- * Danh sách kênh Chủ cho đánh dấu không hoàn tiền. Không nhận `hotelId` từ client. Tắt kênh
- * chỉ chặn đánh dấu mới: đơn đã đánh dấu giữ nguyên và vẫn bỏ đánh dấu được.
+ * Kênh được đánh dấu đơn "không hoàn tiền" của khách sạn người đăng nhập (câu 52). Quy tắc
+ * mặc định và chỗ chặn nằm trong database (migration kenh-khong-hoan-tien). Tắt kênh không
+ * đụng đơn đã đánh dấu.
  */
 @Injectable()
 export class NonRefundableChannelsService {
@@ -32,52 +29,61 @@ export class NonRefundableChannelsService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Kênh đang bật trước, rồi theo tên. */
   list(actor: StaffUser): Promise<NonRefundableChannel[]> {
-    return this.db.query<NonRefundableChannel>(LIST_SQL, [
-      actor.hotelId,
-      NON_REFUNDABLE_EXCLUDED_CHANNELS,
-    ]);
+    return this.db.query<NonRefundableChannel>(
+      `SELECT ${VIEW} FROM channels c WHERE c.code <> ALL ($2)
+       ORDER BY c.is_active DESC, lower(c.name), c.code`,
+      [actor.hotelId, SYSTEM_CHANNELS],
+    );
   }
 
-  /** Chỉ ghi nhật ký khi có đổi thật. Trả danh sách mới. */
+  /** Chỉ ghi nhật ký khi có đổi thật, kèm giá trị cũ và mới. */
   update(
     actor: StaffUser,
     code: string,
-    enabled: boolean,
-  ): Promise<NonRefundableChannel[]> {
-    if (NON_REFUNDABLE_EXCLUDED_CHANNELS.includes(code)) {
+    input: UpdateNonRefundableChannel,
+  ): Promise<NonRefundableChannel> {
+    if (SYSTEM_CHANNELS.includes(code)) {
       throw new BadRequestException(
-        'Kênh này không đánh dấu không hoàn tiền được',
+        'Kênh app Khách và kênh tại quầy không áp dụng không hoàn tiền',
       );
     }
-    return this.db.transaction(async (tx: pg.ClientBase) => {
-      const { rowCount: found } = await tx.query(
-        'SELECT 1 FROM channels WHERE code = $1',
-        [code],
-      );
-      if (!found) throw new NotFoundException('Không tìm thấy kênh');
-      const { rowCount: changed } = await tx.query(
-        enabled
-          ? `INSERT INTO hotel_non_refundable_channels (hotel_id, channel_code)
-             VALUES ($1, $2) ON CONFLICT DO NOTHING`
-          : `DELETE FROM hotel_non_refundable_channels
-             WHERE hotel_id = $1 AND channel_code = $2`,
+    return this.db.transaction(async (tx) => {
+      // Cùng khoá với trigger `bookings_non_refundable_channel`: chờ các lượt đánh dấu đang
+      // dở, và hai lần đổi cùng lúc không ghi nhật ký sai giá trị cũ. Khoá trước khi đọc.
+      await tx.query(
+        `SELECT pg_advisory_xact_lock(
+           hashtextextended('non_refundable_channel:' || $1 || ':' || $2, 0))`,
         [actor.hotelId, code],
       );
-      if (changed) {
-        await this.audit.record(tx, {
-          hotelId: actor.hotelId,
-          actorId: actor.id,
-          action: 'hotel.non_refundable_channel_updated',
-          target: { type: 'hotel', id: actor.hotelId },
-          details: { channelCode: code, from: !enabled, to: enabled },
-        });
+      const { rows } = await tx.query<NonRefundableChannel>(
+        `SELECT ${VIEW} FROM channels c WHERE c.code = $2`,
+        [actor.hotelId, code],
+      );
+      if (rows.length === 0) {
+        throw new NotFoundException('Không tìm thấy kênh');
       }
-      const { rows } = await tx.query<NonRefundableChannel>(LIST_SQL, [
-        actor.hotelId,
-        NON_REFUNDABLE_EXCLUDED_CHANNELS,
-      ]);
-      return rows;
+      const channel = rows[0];
+      if (channel.enabled === input.enabled) return channel;
+      await tx.query(
+        `INSERT INTO hotel_non_refundable_channels (hotel_id, channel_code, enabled)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (hotel_id, channel_code) DO UPDATE SET enabled = EXCLUDED.enabled`,
+        [actor.hotelId, code, input.enabled],
+      );
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'hotel.non_refundable_channel_updated',
+        target: { type: 'hotel', id: actor.hotelId },
+        details: {
+          channelCode: code,
+          enabledFrom: channel.enabled,
+          enabledTo: input.enabled,
+        },
+      });
+      return { ...channel, enabled: input.enabled };
     });
   }
 }

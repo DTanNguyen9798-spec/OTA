@@ -1,3 +1,4 @@
+import { DEFAULT_BOOKING_RULES } from '../src/hotel/booking-rules.js';
 import { randomBytes } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -258,6 +259,14 @@ describe('GET /public/areas', () => {
 
   it('không cần đăng nhập hay mã máy', async () => {
     await request(app.getHttpServer()).get('/public/areas').expect(200);
+  });
+});
+
+describe('GET /public/rules', () => {
+  it('không cần đăng nhập, trả mức mặc định và cho lưu tạm 5 phút', async () => {
+    const response = await get('/public/rules').expect(200);
+    expect(response.body).toEqual(DEFAULT_BOOKING_RULES);
+    expect(response.headers['cache-control']).toBe('public, max-age=300');
   });
 });
 

@@ -19,6 +19,12 @@ const walkInChannel = SaleChannel(
   name: 'Tại quầy',
   hasExternalCode: false,
 );
+const g2jOff = SaleChannel(
+  code: 'g2j',
+  name: 'G2J',
+  hasExternalCode: true,
+  nonRefundableAllowed: false,
+);
 const directChannel = SaleChannel(
   code: 'direct',
   name: 'App',
@@ -487,22 +493,21 @@ void main() {
   });
 
   group('không hoàn tiền lúc nhập', () {
-    test('chủ, quản lý, lễ tân; chỉ kênh Chủ đã bật', () async {
+    test('chủ, quản lý, lễ tân; không có kênh direct, walk_in', () {
       for (final (role, channel, can) in [
         ('owner', 'g2j', true),
-        ('manager', 'g2j', true),
+        ('manager', 'zalo', true),
         ('receptionist', 'g2j', true),
-        ('owner', 'zalo', false),
         ('accountant', 'g2j', false),
         (null, 'g2j', false),
         ('owner', 'direct', false),
         ('owner', 'walk_in', false),
       ]) {
-        final s = FrontDeskStore(FakeApi(), clock: () => now, role: () => role);
-        // Chưa tải được danh sách kênh thì chưa cho đánh dấu.
-        expect(s.canMarkNonRefundableChannel(channel), isFalse);
-        await s.refresh();
-        await pumpEventQueue();
+        final s = FrontDeskStore(
+          FakeApi(),
+          clock: () => now,
+          role: () => role,
+        );
         expect(
           s.canMarkNonRefundableChannel(channel),
           can,
@@ -512,50 +517,67 @@ void main() {
       }
     });
 
-    testWidgets('kênh Chủ chưa bật thì không có ô đánh dấu', (tester) async {
+    testWidgets('Chủ tắt giữa chừng: đơn đã lưu, báo rõ là chưa đánh dấu', (
+      tester,
+    ) async {
       await open(tester, role: 'receptionist');
-      await fill(tester, channel: 'zalo');
-      expect(key('nonRefundable'), findsNothing);
+      await fill(tester, channel: 'g2j');
+      await tap(tester, key('nonRefundable'));
+      api
+        ..channelList.replaceRange(0, api.channelList.length, [g2jOff])
+        ..nonRefundableFailure = const ApiException(
+          'Chủ khách sạn không bật không hoàn tiền cho kênh này',
+          statusCode: 409,
+        );
       await tap(tester, key('save'));
-      expect(writes(), [
-        'hold zalo rt-std hour $window null',
-        'confirm h1 null',
-      ]);
+      expect(writes().last, 'non-refundable h1 true');
+      expect(
+        find.textContaining('chưa đánh dấu được không hoàn tiền: Chủ khách sạn'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets(
-      'chủ: chưa chọn kênh thì chưa hiện ô; không tích thì không gửi',
-      (tester) async {
-        await open(tester, role: 'owner');
-        expect(key('nonRefundable'), findsNothing);
-        await fill(tester, channel: 'g2j');
-        expect(key('nonRefundable'), findsOneWidget);
-        await tap(tester, key('save'));
-        expect(writes(), [
-          'hold g2j rt-std hour $window null',
-          'confirm h1 null',
-        ]);
-        expect(find.text('Đã lưu đơn MA-h1'), findsOneWidget);
-      },
-    );
+    testWidgets('kênh Chủ không bật: không có ô, không gửi đánh dấu', (
+      tester,
+    ) async {
+      await open(tester, role: 'owner', channels: [g2jOff, zaloChannel]);
+      await fill(tester, channel: 'zalo');
+      await tap(tester, key('nonRefundable'));
+      // Đã tích ở Zalo rồi đổi sang kênh không bật.
+      await tap(tester, key('channel-g2j'));
+      expect(key('nonRefundable'), findsNothing);
+      await tap(tester, key('save'));
+      expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);
+    });
 
-    testWidgets(
-      'quản lý tích ô: xác nhận xong mới đánh dấu, báo trong tin lưu',
-      (tester) async {
-        await open(tester, role: 'manager');
-        await fill(tester, channel: 'g2j');
-        await tap(tester, key('nonRefundable'));
-        await tap(tester, key('save'));
-        expect(writes(), [
-          'hold g2j rt-std hour $window null',
-          'confirm h1 null',
-          'non-refundable h1 true',
-        ]);
-        expect(find.byType(ChannelBookingDialog), findsNothing);
-        expect(find.text('Đã lưu đơn MA-h1, không hoàn tiền'), findsOneWidget);
-        expect(store.booking('h1')!.nonRefundable, isTrue);
-      },
-    );
+    testWidgets('chủ: chưa chọn kênh thì chưa hiện ô; không tích thì không gửi', (
+      tester,
+    ) async {
+      await open(tester, role: 'owner');
+      expect(key('nonRefundable'), findsNothing);
+      await fill(tester, channel: 'g2j');
+      expect(key('nonRefundable'), findsOneWidget);
+      await tap(tester, key('save'));
+      expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);
+      expect(find.text('Đã lưu đơn MA-h1'), findsOneWidget);
+    });
+
+    testWidgets('quản lý tích ô: xác nhận xong mới đánh dấu, báo trong tin lưu', (
+      tester,
+    ) async {
+      await open(tester, role: 'manager');
+      await fill(tester, channel: 'g2j');
+      await tap(tester, key('nonRefundable'));
+      await tap(tester, key('save'));
+      expect(writes(), [
+        'hold g2j rt-std hour $window null',
+        'confirm h1 null',
+        'non-refundable h1 true',
+      ]);
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+      expect(find.text('Đã lưu đơn MA-h1, không hoàn tiền'), findsOneWidget);
+      expect(store.booking('h1')!.nonRefundable, isTrue);
+    });
 
     testWidgets(
       'xác nhận bị từ chối: chưa đánh dấu; bấm lại thì xác nhận rồi đánh dấu',
@@ -566,10 +588,7 @@ void main() {
         api.confirmFailure = conflict;
         await tap(tester, key('save'));
         await tap(tester, find.text('Đã hiểu'));
-        expect(writes(), [
-          'hold g2j rt-std hour $window null',
-          'confirm h1 null',
-        ]);
+        expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);
 
         api.confirmFailure = null;
         await tap(tester, key('save'));
@@ -622,7 +641,7 @@ void main() {
           role: 'owner',
           availability: [roomType('STANDARD', 2), roomType('LUXURY', 1)],
         );
-        await tap(tester, key('channel-g2j'));
+        await tap(tester, key('channel-zalo'));
         await tap(tester, key('more-STANDARD'));
         await tap(tester, key('more-LUXURY'));
         await tap(tester, key('nonRefundable'));
@@ -636,7 +655,7 @@ void main() {
           findsOneWidget,
         );
         expect(writes(), [
-          'hold g2j rt-standard+rt-luxury hour $window null',
+          'hold zalo rt-standard+rt-luxury hour $window null',
           'confirm h1 null',
           'non-refundable h1 true',
         ]);

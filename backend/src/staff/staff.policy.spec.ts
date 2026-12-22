@@ -23,9 +23,9 @@ const TABLE = {
   grantApprovals: ['owner'],
   viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
   viewPastGuestDocuments: ['owner', 'manager'],
-  // Theo giấy tờ khách đang ở (chủ dự án chốt 22/12/2026, câu 57).
+  // Không có trong bảng chốt: theo giấy tờ khách đang ở (chặt nhất, chưa hỏi).
   declareStayGuests: ['owner', 'manager', 'receptionist'],
-  // Tra khách cũ: theo quyền xem giấy tờ khách cũ (chốt 22/12/2026, câu 57).
+  // Tra khách cũ dùng giấy tờ khách cũ: theo quyền trên (chặt nhất, chưa hỏi).
   lookupPastGuests: ['owner', 'manager'],
   viewAuditLog: ['owner'],
   // Xoá hồ sơ lưu trú nhập nhầm: chỉ Chủ (chủ dự án TL "A", mục 39 hàng chờ).
@@ -36,7 +36,7 @@ const TABLE = {
   // Không có trong bảng chốt: ai nhận đơn cũng xem (để quầy biết hết hạn mức), sửa theo số nhận tin.
   viewAlertSettings: ['owner', 'manager', 'receptionist'],
   manageAlertSettings: ['owner', 'manager'],
-  // Số đo nhận đơn 60 giây (chốt 22/12/2026, câu 53).
+  // Không có trong tài liệu: tự chọn chủ, quản lý (số đo nhận đơn, mục 6 thiết kế nhận đơn).
   viewAckStats: ['owner', 'manager'],
   // Không có trong bảng chốt: tự chọn khi làm quy tắc nhận khách (mục 1).
   viewBookingRules: ['owner', 'manager', 'receptionist', 'accountant'],
@@ -44,9 +44,6 @@ const TABLE = {
   // Không có trong bảng chốt: theo mẫu quy tắc nhận khách (phút dọn phòng, mục 8).
   viewCleaning: ['owner', 'manager', 'receptionist', 'accountant'],
   manageCleaning: ['owner', 'manager'],
-  // Đơn không hoàn tiền (chốt 22/12/2026, câu 52).
-  markNonRefundable: ['owner', 'manager', 'receptionist'],
-  manageNonRefundableChannels: ['owner'],
   // Gán, gỡ khu vực cho khách sạn mình (phương án B, chốt 15/12/2026).
   assignHotelArea: ['owner'],
   // Nút ẩn danh của khách sạn (chốt 15/12/2026), theo mẫu quy tắc nhận khách.
@@ -57,7 +54,10 @@ const TABLE = {
   viewPayments: ['owner', 'manager', 'receptionist', 'accountant'],
   // Giá của booking đã huỷ hoặc đã có khoản thu (review PR #108).
   editLockedPrice: ['owner', 'manager'],
-  // Báo cáo đối soát kênh (chốt 22/12/2026, câu 57).
+  // Đơn không hoàn tiền và kênh được áp dụng (chủ dự án chốt, câu 52).
+  markNonRefundable: ['owner', 'manager', 'receptionist'],
+  manageNonRefundableChannels: ['owner'],
+  // Không có trong bảng chốt: báo cáo đối soát kênh cho Chủ, Quản lý, Kế toán.
   viewSettlements: ['owner', 'manager', 'accountant'],
 } as const;
 

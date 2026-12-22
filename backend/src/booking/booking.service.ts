@@ -7,7 +7,6 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
-import { NON_REFUNDABLE_EXCLUDED_CHANNELS } from '../hotel/non-refundable-channels.js';
 import {
   GUEST_APP_CHANNEL,
   readGuestPrivacy,
@@ -23,6 +22,13 @@ import {
 } from './overstay.js';
 
 export const HOLD_MINUTES = 10;
+
+/**
+ * Kênh không đánh dấu không hoàn tiền: `direct` (app Khách, cọc hoàn theo quy tắc riêng, mục 8
+ * "Hoàn cọc") và `walk_in` (khách tại quầy đã nhận phòng). Các kênh khác theo cài đặt của
+ * Chủ (câu 52), database chặn: trigger `bookings_non_refundable_channel`.
+ */
+const NON_REFUNDABLE_EXCLUDED_CHANNELS = ['direct', 'walk_in'];
 
 export const STAY_TYPES = ['hour', 'night', 'day'] as const;
 export type StayType = (typeof STAY_TYPES)[number];
@@ -300,7 +306,8 @@ export class BookingService {
    * Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"). Cờ chỉ đổi cách đối soát
    * (`booking_settlement`: huỷ hay không đến vẫn tính công nợ), không đổi trạng thái, phòng
    * hay tiền đã thu. Chỉ đơn đã xác nhận, hoặc đã huỷ sau khi xác nhận; không nhận đơn app Khách và khách tại
-   * quầy (tự chọn, chưa hỏi chủ dự án). Gửi lại đúng giá trị đang có thì không ghi nhật ký.
+   * quầy. Kênh Chủ đã tắt thì không đánh dấu thêm (409, trigger trong database), nhưng đơn
+   * đã đánh dấu vẫn giữ và bỏ đánh dấu được. Gửi lại đúng giá trị đang có thì không ghi nhật ký.
    */
   async setNonRefundable(
     actor: BookingActor,
@@ -341,22 +348,6 @@ export class BookingService {
         }
         if (booking.nonRefundable === nonRefundable) {
           return { bookingId, nonRefundable };
-        }
-        // Danh sách kênh Chủ bật (câu 52). Chỉ xét khi đánh dấu: kênh tắt rồi vẫn gỡ dấu được.
-        if (nonRefundable) {
-          const { rowCount: allowed } = await tx.query(
-            `SELECT 1 FROM hotel_non_refundable_channels
-             WHERE hotel_id = $1 AND channel_code = $2`,
-            [actor.hotelId, booking.channelCode],
-          );
-          if (!allowed) {
-            throw new ConflictException({
-              statusCode: 409,
-              message:
-                'Chủ khách sạn chưa bật đánh dấu không hoàn tiền cho kênh này',
-              errorCode: 'non_refundable_channel_disabled',
-            });
-          }
         }
         const endedPeriod = await this.endedSettlementPeriod(tx, bookingId);
         if (endedPeriod && !confirmEndedPeriod) {
@@ -510,6 +501,8 @@ export class BookingService {
     bookingRoomId: string,
     newRoomId: string,
   ): Promise<{ bookingRoomId: string }> {
+    // Giữ chỗ đã hết 10 phút không được chặn khách chuyển phòng.
+    await this.releaseExpiredHolds(actor.hotelId);
     return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const { rows: found } = await tx.query<{ bookingId: string }>(

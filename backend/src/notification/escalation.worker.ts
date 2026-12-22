@@ -63,6 +63,11 @@ export class EscalationWorker implements OnModuleDestroy {
   private readonly logger = new Logger(EscalationWorker.name);
   private readonly stopping = new AbortController();
   private loop?: Promise<void>;
+  /**
+   * Vòng vừa rồi có bước lấy đầy một lô và xử lý trọn lô đó, nên có thể còn đơn tồn:
+   * làm tiếp ngay, không nghỉ. Lô có mục không tiến được thì vẫn nghỉ để không quay vòng rỗng.
+   */
+  private backlog = false;
   private limitListener: ((hotelId: string) => void) | null = null;
 
   constructor(
@@ -103,6 +108,7 @@ export class EscalationWorker implements OnModuleDestroy {
     this.requireProvider();
     // Bước này lỗi thì các bước sau vẫn chạy: tin đã lập vẫn được gửi.
     const errors: unknown[] = [];
+    this.backlog = false;
     const step = async (work: () => Promise<number>) => {
       try {
         return await work();
@@ -126,12 +132,14 @@ export class EscalationWorker implements OnModuleDestroy {
   private async run(): Promise<void> {
     const { signal } = this.stopping;
     while (!signal.aborted) {
+      let more = false;
       try {
         await this.runOnce();
+        more = this.backlog;
       } catch (error) {
         this.logger.error(`Vong bao lai loi: ${errorCode(error)}`);
       }
-      await sleep(this.config.pollMs, signal);
+      if (!more) await sleep(this.config.pollMs, signal);
     }
   }
 
@@ -163,26 +171,37 @@ export class EscalationWorker implements OnModuleDestroy {
       [this.config.batchSize],
     );
     let planned = 0;
+    let done = 0;
     for (const { bookingId } of due) {
       // Một đơn lỗi không chặn các đơn khác. Đơn đó chưa có escalated_at nên vòng sau xét lại.
       try {
-        planned += await this.db.transaction((tx) => this.plan(tx, bookingId));
+        const inserted = await this.db.transaction((tx) =>
+          this.plan(tx, bookingId),
+        );
+        if (inserted === null) continue;
+        planned += inserted;
+        done++;
       } catch (error) {
         this.logger.error(
           `Lap tin cho don ${bookingId} loi: ${errorCode(error)}`,
         );
       }
     }
+    if (done === this.config.batchSize) this.backlog = true;
     return planned;
   }
 
-  private async plan(tx: pg.PoolClient, bookingId: string): Promise<number> {
+  /** Trả số tin vừa lập, hoặc null nếu chưa xét được đơn này (đang bị khoá, đã xét rồi). */
+  private async plan(
+    tx: pg.PoolClient,
+    bookingId: string,
+  ): Promise<number | null> {
     // Khoá bookings trước (cùng thứ tự với huỷ đơn và nhận đơn). Đang bận thì để vòng sau.
     const { rows: locked } = await tx.query<{ hotelId: string }>(
       `SELECT hotel_id AS "hotelId" FROM bookings WHERE id = $1 FOR UPDATE SKIP LOCKED`,
       [bookingId],
     );
-    if (!locked[0]) return 0;
+    if (!locked[0]) return null;
     const { hotelId } = locked[0];
     const { rowCount } = await tx.query(
       `SELECT 1 FROM booking_acks
@@ -191,7 +210,7 @@ export class EscalationWorker implements OnModuleDestroy {
        FOR UPDATE`,
       [bookingId],
     );
-    if (!rowCount) return 0;
+    if (!rowCount) return null;
 
     let planned = 0;
     if (!skipReason(await bookingState(tx, bookingId))) {
@@ -226,12 +245,15 @@ export class EscalationWorker implements OnModuleDestroy {
     // Gửi song song có giới hạn: nhà cung cấp chậm không làm cạn pool database.
     let next = 0;
     let sent = 0;
+    let stuck = 0;
     const errors: unknown[] = [];
     const lane = async () => {
       while (next < due.length) {
         const message = due[next++];
         try {
-          if (await this.sendOne(provider, message)) sent++;
+          const outcome = await this.sendOne(provider, message);
+          if (outcome === 'sent') sent++;
+          if (outcome === 'stuck') stuck++;
         } catch (error) {
           errors.push(error);
         }
@@ -245,16 +267,20 @@ export class EscalationWorker implements OnModuleDestroy {
     );
     // Lỗi ở đây là lỗi database khi ghi kết quả. Tin còn `sending` thì sau đó thành `unknown`.
     if (errors.length) throw errors[0];
+    if (due.length === this.config.batchSize && !stuck) this.backlog = true;
     return sent;
   }
 
-  /** Trả true nếu đã gọi nhà cung cấp. */
+  /**
+   * `sent`: đã gọi nhà cung cấp. `skipped`: không gọi. `stuck`: chuẩn bị lỗi hoặc đang tắt
+   * máy, tin có thể vẫn tới hạn.
+   */
   private async sendOne(
     provider: AlertProvider,
     message: { id: string; bookingId: string },
-  ): Promise<boolean> {
+  ): Promise<'sent' | 'skipped' | 'stuck'> {
     // Đang tắt máy chủ: để nguyên `pending`, tiến trình sau gửi.
-    if (this.stopping.signal.aborted) return false;
+    if (this.stopping.signal.aborted) return 'stuck';
     let job: SendJob | null;
     let limitHotel: string | null = null;
     try {
@@ -265,10 +291,10 @@ export class EscalationWorker implements OnModuleDestroy {
       );
     } catch (error) {
       await this.prepareFailed(message.id, error);
-      return false;
+      return 'stuck';
     }
     if (limitHotel) this.reportDailyLimit(limitHotel);
-    if (!job) return false;
+    if (!job) return 'skipped';
     if (this.stopping.signal.aborted) {
       // Chưa gọi nhà cung cấp nên chắc chắn chưa gửi: trả nguyên về `pending`, không tính là
       // một lần thử, không lùi giờ, để tiến trình sau gửi ngay.
@@ -277,7 +303,7 @@ export class EscalationWorker implements OnModuleDestroy {
          WHERE id = $1 AND status = 'sending' AND attempts = $2`,
         [job.id, job.attempts],
       );
-      return false;
+      return 'stuck';
     }
 
     let to: string;
@@ -294,7 +320,7 @@ export class EscalationWorker implements OnModuleDestroy {
         code: 'decrypt_failed',
         retryable: false,
       });
-      return false;
+      return 'skipped';
     }
     const result = await this.call(provider, {
       messageId: job.id,
@@ -303,7 +329,7 @@ export class EscalationWorker implements OnModuleDestroy {
       params: job.params,
     });
     await this.finish(job, result);
-    return true;
+    return 'sent';
   }
 
   /**

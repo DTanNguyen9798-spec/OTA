@@ -1,22 +1,14 @@
 import { z } from 'zod';
 
-/**
- * Kênh mà khách sạn cho đánh dấu đơn không hoàn tiền (docs/nghiep-vu-khach-san.md mục 8,
- * câu 52 chốt 22/12/2026). Bảng `hotel_non_refundable_channels`: có dòng là đang bật.
- */
+/** Một kênh trong màn cài đặt "không hoàn tiền" của Chủ. Không có `direct`, `walk_in`. */
 export interface NonRefundableChannel {
   code: string;
   name: string;
-  /** Kênh còn nhận đơn mới hay không (quản trị hệ thống bật/tắt). */
+  /** Kênh còn nhận đơn mới. Kênh đã tắt vẫn hiện: đơn cũ của nó còn đánh dấu được. */
   isActive: boolean;
+  /** Được đánh dấu đơn không hoàn tiền. Chủ chưa chỉnh thì `true`. */
   enabled: boolean;
 }
-
-/**
- * Kênh không bao giờ đánh dấu được, trùng CHECK của bảng: `direct` (app Khách, cọc hoàn theo
- * quy tắc riêng) và `walk_in` (khách tại quầy đã nhận phòng). Tự chọn, chưa hỏi chủ dự án.
- */
-export const NON_REFUNDABLE_EXCLUDED_CHANNELS = ['direct', 'walk_in'];
 
 export const updateNonRefundableChannelSchema = z.strictObject({
   enabled: z.boolean(),

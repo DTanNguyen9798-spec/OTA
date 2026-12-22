@@ -148,12 +148,12 @@ class AckStatsDay {
   /// `YYYY-MM-DD`; rỗng ở dòng tổng.
   final String day;
 
-  /// Đơn cần nhận đã có kết quả (đã nhận, hoặc đã quá 60 giây), không gồm đơn huỷ, hết hạn.
+  /// Đơn cần nhận đã có kết quả (đã nhận, hoặc đã quá 60 giây).
   final int orders;
   final int acknowledgedInTime;
   final int acknowledgedLate;
 
-  /// Quá 60 giây chưa ai nhận.
+  /// Quá 60 giây chưa ai nhận. Đơn huỷ/hết hạn không tính.
   final int notAcknowledged;
 
   /// Tin nhắn dự phòng đã tính vào hạn mức (tốn tiền).
@@ -222,7 +222,8 @@ class HotelArea {
   final String? areaName;
 }
 
-/// Kênh Chủ cho đánh dấu đơn không hoàn tiền (backend `hotel/non-refundable-channels`).
+/// Kênh và việc được đánh dấu đơn không hoàn tiền (backend
+/// `hotel/non-refundable-channels`). Không có kênh app Khách và tại quầy.
 class NonRefundableChannel {
   const NonRefundableChannel({
     required this.code,
@@ -242,7 +243,7 @@ class NonRefundableChannel {
   final String code;
   final String name;
 
-  /// Kênh còn nhận đơn mới; quản trị hệ thống bật/tắt.
+  /// false: kênh đã ngừng nhận đơn mới, đơn cũ vẫn đánh dấu được.
   final bool isActive;
   final bool enabled;
 }
@@ -276,18 +277,18 @@ abstract interface class HotelSettingsApi {
   Future<void> addAlertContact({required String label, required String phone});
   Future<void> removeAlertContact(String id);
 
-  /// Mọi kênh đánh dấu được, kèm đang bật hay không. Chỉ chủ.
-  Future<List<NonRefundableChannel>> nonRefundableChannels();
-  Future<List<NonRefundableChannel>> setNonRefundableChannel(
-    String code, {
-    required bool enabled,
-  });
-
   /// Danh sách khu vực để chọn, đã xếp theo thứ tự của máy chủ. Chỉ chủ.
   Future<List<Area>> areas();
   Future<HotelArea> hotelArea();
   Future<HotelArea> assignHotelArea(String areaId);
   Future<HotelArea> unassignHotelArea();
+
+  /// Kênh được đánh dấu đơn không hoàn tiền. Chỉ chủ.
+  Future<List<NonRefundableChannel>> nonRefundableChannels();
+  Future<NonRefundableChannel> updateNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  });
 }
 
 class HttpHotelSettingsApi implements HotelSettingsApi {
@@ -371,26 +372,6 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   Future<void> removeAlertContact(String id) =>
       client.delete('alert-contacts/$id');
 
-  static List<NonRefundableChannel> _nonRefundable(Object? json) => [
-    for (final item in json! as List<Object?>)
-      NonRefundableChannel.fromJson(item! as Map<String, Object?>),
-  ];
-
-  @override
-  Future<List<NonRefundableChannel>> nonRefundableChannels() async =>
-      _nonRefundable(await client.get('hotel/non-refundable-channels'));
-
-  @override
-  Future<List<NonRefundableChannel>> setNonRefundableChannel(
-    String code, {
-    required bool enabled,
-  }) async => _nonRefundable(
-    await client.put(
-      'hotel/non-refundable-channels/${Uri.encodeComponent(code)}',
-      {'enabled': enabled},
-    ),
-  );
-
   @override
   Future<List<Area>> areas() async =>
       (await client.get('areas') as List<Object?>)
@@ -411,5 +392,22 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   @override
   Future<HotelArea> unassignHotelArea() async => HotelArea.fromJson(
     await client.delete('hotel/area') as Map<String, Object?>,
+  );
+
+  @override
+  Future<List<NonRefundableChannel>> nonRefundableChannels() async =>
+      (await client.get('hotel/non-refundable-channels') as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .map(NonRefundableChannel.fromJson)
+          .toList();
+
+  @override
+  Future<NonRefundableChannel> updateNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  }) async => NonRefundableChannel.fromJson(
+    await client.put('hotel/non-refundable-channels/$code', {
+      'enabled': enabled,
+    }) as Map<String, Object?>,
   );
 }

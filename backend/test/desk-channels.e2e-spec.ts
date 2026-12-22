@@ -23,6 +23,7 @@ interface DeskChannel {
   code: string;
   name: string;
   hasExternalCode: boolean;
+  nonRefundableAllowed: boolean;
 }
 const deskChannels = async (who = 'LT') =>
   (await http().get('/channels').set(auth(who)).expect(200))
@@ -98,7 +99,7 @@ describe('GET /channels cho quầy lễ tân', () => {
     const list = response.body as DeskChannel[];
     const { rows } = await pool.query<DeskChannel>(
       `SELECT code, name, has_external_code AS "hasExternalCode",
-         false AS "allowsNonRefundable" FROM channels
+         code NOT IN ('direct', 'walk_in') AS "nonRefundableAllowed" FROM channels
        ORDER BY lower(name), code`,
     );
     expect(list).toEqual(rows);
@@ -106,7 +107,7 @@ describe('GET /channels cho quầy lễ tân', () => {
       code: 'g2j',
       name: 'G2J',
       hasExternalCode: true,
-      allowsNonRefundable: false,
+      nonRefundableAllowed: true,
     });
   });
 
@@ -127,7 +128,7 @@ describe('GET /channels cho quầy lễ tân', () => {
       code: 'kynp',
       name: 'KYNP',
       hasExternalCode: false,
-      allowsNonRefundable: false,
+      nonRefundableAllowed: true,
     });
 
     const held = await http()

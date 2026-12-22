@@ -107,4 +107,29 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expectTab(1);
   });
+
+  testWidgets('điện thoại: nút ít dùng nằm trong menu Thêm', (tester) async {
+    await open(tester, phone);
+    const logout = ValueKey('logout');
+    expect(find.byKey(logout), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('moreActions')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cài đặt khách sạn'), findsOneWidget);
+    expect(find.text('Bảng giá phòng'), findsOneWidget);
+    // Chọn mục trong menu chạy đúng việc của nút cũ (hỏi lại trước khi thoát).
+    await tester.tap(find.byKey(logout));
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng xuất?'), findsOneWidget);
+  });
+
+  testWidgets('màn rộng: đủ nút trên thanh, không có menu Thêm', (
+    tester,
+  ) async {
+    await open(tester, tablet);
+
+    expect(find.byKey(const ValueKey('logout')), findsOneWidget);
+    expect(find.byKey(const ValueKey('moreActions')), findsNothing);
+  });
 }

@@ -25,7 +25,6 @@ function bookingRow(over: Record<string, unknown> = {}) {
     checkinCode: null,
     quotedPriceVnd: null,
     nonRefundable: false,
-    allowsNonRefundable: false,
     confirmedAt: new Date('2026-12-18T04:00:00Z'),
     status: 'confirmed',
     holdExpiresAt: null,

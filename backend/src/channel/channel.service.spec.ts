@@ -129,8 +129,8 @@ describe('ChannelService.listActive', () => {
   it('chỉ lấy kênh đang bật', async () => {
     const { service, db } = setup([]);
     db.query.mockResolvedValueOnce([]);
-    await service.listActive('h-1');
+    await service.listActive('h1');
     expect(db.query.mock.calls[0][0]).toMatch(/WHERE is_active/);
-    expect(db.query.mock.calls[0][1]).toEqual(['h-1']);
+    expect(db.query.mock.calls[0][1]).toEqual(['h1']);
   });
 });

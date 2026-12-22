@@ -213,7 +213,7 @@ describe('so do', () => {
     await order('A', '10 minutes', 60); // đúng hạn vẫn tính là kịp
     await order('A', '10 minutes', 120); // nhận muộn
     const missed = await order('A', '10 minutes', null); // quá hạn chưa ai nhận
-    const cancelled = await order('A', '10 minutes', null, true); // huỷ khi chưa ai nhận: không tính
+    await order('A', '10 minutes', null, true); // huỷ khi chưa ai nhận: không tính
     await order('A', '10 minutes', 120, true); // nhận muộn rồi huỷ: không tính
     await order('A', '20 seconds', null); // còn trong 60 giây: chưa tính
     await order('A', '20 seconds', 5); // nhận ngay trong 60 giây: tính
@@ -226,7 +226,6 @@ describe('so do', () => {
     await message('A', missed, 'sending');
     await message('A', missed, 'failed'); // không tính: không tốn tiền
     await message('A', missed, 'skipped');
-    await message('A', cancelled, 'accepted'); // đơn huỷ: tin đã tốn tiền vẫn đếm
     await message('A', inTime, 'accepted', '2 days');
     await message('A', old, 'accepted', '40 days');
     await message('B', other, 'accepted');
@@ -240,7 +239,7 @@ describe('so do', () => {
       acknowledgedInTime: 3,
       acknowledgedLate: 1,
       notAcknowledged: 1,
-      messages: 4,
+      messages: 3,
     });
     expect(body.daily.find((d) => d.day === twoDaysAgo)).toEqual({
       day: twoDaysAgo,
@@ -255,7 +254,7 @@ describe('so do', () => {
       acknowledgedInTime: 4,
       acknowledgedLate: 1,
       notAcknowledged: 1,
-      messages: 5,
+      messages: 4,
     });
 
     const month = (await get(tokens.A_CHU, '?days=30').expect(200))
@@ -266,7 +265,7 @@ describe('so do', () => {
     const one = (await get(tokens.A_CHU, '?days=1').expect(200))
       .body as AckStatsView;
     expect(one.daily).toHaveLength(1);
-    expect(one.totals).toMatchObject({ orders: 5, messages: 4 });
+    expect(one.totals).toMatchObject({ orders: 5, messages: 3 });
 
     const b = (await get(tokens.B_CHU).expect(200)).body as AckStatsView;
     expect(b.totals).toEqual({

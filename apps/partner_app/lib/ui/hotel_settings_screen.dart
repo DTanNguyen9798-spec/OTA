@@ -10,9 +10,9 @@ import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
 /// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, số đo nhận đơn,
-/// nút ẩn danh thông tin khách và khu vực của khách sạn.
+/// nút ẩn danh thông tin khách, khu vực và kênh không hoàn tiền của khách sạn.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
-/// Khu vực chỉ chủ xem và gán, gỡ được.
+/// Khu vực, kênh không hoàn tiền chỉ chủ xem và sửa được.
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
 class HotelSettingsScreen extends StatefulWidget {
   const HotelSettingsScreen({
@@ -20,7 +20,7 @@ class HotelSettingsScreen extends StatefulWidget {
     required this.api,
     required this.canManage,
     this.canAssignArea = false,
-    this.canManageNonRefundableChannels = false,
+    this.canSetNonRefundable = false,
   });
 
   final HotelSettingsApi api;
@@ -29,8 +29,8 @@ class HotelSettingsScreen extends StatefulWidget {
   /// `StaffPolicy.assignHotelArea`. Không có quyền thì không hiện, không gọi API.
   final bool canAssignArea;
 
-  /// Bật/tắt kênh được đánh dấu không hoàn tiền: chỉ chủ.
-  final bool canManageNonRefundableChannels;
+  /// `StaffPolicy.manageNonRefundableChannels`. Không có quyền thì không hiện, không gọi API.
+  final bool canSetNonRefundable;
 
   @override
   State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
@@ -47,14 +47,14 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _privacyError;
   AlertSettings? _alerts;
   String? _alertsError;
-  List<NonRefundableChannel>? _refundChannels;
-  String? _refundChannelsError;
   AckStats? _ackStats;
   String? _ackStatsError;
   List<Area>? _areas;
   HotelArea? _area;
   String? _areaChoice;
   String? _areaError;
+  List<NonRefundableChannel>? _nonRefundable;
+  String? _nonRefundableError;
   bool _busy = false;
 
   /// Lần tải đang chạy của từng phần. Đang tải thì khoá nút sửa và nút Thử lại
@@ -96,9 +96,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (widget.canManage && mounted) await _loadAlerts();
     if (widget.canManage && mounted) await _loadAckStats();
     if (widget.canAssignArea && mounted) await _loadArea();
-    if (widget.canManageNonRefundableChannels && mounted) {
-      await _loadRefundChannels();
-    }
+    if (widget.canSetNonRefundable && mounted) await _loadNonRefundable();
   }
 
   /// Chạy một lần tải của [part]; lỗi đã biết thì trả lời báo, không ném.
@@ -208,19 +206,6 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     });
   }
 
-  Future<bool> _loadRefundChannels() => _fetch(_Part.refundChannels, () async {
-    final channels = await widget.api.nonRefundableChannels();
-    if (mounted) setState(() => _refundChannels = channels);
-  }, (error) => _refundChannelsError = error);
-
-  Future<void> _setRefundChannel(String code, bool enabled) => _run(() async {
-    final channels = await widget.api.setNonRefundableChannel(
-      code,
-      enabled: enabled,
-    );
-    if (mounted) setState(() => _refundChannels = channels);
-  }, reload: _loadRefundChannels);
-
   /// Các khoảng xem số đo nhận đơn, tính cả hôm nay (máy chủ nhận 1–30 ngày).
   static const ackStatsDayChoices = [7, 14, 30];
   int _ackStatsDays = ackStatsDayChoices.first;
@@ -328,6 +313,25 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           .showSnackBar(const SnackBar(content: Text('Đã gỡ khu vực')));
     }
   }
+
+  Future<bool> _loadNonRefundable() => _fetch(_Part.nonRefundable, () async {
+    final channels = await widget.api.nonRefundableChannels();
+    if (mounted) setState(() => _nonRefundable = channels);
+  }, (error) => _nonRefundableError = error);
+
+  Future<void> _setNonRefundable(String code, bool enabled) => _run(() async {
+    final next = await widget.api.updateNonRefundableChannel(
+      code,
+      enabled: enabled,
+    );
+    if (!mounted) return;
+    setState(
+      () => _nonRefundable = [
+        for (final c in _nonRefundable ?? const <NonRefundableChannel>[])
+          c.code == next.code ? next : c,
+      ],
+    );
+  }, reload: _loadNonRefundable);
 
   void _showRules(BookingRules rules) {
     if (!mounted) return;
@@ -837,48 +841,82 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     return parts.length == 3 ? '${parts[2]}/${parts[1]}' : day;
   }
 
-  static String describeAck(AckStatsDay d) {
+  static String ackRatio(AckStatsDay d) {
     final percent = d.inTimePercent;
     if (percent == null) return 'Chưa có đơn cần nhận';
-    return 'Nhận trong 60 giây: ${d.acknowledgedInTime}/${d.orders} đơn ($percent%)';
+    return '${d.acknowledgedInTime}/${d.orders} đơn ($percent%)';
   }
 
-  /// Đưa chuột vào (máy quầy) hoặc chạm (điện thoại) thì hiện lời giải thích.
-  Widget _explained(String message, Widget child) => Tooltip(
-    message: message,
-    triggerMode: TooltipTriggerMode.tap,
-    showDuration: const Duration(seconds: 6),
-    child: child,
-  );
+  static String describeAck(AckStatsDay d) => d.inTimePercent == null
+      ? ackRatio(d)
+      : 'Nhận trong 60 giây: ${ackRatio(d)}';
+
+  /// Một tham số của số đo: rê chuột hoặc chạm vào tên để xem cách tính.
+  Widget _ackParam(String id, String label, String help, String value) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Tooltip(
+                  key: ValueKey('ackHelp-$id'),
+                  message: help,
+                  triggerMode: TooltipTriggerMode.tap,
+                  showDuration: const Duration(seconds: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(label)),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.help_outline, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Flexible(child: Text(value, textAlign: TextAlign.end)),
+          ],
+        ),
+      );
 
   /// Chỉ xem. Tỷ lệ thấp thì sửa chuông/thông báo trước, không tăng hạn mức tin
   /// (docs/thiet-ke-nhan-don.md mục 6).
   Widget _ackStatsSection() {
     final stats = _ackStats;
     final error = _ackStatsError;
+    final heading = Tooltip(
+      key: const ValueKey('ackStatsHelp'),
+      message:
+          'Tỷ lệ đơn được quầy bấm nhận trong 60 giây kể từ lúc đơn được '
+          'xác nhận. Đơn huỷ hoặc hết hạn không tính.\n'
+          'Nhận muộn: nhận sau 60 giây. Chưa ai nhận: quá 60 giây mà chưa '
+          'ai bấm.\n'
+          'Tin nhắn dự phòng: số tin đã tính vào hạn mức.',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              'Nhận đơn $_ackStatsDays ngày qua',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.help_outline, size: 18),
+        ],
+      ),
+    );
     final title = Row(
       spacing: 8,
       children: [
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: _explained(
-              'Mỗi đơn mới phải có người ở quầy bấm nhận trong 60 giây. '
-              'Đơn huỷ hoặc hết hạn không tính. Chỉ Chủ và Quản lý xem được.',
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Nhận đơn $_ackStatsDays ngày qua',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  const Icon(Icons.info_outline, size: 18),
-                ],
-              ),
-            ),
+            child: heading,
           ),
         ),
         DropdownButton<int>(
@@ -917,33 +955,45 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         title,
-        ListTile(
+        Column(
           key: const ValueKey('ackStatsTotal'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.timer_outlined),
-          title: _explained(
-            'Số đơn được bấm nhận trong 60 giây trên tổng số đơn cần nhận.',
-            Text(describeAck(t)),
-          ),
-          subtitle: Wrap(
-            spacing: 12,
-            children: [
-              _explained(
-                'Đơn có người nhận, nhưng sau 60 giây.',
-                Text('Nhận muộn ${t.acknowledgedLate}'),
-              ),
-              _explained(
-                'Đơn đã quá 60 giây mà chưa ai bấm nhận.',
-                Text('Chưa ai nhận ${t.notAcknowledged}'),
-              ),
-              _explained(
-                'Tin nhắn hệ thống gửi khi đơn chưa ai nhận, tính vào hạn mức '
-                'tin và tốn tiền. Gồm cả tin của đơn sau đó bị huỷ.',
-                Text('Tin nhắn dự phòng: ${t.messages} tin'),
-              ),
-            ],
-          ),
-          trailing: IconButton(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ackParam(
+              'inTime',
+              'Nhận trong 60 giây',
+              'Đơn quầy bấm nhận trong 60 giây kể từ lúc đơn được xác nhận, '
+                  'trên tổng số đơn cần nhận. Đơn còn trong 60 giây đầu mà '
+                  'chưa ai nhận thì chưa tính. Đơn huỷ hoặc hết hạn không tính.',
+              ackRatio(t),
+            ),
+            _ackParam(
+              'late',
+              'Nhận muộn',
+              'Đơn có người bấm nhận nhưng sau 60 giây. '
+                  'Đơn huỷ hoặc hết hạn không tính.',
+              '${t.acknowledgedLate} đơn',
+            ),
+            _ackParam(
+              'notAck',
+              'Chưa ai nhận',
+              'Đơn đã quá 60 giây mà chưa ai bấm nhận. '
+                  'Đơn huỷ hoặc hết hạn không tính.',
+              '${t.notAcknowledged} đơn',
+            ),
+            _ackParam(
+              'messages',
+              'Tin nhắn dự phòng',
+              'Số tin đã tính vào hạn mức, gồm cả tin đang gửi hoặc chưa rõ '
+                  'kết quả. Tin bị nhà cung cấp từ chối không tính. Đơn sau đó '
+                  'huỷ thì tin đã gửi vẫn tính.',
+              '${t.messages} tin',
+            ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
             key: const ValueKey('ackStatsReload'),
             tooltip: 'Tải lại',
             onPressed: _loading(_Part.ackStats) ? null : _loadAckStats,
@@ -966,61 +1016,6 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           ),
         if (error != null)
           _staleNotice('ackStatsStale', error, _Part.ackStats, _loadAckStats),
-      ],
-    );
-  }
-
-  Widget _refundChannelsSection() {
-    final channels = _refundChannels;
-    final error = _refundChannelsError;
-    final title = Text(
-      'Đơn không hoàn tiền',
-      style: Theme.of(context).textTheme.titleMedium,
-    );
-    if (channels == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          title,
-          if (error != null)
-            ListTile(
-              title: Text(error),
-              trailing: _retryButton(_Part.refundChannels, _loadRefundChannels),
-            )
-          else
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: CircularProgressIndicator(),
-            ),
-        ],
-      );
-    }
-    final locked = _busy || error != null || _loading(_Part.refundChannels);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        title,
-        const Text(
-          'Bật kênh nào thì chủ, quản lý và lễ tân đánh dấu được đơn của kênh đó '
-          'là không hoàn tiền: khách huỷ hay không đến vẫn tính công nợ. '
-          'Tắt thì đơn đã đánh dấu giữ nguyên.',
-        ),
-        for (final c in channels)
-          SwitchListTile(
-            key: ValueKey('refundChannel-${c.code}'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(c.name),
-            subtitle: c.isActive ? null : const Text('Kênh đang tắt'),
-            value: c.enabled,
-            onChanged: locked ? null : (on) => _setRefundChannel(c.code, on),
-          ),
-        if (error != null)
-          _staleNotice(
-            'refundChannelsStale',
-            error,
-            _Part.refundChannels,
-            _loadRefundChannels,
-          ),
       ],
     );
   }
@@ -1102,6 +1097,62 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _nonRefundableSection() {
+    final channels = _nonRefundable;
+    final error = _nonRefundableError;
+    final title = Text(
+      'Kênh được đánh dấu "Không hoàn tiền"',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (channels == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.nonRefundable, _loadNonRefundable),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final locked = _busy || error != null || _loading(_Part.nonRefundable);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        const Text(
+          'Tắt kênh thì quầy không đánh dấu thêm đơn của kênh đó; đơn đã đánh dấu '
+          'giữ nguyên và vẫn bỏ đánh dấu được. Có ghi nhật ký.',
+        ),
+        for (final c in channels)
+          SwitchListTile(
+            key: ValueKey('nonRefundable-${c.code}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(c.name),
+            subtitle: c.isActive
+                ? null
+                : const Text('Kênh đã ngừng nhận đơn mới'),
+            value: c.enabled,
+            onChanged: locked ? null : (on) => _setNonRefundable(c.code, on),
+          ),
+        if (error != null)
+          _staleNotice(
+            'nonRefundableStale',
+            error,
+            _Part.nonRefundable,
+            _loadNonRefundable,
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rules = _rules;
@@ -1143,9 +1194,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             const Divider(height: 32),
             _areaSection(),
           ],
-          if (widget.canManageNonRefundableChannels) ...[
+          if (widget.canSetNonRefundable) ...[
             const Divider(height: 32),
-            _refundChannelsSection(),
+            _nonRefundableSection(),
           ],
         ],
       );
@@ -1170,7 +1221,7 @@ enum _Part {
   alerts,
   ackStats,
   area,
-  refundChannels,
+  nonRefundable,
 }
 
 class _AddContactDialog extends StatefulWidget {

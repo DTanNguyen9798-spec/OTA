@@ -1,37 +1,34 @@
 import 'api_client.dart';
 
+/// Toạ độ tâm khu vực (WGS84). Cả hai null nghĩa là chưa có, hoặc xoá khi gửi.
+typedef AreaCenter = ({double? lat, double? lng});
+
+const AreaCenter noAreaCenter = (lat: null, lng: null);
+
 /// Khu vực chung (`GET /platform/areas`), xếp theo thứ tự rồi tên.
 class Area {
   const Area({
     required this.id,
     required this.name,
     required this.sortOrder,
-    this.center,
+    this.center = noAreaCenter,
   });
 
   factory Area.fromJson(Map<String, Object?> json) => Area(
     id: json['id'] as String,
     name: json['name'] as String,
     sortOrder: (json['sortOrder'] as num).toInt(),
-    center: switch ((json['centerLat'], json['centerLng'])) {
-      (final num lat, final num lng) => (
-        lat: lat.toDouble(),
-        lng: lng.toDouble(),
-      ),
-      _ => null,
-    },
+    center: (
+      lat: (json['centerLat'] as num?)?.toDouble(),
+      lng: (json['centerLng'] as num?)?.toDouble(),
+    ),
   );
 
   final String id;
   final String name;
   final int sortOrder;
-
-  /// Tâm khu vực, chỉ để tính khoảng cách tới khách sạn. `null` = chưa có.
-  final AreaCenter? center;
+  final AreaCenter center;
 }
-
-/// Toạ độ WGS84: vĩ độ -90..90, kinh độ -180..180.
-typedef AreaCenter = ({double lat, double lng});
 
 /// Thứ tự khu vực: số nguyên 0..10000 (backend `AREA_SORT_ORDER_MAX`).
 const areaSortOrderMax = 10000;
@@ -165,19 +162,27 @@ abstract interface class AdminApi {
   Future<bool> guestAppAnonymous();
   Future<bool> setGuestAppAnonymous(bool anonymous);
 
+  /// Mở chặn máy khách đặt ảo: xoá các lượt không đến đang bị đếm của máy đã
+  /// đặt đơn này. Trả số lượt vừa xoá. Không có đơn: 404 `booking_not_found`;
+  /// đơn không từ app Khách: 409 `not_guest_app_booking`.
+  Future<int> unblockGuestDevice({
+    required String hotelCode,
+    required String bookingCode,
+  });
+
   Future<List<Area>> areas();
   Future<Area> createArea({
     required String name,
     required int sortOrder,
-    AreaCenter? center,
+    AreaCenter center,
   });
 
-  /// Chỉ gửi trường có giá trị. [center] gửi khi có hàm: trả `null` là xoá toạ độ.
+  /// Chỉ gửi trường có giá trị.
   Future<Area> updateArea(
     String id, {
     String? name,
     int? sortOrder,
-    AreaCenter? Function()? center,
+    AreaCenter? center,
   });
 
   /// Chỉ xoá được khu vực chưa gắn khách sạn nào; còn gắn thì máy chủ trả 409
@@ -224,6 +229,18 @@ class HttpAdminApi implements AdminApi {
   );
 
   @override
+  Future<int> unblockGuestDevice({
+    required String hotelCode,
+    required String bookingCode,
+  }) async {
+    final json = await client.post('platform/guest-devices/unblock', {
+      'hotelCode': hotelCode,
+      'bookingCode': bookingCode,
+    }) as Map<String, Object?>;
+    return (json['noShows'] as num).toInt();
+  }
+
+  @override
   Future<List<Area>> areas() async => [
     for (final item in await client.get('platform/areas') as List<Object?>)
       Area.fromJson(item as Map<String, Object?>),
@@ -233,31 +250,29 @@ class HttpAdminApi implements AdminApi {
   Future<Area> createArea({
     required String name,
     required int sortOrder,
-    AreaCenter? center,
+    AreaCenter center = noAreaCenter,
   }) async => Area.fromJson(
     await client.post('platform/areas', {
       'name': name,
       'sortOrder': sortOrder,
-      if (center != null) ..._centerJson(center),
+      if (center != noAreaCenter) ...{
+        'centerLat': center.lat,
+        'centerLng': center.lng,
+      },
     }) as Map<String, Object?>,
   );
-
-  static Map<String, Object?> _centerJson(AreaCenter? center) => {
-    'centerLat': center?.lat,
-    'centerLng': center?.lng,
-  };
 
   @override
   Future<Area> updateArea(
     String id, {
     String? name,
     int? sortOrder,
-    AreaCenter? Function()? center,
+    AreaCenter? center,
   }) async => Area.fromJson(
     await client.patch('platform/areas/${Uri.encodeComponent(id)}', {
       'name': ?name,
       'sortOrder': ?sortOrder,
-      if (center != null) ..._centerJson(center()),
+      if (center != null) ...{'centerLat': center.lat, 'centerLng': center.lng},
     }) as Map<String, Object?>,
   );
 

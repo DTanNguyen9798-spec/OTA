@@ -393,6 +393,31 @@ void main() {
     expect(find.text('Đã đăng xuất 2 phiên của LT1'), findsOneWidget);
   });
 
+  for (final (who, me, warns) in [
+    ('chủ', owner, false),
+    ('quản lý', manager, true),
+  ]) {
+    testWidgets('$who đặt lại mật khẩu: báo thu quyền = $warns', (
+      tester,
+    ) async {
+      final api = FakeStaffApi()
+        ..staff = [
+          account(
+            'r1',
+            'LT1',
+            'receptionist',
+            permissions: ['approve_payments'],
+          ),
+        ];
+      await open(tester, me: me, api: api);
+      await menu(tester, 'r1', 'Đặt lại mật khẩu');
+      expect(
+        find.textContaining('sẽ bị thu'),
+        warns ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   testWidgets('đổi vai trò phải xác nhận', (tester) async {
     final api = await open(tester);
     await menu(tester, 'r1', 'Sửa tên, vai trò');

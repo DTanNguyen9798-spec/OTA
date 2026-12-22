@@ -620,6 +620,44 @@ describe('StaffService.resetPassword / revokeSessions', () => {
     expect(actions(audit)).toEqual(['staff.password_reset']);
   });
 
+  it('quản lý đặt lại mật khẩu: thu mọi quyền duyệt, ghi vào nhật ký', async () => {
+    const s = setup('manager', {
+      revokedPermissions: ['approve_payments', 'approve_channel_bookings'],
+    });
+    await s.service.resetPassword(actorOf('manager'), 'target');
+    const del = s.txQuery.mock.calls.find((c) => c[0].includes('RETURNING permission'))!;
+    expect(del[1]).toEqual(['target']);
+    expect(s.audit.record.mock.calls[0]).toEqual([
+      s.tx,
+      expect.objectContaining({
+        action: 'staff.password_reset',
+        details: {
+          permissionsRevoked: 'approve_channel_bookings,approve_payments',
+        },
+      }),
+    ]);
+  });
+
+  it('chủ đặt lại mật khẩu: giữ quyền duyệt', async () => {
+    const s = setup('owner', {
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+    });
+    await s.service.resetPassword(actorOf('owner'), 'target');
+    expect(s.sqls().some((q) => q.includes('staff_permissions WHERE staff_id = $1 RETURNING'))).toBe(false);
+    expect(s.audit.record.mock.calls[0][1]).not.toHaveProperty('details');
+  });
+
+  it('chủ vừa bị hạ xuống quản lý đặt lại mật khẩu thì vẫn thu quyền', async () => {
+    const s = setup('owner', {
+      dbRole: 'manager',
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+    });
+    await s.service.resetPassword(actorOf('owner'), 'target');
+    expect(s.audit.record.mock.calls[0][1]).toMatchObject({
+      details: { permissionsRevoked: 'approve_payments' },
+    });
+  });
+
   type Op = 'resetPassword' | 'revokeSessions';
   const ops: Op[] = ['resetPassword', 'revokeSessions'];
   const run = (s: ReturnType<typeof setup>, op: Op, role: StaffRole, id = 'target') =>

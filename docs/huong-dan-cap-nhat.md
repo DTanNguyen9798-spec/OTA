@@ -1,6 +1,6 @@
 # Cập nhật máy chủ lên bản mới (PowerShell)
 
-Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước.
+Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ nó tự thoát để gửi xong thông báo đang gửi dở. Công cụ nào tự ép tắt sau một thời gian (Docker mặc định 10 giây) thì đặt ít nhất 30 giây.
 
 1. Lấy code: `git switch main; git pull`
 2. Sao lưu database. Lệnh nào báo lỗi thì dừng, chưa làm bước 3. File `.dump` chứa dữ liệu khách: cất chỗ riêng, không commit.

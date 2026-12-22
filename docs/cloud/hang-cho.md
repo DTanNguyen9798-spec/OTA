@@ -138,7 +138,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Cảnh báo kỳ đối soát đã qua khi sửa giá, thu tiền, sửa giờ (đánh dấu không hoàn tiền đã có ở #197); sau đó khoá kỳ theo khuyến nghị câu 68. | backend/src, apps/partner_app | opus
+- Cảnh báo kỳ đối soát đã qua khi sửa giá, thu tiền, sửa giờ (đánh dấu không hoàn tiền đã có ở #197); sau đó khoá kỳ theo khuyến nghị câu 68, tạm chọn kỳ theo tháng và theo kênh. | backend/src, apps/partner_app | opus
 - Làm theo khuyến nghị các câu 70, 71, 73, 75, 76, mỗi câu một PR. | backend/src | opus
 - PR #210, #211 (câu 72) rồi nhánh claude/nhan-toan-kho-2212 (câu 74): cập nhật main, chạy lại kiểm tra, đủ điều kiện thì merge. | backend/src | opus
 - Ô nhập toạ độ khách sạn để app Khách hiện khoảng cách (kiểm #202 trước). | admin_web, backend/src | sonnet
@@ -156,7 +156,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường
-- Phiên cloud 22/12 lúc 22:00 UTC: xong PR 213-216, dừng vì đã đủ 6 agent phụ của một lượt và các việc còn lại cần bạn quyết (câu 67-76). Khi cập nhật máy thật: đưa backend lên trước app Khách (PR 213).
+- Phiên cloud 22/12 lúc 22:00 UTC: xong PR 213-216, dừng vì luật cũ (6 agent phụ mỗi lượt, chờ bạn quyết câu 67-76); luật mới đã bỏ hai lý do này. Khi cập nhật máy thật: đưa backend lên trước app Khách (PR 213).
 - Cloud (22/12): chạy được e2e bằng PostgreSQL 16 có sẵn + `apt-get install postgresql-16-postgis-3`; chạy được test Flutter khi clone SDK stable; không có KVM nên thử app bằng bản web dựng tạm (profile, proxy cùng nguồn). Đã thử trọn luồng khách giữ chỗ, xác nhận, quầy thấy đơn mới.
 - Thư mục chính D:\Code\OTA đang ở nhánh cũ schema-phong-booking, có sửa chưa commit ở CLAUDE.md và docs/nghiep-vu-khach-san.md (thêm mục "Quy tắc kênh bán" và câu hỏi 9-14). Phiên tự động không đụng. Lưu ý: tài liệu trên main đã đi xa hơn nhánh này (đã có mục 10 và 11 khác), nên khi đưa phần sửa đó lên main phải ghép tay và đánh số lại mục.
 - Chỉ phiên quản lý chạy `git fetch`, agent phụ không fetch (tránh lỗi "cannot lock ref").

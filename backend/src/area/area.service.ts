@@ -40,7 +40,7 @@ const areaInUse = (hotels: number | null, cause?: unknown) =>
     },
     cause === undefined ? undefined : { cause },
   );
-const hotelMissing =() => new NotFoundException('Không tìm thấy khách sạn');
+const hotelMissing = () => new NotFoundException('Không tìm thấy khách sạn');
 
 /** `areas.name` UNIQUE toàn hệ thống (migration khu-vuc). */
 async function nameTaken<T>(work: () => Promise<T>): Promise<T> {
@@ -198,7 +198,12 @@ export class AreaService {
         actorId: actor.id,
         action: 'area.deleted',
         target: { type: 'area', id },
-        details: { name: area.name, sortOrder: area.sortOrder },
+        details: {
+          name: area.name,
+          sortOrder: area.sortOrder,
+          centerLat: area.centerLat,
+          centerLng: area.centerLng,
+        },
       });
       return area;
     });

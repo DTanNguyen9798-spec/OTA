@@ -63,6 +63,18 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Khuyến nghị: B (không xuất hoá đơn cho tiền chưa thu). Đụng số tiền nên chưa tự làm.
 - TL:
 
+### 72. Merge hai bản sửa bảo mật PR #210 và #211 được không? (ghi 22/12 đêm)
+- Hiện giờ: (1) Quản lý đặt lại mật khẩu lễ tân đang được Chủ cho duyệt tiền rồi đăng nhập thay để duyệt được; #210 thu quyền đó khi người đặt lại không phải Chủ. (2) Biệt danh gõ số điện thoại bằng chữ số toàn khổ lọt qua chặn; #211 chặn (cần chạy db:migrate). Đã test và review đạt; auto mode chặn bước merge trong phiên tự động.
+- A: merge cả hai. B: chưa merge.
+- Khuyến nghị: A.
+- TL:
+
+### 73. Chủ cấp quyền duyệt tiền khi Quản lý còn biết mật khẩu của nhân viên thì chặn thế nào? (ghi 22/12 đêm)
+- Vì sao có: Quản lý biết mật khẩu tạm khi tạo tài khoản hoặc đặt lại; nếu Chủ cấp quyền sau đó, Quản lý vẫn đăng nhập thay được.
+- A: trước khi cấp quyền, Chủ tự đặt lại mật khẩu (app nhắc hoặc bắt buộc). B: giữ như hiện giờ, chỉ dựa vào nhật ký.
+- Khuyến nghị: A. Chưa tự làm vì đổi cách vận hành.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -112,6 +124,9 @@ HẾT VIỆC 2026-12-22 (đêm), sau PR #208 trên main. Đã review code mới 
 - Khi triển khai: cho máy chủ ít nhất 30 giây để tắt (Docker mặc định 10 giây) để gửi xong thông báo đẩy. | cấu hình triển khai | sonnet
 - CLAUDE.md chưa ghi ngoại lệ đã chốt: lễ tân vẫn xem hồ sơ khách đang ở khi ẩn danh bật (TL 64). Phiên tự động không sửa CLAUDE.md, chờ chủ dự án. | CLAUDE.md | haiku
 - PR #197 (phiên khác) đang xung đột với main và cách mặc định kênh "không hoàn tiền" khác câu 69 (PR tắt sẵn, main bật sẵn). Không đụng. Phần còn riêng của nó: chọn 7/14/30 ngày cho số đo 60 giây, ô toạ độ ở web quản trị (kiểm lại với #202), cảnh báo kỳ đã qua. | chờ chủ dự án | -
+
+- Sau khi #210 merge: hộp xác nhận đặt lại mật khẩu ở app Lễ tân báo trước việc thu quyền duyệt khi người thao tác không phải Chủ. | apps/partner_app/lib/ui/staff_screen.dart | sonnet
+- Nhãn số nhận tin vẫn lọt chữ số toàn khổ (zod và trigger). | backend/src/alert/alert-contact.schemas.ts | opus
 
 ## Bị chặn (không làm)
 - Cảnh báo/chặn khi sửa đơn thuộc kỳ đã đối soát (phần còn lại của TL 52): app chưa có khái niệm "kỳ đã đối soát" hay khoá kỳ, xem câu 68.

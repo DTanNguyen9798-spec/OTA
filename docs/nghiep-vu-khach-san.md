@@ -366,7 +366,7 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
    - [ ] 5.1 Migration và bộ tách email G2J kèm test mẫu (Sonnet). **Chờ mẫu `.eml`** (câu 18).
    - [ ] 5.2 Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus).
    - [ ] 5.3 Tạo đơn từ email, báo khẩn khi hết phòng (Opus, `booking-core`).
-   - [ ] 5.4 App Lễ tân: màn "Đơn kênh chờ duyệt" và "Cần xem tay", quyền `reviewIntake` (Sonnet, review Opus).
+   - [ ] 5.4 App Lễ tân: màn "Đơn kênh chờ duyệt" và "Cần xem tay", quyền `approveChannelBookings` (Sonnet, review Opus).
    - [ ] 5.5 Web quản trị: khai người gửi và map hạng phòng theo kênh (Sonnet).
    - [ ] 5.6 Đợt 2: ezCloud (Agoda, Trip…), chống trùng khi một đơn về 2 email.
 6. App Khách và đặt phòng trực tiếp: giữ ở mức đã làm (mục 8), làm tiếp sau các bước trên. Lễ tân AI để sau cùng.

@@ -60,7 +60,7 @@ bằng máy chủ giả (`MockClient` của gói `http`), không cần backend.
 
 ## Giao diện và chuyển động
 - `lib/ui/motion.dart`: nhịp khoảng cách (`Space`), chuyển màn mờ + trượt, skeleton khi tải, `Pressable` (thu nhẹ khi chạm), dấu tích đặt thành công.
-- `lib/ui/room_photo.dart`: vùng ảnh của thẻ. Backend chưa có ảnh nên đang hiện gradient + biểu tượng; khi có URL chỉ cần truyền `imageUrl` (có `Hero` khi có ảnh). Chưa thêm trường ảnh vào model.
+- `lib/ui/room_photo.dart`: vùng ảnh của thẻ. Backend chưa có ảnh nên đang hiện gradient + biểu tượng; khi có URL chỉ cần truyền `imageUrl` (có `Hero` khi có ảnh). Model và API client đã có `imageUrl`, chờ backend trả về.
 - Tôn trọng `MediaQuery.disableAnimationsOf`: tắt chuyển màn, skeleton đứng yên, không hiệu ứng vào thẻ/đếm ngược/dấu tích.
 - Kéo để tải lại ở tìm phòng, chi tiết khách sạn và Đơn của tôi.
 

@@ -410,12 +410,13 @@ describe('StayGuestService.view', () => {
   });
 });
 
-/** Trả lần lượt: khoá dòng, đọc lượt ở và lần khai, xoá. */
+/** Trả lần lượt: khoá dòng, đọc lượt ở và lần khai, trạng thái lượt ở (đang ở), xoá. */
 function setupRemove(found = true, declared = false) {
   const query = vi
     .fn()
     .mockResolvedValueOnce({ rows: found ? [{}] : [] })
     .mockResolvedValueOnce({ rows: [{ bookingRoomId: 'br1', declared }] })
+    .mockResolvedValueOnce({ rows: [{ status: 'checked_in', current: true }] })
     .mockResolvedValueOnce({ rows: [{ id: 'g1' }], rowCount: 1 });
   const tx = { query };
   const transaction = vi.fn((work: (tx: unknown) => unknown) => work(tx));
@@ -444,7 +445,7 @@ describe('StayGuestService.remove', () => {
       owner,
     );
     expect(transaction).toHaveBeenCalledTimes(1);
-    const [lock, read, del] = query.mock.calls as [string, unknown[]][];
+    const [lock, read, , del] = query.mock.calls as [string, unknown[]][];
     expect(lock[0]).toContain('FOR UPDATE');
     expect(lock[1]).toEqual(['g1', 'hotel-1']);
     expect(read[0]).toContain('stay_declarations');
@@ -454,7 +455,7 @@ describe('StayGuestService.remove', () => {
     expect(record).toHaveBeenCalledTimes(1);
     expect(record.mock.calls[0][0]).toBe(tx);
     expect(record.mock.invocationCallOrder[0]).toBeGreaterThan(
-      query.mock.invocationCallOrder[2],
+      query.mock.invocationCallOrder[3],
     );
     expect(record).toHaveBeenCalledWith(tx, {
       hotelId: 'hotel-1',
@@ -496,7 +497,7 @@ describe('StayGuestService.remove', () => {
     expect((error as ConflictException).getResponse()).toMatchObject({
       errorCode: 'stay_guest_declared',
     });
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
   });
 

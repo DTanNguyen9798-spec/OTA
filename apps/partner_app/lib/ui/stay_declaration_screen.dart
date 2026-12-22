@@ -14,6 +14,7 @@ class StayDeclarationScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.canViewPast,
+    this.canDelete = false,
     this.clock = DateTime.now,
   });
 
@@ -22,6 +23,9 @@ class StayDeclarationScreen extends StatefulWidget {
   /// Xem khách đã trả phòng: chủ, quản lý (`viewPastGuestDocuments`). Chỉ để
   /// ẩn hiện lựa chọn; máy chủ kiểm lại.
   final bool canViewPast;
+
+  /// Hiện nút xoá trong hộp thoại hồ sơ: chỉ chủ (`deleteStayGuests`).
+  final bool canDelete;
   final DateTime Function() clock;
 
   @override
@@ -95,6 +99,7 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
       widget.api,
       stay.bookingRoomId,
       'Phòng ${stay.roomCode}',
+      canDelete: widget.canDelete,
     );
     if (mounted) await _load();
   }

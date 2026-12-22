@@ -33,6 +33,8 @@ export interface ChannelRecorded {
   hotelCollectedVnd: number;
   /** Thu thêm tại quầy, không nằm trong giá trị đơn. */
   extraCollectedVnd: number;
+  /** Đơn vào tổng còn chuyển khoản chưa duyệt hoặc lệch: tiền đã thu có thể đổi. */
+  bookingsWithUnconfirmedBanking: number;
   /** Ba số dưới là đơn không vào tổng. */
   open: number;
   notCounted: number;
@@ -82,6 +84,7 @@ export interface ChannelReportDbRow {
   recValue: number;
   recCollected: number;
   recExtra: number;
+  recBanking: number;
   recOpen: number;
   recNotCounted: number;
   recReview: number;
@@ -106,6 +109,7 @@ function toRow(r: ChannelReportDbRow): ChannelReportRow {
       valueVnd: r.recValue,
       hotelCollectedVnd: r.recCollected,
       extraCollectedVnd: r.recExtra,
+      bookingsWithUnconfirmedBanking: r.recBanking,
       open: r.recOpen,
       notCounted: r.recNotCounted,
       needsReview: r.recReview,
@@ -135,6 +139,7 @@ export function toChannelReport(
     valueVnd: 0,
     hotelCollectedVnd: 0,
     extraCollectedVnd: 0,
+    bookingsWithUnconfirmedBanking: 0,
     open: 0,
     notCounted: 0,
     needsReview: 0,

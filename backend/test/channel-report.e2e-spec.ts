@@ -93,17 +93,19 @@ async function booking(s: Stay) {
   return bookingId;
 }
 
-const pay = (
+const pay = async (
   bookingId: string,
   kind: 'booking' | 'extra',
   method: 'cash' | 'banking',
   amount: number,
-) =>
-  pool.query(
+) => {
+  const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO payments (hotel_id, booking_id, kind, method, amount_vnd, request_id)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [hotelA, bookingId, kind, method, amount, randomUUID()],
   );
+  return rows[0].id;
+};
 
 beforeAll(async () => {
   database = await createTestDatabase();
@@ -262,6 +264,7 @@ describe('GET /settlements/channels', () => {
         valueVnd: 190_000,
         hotelCollectedVnd: 170_000,
         extraCollectedVnd: 50_000,
+        bookingsWithUnconfirmedBanking: 0,
         open: 1,
         notCounted: 1,
         needsReview: 2,
@@ -293,6 +296,7 @@ describe('GET /settlements/channels', () => {
       valueVnd: 190_000 + 490_000 + 290_000,
       hotelCollectedVnd: 440_000,
       extraCollectedVnd: 50_000,
+      bookingsWithUnconfirmedBanking: 0,
       open: 1,
       notCounted: 1,
       needsReview: 2,
@@ -307,7 +311,13 @@ describe('GET /settlements/channels', () => {
       to: '2026-12-10T10:00:00',
       end: 'checked_out',
     });
-    await pay(paid, 'booking', 'banking', 100_000);
+    // Khoản chuyển khoản còn chờ duyệt.
+    const paymentId = await pay(paid, 'booking', 'banking', 100_000);
+    await pool.query(
+      `INSERT INTO payment_reviews (payment_id, hotel_id, booking_id, status)
+       VALUES ($1, $2, $3, 'pending')`,
+      [paymentId, hotelA, paid],
+    );
     await booking({
       channel: 'g2j',
       confirmedAt: '2026-12-16T08:00:00',
@@ -316,10 +326,9 @@ describe('GET /settlements/channels', () => {
       end: 'checked_out',
       price: 333_333,
     });
-    const settled = channel(
-      await report('CHU', '2026-12-01', '2026-12-31'),
-      'g2j',
-    )?.settled;
+    const december = await report('CHU', '2026-12-01', '2026-12-31');
+    const settled = channel(december, 'g2j')?.settled;
+    expect(december.totals.bookingsWithUnconfirmedBanking).toBe(1);
     const halves: G2jSettlementReport[] = [];
     for (const half of [1, 2]) {
       const response = await get('CHU', '/settlements/g2j', {
@@ -340,6 +349,7 @@ describe('GET /settlements/channels', () => {
       ),
     });
     expect(settled?.bookings).toBe(2);
+    expect(settled?.bookingsWithUnconfirmedBanking).toBe(1);
   });
 
   it('chỉ thấy đơn khách sạn mình, không trả thông tin khách', async () => {

@@ -139,6 +139,14 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
     ];
   }
 
+  List<Widget> _unconfirmed(int count) => [
+    if (count > 0)
+      Text(
+        '$count đơn còn chuyển khoản chưa duyệt hoặc lệch: số có thể đổi',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+  ];
+
   List<Widget> _recorded(ChannelRecorded r, String key) => [
     _section('Theo ngày ghi nhận'),
     _row('Số đơn', '${r.bookings}'),
@@ -148,9 +156,10 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
       key: ValueKey('value-$key'),
       strong: true,
     ),
-    _row('Khách sạn đã thu', formatVnd(r.hotelCollectedVnd)),
+    _row('Khách sạn thu (lễ tân ghi)', formatVnd(r.hotelCollectedVnd)),
     if (r.extraCollectedVnd != 0)
       _row('Thu thêm tại quầy', formatVnd(r.extraCollectedVnd)),
+    ..._unconfirmed(r.bookingsWithUnconfirmedBanking),
     ..._left([
       (r.open, 'chưa xong'),
       (r.notCounted, 'huỷ đúng hạn'),
@@ -162,17 +171,25 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
     if (s == null) {
       return [_section('Khách trả thẳng khách sạn: không có công nợ kênh')];
     }
-    final net = s.channelNetVnd;
+    // Chưa đơn nào tính được thì không hiện 0 đ như số đã chốt.
+    final net = s.bookings == 0 ? null : s.channelNetVnd;
+    final partial = s.missingTerms > 0 ? ', chưa đủ đơn' : '';
     return [
       _section('Công nợ theo ngày trả phòng'),
       _row('Số đơn', '${s.bookings}'),
       _row('Hoa hồng', net == null ? '—' : formatVnd(s.commissionVnd)),
       _row('Phí dịch vụ', net == null ? '—' : formatVnd(s.serviceFeeVnd)),
       _row(
-        net != null && net < 0
-            ? 'Công nợ ròng (khách sạn nợ kênh)'
-            : 'Công nợ ròng (kênh trả khách sạn)',
-        net == null ? 'Chưa biết' : formatVnd(net),
+        net == null
+            ? 'Công nợ ròng'
+            : net < 0
+            ? 'Công nợ ròng (khách sạn nợ kênh$partial)'
+            : 'Công nợ ròng (kênh trả khách sạn$partial)',
+        net != null
+            ? formatVnd(net)
+            : s.missingTerms > 0
+            ? 'Chưa biết'
+            : 'Chưa có đơn',
         key: ValueKey('net-$key'),
         strong: true,
       ),
@@ -181,12 +198,7 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
         (s.open, 'chưa xong'),
         (s.needsReview, 'cần xem'),
       ]),
-      if (s.bookingsWithUnconfirmedBanking > 0)
-        Text(
-          '${s.bookingsWithUnconfirmedBanking} đơn còn chuyển khoản chưa '
-          'duyệt hoặc lệch: số có thể đổi',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+      ..._unconfirmed(s.bookingsWithUnconfirmedBanking),
     ];
   }
 
@@ -236,7 +248,8 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
           child: Text(
             'Giá trị đơn tính theo ngày ghi nhận, công nợ tính theo ngày trả '
             'phòng, nên hai phần có thể lệch ở đơn vắt qua tháng. Số chưa '
-            'chốt kỳ, còn đổi khi đơn được sửa.',
+            'chốt kỳ, còn đổi khi đơn được sửa. Công nợ chưa tính VAT 8%; '
+            'tiền thu thêm tại quầy chưa tính hoa hồng (chờ xác nhận).',
           ),
         ),
       ],

@@ -202,6 +202,7 @@ class ChannelRecorded {
     required this.valueVnd,
     required this.hotelCollectedVnd,
     required this.extraCollectedVnd,
+    required this.bookingsWithUnconfirmedBanking,
     required this.open,
     required this.notCounted,
     required this.needsReview,
@@ -213,6 +214,9 @@ class ChannelRecorded {
         valueVnd: _int(json['valueVnd']),
         hotelCollectedVnd: _int(json['hotelCollectedVnd']),
         extraCollectedVnd: _int(json['extraCollectedVnd']),
+        bookingsWithUnconfirmedBanking: _int(
+          json['bookingsWithUnconfirmedBanking'],
+        ),
         open: _int(json['open']),
         notCounted: _int(json['notCounted']),
         needsReview: _int(json['needsReview']),
@@ -222,6 +226,9 @@ class ChannelRecorded {
   final int valueVnd;
   final int hotelCollectedVnd;
   final int extraCollectedVnd;
+
+  /// Tiền đã thu của các đơn này còn đổi được.
+  final int bookingsWithUnconfirmedBanking;
 
   /// Ba số dưới là đơn không vào tổng.
   final int open;

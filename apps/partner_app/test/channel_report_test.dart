@@ -15,13 +15,14 @@ Map<String, Object?> _recorded(num value) => {
   'valueVnd': value,
   'hotelCollectedVnd': 100000.0,
   'extraCollectedVnd': 0,
+  'bookingsWithUnconfirmedBanking': 1,
   'open': 1,
   'notCounted': 0,
   'needsReview': 3,
 };
 
-Map<String, Object?> _settled({num? net, int missing = 0}) => {
-  'bookings': net == null ? 0 : 2,
+Map<String, Object?> _settled({num? net, int missing = 0, int? bookings}) => {
+  'bookings': bookings ?? (net == null ? 0 : 2),
   'commissionVnd': 61560,
   'serviceFeeVnd': 3000,
   'channelNetVnd': net,
@@ -144,7 +145,39 @@ void main() {
     expect(find.byKey(const ValueKey('net-walk_in')), findsNothing);
     expect(find.textContaining('không có công nợ kênh'), findsOneWidget);
     expect(find.text('Chưa tính: 1 chưa xong · 3 cần xem'), findsNWidgets(4));
+    expect(find.textContaining('1 đơn còn chuyển khoản'), findsNWidgets(4));
+    expect(find.textContaining('chưa tính VAT 8%'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('công nợ chưa đủ đơn, hoặc chưa có đơn nào, thì nói rõ', (
+    tester,
+  ) async {
+    Map<String, Object?> row(String code, Map<String, Object?> settled) => {
+      'channelCode': code,
+      'channelName': code,
+      'recorded': _recorded(1000),
+      'settled': settled,
+    };
+    final json = {
+      ..._report(),
+      'channels': [
+        row('a', _settled(net: 5000, missing: 1)),
+        row('b', _settled(net: 0, bookings: 0)),
+      ],
+    };
+    await _pump(
+      tester,
+      ChannelReportScreen(
+        api: _Fake((_) async => ChannelReport.fromJson(json)),
+        now: now,
+      ),
+    );
+    expect(
+      find.text('Công nợ ròng (kênh trả khách sạn, chưa đủ đơn)'),
+      findsOneWidget,
+    );
+    expect(_text(tester, 'net-b'), 'Chưa có đơn');
   });
 
   testWidgets('đổi tháng gọi đúng ngày đầu, ngày cuối', (tester) async {

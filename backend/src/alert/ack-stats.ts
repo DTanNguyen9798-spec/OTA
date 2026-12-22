@@ -11,7 +11,7 @@ export interface AckStatsDay {
   /** `YYYY-MM-DD` theo múi giờ khách sạn. */
   day: string;
   /**
-   * Đơn cần nhận đã có kết quả: đã nhận, hoặc đã quá 60 giây. Đơn còn trong 60 giây đầu mà
+   * Đơn (không huỷ) cần nhận đã có kết quả: đã nhận, hoặc đã quá 60 giây. Đơn còn trong 60 giây đầu mà
    * chưa ai nhận thì chưa tính, để tỷ lệ hôm nay không bị kéo xuống.
    */
   orders: number;
@@ -20,8 +20,9 @@ export interface AckStatsDay {
   /** Nhận sau 60 giây. */
   acknowledgedLate: number;
   /**
-   * Chưa ai nhận: còn chờ quá 60 giây, hoặc đơn đã huỷ/hết hạn mà chưa ai nhận (kể cả huỷ
-   * trong 60 giây đầu, vì bảng không ghi lúc đóng).
+   * Chưa ai nhận: còn chờ quá 60 giây. Đơn huỷ/hết hạn không tính vào số đo 60 giây (chủ dự án
+   * chốt 22/12/2026), kể cả đã nhận trước khi huỷ; tin đã gửi cho đơn đó vẫn đếm ở `messages`,
+   * bản ghi `booking_acks` vẫn giữ.
    */
   notAcknowledged: number;
   /** Tin đã tính vào hạn mức: đang gửi, nhà cung cấp đã nhận, chưa rõ kết quả. */
@@ -69,8 +70,11 @@ WITH bounds AS (
       AS in_time,
     count(*) FILTER (WHERE a.status = 'acknowledged' AND a.acknowledged_at > a.escalate_at)
       AS late
-  FROM booking_acks a, since
+  FROM booking_acks a
+  JOIN bookings b ON b.id = a.booking_id AND b.hotel_id = a.hotel_id,
+  since
   WHERE a.hotel_id = $1 AND a.waiting_since >= since.start_at
+    AND b.status NOT IN ('cancelled', 'expired')
   GROUP BY 1
 ), msgs AS (
   SELECT (m.sending_at AT TIME ZONE $2)::date AS day, count(*) AS messages

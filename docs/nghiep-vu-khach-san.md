@@ -114,7 +114,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 **Đã chốt 14/12/2026:** ẩn danh là **nút bật/tắt theo khách sạn**. Bật: như đề xuất trên. Tắt: khách sạn thấy đầy đủ thông tin khách ngay. Đã làm, xem mục 11 (Ẩn danh thông tin khách). **Chốt 15/12/2026:** có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách. Mỗi nút độc lập với nút kia. **Chốt 15/12/2026, theo khuyến nghị:** khách sạn chỉ thấy đầy đủ thông tin khách khi CẢ HAI nút đều tắt; chỉ cần một bên bật là ẩn.
 - **Đã làm (`backend/src/privacy/`):** nút khách sạn `hotels.guest_anonymous`, nút app Khách `platform_settings.guest_app_anonymous`, **mặc định cả hai BẬT** (tài liệu chưa nói mặc định, chọn bên an toàn). Hàm quyết định `guestDetailsVisible`: đơn kênh `direct` (app Khách) chỉ hiện đủ khi cả hai tắt; đơn kênh khác (Zalo, OTA, tại quầy) **chỉ theo nút khách sạn** (tự chọn khi làm, chưa hỏi chủ dự án). Áp ở `GET /bookings`, `GET /bookings/:id`, `GET /rooms`: luôn có biệt danh, thêm `guestFullName` (null khi ẩn) và `guestAnonymous`. "Đầy đủ" trong `GET /bookings` và `GET /bookings/:id` hiện mới gồm họ tên; điện thoại và giấy tờ không có ở đó. Chúng nằm trong hồ sơ lưu trú (`stay_guests`, PR #91), đọc và sửa qua API ở "Đã làm 16/12/2026: lưu hồ sơ khai lưu trú" bên dưới, không qua danh sách đơn.
 **Đã chốt 15/12/2026 (thay cho phần mã hoá ở đề xuất trên):** khách sạn thấy tên khách. Có biệt danh thì lấy biệt danh, không có thì lấy họ tên, kể cả tên từ email kênh. Họ tên và thông tin khách lưu **chữ thường, không mã hoá**, để kiểm tra và sửa thẳng trong database. Log và thông báo vẫn không chứa tên.
-**Đã làm (PR #91, #94):** Giấy tờ: hồ sơ khách nhập theo lượt ở (thường lúc **check-in**) vào bảng `stay_guests`: lưu chữ thường, không mã hoá (chốt 15/12/2026), phân quyền theo mục 11, mỗi lần xem đầy đủ ghi `stay_guest.viewed`. **Chưa chốt:** thời hạn lưu và cách xoá. [Đề xuất] LLM không được truy cập bảng này.
+**Đã làm (PR #91, #94):** Giấy tờ: hồ sơ khách nhập theo lượt ở (thường lúc **check-in**) vào bảng `stay_guests`: lưu chữ thường, không mã hoá (chốt 15/12/2026), phân quyền theo mục 11, mỗi lần xem đầy đủ ghi `stay_guest.viewed`. **Chưa chốt:** thời hạn lưu (xoá hồ sơ nhập nhầm: xem mục "Xoá hồ sơ nhập nhầm" bên dưới). [Đề xuất] LLM không được truy cập bảng này.
 
 **Đã làm 16/12/2026: lưu hồ sơ khai lưu trú** (`backend/src/stay/`, migration `ho-so-luu-tru`). Chưa gửi công an hay cổng nhà nước.
 - Bảng `stay_guests`: mỗi dòng một người, gắn với một lượt ở (`booking_rooms`). Phòng, giờ vào/ra lấy từ lượt ở. Chuyển phòng thì hồ sơ đi theo cả chuỗi lượt (`moved_from_id`).
@@ -366,9 +366,9 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
 Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 **Chốt 19/12/2026 (sau khi so với RevPilot), ba việc đi trước danh sách trên:**
-- [ ] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Đang làm ở nhánh `tu-dong/khoa-phong-so-mo-ban`.
-- [ ] Sơ đồ phòng theo giờ, màn chỉ xem.
-- [ ] Tài liệu đào tạo lễ tân.
+- [x] Khoá tạm phòng và số phòng mở bán theo mốc (Opus).
+- [x] Sơ đồ phòng theo giờ, màn chỉ xem.
+- [x] Tài liệu đào tạo lễ tân.
 
 Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
 

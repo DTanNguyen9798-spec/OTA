@@ -69,7 +69,7 @@ Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi g�
 3. **Phòng đang khoá:** quầy và kênh vẫn xếp khách vào phòng khoá được; chưa chốt có nên chặn.
 4. **Quyền ghi thu** (Chủ, Quản lý, Lễ tân) và **thu thêm có tính hoa hồng kênh không**: do lập trình tự chọn, chưa hỏi chủ dự án / chờ xác nhận.
 5. **Đơn trả trước thông thường khách không đến**: có tính công nợ, và huỷ sau hạn miễn phí thu bao nhiêu, chưa chốt (đơn nằm ở trạng thái cần xem lại).
-6. **Thời hạn lưu và cách xoá hồ sơ giấy tờ khách:** chưa chốt.
+6. **Thời hạn lưu hồ sơ giấy tờ khách:** chưa chốt. Hồ sơ nhập nhầm: chỉ Chủ được xoá (hồ sơ đã đánh dấu khai thì không xoá được; app chưa có nút xoá), lễ tân báo Chủ.
 7. **Tra khách cũ cho lễ tân:** hiện chưa cho lễ tân, chưa hỏi chủ dự án.
 8. **Mẫu email huỷ / đổi giờ của từng kênh** và việc kéo đơn kênh tự động: chưa có, lễ tân vẫn nhập tay.
 9. **Nguồn gốc quy tắc:** yêu cầu nêu "mục 9, Chốt 19/12/2026", nhưng mục 9 trong file nguồn là "Thứ tự làm" (không có đoạn chốt ngày đó). Chỉ có chốt 19/12/2026 về khoá phòng và số phòng mở bán (mục 8). Cần chủ dự án cho biết đoạn đúng để đối chiếu lại tài liệu này.

@@ -827,11 +827,46 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     return parts.length == 3 ? '${parts[2]}/${parts[1]}' : day;
   }
 
-  static String describeAck(AckStatsDay d) {
+  static String ackRatio(AckStatsDay d) {
     final percent = d.inTimePercent;
     if (percent == null) return 'Chưa có đơn cần nhận';
-    return 'Nhận trong 60 giây: ${d.acknowledgedInTime}/${d.orders} đơn ($percent%)';
+    return '${d.acknowledgedInTime}/${d.orders} đơn ($percent%)';
   }
+
+  static String describeAck(AckStatsDay d) => d.inTimePercent == null
+      ? ackRatio(d)
+      : 'Nhận trong 60 giây: ${ackRatio(d)}';
+
+  /// Một tham số của số đo: rê chuột hoặc chạm vào tên để xem cách tính.
+  Widget _ackParam(String id, String label, String help, String value) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Tooltip(
+                  key: ValueKey('ackHelp-$id'),
+                  message: help,
+                  triggerMode: TooltipTriggerMode.tap,
+                  showDuration: const Duration(seconds: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(label)),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.help_outline, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Flexible(child: Text(value, textAlign: TextAlign.end)),
+          ],
+        ),
+      );
 
   /// Chỉ xem. Tỷ lệ thấp thì sửa chuông/thông báo trước, không tăng hạn mức tin
   /// (docs/thiet-ke-nhan-don.md mục 6).
@@ -884,16 +919,45 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         title,
-        ListTile(
+        Column(
           key: const ValueKey('ackStatsTotal'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.timer_outlined),
-          title: Text(describeAck(t)),
-          subtitle: Text(
-            'Nhận muộn ${t.acknowledgedLate}, chưa ai nhận ${t.notAcknowledged}. '
-            'Tin nhắn dự phòng: ${t.messages} tin.',
-          ),
-          trailing: IconButton(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ackParam(
+              'inTime',
+              'Nhận trong 60 giây',
+              'Đơn quầy bấm nhận trong 60 giây kể từ lúc đơn được xác nhận, '
+                  'trên tổng số đơn cần nhận. Đơn còn trong 60 giây đầu mà '
+                  'chưa ai nhận thì chưa tính. Đơn huỷ hoặc hết hạn không tính.',
+              ackRatio(t),
+            ),
+            _ackParam(
+              'late',
+              'Nhận muộn',
+              'Đơn có người bấm nhận nhưng sau 60 giây. '
+                  'Đơn huỷ hoặc hết hạn không tính.',
+              '${t.acknowledgedLate} đơn',
+            ),
+            _ackParam(
+              'notAck',
+              'Chưa ai nhận',
+              'Đơn đã quá 60 giây mà chưa ai bấm nhận. '
+                  'Đơn huỷ hoặc hết hạn không tính.',
+              '${t.notAcknowledged} đơn',
+            ),
+            _ackParam(
+              'messages',
+              'Tin nhắn dự phòng',
+              'Số tin đã tính vào hạn mức, gồm cả tin đang gửi hoặc chưa rõ '
+                  'kết quả. Tin bị nhà cung cấp từ chối không tính. Đơn sau đó '
+                  'huỷ thì tin đã gửi vẫn tính.',
+              '${t.messages} tin',
+            ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
             key: const ValueKey('ackStatsReload'),
             tooltip: 'Tải lại',
             onPressed: _loading(_Part.ackStats) ? null : _loadAckStats,

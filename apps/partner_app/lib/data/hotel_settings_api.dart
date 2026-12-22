@@ -153,7 +153,7 @@ class AckStatsDay {
   final int acknowledgedInTime;
   final int acknowledgedLate;
 
-  /// Quá 60 giây chưa ai nhận, hoặc huỷ/hết hạn khi chưa ai nhận.
+  /// Quá 60 giây chưa ai nhận. Đơn huỷ/hết hạn không tính.
   final int notAcknowledged;
 
   /// Tin nhắn dự phòng đã tính vào hạn mức (tốn tiền).
@@ -407,8 +407,7 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
     required bool enabled,
   }) async => NonRefundableChannel.fromJson(
     await client.put('hotel/non-refundable-channels/$code', {
-          'enabled': enabled,
-        })
-        as Map<String, Object?>,
+      'enabled': enabled,
+    }) as Map<String, Object?>,
   );
 }

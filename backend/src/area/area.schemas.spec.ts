@@ -51,6 +51,34 @@ describe('updateAreaSchema', () => {
   );
 });
 
+describe('toạ độ tâm khu vực', () => {
+  it.each([
+    [{ centerLat: -90, centerLng: -180 }],
+    [{ centerLat: 90, centerLng: 180 }],
+    [{ centerLat: null, centerLng: null }],
+  ])('nhận %j', (center) => {
+    expect(updateAreaSchema.parse(center)).toEqual(center);
+    expect(createAreaSchema.parse({ name: 'Q1', ...center })).toMatchObject(
+      center,
+    );
+  });
+
+  it.each([
+    [{ centerLat: 10 }],
+    [{ centerLng: 106 }],
+    [{ centerLat: 10, centerLng: null }],
+    [{ centerLat: 90.1, centerLng: 0 }],
+    [{ centerLat: 0, centerLng: -180.1 }],
+    [{ centerLat: '10', centerLng: 106 }],
+    [{ centerLat: Number.NaN, centerLng: 106 }],
+  ])('từ chối %j', (center) => {
+    expect(updateAreaSchema.safeParse(center).success).toBe(false);
+    expect(createAreaSchema.safeParse({ name: 'Q1', ...center }).success).toBe(
+      false,
+    );
+  });
+});
+
 describe('assignAreaSchema', () => {
   it('chuẩn hoá uuid về chữ thường', () => {
     expect(

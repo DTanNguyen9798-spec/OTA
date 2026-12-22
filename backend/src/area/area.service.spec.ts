@@ -43,12 +43,17 @@ describe('AreaService', () => {
       await expect(
         service.create(admin, { name: 'Quan 1', sortOrder: 3 }),
       ).resolves.toEqual(area);
-      expect(txQuery.mock.calls[0][1]).toEqual(['Quan 1', 3]);
+      expect(txQuery.mock.calls[0][1]).toEqual(['Quan 1', 3, null, null]);
       expect(platformAudit.record).toHaveBeenCalledWith(tx, {
         actorId: 'adm-1',
         action: 'area.created',
         target: { type: 'area', id: 'a-1' },
-        details: { name: 'Quan 1', sortOrder: 3 },
+        details: {
+          name: 'Quan 1',
+          sortOrder: 3,
+          centerLat: undefined,
+          centerLng: undefined,
+        },
       });
     });
 
@@ -89,11 +94,20 @@ describe('AreaService', () => {
     it('ghi nhat ky voi gia tri cu va moi chi cho truong doi', async () => {
       const { service, txQuery, platformAudit, tx } = setup();
       const after = { ...before, name: 'Moi' };
-      txQuery.mockResolvedValueOnce(q([before])).mockResolvedValueOnce(q([after]));
+      txQuery
+        .mockResolvedValueOnce(q([before]))
+        .mockResolvedValueOnce(q([after]));
       await expect(
         service.update(admin, 'a-1', { name: 'Moi' }),
       ).resolves.toEqual(after);
-      expect(txQuery.mock.calls[1][1]).toEqual(['a-1', 'Moi', null]);
+      expect(txQuery.mock.calls[1][1]).toEqual([
+        'a-1',
+        'Moi',
+        null,
+        false,
+        null,
+        null,
+      ]);
       expect(platformAudit.record).toHaveBeenCalledWith(tx, {
         actorId: 'adm-1',
         action: 'area.updated',
@@ -104,18 +118,42 @@ describe('AreaService', () => {
 
     it('khong co gia tri nao doi thi khong ghi nhat ky', async () => {
       const { service, txQuery, platformAudit } = setup();
-      txQuery.mockResolvedValueOnce(q([before])).mockResolvedValueOnce(q([before]));
+      txQuery
+        .mockResolvedValueOnce(q([before]))
+        .mockResolvedValueOnce(q([before]));
       await service.update(admin, 'a-1', { sortOrder: 1 });
       expect(platformAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('xoa toa do: ghi null va ghi nhat ky gia tri cu', async () => {
+      const { service, txQuery, platformAudit } = setup();
+      const old = { ...before, centerLat: 10.5, centerLng: 106.5 };
+      const after = { ...before, centerLat: null, centerLng: null };
+      txQuery.mockResolvedValueOnce(q([old])).mockResolvedValueOnce(q([after]));
+      await service.update(admin, 'a-1', { centerLat: null, centerLng: null });
+      expect(txQuery.mock.calls[1][1]).toEqual([
+        'a-1',
+        null,
+        null,
+        true,
+        null,
+        null,
+      ]);
+      expect(platformAudit.record.mock.calls[0][1]).toMatchObject({
+        details: {
+          centerLatFrom: 10.5,
+          centerLatTo: null,
+          centerLngFrom: 106.5,
+          centerLngTo: null,
+        },
+      });
     });
 
     it('doi sang ten da co thi nem 409', async () => {
       const { service, txQuery } = setup();
       const err = new pg.DatabaseError('dup', 0, 'error');
       err.constraint = 'areas_name_key';
-      txQuery
-        .mockResolvedValueOnce(q([before]))
-        .mockRejectedValueOnce(err);
+      txQuery.mockResolvedValueOnce(q([before])).mockRejectedValueOnce(err);
       await expect(
         service.update(admin, 'a-1', { name: 'Trung' }),
       ).rejects.toBeInstanceOf(ConflictException);

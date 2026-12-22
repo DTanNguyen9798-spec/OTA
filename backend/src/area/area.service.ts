@@ -15,6 +15,8 @@ export interface AreaAdminView {
   id: string;
   name: string;
   sortOrder: number;
+  centerLat: number | null;
+  centerLng: number | null;
 }
 
 export interface HotelAreaView {
@@ -22,7 +24,8 @@ export interface HotelAreaView {
   areaName: string | null;
 }
 
-const VIEW = `id, name, sort_order AS "sortOrder"`;
+const VIEW = `id, name, sort_order AS "sortOrder",
+  center_lat AS "centerLat", center_lng AS "centerLng"`;
 
 const areaMissing = () => new NotFoundException('Không tìm thấy khu vực');
 const hotelMissing = () => new NotFoundException('Không tìm thấy khách sạn');
@@ -72,15 +75,26 @@ export class AreaService {
     return nameTaken(() =>
       this.db.transaction(async (tx) => {
         const { rows } = await tx.query<AreaAdminView>(
-          `INSERT INTO areas (name, sort_order) VALUES ($1, $2) RETURNING ${VIEW}`,
-          [input.name, input.sortOrder],
+          `INSERT INTO areas (name, sort_order, center_lat, center_lng)
+           VALUES ($1, $2, $3, $4) RETURNING ${VIEW}`,
+          [
+            input.name,
+            input.sortOrder,
+            input.centerLat ?? null,
+            input.centerLng ?? null,
+          ],
         );
         const area = rows[0];
         await this.platformAudit.record(tx, {
           actorId: actor.id,
           action: 'area.created',
           target: { type: 'area', id: area.id },
-          details: { name: area.name, sortOrder: area.sortOrder },
+          details: {
+            name: area.name,
+            sortOrder: area.sortOrder,
+            centerLat: area.centerLat,
+            centerLng: area.centerLng,
+          },
         });
         return area;
       }),
@@ -102,14 +116,29 @@ export class AreaService {
         if (before.length === 0) throw areaMissing();
         const { rows } = await tx.query<AreaAdminView>(
           `UPDATE areas SET name = COALESCE($2, name),
-             sort_order = COALESCE($3, sort_order)
+             sort_order = COALESCE($3, sort_order),
+             center_lat = CASE WHEN $4::boolean THEN $5::double precision ELSE center_lat END,
+             center_lng = CASE WHEN $4::boolean THEN $6::double precision ELSE center_lng END
            WHERE id = $1 RETURNING ${VIEW}`,
-          [id, input.name ?? null, input.sortOrder ?? null],
+          [
+            id,
+            input.name ?? null,
+            input.sortOrder ?? null,
+            // null là xoá toạ độ nên không dùng COALESCE được.
+            input.centerLat !== undefined,
+            input.centerLat ?? null,
+            input.centerLng ?? null,
+          ],
         );
         const old = before[0];
         const updated = rows[0];
-        const details: Record<string, string | number> = {};
-        for (const key of ['name', 'sortOrder'] as const) {
+        const details: Record<string, string | number | null> = {};
+        for (const key of [
+          'name',
+          'sortOrder',
+          'centerLat',
+          'centerLng',
+        ] as const) {
           if (old[key] !== updated[key]) {
             details[`${key}From`] = old[key];
             details[`${key}To`] = updated[key];

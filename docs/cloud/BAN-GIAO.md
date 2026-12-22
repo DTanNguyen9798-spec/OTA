@@ -2,6 +2,8 @@
 
 Chủ dự án muốn Claude tự chạy OTA trên cloud tối 22/12: tự chọn cách làm, không chờ hỏi từng bước.
 
+**Không được dừng:** làm theo mục 0 của `docs/cloud/LUAT.md`.
+
 ## Đọc theo thứ tự
 1. `CLAUDE.md`.
 2. `docs/cloud/LUAT.md`: luật chạy tự động chủ dự án viết cho máy local. Phần cổng giờ, tác vụ Windows, khoá file, đường dẫn `D:\...` không áp dụng trên cloud.

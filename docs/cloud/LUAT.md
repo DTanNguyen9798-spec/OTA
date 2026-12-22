@@ -2,6 +2,15 @@
 
 Chỉ chủ dự án được sửa file này. Phiên tự động không sửa. Bản cũ ở `luu-tru/`. Khi luật này khác CLAUDE.md của project về cách làm việc (model, chờ người, chạy song song) thì theo luật này.
 
+## 0. Trên cloud: không được dừng (chủ dự án chốt 22/12/2026, đè lên mục 1, 2, 6 khi khác nhau)
+- Không kết thúc lượt chừng nào phiên còn chạy được. Không áp dụng giờ 23:00, khoá file, và dòng `HẾT VIỆC`.
+- Không dừng để hỏi hay chờ trả lời. Câu mới: ghi vào "Chờ bạn" kèm khuyến nghị, tự chọn theo mục 9, làm tiếp.
+- Một việc bị chặn, hỏng 2 lần hoặc thiếu quyền, thiếu công cụ: ghi một dòng lý do, bỏ qua, làm việc kế. Không nới quyền, không lách.
+- Hết "Sẵn sàng" thì nạp lại theo mục 7. Hết việc có căn cứ thì quay vòng: thêm test chỗ còn thiếu, review code đã merge tìm lỗi, sửa tài liệu lệch code. Không tự nghĩ tính năng mới.
+- Sau mỗi việc: commit, push và cập nhật hàng chờ, để phiên bị ngắt thì phiên sau làm tiếp được.
+- Gần chạm hạn mức thì giảm agent phụ và chọn việc nhỏ (mục 6), không tự kết thúc.
+- Các điều cấm vẫn giữ nguyên: câu `TREO:`, điều kiện merge (mục 5), phần "Không bao giờ" và "Vẫn phải chờ chủ dự án". Không còn việc nào làm được mà không phạm các điều này thì ghi rõ lý do rồi mới được dừng.
+
 ## 1. Cổng vào (script `cli/chay-luot.ps1` đã kiểm trước khi Claude được gọi)
 Từ 2026-12-17, lượt chạy do tác vụ Windows `TuDong-OTA` và `TuDong-Poker` gọi mỗi 30 phút. Script chỉ gọi Claude khi:
 1. Giờ nằm trong **06:15–23:00**. Ngoài giờ thì thoát, không gọi model.

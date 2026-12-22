@@ -90,6 +90,11 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Công nợ ròng = DEBT − 8% × tổng tiền − 800.000đ. Ý nghĩa của 8% và 800.000đ **cần xác nhận**.
 - Tổng theo kênh lọc theo ngày ghi nhận, nhưng công nợ ròng lọc theo ngày check-out. Hai số có thể lệch ở booking vắt qua tháng.
 
+### Báo cáo theo kênh
+- **Đã làm (chỉ đọc, 22/12/2026):** `GET /settlements/channels?from=YYYY-MM-DD&to=YYYY-MM-DD` (`backend/src/settlement/channel-report*.ts`), quyền `viewSettlements`. Mỗi kênh một dòng: phần **ghi nhận** (số đơn, giá trị, khách sạn thu, thu thêm) lọc theo `confirmed_at`, phần **công nợ** (hoa hồng, phí, ròng) lọc theo ngày check-out, cùng cách tính với đối soát G2J. Không trả tên khách. App Đối tác: nút "Theo kênh" ở màn Đối soát G2J, xem theo tháng.
+- Kênh chưa có điều khoản (EZCloud, câu 1 và 15) hiện công nợ "Chưa biết", không điền 0.
+- **Tự chọn, chưa hỏi chủ dự án:** "ngày ghi nhận" = ngày đơn được xác nhận; `walk_in`, `direct`, `zalo`, `facebook` coi là khách trả thẳng, không hiện công nợ (trừ khi có khai điều khoản).
+
 [Đề xuất] Tỷ lệ, phí, kỳ và mốc ngày là **cấu hình theo kênh, có ngày hiệu lực**. Không viết cứng trong code.
 
 ## 4. Hoá đơn [Có]

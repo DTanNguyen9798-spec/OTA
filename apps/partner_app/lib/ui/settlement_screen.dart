@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/settlements_api.dart';
+import 'channel_report_screen.dart';
 import 'format.dart';
 
 /// `2026-12-15` -> `15/12/2026`. Chuỗi lạ thì hiện nguyên.
@@ -311,6 +312,16 @@ class _SettlementScreenState extends State<SettlementScreen> {
     appBar: AppBar(
       title: const Text('Đối soát G2J'),
       actions: [
+        TextButton(
+          key: const ValueKey('channelReport'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  ChannelReportScreen(api: widget.api, now: widget.now),
+            ),
+          ),
+          child: const Text('Theo kênh'),
+        ),
         IconButton(
           key: const ValueKey('reload'),
           tooltip: 'Tải lại',

@@ -195,17 +195,139 @@ class G2jReport {
   final List<String> notes;
 }
 
+/// Đơn theo ngày ghi nhận. Tiền chỉ gồm đơn tính doanh thu.
+class ChannelRecorded {
+  const ChannelRecorded({
+    required this.bookings,
+    required this.valueVnd,
+    required this.hotelCollectedVnd,
+    required this.extraCollectedVnd,
+    required this.open,
+    required this.notCounted,
+    required this.needsReview,
+  });
+
+  factory ChannelRecorded.fromJson(Map<String, Object?> json) =>
+      ChannelRecorded(
+        bookings: _int(json['bookings']),
+        valueVnd: _int(json['valueVnd']),
+        hotelCollectedVnd: _int(json['hotelCollectedVnd']),
+        extraCollectedVnd: _int(json['extraCollectedVnd']),
+        open: _int(json['open']),
+        notCounted: _int(json['notCounted']),
+        needsReview: _int(json['needsReview']),
+      );
+
+  final int bookings;
+  final int valueVnd;
+  final int hotelCollectedVnd;
+  final int extraCollectedVnd;
+
+  /// Ba số dưới là đơn không vào tổng.
+  final int open;
+  final int notCounted;
+  final int needsReview;
+}
+
+/// Công nợ theo ngày trả phòng.
+class ChannelSettled {
+  const ChannelSettled({
+    required this.bookings,
+    required this.commissionVnd,
+    required this.serviceFeeVnd,
+    required this.channelNetVnd,
+    required this.missingTerms,
+    required this.open,
+    required this.needsReview,
+    required this.bookingsWithUnconfirmedBanking,
+  });
+
+  factory ChannelSettled.fromJson(Map<String, Object?> json) => ChannelSettled(
+    bookings: _int(json['bookings']),
+    commissionVnd: _int(json['commissionVnd']),
+    serviceFeeVnd: _int(json['serviceFeeVnd']),
+    channelNetVnd: _intOrNull(json['channelNetVnd']),
+    missingTerms: _int(json['missingTerms']),
+    open: _int(json['open']),
+    needsReview: _int(json['needsReview']),
+    bookingsWithUnconfirmedBanking: _int(
+      json['bookingsWithUnconfirmedBanking'],
+    ),
+  );
+
+  final int bookings;
+  final int commissionVnd;
+  final int serviceFeeVnd;
+
+  /// Kênh còn phải trả khách sạn, âm = khách sạn nợ kênh. `null` = chưa biết
+  /// vì kênh chưa có điều khoản.
+  final int? channelNetVnd;
+
+  /// Đơn chưa nằm trong công nợ vì kênh thiếu hoa hồng hoặc phí.
+  final int missingTerms;
+  final int open;
+  final int needsReview;
+  final int bookingsWithUnconfirmedBanking;
+}
+
+class ChannelReportRow {
+  const ChannelReportRow({
+    required this.channelCode,
+    required this.channelName,
+    required this.recorded,
+    required this.settled,
+  });
+
+  factory ChannelReportRow.fromJson(Map<String, Object?> json) {
+    final settled = json['settled'] as Map<String, Object?>?;
+    return ChannelReportRow(
+      channelCode: json['channelCode'] as String,
+      channelName: json['channelName'] as String,
+      recorded: ChannelRecorded.fromJson(
+        json['recorded'] as Map<String, Object?>,
+      ),
+      settled: settled == null ? null : ChannelSettled.fromJson(settled),
+    );
+  }
+
+  final String channelCode;
+  final String channelName;
+  final ChannelRecorded recorded;
+
+  /// `null` = kênh khách trả thẳng, không có công nợ.
+  final ChannelSettled? settled;
+}
+
+class ChannelReport {
+  const ChannelReport({required this.totals, required this.channels});
+
+  factory ChannelReport.fromJson(Map<String, Object?> json) => ChannelReport(
+    totals: ChannelRecorded.fromJson(json['totals'] as Map<String, Object?>),
+    channels: [
+      for (final c in json['channels'] as List<Object?>)
+        ChannelReportRow.fromJson(c as Map<String, Object?>),
+    ],
+  );
+
+  /// Tổng mọi kênh theo ngày ghi nhận, máy chủ cộng sẵn.
+  final ChannelRecorded totals;
+  final List<ChannelReportRow> channels;
+}
+
 const _badData = ApiException(
   'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
   statusCode: 200,
   errorCode: ApiException.invalidResponseCode,
 );
 
-/// Báo cáo đối soát kênh (backend `GET /settlements/g2j`). Chỉ đọc. Chủ, Quản
+/// Báo cáo đối soát kênh (backend `/settlements/...`). Chỉ đọc. Chủ, Quản
 /// lý, Kế toán (`StaffPolicy.viewSettlements`); lỗi ném [ApiException].
 abstract interface class SettlementsApi {
   /// [month] `YYYY-MM`; [half] 1 (01–15) hoặc 2 (16–cuối tháng).
   Future<G2jReport> g2j({required String month, required int half});
+
+  /// Tổng theo kênh; [from], [to] dạng `YYYY-MM-DD`, tính cả hai đầu.
+  Future<ChannelReport> channels({required String from, required String to});
 }
 
 class HttpSettlementsApi implements SettlementsApi {
@@ -224,6 +346,22 @@ class HttpSettlementsApi implements SettlementsApi {
     } on TypeError {
       throw _badData;
     } on FormatException {
+      throw _badData;
+    }
+  }
+
+  @override
+  Future<ChannelReport> channels({
+    required String from,
+    required String to,
+  }) async {
+    final body = await client.get('settlements/channels', {
+      'from': from,
+      'to': to,
+    });
+    try {
+      return ChannelReport.fromJson(body as Map<String, Object?>);
+    } on TypeError {
       throw _badData;
     }
   }

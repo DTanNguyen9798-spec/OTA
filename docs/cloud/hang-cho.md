@@ -136,9 +136,8 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-HẾT VIỆC 2026-12-22 (đêm), sau PR #208 trên main. Đã review code mới merge và sửa xong (#206, #207, #208). Việc còn lại dưới đây chờ chủ dự án hoặc chờ có nhà cung cấp.
+HẾT VIỆC 2026-12-23 (giờ VN), sau PR #212 trên main. Đã review đặt phòng và đăng nhập/phân quyền; lỗi chuyển phòng đã sửa, hai điểm cần chốt ở câu 75, 76. Việc còn lại dưới đây chờ chủ dự án hoặc chờ có nhà cung cấp.
 - Đổi khoá Firebase nhầm project thì FCM trả SENDER_ID_MISMATCH và app xoá sạch token máy quầy. Sửa: chỉ xoá khi UNREGISTERED. Đang đúng theo docs/thiet-ke-nhan-don.md nên chưa đổi; làm khi đặt khoá Firebase. | backend/src/push/fcm.client.ts | sonnet
-- Khi triển khai: cho máy chủ ít nhất 30 giây để tắt (Docker mặc định 10 giây) để gửi xong thông báo đẩy. | cấu hình triển khai | sonnet
 - CLAUDE.md chưa ghi ngoại lệ đã chốt: lễ tân vẫn xem hồ sơ khách đang ở khi ẩn danh bật (TL 64). Phiên tự động không sửa CLAUDE.md, chờ chủ dự án. | CLAUDE.md | haiku
 - PR #197 (phiên khác) đang xung đột với main và cách mặc định kênh "không hoàn tiền" khác câu 69 (PR tắt sẵn, main bật sẵn). Không đụng. Phần còn riêng của nó: chọn 7/14/30 ngày cho số đo 60 giây, ô toạ độ ở web quản trị (kiểm lại với #202), cảnh báo kỳ đã qua. | chờ chủ dự án | -
 

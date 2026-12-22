@@ -69,6 +69,24 @@ class FakeRoomRatesApi implements RoomRatesApi {
     if (failUpdate != null) throw failUpdate!;
     return save();
   }
+
+  @override
+  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async {
+    calls.add('delete $roomTypeId');
+    if (failUpdate != null) throw failUpdate!;
+    final t = rates.firstWhere((t) => t.roomTypeId == roomTypeId);
+    final next = RoomTypeRate(
+      roomTypeId: t.roomTypeId,
+      code: t.code,
+      name: t.name,
+      rate: null,
+    );
+    rates = [for (final r in rates) r.roomTypeId == roomTypeId ? next : r];
+    if (saveThenFail) {
+      throw const ApiException('Không kết nối được máy chủ.');
+    }
+    return next;
+  }
 }
 
 void main() {
@@ -149,12 +167,91 @@ void main() {
     expect(body, _rate.toJson());
   });
 
+  test('HTTP: DELETE giá của hạng, trả rate null', () async {
+    final seen = <String>[];
+    final client = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient((request) async {
+        seen.add('${request.method} ${request.url.path}');
+        return http.Response(
+          jsonEncode({
+            'roomTypeId': 't1',
+            'code': 'STD',
+            'name': 'A',
+            'rate': null,
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final deleted = await HttpRoomRatesApi(client).deleteRoomRate('t1');
+    expect(deleted.rate, isNull);
+    expect(seen, ['DELETE /hotel/room-rates/t1']);
+  });
+
+  testWidgets('xoá giá phải xác nhận; hạng chưa có giá thì không có nút xoá', (
+    tester,
+  ) async {
+    final api = await open(tester, canManage: true);
+    expect(key('delete-t2'), findsNothing);
+
+    await tester.tap(key('delete-t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list']);
+    expect(find.textContaining('150.000 đ'), findsOneWidget);
+
+    await tester.tap(key('delete-t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('rateDeleteConfirm'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list', 'delete t1']);
+    expect(find.text('Đã xoá giá Tiêu chuẩn'), findsOneWidget);
+    expect(find.text('Chưa có giá'), findsNWidgets(2));
+    expect(key('delete-t1'), findsNothing);
+  });
+
+  testWidgets('máy chủ từ chối xoá thì báo lỗi, giữ giá', (tester) async {
+    final fake = FakeRoomRatesApi()
+      ..failUpdate = const ApiException('Không có quyền.', statusCode: 403);
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('delete-t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('rateDeleteConfirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa xoá được'), findsOneWidget);
+    expect(find.text('Không có quyền.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls, ['list', 'delete t1']);
+    expect(find.textContaining('150.000 đ'), findsOneWidget);
+  });
+
+  testWidgets('xoá chưa rõ kết quả thì tải lại để thấy giá thật', (
+    tester,
+  ) async {
+    final fake = FakeRoomRatesApi()..saveThenFail = true;
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('delete-t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('rateDeleteConfirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa biết đã xoá hay chưa'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls, ['list', 'delete t1', 'list']);
+    expect(find.text('Chưa có giá'), findsNWidgets(2));
+  });
+
   testWidgets('lễ tân chỉ xem giá, không có nút sửa', (tester) async {
     await open(tester, canManage: false);
     expect(find.textContaining('150.000 đ'), findsOneWidget);
     expect(find.text('Chưa có giá'), findsOneWidget);
     expect(find.text('Chỉ chủ hoặc quản lý sửa được.'), findsOneWidget);
     expect(key('edit-t1'), findsNothing);
+    expect(key('delete-t1'), findsNothing);
   });
 
   testWidgets('quản lý đặt giá cho hạng chưa có giá', (tester) async {
@@ -351,5 +448,9 @@ class _BrokenListApi implements RoomRatesApi {
 
   @override
   Future<RoomTypeRate> updateRoomRate(String roomTypeId, RoomRate rate) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) =>
       throw UnimplementedError();
 }

@@ -174,7 +174,11 @@ bool isBookableWindow(
     now.month,
     now.day + rules.bookableDays,
   );
-  if (!w.start.isBefore(lastDay)) return false;
+  // Qua đêm và theo ngày tính theo ngày của đêm đó, không theo giờ vào.
+  final date = w.type == StayType.hour
+      ? dateOnly(w.start)
+      : nightDateOf(w.start);
+  if (!date.isBefore(lastDay)) return false;
   switch (w.type) {
     case StayType.hour:
       final h = w.hours;
@@ -183,13 +187,12 @@ bool isBookableWindow(
           h <= rules.maxHours &&
           w.duration == Duration(hours: h);
     case StayType.night:
-      final night = nightWindow(nightDateOf(w.start));
+      final night = nightWindow(date);
       return _onStep(w.start) &&
           !w.start.isBefore(night.start) &&
-          !w.start.isAfter(_lastNightStart(nightDateOf(w.start))) &&
+          !w.start.isAfter(_lastNightStart(date)) &&
           w.end == night.end;
     case StayType.day:
-      final date = nightDateOf(w.start);
       final day = dayWindow(date);
       return _onStep(w.start) &&
           !w.start.isBefore(day.start) &&
@@ -222,6 +225,7 @@ StayWindow defaultWindowFor(
         if (isBookableWindow(w, now, rules: rules)) return w;
     }
   }
-  // Không thể xảy ra: ngày mai luôn còn khung hợp lệ.
+  // Chỉ xảy ra khi bookableDays là 1 và hôm nay đã hết giờ vào (theo giờ sau
+  // 23:30, theo ngày sau dayLastStartHour).
   throw StateError('Không có khung giờ hợp lệ');
 }

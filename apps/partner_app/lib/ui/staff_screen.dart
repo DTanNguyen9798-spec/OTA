@@ -190,7 +190,8 @@ class _StaffScreenState extends State<StaffScreen> {
     );
   }
 
-  /// Đổi vai trò hoặc khoá thì máy chủ thu mọi quyền duyệt đã cấp.
+  /// Đổi vai trò, khoá, hoặc người không phải Chủ đặt lại mật khẩu thì máy chủ
+  /// thu mọi quyền duyệt đã cấp.
   static String _losesApprovals(StaffAccount s) => s.permissions.isEmpty
       ? ''
       : '\nQuyền duyệt đã cấp (${s.permissions.map(permissionLabel).join(', ')}) '
@@ -226,7 +227,9 @@ class _StaffScreenState extends State<StaffScreen> {
       title: 'Đặt lại mật khẩu ${s.code}?',
       body:
           'Mật khẩu cũ hết dùng, người này bị đăng xuất khỏi mọi máy và phải '
-          'đổi mật khẩu ở lần đăng nhập tới.',
+          'đổi mật khẩu ở lần đăng nhập tới.'
+          // Chủ đặt lại thì máy chủ giữ quyền; người khác đặt lại thì thu.
+          '${widget.me.role == 'owner' ? '' : _losesApprovals(s)}',
       action: 'Đặt lại',
     );
     if (!sure || !mounted) return;

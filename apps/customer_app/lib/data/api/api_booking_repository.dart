@@ -381,6 +381,8 @@ Booking _booking(Object? raw) {
     code: _str(b, 'code'),
     checkinCode: _str(b, 'checkinCode'),
     hotelName: _str(b, 'hotelName'),
+    // null: khách sạn chưa gắn khu vực, màn chi tiết bỏ dòng "Khu vực".
+    areaName: b['areaName'] as String?,
     roomType: RoomType(
       id: _str(b, 'roomTypeId'),
       name: _str(b, 'roomTypeName'),

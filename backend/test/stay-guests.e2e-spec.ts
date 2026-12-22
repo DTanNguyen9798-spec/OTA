@@ -483,7 +483,11 @@ describe('xem ho so', () => {
     expect((await auditOf(id)).map((e) => e.action)).toEqual([
       'stay_guest.created',
     ]);
-    const { rows } = await pool.query<{ address: string; n: number; g: number }>(
+    const { rows } = await pool.query<{
+      address: string;
+      n: number;
+      g: number;
+    }>(
       `SELECT g.address,
          (SELECT count(*)::int FROM stay_declarations d WHERE d.stay_guest_id = g.id) AS n,
          (SELECT count(*)::int FROM stay_guests x WHERE x.booking_room_id = $2) AS g
@@ -493,7 +497,9 @@ describe('xem ho so', () => {
     expect(rows[0]).toEqual({ address: PROFILE.address, n: 0, g: 1 });
 
     // Đối chứng: tắt nút app Khách thì chủ mở lại được.
-    await pool.query('UPDATE platform_settings SET guest_app_anonymous = false');
+    await pool.query(
+      'UPDATE platform_settings SET guest_app_anonymous = false',
+    );
     await call(a.tokens.CHU, 'get', `/stay-guests/${id}`).expect(200);
     const list = await call(
       a.tokens.CHU,
@@ -509,9 +515,11 @@ describe('xem ho so', () => {
     const { stayId } = await checkedIn(a);
     const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
       .body as GuestBody;
-    await call(a.tokens.LT, 'post', `/booking-rooms/${stayId}/check-out`).expect(
-      200,
-    );
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
     await call(a.tokens.CHU, 'get', `/stay-guests/${id}`).expect(200);
     const list = await call(
       a.tokens.CHU,
@@ -959,5 +967,59 @@ describe('trang thai khai (muc 5)', () => {
       ((await pending(a.tokens.QL, 'past').expect(200)).body as PendingBody)
         .stays,
     ).toEqual([]);
+  });
+
+  it('danh sach khach cu theo hai nut an danh: bat thi khong lo gi, tat thi tra du', async () => {
+    const checkOut = (stayId: string) =>
+      call(a.tokens.LT, 'post', `/booking-rooms/${stayId}/check-out`).expect(
+        200,
+      );
+    // Khách cũ: kênh khác, app Khách, và một lượt chưa nhập hồ sơ nào.
+    const zalo = await checkedIn(a, '102');
+    await addGuest(a.tokens.LT, zalo.stayId).expect(201);
+    await checkOut(zalo.stayId);
+    const direct = await checkedIn(a, '102', 'direct');
+    await addGuest(a.tokens.LT, direct.stayId).expect(201);
+    await checkOut(direct.stayId);
+    const empty = await checkedIn(a, '102');
+    await checkOut(empty.stayId);
+    // Khách đang ở, đơn app Khách.
+    const staying = await checkedIn(a, '202', 'direct');
+    await addGuest(a.tokens.LT, staying.stayId).expect(201);
+
+    const list = async (token: string, scope?: string) =>
+      (await pending(token, scope).expect(200)).body as PendingBody;
+    const ids = (body: PendingBody) =>
+      body.stays.map((s) => s.bookingRoomId).sort();
+    const setFlags = async (hotel: boolean, guestApp: boolean) => {
+      await pool.query('UPDATE hotels SET guest_anonymous = $2 WHERE id = $1', [
+        a.id,
+        hotel,
+      ]);
+      await pool.query(
+        'UPDATE platform_settings SET guest_app_anonymous = $1',
+        [guestApp],
+      );
+    };
+
+    const all = [zalo.stayId, direct.stayId, empty.stayId].sort();
+    const notDirect = [zalo.stayId, empty.stayId].sort();
+    for (const [hotel, guestApp, expected] of [
+      [false, false, all],
+      [false, true, notDirect],
+      [true, false, []],
+      [true, true, []],
+    ] as [boolean, boolean, string[]][]) {
+      await setFlags(hotel, guestApp);
+      for (const role of ['CHU', 'QL']) {
+        const past = await list(a.tokens[role], 'past');
+        expect(ids(past)).toEqual(expected);
+        expect(past.truncated).toBe(false);
+      }
+      // Khách đang ở không bị ảnh hưởng.
+      const current = await list(a.tokens.LT);
+      expect(ids(current)).toEqual([staying.stayId]);
+      expect(current.stays[0].guests).toHaveLength(1);
+    }
   });
 });

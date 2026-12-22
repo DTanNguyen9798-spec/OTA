@@ -1,0 +1,101 @@
+﻿# Hàng chờ OTA (D:\Code\OTA)
+
+Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `luu-tru/`.
+
+## Chờ bạn
+### 39. Hồ sơ lưu trú của khách giữ bao lâu, và ai được xoá hồ sơ nhập nhầm? (ghi 22/12, trả lời lại trong app)
+- TL: Đồng ý đề xuất: làm nút xoá trước, đặt thời hạn giữ sau khi hỏi quy định (22/12, bạn trả lời trong app)
+
+### 35. Nhắc quầy khi chạm hạn mức tin nhắn và cách bật/tắt báo lại (ghi 22/12, trả lời lại trong app)
+- TL: Đồng ý đề xuất: chờ tới khi chọn được nhà cung cấp tin nhắn (22/12, bạn trả lời trong app)
+
+### 63. Đơn ẩn danh có được xem hồ sơ lưu trú (họ tên, giấy tờ, SĐT) từ màn tra khách cũ không? (ghi 19/12 14:50)
+- Hiện giờ: máy chủ vẫn trả danh sách hồ sơ và cho xem hồ sơ khi đơn đang ẩn danh (code có sẵn trên main). Nhánh tra cứu đã ẩn nút ở app, nhưng ai gọi thẳng API vẫn xem được. CLAUDE.md ghi ẩn danh bật thì khách sạn chỉ thấy mã đơn, mã check-in, biệt danh; docs mục 5 lại ghi hồ sơ lưu trú không bị ẩn danh chặn. Hai tài liệu mâu thuẫn.
+- A: chặn ở máy chủ khi ẩn danh (theo CLAUDE.md). B: giữ như docs mục 5, chỉ chặn ở app.
+- Khuyến nghị: A (dữ liệu cá nhân của khách). Đã tự chọn A cho lượt sau, nếu chưa có TL sau 2 phút. Muốn B thì ghi "TL: B".
+- TL: TL: B (22/12, bạn trả lời trong app)
+
+### 64. Khi ẩn danh bật, lễ tân có được xem hồ sơ lưu trú của khách đang ở không? (ghi 19/12 14:55)
+- Hiện giờ: máy chủ chặn xem hồ sơ (404) khi ẩn danh bật, cho cả khách đang ở lẫn khách cũ. Nhánh tra khách cũ đang chờ việc này. Hai tài liệu mâu thuẫn: CLAUDE.md ghi ẩn danh bật thì khách sạn chỉ thấy mã đơn, mã check-in, biệt danh; docs mục 5 cho lễ tân nhập và xem hồ sơ lúc check-in trong vùng có ghi nhật ký.
+- A: chỉ chặn khi mở hồ sơ khách cũ, lễ tân vẫn xem được khách đang ở. B: chặn mọi lượt như hiện giờ.
+- Khuyến nghị: B, vì đây là dữ liệu cá nhân và CLAUDE.md là quy tắc cao hơn. Đã tự chọn B cho nhánh tra khách cũ: chỉ sửa test, không nới máy chủ. Muốn A thì ghi "TL: A".
+- TL: A: chỉ chặn khi mở hồ sơ khách cũ, lễ tân vẫn xem được khách đang ở (21/12, chủ dự án cho phép tự chọn): TL: Đồng ý (22/12, bạn trả lời trong app)
+
+### 65. GitHub không chạy CI: lỗi thanh toán tài khoản (ghi 21/12 14:50)
+- TL: chạy trên máy, không chờ CI GitHub (21/12, chủ dự án chấp nhận)
+- Hiện giờ: job `backend` của PR #173 và #174 thất bại trong vài giây, log báo GitHub không khởi động job vì thanh toán gần đây thất bại hoặc hết hạn mức chi tiêu. Không phải lỗi code. Không merge được PR nào cần CI xanh.
+- Việc bạn làm: GitHub > Settings > Billing & plans, xử lý khoản lỗi hoặc tăng hạn mức. Sau đó chạy `gh run rerun 50746880553` (hoặc đẩy lại nhánh).
+- Thông báo đẩy không gửi được (Remote Control không hoạt động).
+
+### 66. Chủ có được xoá hồ sơ khách cũ của đơn đang ẩn danh không? (ghi 22/12 08:40)
+- Hiện giờ: khi ẩn danh bật, xem, sửa, khai hồ sơ khách cũ đều trả 404; riêng xoá (nếu biết mã hồ sơ) vẫn chạy được, trả 204 hoặc 409. Không lộ thông tin, nhưng không nhất quán.
+- A: xoá cũng trả 404 như xem. B: giữ như hiện giờ.
+- Khuyến nghị: A (dữ liệu cá nhân). Đã tự chọn A cho PR #188 nếu chưa có TL sau 2 phút. Muốn B thì ghi "TL: B".
+- TL: Đã tự chọn A cho PR #188 nếu chưa có TL sau 2 phút: TL: Đồng ý chọn A (22/12, bạn trả lời trong app)
+
+### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
+- Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
+- Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
+  TL: Không có điện thoại thật, nên chỉ có thể dùng giả lập thôi, m tự chạy xem giải lập nào là tốt nhất rồi tự chạy luôn đi. (22/12, bạn trả lời trong app)
+- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`); đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
+  TL: Tự đề xuất rồi làm việc đi. (22/12, bạn trả lời trong app)
+
+## Đã tự chọn (không cần trả lời, muốn đổi thì ghi "TL:" ngay sau dòng)
+- 37. Đổi hạng phòng thì giữ giá đã báo, quầy tự thu chênh.
+  TREO: Cần xem lại (treo 22/12)
+- 38. Chỗ giữ hết hạn thì cho dùng lại cọc cho chỗ giữ mới của cùng máy.
+  TREO: Cần xem lại (treo 22/12)
+- 29. Khách ở quá giờ: coi phòng còn bận, giữ thêm từng khối 30 phút tới khi quầy bấm trả.
+  TREO: Cần xem lại (treo 22/12)
+- 11. "Admin" duyệt tiền = Chủ khách sạn, Chủ cấp quyền cho người khác được.
+- 12. Khách sạn chỉ thấy đủ thông tin khách khi cả hai nút ẩn danh đều tắt.
+- 13. Khu vực chưa phân cấp thành phố/quận, làm khi có thành phố thứ hai.
+- 14. Chưa chạy 2 bản backend cùng lúc; khi cần thì dùng PostgreSQL báo tin, không thêm Redis.
+  TL: Đồng ý (22/12, bạn trả lời trong app)
+- 27. Không cho đổi mã kênh sau khi tạo; cho tắt kênh dù còn đơn. Còn để ngỏ: kênh nhắn tin mới có đối soát giống Zalo/Facebook không.
+  TREO: Cần xem lại (treo 22/12)
+
+- 51. Duyệt chuyển khoản: hoàn bằng tiền mặt không đổi số phải nhận; chọn "Không nhận tiền, đã huỷ đơn" không tự huỷ đơn; chỉ người có quyền duyệt xem được hàng chờ.
+- 52. Đơn không hoàn tiền: chỉ Chủ, Quản lý đánh dấu hoặc bỏ; không áp cho đơn app Khách và khách vãng lai. Đổi trên đơn cũ làm đổi số đối soát (chưa có khoá kỳ).
+  TL: : Đơn không hoàn tiền: Chủ, Quản lý và lễ tân được đánh dấu hoặc bỏ đánh dấu, mọi thay đổi ghi lịch sử; áp dụng theo danh sách nền tảng Chủ bật ở trang quản trị. sửa đơn thuộc kỳ đã đối soát thì cảnh báo và ghi lịch sử, chặn khi đã có khoá kỳ. (22/12, bạn trả lời trong app)
+- 53. Số đo nhận đơn trong 60 giây: chỉ Chủ, Quản lý xem.
+  TL: Số đo nhận đơn trong 60 giây chỉ Chủ và Quản lý xem, có tùy chỉnh, có tooltip giải thích khi đưa chuột vào tiêu đề tham số; đơn huỷ không tính; vẫn lưu bản ghi đơn nhận trễ theo lễ tân (chỉ mã đơn, mã lễ tân, thời gian) để đánh giá KPI hằng tháng. (22/12, bạn trả lời trong app)
+- 54. Đơn nhiều phòng: hạng thiếu phòng thì app khoá nút Lưu chứ không tự bớt.
+  TREO: Cần xem lại (treo 22/12)
+- 55. Danh sách đơn: đơn quá giờ chỉ nằm ở nhóm "Chưa chốt", không còn ở "Sắp đến" hay "Đang ở".
+  TL: Danh sách đơn: đơn quá giờ chỉ nằm ở nhóm "Chưa chốt", không còn ở "Sắp đến" hay "Đang ở". Đồng ý (22/12, bạn trả lời trong app)
+- 56. Nhắc khách sắp hết giờ ở quầy: ngưỡng 15 phút (hằng endingSoonWithin trong front_desk_store.dart), chỉ nhắc trên màn hình, không gửi tin cho khách.
+  TL: Nhắc khách sắp hết giờ ở quầy: ngưỡng 15 phút (hằng endingSoonWithin trong front_desk_store.dart), chỉ nhắc trên màn hình, không gửi tin cho khách. Đồng ý (22/12, bạn trả lời trong app)
+- 57. Quyền mới (bảng mục 11 chưa có dòng): xem đối soát G2J = Chủ, Quản lý, Kế toán; sửa điều khoản kênh = quản trị toàn hệ thống; tra khách cũ = Chủ, Quản lý; đánh dấu khai lưu trú = Chủ, Quản lý, Lễ tân (khách đã trả phòng thì cần thêm quyền xem khách cũ). Đổi ở staff.policy.ts / platform.policy.ts và session.dart của app.
+  TL: Quyền mới (bảng mục 11 chưa có dòng): xem đối soát G2J = Chủ, Quản lý, Kế toán; sửa điều khoản kênh = quản trị toàn hệ thống; tra khách cũ = Chủ, Quản lý; đánh dấu khai lưu trú = Chủ, Quản lý, Lễ tân (khách đã trả phòng thì cần thêm quyền xem khách cũ). Đổi ở staff.policy.ts / platform.policy.ts và session.dart của app. Đồng ý (22/12, bạn trả lời trong app)
+- 58. Điều khoản kênh: chỉ thêm dòng có hiệu lực từ ngày mai, không sửa/xoá qua app; đơn ra từ ngày hiệu lực tính theo điều khoản mới, kể cả đơn đặt trước đó.
+  TL: Điều khoản kênh: chỉ thêm dòng có hiệu lực từ ngày mai, không sửa/xoá qua app; đơn ra từ ngày hiệu lực tính theo điều khoản mới, kể cả đơn đặt trước đó.: Đồng ý (22/12, bạn trả lời trong app)
+- 59. Khai lưu trú: chỉ ghi "đã khai" kèm hash hồ sơ lúc khai (chưa lưu bản chụp), chưa có nút gỡ, chưa đặt hạn khai hay nhắc trễ.
+  TL: Khai lưu trú: chỉ ghi "đã khai" kèm hash hồ sơ lúc khai (chưa lưu bản chụp), chưa có nút gỡ, chưa đặt hạn khai hay nhắc trễ.: Đồng ý (22/12, bạn trả lời trong app)
+- 60. Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được.
+  TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
+
+## Sẵn sàng
+- Toạ độ tâm khu vực (nhánh tudong/toado-khuvuc-clean, worktree tudong-toado-khuvuc, commit 09213c2 thêm test tạo/sửa/xoá toạ độ và lỗi 400 thiếu một nửa lat/lng; lint, build, area test 59 xanh; reviewer chấp nhận). Còn: e2e bị chặn quyền (DATABASE_URL, cần chủ dự án duyệt), chưa merge. 22/12 15:50 đã đúng theo main 49477ae; lint, build, area 59 test và flutter analyze/test admin_web xanh; chưa review lại. Lint có 1 cảnh báo ở escalation.worker.spec.ts:405 (không phải việc này). Migration là 1797760000000; nhánh không thêm migration hay route mới. Đừng đụng route @PlatformAdminRoute | docs mục 8 dòng 306 | backend/src/area/*, admin_web/lib/ui/areas_screen.dart | opus
+- Sửa docs cách xoá hồ sơ chưa chốt (nhánh tudong/docs-cu, commit 163b1f3; reviewer chấp nhận). Chưa merge: thư mục chính đang có sửa chưa commit ở docs/nghiep-vu-khach-san.md nên không merge tại đó; cần e2e trước khi merge. | docs/nghiep-vu-khach-san.md, docs/dao-tao-le-tan.md | haiku
+- Đơn huỷ không tính vào số đo 60 giây (TL 53): nhánh tudong/ack-stats-huy, commit 619ce98 (worktree tudong-ack-stats). Commit 619ce98 + cbfd1d0 (local, chưa push); reviewer Sonnet chấp nhận. Còn: 22/12 15:50 đã đúng theo main 49477ae, lint/build/unit (src/alert 63 test) xanh; e2e (`npm run test:e2e -- ack-stats`) bị chặn vì cần chủ dự án duyệt lệnh; chưa review lại; chưa merge vì thư mục chính đang có sửa chưa commit | docs/nghiep-vu-khach-san.md, backend/src/alert/ack-stats.ts | sonnet
+- Docs lạc hậu còn lại: sửa "cách xoá hồ sơ chưa chốt" mục 5 dòng 117 và docs/dao-tao-le-tan.md dòng 72 (chưa kiểm, cần rà lại trước khi giao) | docs/nghiep-vu-khach-san.md, docs/dao-tao-le-tan.md | haiku
+
+## Bị chặn (không làm)
+- Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.
+- Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
+- Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
+- Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 9; KYNP là nguồn gì: câu 5.
+- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: tách bước kiểm và tiêu bằng chứng, không gọi mạng khi đang khoá, giới hạn lần thử theo máy.
+- Xoá hồ sơ lưu trú và thời hạn giữ: chờ câu 39.
+
+## Ghi chú môi trường
+- Thư mục chính D:\Code\OTA đang ở nhánh cũ schema-phong-booking, có sửa chưa commit ở CLAUDE.md và docs/nghiep-vu-khach-san.md (thêm mục "Quy tắc kênh bán" và câu hỏi 9-14). Phiên tự động không đụng. Lưu ý: tài liệu trên main đã đi xa hơn nhánh này (đã có mục 10 và 11 khác), nên khi đưa phần sửa đó lên main phải ghép tay và đánh số lại mục.
+- Chỉ phiên quản lý chạy `git fetch`, agent phụ không fetch (tránh lỗi "cannot lock ref").
+- Flutter: PUB_CACHE đã đặt cố định sang D:\dev\pub-cache (câu 15). Đã xoá thư mục gói cũ ở ổ C (AppData\Local\Pub\Cache, 147 MB) theo lệnh bạn, 15/12.
+- Phiên tự động 17/12: subagent bị chặn chạy `npm.cmd` (ci/test/lint/build) và `docker info` không kết nối; test chỉ tin được qua CI của PR. Worktree nhánh feat/customer-gio-mac-dinh còn sửa dở, chưa commit, chưa có Dart test.
+- Worktree mới không có .env nên test database (e2e) không nối được Postgres dev. Cách đã dùng: chạy một Postgres tạm giống CI (image postgis/postgis:16-3.4 có sẵn, cổng 127.0.0.1:55432), xong thì tắt; không đụng container ota-postgres-1.
+- node_modules ở thư mục chính thiếu `zod`; worktree mới thì chạy `npm ci`.
+- Có 27 worktree cũ trong D:\Code\OTA\.claude\worktrees (ổ D). Phiên tự động không xoá; bạn muốn dọn thì nói.
+- Worktree coc-timeout, coc-thu-tu có backend\node_modules là liên kết tới thư mục chính: dọn thì gỡ liên kết trước (rmdir), không xoá đệ quy.
+

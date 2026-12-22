@@ -376,6 +376,9 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - [x] Sơ đồ phòng theo giờ, màn chỉ xem.
 - [x] Tài liệu đào tạo lễ tân.
 
+**Việc đề xuất thêm (22/12/2026):**
+- [ ] Câu 53, số đo nhận đơn trong 60 giây: chỉ Chủ và Quản lý xem (**đã có**). **Chưa làm:** tuỳ chỉnh số đo (bật/tắt hoặc đổi ngưỡng giây); đưa chuột vào tiêu đề tham số thì hiện gợi ý: "Đo tỷ lệ đơn được lễ tân nhận trong 60 giây kể từ lúc khách đặt. Quá 60 giây chưa ai nhận thì hệ thống gửi thêm SMS/Zalo. Số này giúp xem lễ tân có nhận đơn đúng tốc độ không." Theo câu trả lời 53 trong `docs/cloud/hang-cho.md` còn hai phần: đơn huỷ không tính vào số đo (dở ở nhánh `tudong/ack-stats-huy`), lưu đơn nhận trễ theo lễ tân để đánh giá KPI. Gợi ý khi đưa chuột đang làm dở (`wip/tudong-tooltip-60s`). Lưu ý khi làm: 60 giây đang nằm cố định trong database (cũng là mốc gửi tin dự phòng), tính từ lúc đơn được xác nhận; SMS/Zalo chưa nối nhà cung cấp.
+
 Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
 
 ## 10. Cần chủ dự án trả lời

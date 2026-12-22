@@ -368,9 +368,12 @@ describe('tên khách', () => {
   });
 
   it('không nhận số điện thoại trong họ tên', async () => {
-    await expect(hold({ guestFullName: 'Mau 0900 000 000' })).rejects.toThrow(
-      BadRequestException,
-    );
+    for (const phone of ['0900 000 000', '０９００ ０００ ０００']) {
+      await expect(
+        hold({ guestFullName: 'Mau ' + phone }),
+        phone,
+      ).rejects.toThrow(BadRequestException);
+    }
   });
 });
 

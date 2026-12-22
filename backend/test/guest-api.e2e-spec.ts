@@ -414,6 +414,9 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
     const response = await confirm(device, id, 'Goi 0900 000 000').expect(400);
     expect(code(response)).toBe('invalid_nickname');
     expect(response.text).not.toContain('0900');
+    const wide = await confirm(device, id, '０９００００００００').expect(400);
+    expect(code(wide)).toBe('invalid_nickname');
+    expect(wide.text).not.toContain('０９００');
     expect(await statuses()).toEqual(['held']);
   });
 

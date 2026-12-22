@@ -107,6 +107,39 @@ const pay = async (
   return rows[0].id;
 };
 
+/** Khoản chuyển khoản 170k đã ghi rồi hoàn hết, kèm dòng duyệt ở trạng thái cho trước. */
+async function refundedBanking(
+  bookingId: string,
+  refundMethod: 'cash' | 'banking',
+  review: { status: string; outcome?: string; receivedVnd?: number },
+) {
+  const paymentId = await pay(bookingId, 'booking', 'banking', 170_000);
+  await pool.query(
+    `INSERT INTO payments
+       (hotel_id, booking_id, kind, method, amount_vnd, corrects_id, request_id)
+     VALUES ($1, $2, 'booking', $3, -170000, $4, $5)`,
+    [hotelA, bookingId, refundMethod, paymentId, randomUUID()],
+  );
+  const reviewed = review.outcome !== undefined;
+  await pool.query(
+    `INSERT INTO payment_reviews (payment_id, hotel_id, booking_id, status, outcome,
+       received_vnd, expected_vnd, reviewed_by, reviewed_at)
+     SELECT $1, $2, $3, $4, $5, $6, $7,
+       CASE WHEN $8 THEN (SELECT id FROM staff WHERE hotel_id = $2 AND code = 'CHU') END,
+       CASE WHEN $8 THEN now() END`,
+    [
+      paymentId,
+      hotelA,
+      bookingId,
+      review.status,
+      review.outcome ?? null,
+      review.receivedVnd ?? null,
+      reviewed ? 170_000 : null,
+      reviewed,
+    ],
+  );
+}
+
 beforeAll(async () => {
   database = await createTestDatabase();
   pool = database.pool;
@@ -350,6 +383,48 @@ describe('GET /settlements/channels', () => {
     });
     expect(settled?.bookings).toBe(2);
     expect(settled?.bookingsWithUnconfirmedBanking).toBe(1);
+  });
+
+  it('chuyển khoản đã hoàn hết: không báo khi chưa nhận tiền, vẫn báo khi đã nhận', async () => {
+    const cases = {
+      pending: ['banking', { status: 'pending' }],
+      notReceived: [
+        'banking',
+        { status: 'reviewed', outcome: 'not_received', receivedVnd: 0 },
+      ],
+      received: [
+        'banking',
+        { status: 're_review', outcome: 'matched', receivedVnd: 170_000 },
+      ],
+      // Hoàn tiền mặt: số phải nhận qua chuyển khoản vẫn là 170k.
+      cashRefund: ['cash', { status: 'pending' }],
+    } as const;
+    // Mỗi trường hợp một ngày riêng để đọc từng số.
+    let day = 10;
+    const counts: Record<string, unknown> = {};
+    for (const [name, [refund, review]] of Object.entries(cases)) {
+      const date = `2027-01-${day}`;
+      const id = await booking({
+        channel: 'g2j',
+        confirmedAt: `${date}T08:00:00`,
+        from: `${date}T09:00:00`,
+        to: `${date}T10:00:00`,
+        end: 'checked_out',
+      });
+      await refundedBanking(id, refund, review);
+      const g2j = channel(await report('KT', date, date), 'g2j');
+      counts[name] = [
+        g2j?.recorded.bookingsWithUnconfirmedBanking,
+        g2j?.settled?.bookingsWithUnconfirmedBanking,
+      ];
+      day += 1;
+    }
+    expect(counts).toEqual({
+      pending: [0, 0],
+      notReceived: [0, 0],
+      received: [1, 1],
+      cashRefund: [1, 1],
+    });
   });
 
   it('chỉ thấy đơn khách sạn mình, không trả thông tin khách', async () => {

@@ -100,6 +100,39 @@ async function pay(
   return rows[0].id;
 }
 
+/** Khoản chuyển khoản 170k đã ghi rồi hoàn hết, kèm dòng duyệt ở trạng thái cho trước. */
+async function refundedBanking(
+  bookingId: string,
+  refundMethod: 'cash' | 'banking',
+  review: { status: string; outcome?: string; receivedVnd?: number },
+) {
+  const paymentId = await pay(bookingId, 'booking', 'banking', 170_000);
+  await pool.query(
+    `INSERT INTO payments
+       (hotel_id, booking_id, kind, method, amount_vnd, corrects_id, request_id)
+     VALUES ($1, $2, 'booking', $3, -170000, $4, $5)`,
+    [hotelA, bookingId, refundMethod, paymentId, randomUUID()],
+  );
+  const reviewed = review.outcome !== undefined;
+  await pool.query(
+    `INSERT INTO payment_reviews (payment_id, hotel_id, booking_id, status, outcome,
+       received_vnd, expected_vnd, reviewed_by, reviewed_at)
+     SELECT $1, $2, $3, $4, $5, $6, $7,
+       CASE WHEN $8 THEN (SELECT id FROM staff WHERE hotel_id = $2 AND code = 'CHU') END,
+       CASE WHEN $8 THEN now() END`,
+    [
+      paymentId,
+      hotelA,
+      bookingId,
+      review.status,
+      review.outcome ?? null,
+      review.receivedVnd ?? null,
+      reviewed ? 170_000 : null,
+      reviewed,
+    ],
+  );
+}
+
 beforeAll(async () => {
   database = await createTestDatabase();
   pool = database.pool;
@@ -323,6 +356,50 @@ describe('GET /settlements/g2j', () => {
     expect(r.period.to).toBe('2026-11-30');
     expect(r.lines.map((l) => l.bookingId)).toEqual([ids.early16]);
     expect(r.lines[0].settleOn).toBe('2026-11-16');
+  });
+
+  it('chuyển khoản đã hoàn hết: không báo khi chưa nhận tiền, vẫn báo khi đã nhận', async () => {
+    const cases = {
+      pending: ['banking', { status: 'pending' }],
+      notReceived: [
+        'banking',
+        { status: 'reviewed', outcome: 'not_received', receivedVnd: 0 },
+      ],
+      received: [
+        'banking',
+        { status: 're_review', outcome: 'matched', receivedVnd: 170_000 },
+      ],
+      // Hoàn tiền mặt: số phải nhận qua chuyển khoản vẫn là 170k.
+      cashRefund: ['cash', { status: 'pending' }],
+    } as const;
+    const unconfirmed: Record<string, number> = {};
+    const bookingIds: Record<string, string> = {};
+    let day = 10;
+    for (const [name, [refund, review]] of Object.entries(cases)) {
+      bookingIds[name] = await booking({
+        from: `2027-01-${day}T19:00:00`,
+        to: `2027-01-${day}T20:00:00`,
+        checkedOut: `2027-01-${day}T20:00:00`,
+      });
+      await refundedBanking(bookingIds[name], refund, review);
+      day += 1;
+    }
+    const { body } = await report('KT', { month: '2027-01', half: '1' }).expect(
+      200,
+    );
+    const r = body as G2jSettlementReport;
+    for (const name of Object.keys(cases)) {
+      unconfirmed[name] = r.lines.find(
+        (l) => l.bookingId === bookingIds[name],
+      )!.bankingUnconfirmed;
+    }
+    expect(unconfirmed).toEqual({
+      pending: 0,
+      notReceived: 0,
+      received: 1,
+      cashRefund: 1,
+    });
+    expect(r.pending.bookingsWithUnconfirmedBanking).toBe(2);
   });
 
   it('khách sạn khác chỉ thấy đơn của mình; không trả tên khách', async () => {

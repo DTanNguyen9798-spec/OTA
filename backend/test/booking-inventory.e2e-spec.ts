@@ -647,6 +647,8 @@ describe('dữ liệu nhập sai', () => {
       '+84 (90) 000 0000',
       '900000000',
       '0900 goi minh 000 000',
+      '０９０００００００００',
+      '０９００-０００ 000',
     ]) {
       await expect(withNickname('Khach, ' + phone), phone).rejects.toThrow(
         BadRequestException,
@@ -657,6 +659,14 @@ describe('dữ liệu nhập sai', () => {
       ACTOR,
       (await withNickname('Meo 01/01/1998')).bookingId,
     );
+    // Chữ số toàn khổ nhưng chưa đủ dài thì vẫn nhận, và lưu nguyên như khách gõ.
+    const wide = (await withNickname('Meo １９９８')).bookingId;
+    const { rows } = await pool.query(
+      'SELECT guest_nickname FROM bookings WHERE id = $1',
+      [wide],
+    );
+    expect(rows).toEqual([{ guest_nickname: 'Meo １９９８' }]);
+    await bookings.cancel(ACTOR, wide);
     // Lỗi trả về cũng không được mang theo số vừa gõ.
     const error = await withNickname('Khach 0900 000 000').catch(
       (e: unknown) => e,
@@ -672,11 +682,13 @@ describe('dữ liệu nhập sai', () => {
         guestNickname: 'gau.truc1998',
       })
     ).bookingId;
-    await expect(
-      pool.query('UPDATE bookings SET guest_nickname = $2 WHERE id = $1', [
-        id,
-        '0900000000',
-      ]),
-    ).rejects.toMatchObject({ constraint: 'bookings_nickname_no_phone' });
+    for (const phone of ['0900000000', '０９００００００００']) {
+      await expect(
+        pool.query('UPDATE bookings SET guest_nickname = $2 WHERE id = $1', [
+          id,
+          phone,
+        ]),
+      ).rejects.toMatchObject({ constraint: 'bookings_nickname_no_phone' });
+    }
   });
 });

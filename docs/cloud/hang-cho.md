@@ -125,7 +125,6 @@ HẾT VIỆC 2026-12-22 (đêm), sau PR #208 trên main. Đã review code mới 
 - CLAUDE.md chưa ghi ngoại lệ đã chốt: lễ tân vẫn xem hồ sơ khách đang ở khi ẩn danh bật (TL 64). Phiên tự động không sửa CLAUDE.md, chờ chủ dự án. | CLAUDE.md | haiku
 - PR #197 (phiên khác) đang xung đột với main và cách mặc định kênh "không hoàn tiền" khác câu 69 (PR tắt sẵn, main bật sẵn). Không đụng. Phần còn riêng của nó: chọn 7/14/30 ngày cho số đo 60 giây, ô toạ độ ở web quản trị (kiểm lại với #202), cảnh báo kỳ đã qua. | chờ chủ dự án | -
 
-- Sau khi #210 merge: hộp xác nhận đặt lại mật khẩu ở app Lễ tân báo trước việc thu quyền duyệt khi người thao tác không phải Chủ. | apps/partner_app/lib/ui/staff_screen.dart | sonnet
 - Nhãn số nhận tin vẫn lọt chữ số toàn khổ (zod và trigger). | backend/src/alert/alert-contact.schemas.ts | opus
 
 ## Bị chặn (không làm)

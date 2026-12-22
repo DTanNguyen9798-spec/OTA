@@ -48,7 +48,25 @@ describe('GuestLookupService', () => {
       '079090001234',
       '079090001234',
       GUEST_LOOKUP_LIMIT + 1,
+      true,
+      true,
+      'direct',
     ]);
+  });
+
+  // Lọc khách cũ nằm trong SQL; hành vi thật (đang ở, đã trả, bật/tắt) kiểm ở e2e.
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ])('truyen dung hai nut an danh vao SQL: %s, %s', async (hotel, guestApp) => {
+    const { service, txQuery } = setup([], {
+      hotelAnonymous: hotel,
+      guestAppAnonymous: guestApp,
+    });
+    await service.search(actor, '079090001234');
+    const params = txQuery.mock.calls[0][1] as unknown[];
+    expect(params.slice(5)).toEqual([hotel, guestApp, 'direct']);
   });
 
   it('nhieu hon gioi han: cat bot, bao truncated', async () => {

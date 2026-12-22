@@ -399,18 +399,18 @@ describe('xem ho so', () => {
       for (const secret of SECRETS) {
         expect(JSON.stringify(res.body)).not.toContain(secret);
       }
-      // Sửa, khai cũng 404; danh sách không lộ id hồ sơ.
+      // Sửa, khai, danh sách, thêm cũng 404.
       await call(a.tokens[who], 'put', `/stay-guests/${id}`, {
         ...PROFILE,
         address: '34 Đường Khác',
       }).expect(404);
       await markDeclared(a.tokens[who], id).expect(404);
-      const list = await call(
+      await call(
         a.tokens[who],
         'get',
         `/booking-rooms/${stayId}/guests`,
-      ).expect(200);
-      expect(list.body).toEqual({ guests: [] });
+      ).expect(404);
+      await addGuest(a.tokens[who], stayId).expect(404);
     }
     // Lễ tân (không có quyền khách cũ): 404 như hồ sơ không tồn tại, không phải 403.
     await call(a.tokens.LT, 'get', `/stay-guests/${id}`).expect(404);

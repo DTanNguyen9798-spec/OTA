@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
+  GUEST_APP_CHANNEL,
   guestDetailsVisible,
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
@@ -44,6 +45,10 @@ type Row = Omit<GuestLookupHit, 'guestAnonymous'> & {
  * Tra khách cũ ở quầy (mục 2 bước 1). Chỉ trong khách sạn của người gọi, chỉ đơn đã nhận
  * phòng (lượt `checked_in`/`checked_out`), so khớp ĐÚNG, tối đa `GUEST_LOOKUP_LIMIT` đơn.
  * Mỗi lần tra ghi `guest_lookup.searched` (không có chuỗi đã gõ) trong cùng transaction.
+ *
+ * Đơn đang ẩn danh (câu 63, 64: A): hồ sơ của khách cũ không được đem so giấy tờ, điện
+ * thoại, như thể không có hồ sơ; chỉ còn tìm được theo biệt danh. Xét theo TỪNG phòng, cùng
+ * định nghĩa "đang ở" với `StayGuestService` (chuỗi chuyển phòng còn lượt giữ hoặc đang ở).
  */
 @Injectable()
 export class GuestLookupService {
@@ -62,10 +67,21 @@ export class GuestLookupService {
              CASE WHEN g.document_number = $2 THEN 'document' ELSE 'phone' END AS kind
            FROM stay_guests g
            JOIN booking_rooms br ON br.id = g.booking_room_id AND br.hotel_id = g.hotel_id
+           JOIN bookings gb ON gb.id = br.booking_id AND gb.hotel_id = g.hotel_id
            WHERE g.hotel_id = $1 AND (
              g.document_number = $2
              OR regexp_replace(regexp_replace(g.phone, '[^0-9]', '', 'g'),
                   '^84([0-9]{9})$', '0\\1') = $3)
+             AND (
+               NOT ($6::boolean OR ($7::boolean AND gb.channel_code = $8))
+               OR EXISTS (
+                 WITH RECURSIVE chain AS (
+                   SELECT br.id AS id, br.status AS status
+                   UNION ALL
+                   SELECT n.id, n.status FROM booking_rooms n
+                   JOIN chain c ON n.moved_from_id = c.id
+                 )
+                 SELECT 1 FROM chain WHERE status IN ('reserved', 'checked_in')))
            UNION ALL
            SELECT b.id, NULL, NULL, 'nickname' FROM bookings b
            WHERE b.hotel_id = $1
@@ -97,6 +113,9 @@ export class GuestLookupService {
           terms.phone,
           terms.nickname,
           GUEST_LOOKUP_LIMIT + 1,
+          privacy.hotelAnonymous,
+          privacy.guestAppAnonymous,
+          GUEST_APP_CHANNEL,
         ],
       );
       const truncated = rows.length > GUEST_LOOKUP_LIMIT;
@@ -114,7 +133,7 @@ export class GuestLookupService {
           lastStayAt: row.lastStayAt,
           roomCode: row.roomCode,
           matchedBy: row.matchedBy,
-          // Ẩn danh: không trả hồ sơ lưu trú (GET /stay-guests/:id cũng trả 404).
+          // Ẩn danh: không trả id hồ sơ, kể cả khách đang ở (mở hồ sơ từ chi tiết đơn).
           stayGuestIds: visible ? row.stayGuestIds : [],
         };
       });

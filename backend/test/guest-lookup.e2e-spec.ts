@@ -62,8 +62,8 @@ const call = (
 const lookup = (token: string, query: unknown) =>
   call(token, 'post', '/guest-lookup', { query });
 
-/** Đơn Zalo, nhận phòng 102, nhập hồ sơ, rồi trả phòng: thành khách cũ. */
-async function pastGuest(hotel: Hotel) {
+/** Đơn Zalo, nhận phòng 102, nhập hồ sơ; `checkOut` thì trả phòng: thành khách cũ. */
+async function pastGuest(hotel: Hotel, checkOut = true) {
   const held = await call(hotel.tokens.LT, 'post', '/bookings', {
     channelCode: 'zalo',
     guestNickname: 'Gau Truc',
@@ -95,9 +95,13 @@ async function pastGuest(hotel: Hotel) {
     `/booking-rooms/${stayId}/guests`,
     PROFILE,
   ).expect(201);
-  await call(hotel.tokens.LT, 'post', `/booking-rooms/${stayId}/check-out`).expect(
-    200,
-  );
+  if (checkOut) {
+    await call(
+      hotel.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
+  }
   return {
     bookingId,
     bookingCode: rows[0].code,
@@ -184,8 +188,39 @@ beforeEach(async () => {
 });
 
 describe('tra khach cu', () => {
-  it('khop dung giay to, dien thoai, biet danh; an danh thi khong co ho ten', async () => {
+  it('an danh bat, khach cu: giay to, dien thoai khong ra gi; chi con biet danh', async () => {
     const past = await pastGuest(a);
+    for (const query of ['079090001234', '0901234567']) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({ results: [], truncated: false });
+    }
+    const response = await lookup(a.tokens.CHU, 'Gau Truc').expect(200);
+    expect((response.body as Result).results).toEqual([
+      expect.objectContaining({
+        bookingId: past.bookingId,
+        guestFullName: null,
+        matchedBy: ['nickname'],
+        stayGuestIds: [],
+      }),
+    ]);
+  });
+
+  it('an danh tat, khach cu: khop giay to, dien thoai, tra id ho so', async () => {
+    const past = await pastGuest(a);
+    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
+      a.id,
+    ]);
+    for (const query of ['079090001234', '0901234567']) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect((response.body as Result).results[0]).toMatchObject({
+        bookingId: past.bookingId,
+        stayGuestIds: [past.guestId],
+      });
+    }
+  });
+
+  it('an danh bat, khach dang o: khop dung giay to, dien thoai, biet danh; khong co ho ten', async () => {
+    const past = await pastGuest(a, false);
     for (const [query, kind] of [
       ['0790 9000 1234', 'document'],
       ['+84 901 234 567', 'phone'],
@@ -202,7 +237,7 @@ describe('tra khach cu', () => {
             guestAnonymous: true,
             roomCode: '102',
             matchedBy: [kind],
-            // Ẩn danh: không trả id hồ sơ lưu trú (GET/PUT hồ sơ cũng 404).
+            // Ẩn danh: không trả id hồ sơ lưu trú, kể cả khách đang ở.
             stayGuestIds: [],
           }),
         ],

@@ -138,12 +138,15 @@ T _parse<T>(Object? json, T Function(Map<String, Object?> json) read) {
 abstract interface class PaymentsApi {
   Future<BookingPayments> list(String bookingId);
 
-  /// Gửi đủ ba trường, `null` = chưa biết.
+  /// Gửi đủ ba trường, `null` = chưa biết. Ba lệnh ghi: đơn thuộc kỳ đối soát đã
+  /// qua thì máy chủ trả 409 `settlement_period_ended` tới khi có
+  /// [confirmEndedPeriod].
   Future<Object?> setPrice(
     String bookingId, {
     required int? listPriceVnd,
     required int? hotelDiscountVnd,
     required int? channelDiscountVnd,
+    bool confirmEndedPeriod = false,
   });
 
   Future<Object?> record(
@@ -152,6 +155,7 @@ abstract interface class PaymentsApi {
     required String kind,
     required String method,
     required int amountVnd,
+    bool confirmEndedPeriod = false,
   });
 
   /// Hoàn hoặc sửa bớt khoản [correctsId]; [amountVnd] là số dương.
@@ -161,6 +165,7 @@ abstract interface class PaymentsApi {
     required String correctsId,
     required String method,
     required int amountVnd,
+    bool confirmEndedPeriod = false,
   });
 }
 
@@ -183,10 +188,12 @@ class HttpPaymentsApi implements PaymentsApi {
     required int? listPriceVnd,
     required int? hotelDiscountVnd,
     required int? channelDiscountVnd,
+    bool confirmEndedPeriod = false,
   }) => client.put('${_base(bookingId)}/price', {
     'listPriceVnd': listPriceVnd,
     'hotelDiscountVnd': hotelDiscountVnd,
     'channelDiscountVnd': channelDiscountVnd,
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
   });
 
   @override
@@ -196,11 +203,13 @@ class HttpPaymentsApi implements PaymentsApi {
     required String kind,
     required String method,
     required int amountVnd,
+    bool confirmEndedPeriod = false,
   }) => client.post('${_base(bookingId)}/payments', {
     'requestId': requestId,
     'kind': kind,
     'method': method,
     'amountVnd': amountVnd,
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
   });
 
   @override
@@ -210,10 +219,12 @@ class HttpPaymentsApi implements PaymentsApi {
     required String correctsId,
     required String method,
     required int amountVnd,
+    bool confirmEndedPeriod = false,
   }) => client.post('${_base(bookingId)}/payments/corrections', {
     'requestId': requestId,
     'correctsId': correctsId,
     'method': method,
     'amountVnd': amountVnd,
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
   });
 }

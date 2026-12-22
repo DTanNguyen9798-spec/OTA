@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/hotel_settings_api.dart';
 import '../data/front_desk_store.dart';
-import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
 /// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, số đo nhận đơn,

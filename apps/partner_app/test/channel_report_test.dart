@@ -73,6 +73,20 @@ class _Fake implements SettlementsApi {
   @override
   Future<G2jReport> g2j({required String month, required int half}) =>
       throw const ApiException('Không tải G2J', statusCode: null);
+
+  @override
+  Future<List<SettlementPeriod>> periods({required String month}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> lockPeriod(SettlementPeriod period) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> unlockPeriod(
+    SettlementPeriod period, {
+    required String reason,
+  }) => throw UnimplementedError();
 }
 
 Future<void> _pump(WidgetTester tester, Widget home) async {

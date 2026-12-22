@@ -446,11 +446,19 @@ class FakeApi implements FrontDeskApi {
     required String reason,
     DateTime? startsAt,
     DateTime? endsAt,
+    bool confirmEndedPeriod = false,
   }) async {
     calls.add(
       'amend $stayId $reason ${startsAt?.toIso8601String()} '
-      '${endsAt?.toIso8601String()}',
+      '${endsAt?.toIso8601String()}${confirmEndedPeriod ? ' ended' : ''}',
     );
+    if (endedPeriodMessage case final message? when !confirmEndedPeriod) {
+      throw ApiException(
+        message,
+        statusCode: 409,
+        errorCode: 'settlement_period_ended',
+      );
+    }
     final failure = actionFailure;
     if (failure != null && !failAfterWrite) throw failure;
     for (var i = 0; i < bookingList.length; i++) {

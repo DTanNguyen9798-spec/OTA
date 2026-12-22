@@ -5,7 +5,6 @@ import '../data/api_client.dart';
 import '../data/front_desk_store.dart';
 import '../data/session.dart';
 import '../data/staff_api.dart';
-import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
 /// Quản lý tài khoản nhân viên. Chủ quản lý mọi vai trò, quản lý chỉ quản lý

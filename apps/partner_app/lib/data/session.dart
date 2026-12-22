@@ -108,6 +108,12 @@ class Staff {
   bool get canViewSettlements =>
       role == 'owner' || role == 'manager' || role == 'accountant';
 
+  /// Khoá kỳ đối soát: chủ, kế toán (`lockSettlements`).
+  bool get canLockSettlements => role == 'owner' || role == 'accountant';
+
+  /// Mở khoá kỳ đối soát: chỉ chủ (`unlockSettlements`).
+  bool get canUnlockSettlements => role == 'owner';
+
   /// Quyền duyệt Chủ cấp riêng (`approve_payments`, `approve_channel_bookings`).
   final List<String> permissions;
 

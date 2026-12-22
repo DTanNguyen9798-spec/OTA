@@ -84,7 +84,12 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Sheet: hoa hồng = 16,2% × (DEBT + BANKING + CASH), **làm tròn từng booking rồi mới cộng**. App tính trên **giá trị đơn** (mục 12), không gồm tiền ở thêm thu tại quầy.
 - Phí dịch vụ (thường 3.000đ/booking) chỉ tính khi khách trả tiền tại khách sạn.
 - Công nợ ròng = DEBT − hoa hồng − phí dịch vụ.
-- **Đã làm (báo cáo chỉ đọc, 17/12/2026):** `GET /settlements/g2j?month=YYYY-MM&half=1|2` (`backend/src/settlement/`), quyền `viewSettlements` (Chủ, Quản lý, Kế toán; chủ dự án chốt 22/12/2026). Số từng đơn lấy nguyên từ view `booking_settlement`; DEBT = gốc hoa hồng − tiền đơn khách sạn thu. Chỉ cộng đơn `counted` có đủ điều khoản; đơn cần xem, chưa trả phòng, huỷ đúng hạn liệt kê riêng. Báo riêng (không đổi tổng): tiền thu thêm (câu 13), đơn còn chuyển khoản chưa duyệt hoặc duyệt lệch (bỏ qua khoản đã hoàn hết bằng chuyển khoản mà thực nhận chưa có hoặc bằng 0; báo cáo theo kênh cũng vậy). Không trả tên khách. Chưa có: chốt kỳ, VAT 8%.
+- **Đã làm (báo cáo chỉ đọc, 17/12/2026):** `GET /settlements/g2j?month=YYYY-MM&half=1|2` (`backend/src/settlement/`), quyền `viewSettlements` (Chủ, Quản lý, Kế toán; chủ dự án chốt 22/12/2026). Số từng đơn lấy nguyên từ view `booking_settlement`; DEBT = gốc hoa hồng − tiền đơn khách sạn thu. Chỉ cộng đơn `counted` có đủ điều khoản; đơn cần xem, chưa trả phòng, huỷ đúng hạn liệt kê riêng. Báo riêng (không đổi tổng): tiền thu thêm (câu 13), đơn còn chuyển khoản chưa duyệt hoặc duyệt lệch (bỏ qua khoản đã hoàn hết bằng chuyển khoản mà thực nhận chưa có hoặc bằng 0; báo cáo theo kênh cũng vậy). Không trả tên khách. Chưa có: VAT 8%.
+- **Sửa đơn thuộc kỳ đã qua** (chốt 22/12/2026, câu 52): đánh dấu không hoàn tiền, ghi giá, thu tiền, hoàn/sửa khoản thu, sửa giờ lượt đã chốt đều trả `409` `settlement_period_ended` kèm kỳ; gửi lại với `confirmEndedPeriod: true` thì ghi, nhật ký thêm `endedPeriodFrom`, `endedPeriodTo` (sửa giờ kéo đơn sang kỳ đã qua khác thì thêm `movedToPeriodFrom`, `movedToPeriodTo`). Không hỏi khi: không đổi gì, gửi lại đúng mã yêu cầu đã ghi, đơn chưa kết thúc (`open`), đơn `walk_in`/`direct` chưa khai điều khoản.
+- **Khoá kỳ** (làm 23/12/2026 theo khuyến nghị câu 68, chủ dự án chưa trả lời): bảng `settlement_locks`, một dòng cho một kỳ của một kênh. Kỳ theo điều khoản của kênh (nửa tháng hoặc cả tháng), chưa khai thì coi là nửa tháng.
+  - API: `GET /settlements/locks?month=YYYY-MM` (`viewSettlements`); `POST /settlements/locks` `{ channelCode, from }` (`lockSettlements`: Chủ, Kế toán); `POST /settlements/locks/unlock` `{ channelCode, from, reason }` (`unlockSettlements`: chỉ Chủ, bắt buộc lý do). Ghi `settlement.locked`, `settlement.unlocked`. App Đối tác: nút "Khoá kỳ" ở màn Đối soát.
+  - Chỉ khoá kỳ đã hết và không còn đơn chưa kết thúc. Đơn "cần xem" không chặn khoá, app nhắc trước khi khoá.
+  - Kỳ đã khoá: mọi thay đổi làm đổi số đối soát của đơn trong kỳ, hoặc đưa đơn vào kỳ, trả `409` `settlement_period_locked`, kể cả khi đã xác nhận. Trigger trong database chặn mọi đường ghi. Duyệt chuyển khoản vẫn làm được vì không đổi số đối soát.
 
 ### Đối soát EZCloud [Có]
 - Công nợ ròng = DEBT − 8% × tổng tiền − 800.000đ. Ý nghĩa của 8% và 800.000đ **cần xác nhận**.
@@ -160,7 +165,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 | `payments` | Chỉ thêm; sửa bằng bút toán điều chỉnh |
 | `payment_reviews` | Ghi nhận, thực nhận, lệch, người duyệt |
 | `channels`, `channel_terms` | Hoa hồng, phí, kỳ đối soát theo ngày hiệu lực |
-| `settlements`, `settlement_lines` | Kỳ đối soát đã chốt |
+| `settlement_locks` | Kỳ đối soát đã khoá |
 | `guests`, `booking_guests` | Hồ sơ khách (chữ thường, không mã hoá), tách khỏi booking |
 | `stay_declarations` | Bản chụp từng lần khai |
 | `invoice_events` | Sự kiện hoá đơn và trạng thái |
@@ -208,8 +213,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - **Kênh được áp dụng** (chủ dự án chốt 22/12/2026; bảng `hotel_non_refundable_channels`, migration `1797780000000`): Chủ bật/tắt từng kênh cho khách sạn mình, `GET /hotel/non-refundable-channels` → `[{ code, name, isActive, enabled }]`, `PUT /hotel/non-refundable-channels/:code` `{ enabled }` (chỉ Chủ, `manageNonRefundableChannels`); ghi `hotel.non_refundable_channel_updated` kèm kênh, giá trị cũ và mới (không đổi thì không ghi). **Chưa chỉnh thì mọi kênh được, kể cả kênh thêm sau**, trừ `direct`, `walk_in` không bao giờ bật được (`400`). Kênh đã tắt: đánh dấu thêm `409`; đơn đã đánh dấu trước đó giữ nguyên, vẫn bỏ được, bỏ rồi thì không đánh dấu lại được. Trigger trong database chặn mọi đường ghi cờ, kể cả lúc tạo đơn; đánh dấu và tắt kênh cùng lúc thì lượt sau chờ lượt trước. `GET /channels` trả thêm `nonRefundableAllowed`. App Đối tác: mục riêng trong "Cài đặt khách sạn" (chỉ Chủ).
   - `GET /bookings`, `GET /bookings/:id` trả thêm `nonRefundable` và `confirmedAt`. App Lễ tân: nút "Đánh dấu không hoàn tiền"/"Bỏ đánh dấu không hoàn tiền" ở chi tiết đơn (chủ, quản lý, lễ tân; ẩn khi kênh không bật và đơn chưa đánh dấu; hỏi lại trước khi gửi), đơn đã đánh dấu hiện dòng "Không hoàn tiền".
   - Đánh dấu lúc nhập đơn kênh: ô "Không hoàn tiền" trong form nhập đơn kênh (`apps/partner_app/lib/ui/channel_booking_dialog.dart`, chỉ hiện khi kênh được bật); app đánh dấu sau khi xác nhận đơn, và vẫn đánh dấu được ở chi tiết đơn.
-  - **Đơn thuộc kỳ đối soát đã qua** (chốt 22/12/2026: cảnh báo và ghi lịch sử, chặn khi đã có khoá kỳ): đánh dấu hay bỏ đều trả `409` `settlement_period_ended` kèm kỳ; gửi lại với `confirmEndedPeriod: true` thì ghi, nhật ký thêm `endedPeriodFrom`, `endedPeriodTo`. **Tự chọn khi làm:** chưa có chốt kỳ nên "đã đối soát" hiểu là kỳ đã hết theo ngày ra; kênh chưa khai kỳ thì tính nửa tháng. Cảnh báo mới có ở thao tác này, chưa có ở sửa giá, thu tiền, sửa giờ.
-  - Chưa có: khoá cờ sau khi kỳ đối soát đã chốt (chưa có bảng kỳ đối soát).
+  - Đơn thuộc kỳ đối soát đã qua thì cảnh báo, kỳ đã khoá thì chặn: xem mục 3, "Đối soát G2J".
 - No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chưa chốt có nên chờ tới giờ ra không, vì khách được đến bất cứ lúc nào trong khung (câu hỏi 17, mục 10).
 - Gia hạn tại quầy dùng `FrontDeskService.extend`, API là `POST /booking-rooms/:id/extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
   - Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, cùng quy tắc hai nút ở mục 5) thì chỉ so theo biệt danh, không lấy họ tên thay, ở cả đơn mới lẫn đơn đang ở. Không có biệt danh thì không gợi ý.
@@ -417,6 +421,8 @@ Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `
 | Xem nhật ký thao tác | ✓ | | | |
 | Duyệt tay booking từ kênh (`approveChannelBookings`; Chủ, hoặc người được Chủ cấp `approve_channel_bookings`) | ✓ | | | |
 | Xem đối soát kênh, chỉ đọc (`viewSettlements`; chủ dự án chốt 22/12/2026) | ✓ | ✓ | | ✓ |
+| Khoá kỳ đối soát (`lockSettlements`; câu 68, theo khuyến nghị, chủ dự án chưa trả lời) | ✓ | | | ✓ |
+| Mở khoá kỳ đối soát, phải ghi lý do (`unlockSettlements`; theo code, chưa hỏi chủ dự án) | ✓ | | | |
 | Khai lưu trú, xem ai còn thiếu và đánh dấu đã khai (`declareStayGuests`; chủ dự án chốt 22/12/2026) | ✓ | ✓ | ✓ | |
 | Tra khách cũ theo giấy tờ, điện thoại, biệt danh (`lookupPastGuests`; chủ dự án chốt 22/12/2026) | ✓ | ✓ | | |
 | Khoá phòng và số phòng mở bán, cả xem lẫn sửa (`manageRoomSales`; chủ dự án chốt 19/12/2026) | ✓ | ✓ | ✓ | |

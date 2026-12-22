@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/payments_api.dart';
+import 'desk_action.dart';
 import 'format.dart';
 
 /// Vai trò được ghi giá và khoản thu (backend `StaffPolicy.recordPayments`).
@@ -92,7 +93,7 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
 
   /// Lệnh ghi chưa rõ kết quả: giữ nguyên (cả requestId) để gửi lại đúng mã.
   /// Còn lệnh treo thì khoá mọi lệnh ghi mới.
-  Future<Object?> Function()? _pending;
+  Future<void> Function()? _pending;
 
   /// Lần tải gần nhất hỏng: số liệu đang hiện có thể đã cũ, khoá ghi.
   bool _stale = true;
@@ -136,17 +137,31 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
 
   /// Chạy lệnh ghi rồi tải lại. Lỗi không rõ kết quả: giữ lệnh làm lệnh treo,
   /// tải lại để lễ tân thấy máy chủ đã ghi hay chưa.
-  Future<void> _write(Future<Object?> Function() run) async {
+  ///
+  /// Đơn thuộc kỳ đối soát đã qua: hỏi lại rồi gửi đúng lệnh đó kèm xác nhận.
+  Future<void> _write(
+    Future<Object?> Function(bool confirmEndedPeriod) run, {
+    bool confirmed = false,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await run();
+      await run(confirmed);
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.errorCode == settlementPeriodEnded && !confirmed) {
+        setState(() {
+          _pending = null;
+          _busy = false;
+        });
+        final proceed = await confirmEndedPeriod(context, e.message);
+        if (proceed && mounted) await _write(run, confirmed: true);
+        return;
+      }
       if (e.outcomeUnknown) {
-        setState(() => _pending = run);
+        setState(() => _pending = () => _write(run, confirmed: confirmed));
         final ok = await _load();
         if (!mounted) return;
         setState(() => _error = paymentErrorText(e, reloaded: ok));
@@ -164,10 +179,7 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
     await _load();
   }
 
-  Future<void> _resendPending() async {
-    final run = _pending;
-    if (run != null) await _write(run);
-  }
+  Future<void> _resendPending() async => _pending?.call();
 
   Future<void> _editPrice() async {
     final price = _data?.price;
@@ -177,11 +189,12 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
     );
     if (values == null || !mounted) return;
     await _write(
-      () => widget.api.setPrice(
+      (confirmEndedPeriod) => widget.api.setPrice(
         widget.bookingId,
         listPriceVnd: values[0],
         hotelDiscountVnd: values[1],
         channelDiscountVnd: values[2],
+        confirmEndedPeriod: confirmEndedPeriod,
       ),
     );
   }
@@ -198,12 +211,13 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
     );
     if (form == null || !mounted) return;
     await _write(
-      () => widget.api.record(
+      (confirmEndedPeriod) => widget.api.record(
         widget.bookingId,
         requestId: requestId,
         kind: form.kind,
         method: form.method,
         amountVnd: form.amountVnd,
+        confirmEndedPeriod: confirmEndedPeriod,
       ),
     );
   }
@@ -220,12 +234,13 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
     );
     if (form == null || !mounted) return;
     await _write(
-      () => widget.api.correct(
+      (confirmEndedPeriod) => widget.api.correct(
         widget.bookingId,
         requestId: requestId,
         correctsId: row.id,
         method: form.method,
         amountVnd: form.amountVnd,
+        confirmEndedPeriod: confirmEndedPeriod,
       ),
     );
   }

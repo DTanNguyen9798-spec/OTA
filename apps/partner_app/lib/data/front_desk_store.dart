@@ -677,6 +677,7 @@ class FrontDeskStore extends ChangeNotifier {
     required String reason,
     required DateTime startsAt,
     required DateTime endsAt,
+    bool confirmEndedPeriod = false,
   }) async {
     final text = reason.trim();
     if (text.isEmpty) {
@@ -696,8 +697,13 @@ class FrontDeskStore extends ChangeNotifier {
       throw const FrontDeskException('Giờ ra phải sau giờ vào.');
     }
     await _act(
-      () =>
-          api.amend(stay.id, reason: text, startsAt: newStart, endsAt: newEnd),
+      () => api.amend(
+        stay.id,
+        reason: text,
+        startsAt: newStart,
+        endsAt: newEnd,
+        confirmEndedPeriod: confirmEndedPeriod,
+      ),
     );
   }
 

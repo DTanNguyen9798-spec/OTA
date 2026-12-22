@@ -321,20 +321,86 @@ class ChannelReport {
   final List<ChannelReportRow> channels;
 }
 
+/// Một kỳ đối soát của một kênh. Kỳ dài bao nhiêu do điều khoản kênh quyết định.
+class SettlementPeriod {
+  const SettlementPeriod({
+    required this.channelCode,
+    required this.channelName,
+    required this.from,
+    required this.to,
+    required this.ended,
+    required this.counted,
+    required this.open,
+    required this.needsReview,
+    required this.lockedAt,
+    required this.lockedBy,
+  });
+
+  factory SettlementPeriod.fromJson(Map<String, Object?> json) {
+    final lockedAt = json['lockedAt'] as String?;
+    return SettlementPeriod(
+      channelCode: json['channelCode'] as String,
+      channelName: json['channelName'] as String,
+      from: json['from'] as String,
+      to: json['to'] as String,
+      ended: json['ended'] as bool,
+      counted: _int(json['counted']),
+      open: _int(json['open']),
+      needsReview: _int(json['needsReview']),
+      lockedAt: lockedAt == null ? null : DateTime.parse(lockedAt).toLocal(),
+      lockedBy: json['lockedBy'] as String?,
+    );
+  }
+
+  final String channelCode;
+  final String channelName;
+
+  /// `YYYY-MM-DD`, tính cả hai đầu.
+  final String from;
+  final String to;
+
+  /// Kỳ đã hết thì mới khoá được.
+  final bool ended;
+  final int counted;
+
+  /// Đơn chưa kết thúc: còn đơn này thì máy chủ không cho khoá.
+  final int open;
+
+  /// Đơn chưa có quy tắc hoặc thiếu giá: khoá được, không nằm trong tổng.
+  final int needsReview;
+
+  /// `null` = chưa khoá.
+  final DateTime? lockedAt;
+
+  /// Mã nhân viên đã khoá.
+  final String? lockedBy;
+
+  bool get locked => lockedAt != null;
+}
+
 const _badData = ApiException(
   'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
   statusCode: 200,
   errorCode: ApiException.invalidResponseCode,
 );
 
-/// Báo cáo đối soát kênh (backend `/settlements/...`). Chỉ đọc. Chủ, Quản
-/// lý, Kế toán (`StaffPolicy.viewSettlements`); lỗi ném [ApiException].
+/// Đối soát kênh (backend `/settlements/...`): báo cáo chỉ đọc và khoá kỳ. Xem: Chủ,
+/// Quản lý, Kế toán (`StaffPolicy.viewSettlements`); lỗi ném [ApiException].
 abstract interface class SettlementsApi {
   /// [month] `YYYY-MM`; [half] 1 (01–15) hoặc 2 (16–cuối tháng).
   Future<G2jReport> g2j({required String month, required int half});
 
   /// Tổng theo kênh; [from], [to] dạng `YYYY-MM-DD`, tính cả hai đầu.
   Future<ChannelReport> channels({required String from, required String to});
+
+  /// Các kỳ của từng kênh trong tháng [month] `YYYY-MM`.
+  Future<List<SettlementPeriod>> periods({required String month});
+
+  /// Khoá kỳ (Chủ, Kế toán). Gửi lại kỳ đang khoá thì máy chủ không đổi gì.
+  Future<void> lockPeriod(SettlementPeriod period);
+
+  /// Mở khoá kỳ (Chủ), bắt buộc [reason]. Gửi lại cũng an toàn.
+  Future<void> unlockPeriod(SettlementPeriod period, {required String reason});
 }
 
 class HttpSettlementsApi implements SettlementsApi {
@@ -372,4 +438,36 @@ class HttpSettlementsApi implements SettlementsApi {
       throw _badData;
     }
   }
+
+  @override
+  Future<List<SettlementPeriod>> periods({required String month}) async {
+    final body = await client.get('settlements/locks', {'month': month});
+    try {
+      return [
+        for (final p in body as List<Object?>)
+          SettlementPeriod.fromJson(p as Map<String, Object?>),
+      ];
+    } on TypeError {
+      throw _badData;
+    } on FormatException {
+      throw _badData;
+    }
+  }
+
+  @override
+  Future<void> lockPeriod(SettlementPeriod period) =>
+      client.post('settlements/locks', {
+        'channelCode': period.channelCode,
+        'from': period.from,
+      });
+
+  @override
+  Future<void> unlockPeriod(
+    SettlementPeriod period, {
+    required String reason,
+  }) => client.post('settlements/locks/unlock', {
+    'channelCode': period.channelCode,
+    'from': period.from,
+    'reason': reason,
+  });
 }

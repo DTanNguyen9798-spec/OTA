@@ -4,6 +4,7 @@ import '../data/api_client.dart';
 import '../data/settlements_api.dart';
 import 'channel_report_screen.dart';
 import 'format.dart';
+import 'settlement_locks_screen.dart';
 
 /// `2026-12-15` -> `15/12/2026`. Chuỗi lạ thì hiện nguyên.
 String formatIsoDate(String iso) {
@@ -28,11 +29,21 @@ String settlementReason(G2jLine line) => switch (line.state) {
 String _vnd(int? v) => v == null ? '—' : formatVnd(v);
 
 /// Báo cáo đối soát G2J theo kỳ nửa tháng (docs/nghiep-vu-khach-san.md, mục
-/// 3 và 12). Chỉ đọc: số do máy chủ tính, app không cộng hay sửa.
+/// 3 và 12), và lối vào khoá kỳ. Báo cáo chỉ đọc: số do máy chủ tính, app không cộng hay sửa.
 class SettlementScreen extends StatefulWidget {
-  const SettlementScreen({super.key, required this.api, this.now});
+  const SettlementScreen({
+    super.key,
+    required this.api,
+    this.canLock = false,
+    this.canUnlock = false,
+    this.now,
+  });
 
   final SettlementsApi api;
+
+  /// Khoá, mở khoá kỳ (backend `lockSettlements`, `unlockSettlements`).
+  final bool canLock;
+  final bool canUnlock;
 
   /// Chọn kỳ mặc định (kỳ chứa ngày này); `null` = hôm nay. Test truyền vào.
   final DateTime? now;
@@ -321,6 +332,25 @@ class _SettlementScreenState extends State<SettlementScreen> {
             ),
           ),
           child: const Text('Theo kênh'),
+        ),
+        TextButton(
+          key: const ValueKey('settlementLocks'),
+          onPressed: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SettlementLocksScreen(
+                  api: widget.api,
+                  canLock: widget.canLock,
+                  canUnlock: widget.canUnlock,
+                  year: _year,
+                  month: _month,
+                ),
+              ),
+            );
+            // Ghi chú của báo cáo nói kỳ đã khoá hay chưa.
+            if (mounted) await _load();
+          },
+          child: const Text('Khoá kỳ'),
         ),
         IconButton(
           key: const ValueKey('reload'),

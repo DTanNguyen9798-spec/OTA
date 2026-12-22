@@ -16,7 +16,7 @@ import '../data/staff_api.dart';
 import '../data/stay_guest_api.dart';
 import '../push/push_service.dart';
 import 'audit_log_screen.dart';
-import 'booking_detail.dart';
+import 'desk_action.dart' show confirmAction;
 import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
 import 'ending_soon_banner.dart';
@@ -252,10 +252,12 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openSettlements() => Navigator.of(context).push(
+  void _openSettlements(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SettlementScreen(
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
+        canLock: me.canLockSettlements,
+        canUnlock: me.canUnlockSettlements,
       ),
     ),
   );
@@ -358,7 +360,7 @@ class _HomeShellState extends State<HomeShell> {
           'settlements',
           'Đối soát và báo cáo kênh',
           Icons.account_balance_outlined,
-          _openSettlements,
+          () => _openSettlements(me),
         ),
       if (me != null && me.canViewAuditLog)
         ('auditLog', 'Nhật ký thao tác', Icons.history, _openAuditLog),

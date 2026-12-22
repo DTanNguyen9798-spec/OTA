@@ -565,6 +565,27 @@ void main() {
       expect(key('amend-save'), findsNothing);
     });
 
+    testWidgets('kỳ đối soát đã qua: hỏi lại, đồng ý mới ghi', (tester) async {
+      await open(tester, [
+        booking('a', [inHouse()]),
+      ]);
+      api.endedPeriodMessage = 'Đơn thuộc kỳ đối soát 01/01–15/01/2026 đã qua.';
+      await tap(tester, key('amend-a1'));
+      await endOn13th(tester);
+      await tester.enterText(key('amend-reason'), 'Ở thêm');
+      await tester.pump();
+      await tap(tester, key('amend-save'));
+      expect(find.text('Kỳ đối soát đã qua'), findsOneWidget);
+      await tap(tester, find.text('Quay lại'));
+      expect(api.calls, hasLength(1));
+      expect(saveButton(tester).onPressed, isNotNull);
+
+      await tap(tester, key('amend-save'));
+      await tap(tester, key('confirm'));
+      expect(api.calls.last, endsWith(' ended'));
+      expect(key('amend-save'), findsNothing);
+    });
+
     testWidgets('mất mạng: báo chưa rõ, khoá Lưu, đóng ra thấy giờ đang có', (
       tester,
     ) async {

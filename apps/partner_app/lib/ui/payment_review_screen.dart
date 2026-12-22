@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/payment_reviews_api.dart';
 import '../data/payments_api.dart';
-import 'booking_detail.dart' show confirmAction;
+import 'desk_action.dart' show confirmAction;
 import 'format.dart';
 import 'payments_dialog.dart' show parseVnd;
 

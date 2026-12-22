@@ -6,6 +6,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { rekeyAlertContacts } from '../src/alert/alert-contact-rekey.js';
 import { alertContactContext } from '../src/alert/alert-contact.service.js';
 import { FIELD_KEYS_ENV, FieldCrypto } from '../src/crypto/field-crypto.js';
 import { StaffRole } from '../src/staff/staff.types.js';
@@ -374,6 +375,95 @@ describe('database', () => {
         [id],
       ),
     ).rejects.toThrow(/khong bat lai/);
+  });
+
+  // Chèn thẳng bằng SQL, bản mã thật để xoá và xoay khoá chạy được.
+  const insertRaw = (id: string, label: string, db: pg.ClientBase | pg.Pool) =>
+    db.query(
+      `INSERT INTO alert_contacts (id, hotel_id, label, phone_encrypted, phone_last3, created_by)
+       SELECT $1, $2, $3, $4, '567', id FROM staff WHERE hotel_id = $2 AND code = 'CHU'`,
+      [
+        id,
+        hotelA,
+        label,
+        new FieldCrypto(KEYS).encrypt(
+          '+84901234567',
+          alertContactContext(hotelA, id),
+        ),
+      ],
+    );
+  const RAW_ID = '00000000-0000-4000-8000-0000000000bb';
+  const FULLWIDTH = 'Gọi ０９０１２３４５６７';
+
+  it('chan so dien thoai viet bang chu so toan kho', async () => {
+    await add(tokens.A_CHU, FULLWIDTH).expect(400);
+    await expect(insertRaw(RAW_ID, FULLWIDTH, pool)).rejects.toMatchObject({
+      constraint: 'alert_contacts_label_no_phone',
+    });
+    // Ít chữ số thì vẫn nhận, lưu nguyên như người dùng gõ.
+    await insertRaw(RAW_ID, 'Quầy ０１', pool);
+    await expect(
+      pool.query('UPDATE alert_contacts SET label = $2 WHERE id = $1', [
+        RAW_ID,
+        FULLWIDTH,
+      ]),
+    ).rejects.toMatchObject({ constraint: 'alert_contacts_label_no_phone' });
+    const { rows } = await pool.query(
+      'SELECT label FROM alert_contacts WHERE id = $1',
+      [RAW_ID],
+    );
+    expect(rows).toEqual([{ label: 'Quầy ０１' }]);
+  });
+
+  it('dong cu da co nhan xau van xoay khoa, xoa duoc, khong bat lai duoc', async () => {
+    // Giả lập dòng có từ trước migration: tắt trigger trong đúng transaction chèn.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'ALTER TABLE alert_contacts DISABLE TRIGGER alert_contacts_check',
+      );
+      await insertRaw(RAW_ID, FULLWIDTH, client);
+      await client.query(
+        'ALTER TABLE alert_contacts ENABLE TRIGGER alert_contacts_check',
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const rotated = new FieldCrypto(
+      `${KEYS},2:${randomBytes(32).toString('base64')}`,
+    );
+    const db = {
+      query: async <T extends object>(sql: string, params?: unknown[]) =>
+        (await pool.query<T>(sql, params)).rows,
+    };
+    expect(await rekeyAlertContacts(db, rotated)).toMatchObject({
+      reencrypted: 1,
+      failed: [],
+      remaining: { '2': 1 },
+    });
+
+    // Đổi sang nhãn xấu khác thì vẫn chặn.
+    await expect(
+      pool.query('UPDATE alert_contacts SET label = $2 WHERE id = $1', [
+        RAW_ID,
+        `${FULLWIDTH} a`,
+      ]),
+    ).rejects.toMatchObject({ constraint: 'alert_contacts_label_no_phone' });
+
+    await call(tokens.A_CHU, 'delete', `/alert-contacts/${RAW_ID}`).expect(204);
+    await expect(
+      pool.query(
+        `UPDATE alert_contacts SET is_active = true, phone_encrypted = 'v1.abc',
+           removed_at = NULL, removed_by = NULL WHERE id = $1`,
+        [RAW_ID],
+      ),
+    ).rejects.toMatchObject({ constraint: 'alert_contacts_no_reactivate' });
   });
 });
 

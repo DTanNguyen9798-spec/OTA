@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  GUEST_APP_CHANNEL,
+  readGuestPrivacy,
+} from '../privacy/guest-privacy.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { StayGuestField } from './stay-guest.schemas.js';
@@ -48,7 +52,8 @@ export interface PendingDeclarations {
  * không ghi nhật ký xem (như danh sách `GET /booking-rooms/:id/guests`).
  *
  * - `current`: phòng đang có khách (lượt cuối của chuỗi chuyển phòng đang `checked_in`).
- * - `past`: khách đã trả phòng, mới nhất trước; cần quyền xem khách cũ (chủ, quản lý).
+ * - `past`: khách đã trả phòng, mới nhất trước; cần quyền xem khách cũ (chủ, quản lý). Đơn
+ *   đang ẩn danh thì không liệt kê (câu 63, 64: A), kể cả lượt chưa nhập hồ sơ nào.
  *
  * Không có hạn khai: tài liệu không nêu, không tự đặt; danh sách chỉ liệt kê.
  */
@@ -64,18 +69,25 @@ export class StayDeclarationService {
     query: PendingDeclarationQuery,
   ): Promise<PendingDeclarations> {
     const scope = query.scope ?? 'current';
+    // Khách đang ở không bị ẩn danh chặn (câu 63, 64: A), nên chỉ đọc hai nút khi xem khách cũ.
+    let hidden = { hotelAnonymous: false, guestAppAnonymous: false };
     if (scope === 'past') {
       await this.authorization.authorize(
         StaffPolicy,
         'viewPastGuestDocuments',
         actor,
       );
+      hidden = await readGuestPrivacy(this.db, actor.hotelId);
     }
     const rows = await this.db.query<PendingStay>(
       `WITH RECURSIVE heads AS (
          SELECT br.id, br.booking_id, br.room_id, br.checked_in_at, br.checked_out_at
          FROM booking_rooms br
+         JOIN bookings hb ON hb.id = br.booking_id AND hb.hotel_id = br.hotel_id
          WHERE br.hotel_id = $1 AND br.status = $2
+           -- Khách cũ của đơn đang ẩn danh: bỏ cả lượt ở, như không tồn tại.
+           AND NOT ($4::boolean
+             OR ($5::boolean AND hb.channel_code = '${GUEST_APP_CHANNEL}'))
            AND NOT EXISTS (SELECT 1 FROM booking_rooms n WHERE n.moved_from_id = br.id)
        ),
        chain AS (
@@ -117,6 +129,8 @@ export class StayDeclarationService {
         actor.hotelId,
         scope === 'past' ? 'checked_out' : 'checked_in',
         PENDING_DECLARATION_LIMIT + 1,
+        hidden.hotelAnonymous,
+        hidden.guestAppAnonymous,
       ],
     );
     return {

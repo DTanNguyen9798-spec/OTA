@@ -21,6 +21,9 @@ import {
   type StayGuestProfile,
 } from './stay-guest.schemas.js';
 
+const GUEST_NOT_FOUND = 'Không tìm thấy hồ sơ khách';
+const STAY_NOT_FOUND = 'Không tìm thấy lượt ở';
+
 /** Cột database của từng trường hồ sơ. */
 const COLUMNS: Record<StayGuestField, string> = {
   fullName: 'full_name',
@@ -129,19 +132,14 @@ export class StayGuestService {
   ) {}
 
   /**
-   * Khách cũ mà đơn đang ẩn danh: danh sách rỗng, không lộ id hồ sơ (xem, sửa, khai theo
-   * id cũng 404). Khách đang ở vẫn thấy cả hồ sơ của lượt trước khi chuyển phòng.
+   * Khách cũ mà đơn đang ẩn danh: 404 như lượt ở không tồn tại, xét trước quyền như `view`.
+   * Khách đang ở vẫn thấy cả hồ sơ của lượt trước khi chuyển phòng.
    */
   async list(actor: StaffUser, bookingRoomId: string): Promise<StayGuestList> {
     return this.db.transaction(async (tx) => {
       const state = await this.stayState(rowsOf(tx), actor, bookingRoomId);
+      await this.assertPastVisible(tx, actor, bookingRoomId, state, STAY_NOT_FOUND);
       await this.authorizeStay(actor, state);
-      if (
-        !state.current &&
-        !(await this.detailsVisible(tx, actor, bookingRoomId))
-      ) {
-        return { guests: [] };
-      }
       // Hồ sơ nhập ở lượt trước khi chuyển phòng vẫn hiện ở lượt mới.
       const { rows: guests } = await tx.query<StayGuestSummary>(
         `WITH RECURSIVE chain AS (
@@ -174,15 +172,8 @@ export class StayGuestService {
           errorCode: 'stay_not_open',
         });
       }
-      // Khách cũ khi ẩn danh: không thêm hồ sơ (POST trả lại hồ sơ), 404 như không có lượt.
-      // Ẩn danh trước quyền như `view`: lễ tân nhận 404, không phải 403.
-      await this.assertPastVisible(
-        tx,
-        actor,
-        bookingRoomId,
-        state,
-        'Không tìm thấy lượt ở',
-      );
+      // Khách cũ đang ẩn danh: không thêm hồ sơ, 404 như `list`.
+      await this.assertPastVisible(tx, actor, bookingRoomId, state, STAY_NOT_FOUND);
       await this.authorizeStay(actor, state);
       const columns = STAY_GUEST_FIELDS.map((f) => COLUMNS[f]).join(', ');
       const values = STAY_GUEST_FIELDS.map((_, i) => `$${i + 5}`).join(', ');
@@ -399,7 +390,7 @@ export class StayGuestService {
        FROM stay_guests g WHERE g.id = $1 AND g.hotel_id = $2`,
       [id, actor.hotelId],
     );
-    if (!rows[0]) throw new NotFoundException('Không tìm thấy hồ sơ khách');
+    if (!rows[0]) throw new NotFoundException(GUEST_NOT_FOUND);
     const state = await this.stayState(
       rowsOf(tx),
       actor,
@@ -427,7 +418,7 @@ export class StayGuestService {
        FROM chain`,
       [bookingRoomId, actor.hotelId],
     );
-    if (!rows[0]?.status) throw new NotFoundException('Không tìm thấy lượt ở');
+    if (!rows[0]?.status) throw new NotFoundException(STAY_NOT_FOUND);
     return rows[0];
   }
 
@@ -441,12 +432,13 @@ export class StayGuestService {
     actor: StaffUser,
     bookingRoomId: string,
     state: StayState,
-    notFound = 'Không tìm thấy hồ sơ khách',
+    message = GUEST_NOT_FOUND,
   ) {
     if (state.current) return;
-    // Cùng lỗi với hồ sơ không tồn tại (`load`): không lộ hồ sơ có hay không, đơn có ẩn hay không.
+    // Cùng câu lỗi với "không có" của chỗ gọi (hồ sơ hoặc lượt ở): không lộ hồ sơ có hay
+    // không, đơn có ẩn hay không.
     if (!(await this.detailsVisible(tx, actor, bookingRoomId))) {
-      throw new NotFoundException(notFound);
+      throw new NotFoundException(message);
     }
   }
 

@@ -254,12 +254,14 @@ describe('StayGuestService.list', () => {
     return { service, query };
   }
 
-  it('khach cu, don an danh: danh sach rong, khong doc ho so', async () => {
+  it('khach cu, don an danh: 404 nhu luot khong ton tai, khong doc ho so', async () => {
     const { service, query } = setupList(false, {
       hotelAnonymous: false,
       guestAppAnonymous: true,
     });
-    expect(await service.list(actor, 'br1')).toEqual({ guests: [] });
+    const error = await service.list(actor, 'br1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).message).toBe('Không tìm thấy lượt ở');
     expect(query).toHaveBeenCalledTimes(3);
   });
 
@@ -273,6 +275,58 @@ describe('StayGuestService.list', () => {
     const { service, query } = setupList(true);
     const { guests } = await service.list(actor, 'br1');
     expect(guests.map((g) => g.id)).toEqual(['g1']);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('StayGuestService.create', () => {
+  /** Lần lượt: trạng thái lượt ở, (khách cũ: kênh, hai nút), thêm hồ sơ. */
+  function setupCreate(current: boolean, flags = VISIBLE) {
+    const query = vi.fn().mockResolvedValueOnce({
+      rows: [{ status: current ? 'checked_in' : 'checked_out', current }],
+    });
+    if (!current) {
+      query
+        .mockResolvedValueOnce({ rows: [{ channelCode: 'zalo' }] })
+        .mockResolvedValueOnce({ rows: [flags] });
+    }
+    query.mockResolvedValueOnce({ rows: [guestRow('not_declared')] });
+    const record = vi.fn().mockResolvedValue(undefined);
+    const service = new StayGuestService(
+      {
+        transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+      } as unknown as DatabaseService,
+      { record } as unknown as AuditService,
+      {
+        authorize: vi.fn().mockResolvedValue(undefined),
+      } as unknown as AuthorizationService,
+    );
+    return { service, query, record };
+  }
+
+  const input = guestRow('not_declared');
+
+  it('khach cu, don an danh: 404, khong them, khong ghi nhat ky', async () => {
+    const { service, query, record } = setupCreate(false, {
+      hotelAnonymous: true,
+      guestAppAnonymous: false,
+    });
+    await expect(service.create(actor, 'br1', input)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('khach cu, an danh tat: them duoc', async () => {
+    const { service, record } = setupCreate(false);
+    expect((await service.create(actor, 'br1', input)).id).toBe('g1');
+    expect(record).toHaveBeenCalledOnce();
+  });
+
+  it('khach dang o: them duoc, khong doc cai dat an danh', async () => {
+    const { service, query } = setupCreate(true);
+    expect((await service.create(actor, 'br1', input)).id).toBe('g1');
     expect(query).toHaveBeenCalledTimes(2);
   });
 });

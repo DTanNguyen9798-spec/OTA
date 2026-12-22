@@ -64,6 +64,10 @@ const currentRoom = (alias: string) => `EXISTS (WITH RECURSIVE fwd AS (
  * Tra khách cũ ở quầy (mục 2 bước 1). Chỉ trong khách sạn của người gọi, chỉ đơn đã nhận
  * phòng (lượt `checked_in`/`checked_out`), so khớp ĐÚNG, tối đa `GUEST_LOOKUP_LIMIT` đơn.
  * Mỗi lần tra ghi `guest_lookup.searched` (không có chuỗi đã gõ) trong cùng transaction.
+ *
+ * Đơn đang ẩn danh (câu 63, 64: A): hồ sơ của khách cũ không được đem so giấy tờ, điện
+ * thoại, như thể không có hồ sơ; chỉ còn tìm được theo biệt danh. Xét theo TỪNG phòng, cùng
+ * định nghĩa "đang ở" với `StayGuestService` (chuỗi chuyển phòng còn lượt giữ hoặc đang ở).
  */
 @Injectable()
 export class GuestLookupService {

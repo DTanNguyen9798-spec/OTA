@@ -50,13 +50,17 @@ export function readNoShowLimit(env: NodeJS.ProcessEnv): NoShowLimit {
  * Đơn từ app (theo mã máy, mọi khách sạn) có lượt bị chốt không đến, giờ hẹn trong
  * `$2` ngày gần nhất. Không tính đơn đã huỷ. Lượt đã chốt rồi khách vẫn tới nhận phòng
  * thì không còn là `no_show` nên không tính. Dùng `bookings_device_idx`.
+ * Quản trị hệ thống đã mở khoá tay (`guest_no_show_resets`) thì chỉ đếm lượt có giờ
+ * hẹn sau mốc mở. `GREATEST` bỏ qua NULL: máy chưa từng được mở thì chỉ theo `$2` ngày.
  */
 export const NO_SHOW_COUNT = `
   SELECT count(DISTINCT b.id)::int AS n
   FROM bookings b JOIN booking_rooms br ON br.booking_id = b.id
   WHERE b.device_hash = $1 AND b.status <> 'cancelled'
     AND br.status = 'no_show'
-    AND br.starts_at > clock_timestamp() - make_interval(days => $2)`;
+    AND br.starts_at > GREATEST(
+      clock_timestamp() - make_interval(days => $2),
+      (SELECT reset_at FROM guest_no_show_resets WHERE device_hash = $1))`;
 
 /** Không nói lý do hay số lần. `errorCode` không đổi. */
 export const bookingRestricted = () =>

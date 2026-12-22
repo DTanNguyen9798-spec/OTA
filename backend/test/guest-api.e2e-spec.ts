@@ -873,6 +873,132 @@ describe('chặn máy hay không đến', () => {
     await cancel(device, id).expect(200);
   });
 
+  describe('quản trị hệ thống mở khoá tay', () => {
+    let adminToken: string;
+    const unblock = (payload: object, token: string | undefined = adminToken) => {
+      const call = request(app.getHttpServer())
+        .post('/platform/guest-devices/unblock')
+        .set('x-forwarded-for', newIp());
+      if (token) call.set('Authorization', `Bearer ${token}`);
+      return call.send(payload);
+    };
+    const bookingCode = async (id: string) =>
+      (
+        await pool.query<{ code: string }>(
+          'SELECT code FROM bookings WHERE id = $1',
+          [id],
+        )
+      ).rows[0].code;
+    const audit = async () =>
+      (
+        await pool.query<{ actor_id: string; target: string; details: object }>(
+          `SELECT actor_id, target_type || ':' || target_id AS target, details
+           FROM platform_audit_log WHERE action = 'guest_device.no_show_reset'
+           ORDER BY id`,
+        )
+      ).rows;
+
+    beforeAll(async () => {
+      const { PlatformAdminService } = await import(
+        '../src/platform/platform-admin.service.js'
+      );
+      adminToken = (
+        await app
+          .get(PlatformAdminService)
+          .grant({ code: 'QTNS', displayName: 'Quản trị' })
+      ).token;
+    });
+
+    it('mở khoá: giữ chỗ lại được, nhật ký chỉ có mã đơn và số lượt; tái phạm sau mốc thì chặn lại', async () => {
+      const device = newDevice();
+      const first = await noShow(device);
+      const last = await noShow(device, {
+        change: { hotelId: other.id, roomTypeId: other.standard },
+      });
+      await refused(device);
+
+      const before = (await audit()).length;
+      const lastCode = await bookingCode(last);
+      // Mã đơn ở khách sạn khác vẫn mở đúng máy đó (đếm ở mọi khách sạn).
+      const response = await unblock({
+        hotelCode: 'ksb',
+        bookingCode: lastCode.toLowerCase(),
+      }).expect(200);
+      expect(response.body).toEqual({
+        bookingId: last,
+        noShows: 2,
+        resetAt: expect.any(String),
+      });
+      const entries = (await audit()).slice(before);
+      expect(entries).toEqual([
+        {
+          actor_id: expect.any(String),
+          target: `booking:${last}`,
+          details: { bookingCode: lastCode, noShows: 2 },
+        },
+      ]);
+      expect(JSON.stringify(entries)).not.toContain(NICKNAME);
+      expect(JSON.stringify(entries)).not.toContain(
+        hash(device).toString('hex'),
+      );
+      // Không đổi trạng thái lượt không đến: tiền và báo cáo giữ nguyên.
+      const { rows: kept } = await pool.query<{ status: string }>(
+        `SELECT status FROM booking_rooms WHERE booking_id = ANY($1::uuid[])`,
+        [[first, last]],
+      );
+      expect(kept.map((r) => r.status)).toEqual(['no_show', 'no_show']);
+
+      const id = await hold(device);
+      await release(device, id).expect(204);
+
+      // Tái phạm: dời mốc về trước để hai lượt mới có giờ hẹn sau mốc.
+      await pool.query(
+        `UPDATE guest_no_show_resets SET reset_at = now() - interval '12 hours'
+         WHERE device_hash = $1`,
+        [hash(device)],
+      );
+      await hold(device).then((held) => release(device, held).expect(204));
+      await noShow(device, { ago: '1 hour' });
+      await noShow(device, { ago: '2 hours' });
+      await refused(device);
+      // Máy khác không bị ảnh hưởng bởi mốc của máy này.
+      await hold(newDevice());
+    });
+
+    it('không có đơn thì 404; đơn không từ app thì 409; không ghi gì', async () => {
+      const before = await audit();
+      const response = await unblock({
+        hotelCode: 'KSA',
+        bookingCode: 'ZZZZZZ',
+      }).expect(404);
+      expect(code(response)).toBe('booking_not_found');
+
+      const [{ code: zalo }] = (
+        await pool.query<{ code: string }>(
+          `INSERT INTO bookings (hotel_id, channel_code, guest_full_name, status)
+           VALUES ($1, 'zalo', 'nguyen van a', 'confirmed') RETURNING code`,
+          [hotel.id],
+        )
+      ).rows;
+      expect(
+        code(await unblock({ hotelCode: 'KSA', bookingCode: zalo }).expect(409)),
+      ).toBe('not_guest_app_booking');
+      expect(await audit()).toEqual(before);
+    });
+
+    it('dữ liệu sai thì 400; không có token quản trị hệ thống thì 401', async () => {
+      await unblock({ hotelCode: 'KSA' }).expect(400);
+      await unblock({ hotelCode: 'KSA', bookingCode: 'ABC234', x: 1 }).expect(
+        400,
+      );
+      await unblock({ hotelCode: 'KSA', bookingCode: 'ABC234' }, '').expect(401);
+      await unblock(
+        { hotelCode: 'KSA', bookingCode: 'ABC234' },
+        'token-khong-ton-tai',
+      ).expect(401);
+    });
+  });
+
   // Bật OTP với nhà cung cấp giả trên một app riêng (cấu hình đọc lúc tạo app).
   describe('bật OTP với nhà cung cấp giả', () => {
     let main: INestApplication<App>;

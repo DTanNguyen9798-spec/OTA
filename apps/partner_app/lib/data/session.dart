@@ -78,6 +78,10 @@ class Staff {
   /// Gán, gỡ khu vực của khách sạn: chỉ chủ (`StaffPolicy.assignHotelArea`).
   bool get canAssignHotelArea => role == 'owner';
 
+  /// Chọn kênh được đánh dấu không hoàn tiền: chỉ chủ
+  /// (`StaffPolicy.manageNonRefundableChannels`).
+  bool get canManageNonRefundableChannels => role == 'owner';
+
   /// Id nhân viên, để màn nhân viên không cho tự sửa tài khoản mình.
   final String? id;
 

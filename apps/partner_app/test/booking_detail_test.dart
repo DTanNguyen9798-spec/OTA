@@ -218,7 +218,7 @@ void main() {
   );
 
   testWidgets(
-    'quản lý đánh dấu rồi bỏ đánh dấu không hoàn tiền, hỏi lại trước',
+    'lễ tân đánh dấu rồi bỏ đánh dấu không hoàn tiền, hỏi lại trước',
     (tester) async {
       await open(tester, [
         booking(
@@ -227,7 +227,7 @@ void main() {
           channel: 'G2J',
           channelCode: 'g2j',
         ),
-      ], role: 'manager');
+      ], role: 'receptionist');
       expect(key('non-refundable'), findsNothing);
 
       await tap(tester, find.text('Đánh dấu không hoàn tiền'));
@@ -266,10 +266,9 @@ void main() {
     expect(api.calls, ['non-refundable a true']);
   });
 
-  testWidgets('không hiện nút không hoàn tiền: lễ tân, kế toán, chưa rõ vai trò, đơn giữ chỗ, '
+  testWidgets('không hiện nút không hoàn tiền: kế toán, chưa rõ vai trò, đơn giữ chỗ, '
       'đơn huỷ chưa từng xác nhận, app Khách, khách tại quầy', (tester) async {
     final cases = <(String?, BookingStatus, String, DateTime?)>[
-      ('receptionist', BookingStatus.confirmed, 'g2j', null),
       ('accountant', BookingStatus.confirmed, 'g2j', null),
       (null, BookingStatus.confirmed, 'g2j', null),
       ('owner', BookingStatus.held, 'g2j', null),

@@ -172,15 +172,22 @@ class _HomeShellState extends State<HomeShell> {
 
   void _select(int index) => setState(() => _tab = index);
 
-  void _openSettings() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => HotelSettingsScreen(
-        api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
-        canManage: widget.auth.staff?.canManageHotel ?? false,
-        canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
+  Future<void> _openSettings() async {
+    final canSetNonRefundable =
+        widget.auth.staff?.canManageNonRefundableChannels ?? false;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HotelSettingsScreen(
+          api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
+          canManage: widget.auth.staff?.canManageHotel ?? false,
+          canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
+          canSetNonRefundable: canSetNonRefundable,
+        ),
       ),
-    ),
-  );
+    );
+    // Kênh không hoàn tiền có thể vừa đổi: tải lại để ô đánh dấu đúng ngay.
+    if (canSetNonRefundable && mounted) await widget.store.refresh();
+  }
 
   void _openRoomSales() => Navigator.of(context).push(
     MaterialPageRoute<void>(

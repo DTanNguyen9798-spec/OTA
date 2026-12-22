@@ -54,6 +54,9 @@ const TABLE = {
   viewPayments: ['owner', 'manager', 'receptionist', 'accountant'],
   // Giá của booking đã huỷ hoặc đã có khoản thu (review PR #108).
   editLockedPrice: ['owner', 'manager'],
+  // Đơn không hoàn tiền và kênh được áp dụng (chủ dự án chốt, câu 52).
+  markNonRefundable: ['owner', 'manager', 'receptionist'],
+  manageNonRefundableChannels: ['owner'],
   // Không có trong bảng chốt: báo cáo đối soát kênh cho Chủ, Quản lý, Kế toán.
   viewSettlements: ['owner', 'manager', 'accountant'],
 } as const;

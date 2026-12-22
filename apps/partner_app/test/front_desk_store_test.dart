@@ -176,6 +176,42 @@ void main() {
       expect(store.channelHasExternalCode(of(null)), isNull);
     });
 
+    test('kênh Chủ tắt không hoàn tiền: không đánh dấu thêm, vẫn bỏ được', () async {
+      final api = FakeApi(
+        channels: [
+          SaleChannel.fromJson(const {
+            'code': 'g2j',
+            'name': 'G2J',
+            'hasExternalCode': true,
+            'nonRefundableAllowed': false,
+          }),
+          zaloChannel,
+        ],
+      );
+      final store = FrontDeskStore(
+        api,
+        clock: () => now,
+        role: () => 'receptionist',
+      );
+      addTearDown(store.dispose);
+      await store.refresh();
+      Booking marked(String code) => Booking(
+        id: 'a',
+        code: 'MA-a',
+        channel: code,
+        channelCode: code,
+        createdAt: at(0),
+        nonRefundable: true,
+        stays: [stay('a1', at(0), at(60))],
+      );
+      expect(store.canMarkNonRefundable(of('g2j')), isFalse);
+      expect(store.canMarkNonRefundable(marked('g2j')), isTrue);
+      expect(store.canMarkNonRefundable(marked('direct')), isFalse);
+      expect(store.canMarkNonRefundable(of('zalo')), isTrue);
+      // Kênh không còn trong danh sách: chưa biết, máy chủ kiểm.
+      expect(store.canMarkNonRefundable(of('kynp')), isTrue);
+    });
+
     test('tải kênh hỏng: không báo lỗi, quầy vẫn có phòng và đơn', () async {
       final api = FakeApi(bookings: [of('g2j')])
         ..channelFailure = const ApiException('Mất mạng');

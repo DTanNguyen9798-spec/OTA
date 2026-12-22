@@ -8,9 +8,9 @@ import 'booking_detail.dart' show confirmAction;
 import 'desk_action.dart';
 
 /// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, số đo nhận đơn,
-/// nút ẩn danh thông tin khách và khu vực của khách sạn.
+/// nút ẩn danh thông tin khách, khu vực và kênh không hoàn tiền của khách sạn.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
-/// Khu vực chỉ chủ xem và gán, gỡ được.
+/// Khu vực, kênh không hoàn tiền chỉ chủ xem và sửa được.
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
 class HotelSettingsScreen extends StatefulWidget {
   const HotelSettingsScreen({
@@ -18,6 +18,7 @@ class HotelSettingsScreen extends StatefulWidget {
     required this.api,
     required this.canManage,
     this.canAssignArea = false,
+    this.canSetNonRefundable = false,
   });
 
   final HotelSettingsApi api;
@@ -25,6 +26,9 @@ class HotelSettingsScreen extends StatefulWidget {
 
   /// `StaffPolicy.assignHotelArea`. Không có quyền thì không hiện, không gọi API.
   final bool canAssignArea;
+
+  /// `StaffPolicy.manageNonRefundableChannels`. Không có quyền thì không hiện, không gọi API.
+  final bool canSetNonRefundable;
 
   @override
   State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
@@ -47,6 +51,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   HotelArea? _area;
   String? _areaChoice;
   String? _areaError;
+  List<NonRefundableChannel>? _nonRefundable;
+  String? _nonRefundableError;
   bool _busy = false;
 
   /// Lần tải đang chạy của từng phần. Đang tải thì khoá nút sửa và nút Thử lại
@@ -88,6 +94,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (widget.canManage && mounted) await _loadAlerts();
     if (widget.canManage && mounted) await _loadAckStats();
     if (widget.canAssignArea && mounted) await _loadArea();
+    if (widget.canSetNonRefundable && mounted) await _loadNonRefundable();
   }
 
   /// Chạy một lần tải của [part]; lỗi đã biết thì trả lời báo, không ném.
@@ -292,6 +299,25 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           .showSnackBar(const SnackBar(content: Text('Đã gỡ khu vực')));
     }
   }
+
+  Future<bool> _loadNonRefundable() => _fetch(_Part.nonRefundable, () async {
+    final channels = await widget.api.nonRefundableChannels();
+    if (mounted) setState(() => _nonRefundable = channels);
+  }, (error) => _nonRefundableError = error);
+
+  Future<void> _setNonRefundable(String code, bool enabled) => _run(() async {
+    final next = await widget.api.updateNonRefundableChannel(
+      code,
+      enabled: enabled,
+    );
+    if (!mounted) return;
+    setState(
+      () => _nonRefundable = [
+        for (final c in _nonRefundable ?? const <NonRefundableChannel>[])
+          c.code == next.code ? next : c,
+      ],
+    );
+  }, reload: _loadNonRefundable);
 
   void _showRules(BookingRules rules) {
     if (!mounted) return;
@@ -952,6 +978,62 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _nonRefundableSection() {
+    final channels = _nonRefundable;
+    final error = _nonRefundableError;
+    final title = Text(
+      'Kênh được đánh dấu "Không hoàn tiền"',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (channels == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.nonRefundable, _loadNonRefundable),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final locked = _busy || error != null || _loading(_Part.nonRefundable);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        const Text(
+          'Tắt kênh thì quầy không đánh dấu thêm đơn của kênh đó; đơn đã đánh dấu '
+          'giữ nguyên và vẫn bỏ đánh dấu được. Có ghi nhật ký.',
+        ),
+        for (final c in channels)
+          SwitchListTile(
+            key: ValueKey('nonRefundable-${c.code}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(c.name),
+            subtitle: c.isActive
+                ? null
+                : const Text('Kênh đã ngừng nhận đơn mới'),
+            value: c.enabled,
+            onChanged: locked ? null : (on) => _setNonRefundable(c.code, on),
+          ),
+        if (error != null)
+          _staleNotice(
+            'nonRefundableStale',
+            error,
+            _Part.nonRefundable,
+            _loadNonRefundable,
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rules = _rules;
@@ -993,6 +1075,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             const Divider(height: 32),
             _areaSection(),
           ],
+          if (widget.canSetNonRefundable) ...[
+            const Divider(height: 32),
+            _nonRefundableSection(),
+          ],
         ],
       );
     }
@@ -1008,7 +1094,16 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 }
 
-enum _Part { rules, cleaning, privacy, contacts, alerts, ackStats, area }
+enum _Part {
+  rules,
+  cleaning,
+  privacy,
+  contacts,
+  alerts,
+  ackStats,
+  area,
+  nonRefundable,
+}
 
 class _AddContactDialog extends StatefulWidget {
   const _AddContactDialog();

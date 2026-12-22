@@ -137,6 +137,8 @@ describe('quản trị khu vực', () => {
       id: expect.any(String),
       name: 'Quận 1',
       sortOrder: 2,
+      centerLat: null,
+      centerLng: null,
     });
     q1 = (created.body as { id: string }).id;
     q3 = (
@@ -150,8 +152,20 @@ describe('quản trị khu vực', () => {
     ).id;
 
     const expected = [
-      { id: q3, name: 'Quận 3', sortOrder: 0 },
-      { id: q1, name: 'Quận 1', sortOrder: 2 },
+      {
+        id: q3,
+        name: 'Quận 3',
+        sortOrder: 0,
+        centerLat: null,
+        centerLng: null,
+      },
+      {
+        id: q1,
+        name: 'Quận 1',
+        sortOrder: 2,
+        centerLat: null,
+        centerLng: null,
+      },
     ];
     for (const [path, who] of [
       ['/areas', 'CHU'],
@@ -168,14 +182,24 @@ describe('quản trị khu vực', () => {
         actor_id: ids.QTHT,
         target_type: 'area',
         target_id: q1,
-        details: { name: 'Quận 1', sortOrder: 2 },
+        details: {
+          name: 'Quận 1',
+          sortOrder: 2,
+          centerLat: null,
+          centerLng: null,
+        },
       },
       {
         action: 'area.created',
         actor_id: ids.QTHT2,
         target_type: 'area',
         target_id: q3,
-        details: { name: 'Quận 3', sortOrder: 0 },
+        details: {
+          name: 'Quận 3',
+          sortOrder: 0,
+          centerLat: null,
+          centerLng: null,
+        },
       },
     ]);
     // Dữ liệu chung: không ghi vào nhật ký khách sạn nào.
@@ -212,7 +236,13 @@ describe('quản trị khu vực', () => {
       .set(auth('QTHT'))
       .send({ name: 'Quận Một', sortOrder: 1 })
       .expect(200);
-    expect(response.body).toEqual({ id: q1, name: 'Quận Một', sortOrder: 1 });
+    expect(response.body).toEqual({
+      id: q1,
+      name: 'Quận Một',
+      sortOrder: 1,
+      centerLat: null,
+      centerLng: null,
+    });
     await http()
       .patch(`/platform/areas/${q1}`)
       .set(auth('QTHT'))
@@ -466,7 +496,13 @@ describe('quản trị khu vực', () => {
       .delete(`/platform/areas/${q7}`)
       .set(auth('QTHT2'))
       .expect(200);
-    expect(deleted.body).toEqual({ id: q7, name: 'Quận 7', sortOrder: 7 });
+    expect(deleted.body).toEqual({
+      id: q7,
+      name: 'Quận 7',
+      sortOrder: 7,
+      centerLat: null,
+      centerLng: null,
+    });
     expect(
       (await pool.query('SELECT 1 FROM areas WHERE id = $1', [q7])).rowCount,
     ).toBe(0);

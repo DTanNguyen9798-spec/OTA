@@ -146,13 +146,17 @@ describe('PushNotifier.notify', () => {
 
   it('máy không có quyền operateBookings không được gửi', async () => {
     devices = [device(TOKEN_OK), device(TOKEN_DEAD, 'accountant')];
-    can = vi.fn(async (_p: unknown, _a: string, u: { role: string }) =>
-      u.role !== 'accountant',
+    can = vi.fn(
+      async (_p: unknown, _a: string, u: { role: string }) =>
+        u.role !== 'accountant',
     );
     const notifier = build();
     expect(await notifier.notify(event())).toBe(1);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toEqual({ token: TOKEN_OK, bookingId: BOOKING });
+    expect(send.mock.calls[0][0]).toEqual({
+      token: TOKEN_OK,
+      bookingId: BOOKING,
+    });
   });
 
   it('log và nội dung gửi không chứa token, tên hay SĐT khách', async () => {
@@ -166,7 +170,37 @@ describe('PushNotifier.notify', () => {
     }
     // Tin gửi FCM chỉ có token và id đơn.
     for (const [message] of send.mock.calls) {
-      expect(Object.keys(message as object).sort()).toEqual(['bookingId', 'token']);
+      expect(Object.keys(message as object).sort()).toEqual([
+        'bookingId',
+        'token',
+      ]);
     }
+  });
+});
+
+describe('PushNotifier khi tắt máy chủ', () => {
+  it('chờ lượt đang gửi xong, không cắt ngang', async () => {
+    devices = [device(TOKEN_OK)];
+    let finish!: () => void;
+    let signal: AbortSignal | undefined;
+    send = vi.fn(
+      (_message: unknown, s: AbortSignal) =>
+        new Promise<PushResult>((resolve) => {
+          signal = s;
+          finish = () => resolve({ outcome: 'sent' });
+        }),
+    );
+    const notifier = build();
+    notifier.dispatch(event());
+    let closed = false;
+    const closing = notifier.beforeApplicationShutdown().then(() => {
+      closed = true;
+    });
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(closed).toBe(false);
+    expect(signal?.aborted).toBe(false);
+    finish();
+    await closing;
+    expect(closed).toBe(true);
   });
 });

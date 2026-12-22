@@ -1,4 +1,9 @@
-import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
 import { DatabaseService } from '../database/database.service.js';
 import type { OutboxEvent } from '../outbox/outbox.worker.js';
@@ -26,9 +31,8 @@ interface Device {
  * (gửi lại sẽ thành hai thông báo). Đơn vẫn reo khi mở app, và SMS dự phòng sau 60 giây.
  */
 @Injectable()
-export class PushNotifier implements OnModuleDestroy {
+export class PushNotifier implements BeforeApplicationShutdown {
   private readonly logger = new Logger(PushNotifier.name);
-  private readonly stopping = new AbortController();
   private readonly inflight = new Set<Promise<unknown>>();
 
   constructor(
@@ -40,7 +44,6 @@ export class PushNotifier implements OnModuleDestroy {
   /** Không chờ: outbox đi tiếp ngay, việc gửi chạy nền tới khi xong hoặc hết giờ. */
   dispatch(event: OutboxEvent): void {
     if (!this.sender || event.type !== 'booking.confirmed') return;
-    if (this.stopping.signal.aborted) return;
     const work = this.notify(event)
       .catch((error: unknown) =>
         this.logger.error(`Bao don qua FCM loi: ${errorName(error)}`),
@@ -49,8 +52,12 @@ export class PushNotifier implements OnModuleDestroy {
     this.inflight.add(work);
   }
 
-  async onModuleDestroy(): Promise<void> {
-    this.stopping.abort();
+  /**
+   * Chờ các lượt đang gửi xong rồi mới tắt: outbox đã xoá sự kiện nên cắt ngang là mất hẳn
+   * thông báo. Dùng hook này (không phải onModuleDestroy) để chạy sau khi OutboxWorker đã
+   * dừng và trước khi đóng database. Mỗi lượt gửi đã có hạn `SEND_TIMEOUT_MS`.
+   */
+  async beforeApplicationShutdown(): Promise<void> {
     await Promise.allSettled(this.inflight);
   }
 
@@ -95,10 +102,7 @@ export class PushNotifier implements OnModuleDestroy {
       }
     }
     if (devices.length === 0) return 0;
-    const signal = AbortSignal.any([
-      AbortSignal.timeout(SEND_TIMEOUT_MS),
-      this.stopping.signal,
-    ]);
+    const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
     const results = await Promise.all(
       devices.map(async ({ token }) => {
         try {

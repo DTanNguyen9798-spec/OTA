@@ -45,6 +45,12 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Khuyến nghị: A, nhưng cần bạn xác nhận kỳ tính theo tháng hay theo đợt trả tiền của từng kênh. Chưa tự làm.
 - TL:
 
+### 69. Kênh mà Chủ chưa chỉnh có được đánh dấu "không hoàn tiền" không? (ghi 22/12 tối)
+- Hiện giờ: Chủ đã tắt được từng kênh. Kênh chưa chỉnh (kể cả kênh thêm sau) mặc định ĐƯỢC đánh dấu, như trước khi có công tắc. Lễ tân nay cũng đánh dấu được.
+- A: giữ mặc định được đánh dấu. B: mặc định tắt, Chủ bật kênh nào mới đánh dấu được kênh đó (an toàn hơn về tiền, nhưng trước khi Chủ bật thì quầy không đánh dấu được gì).
+- Khuyến nghị: A (không làm quầy đổi cách làm đột ngột). Đã tự chọn A. Muốn B thì ghi "TL: B".
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -88,8 +94,9 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Đơn không hoàn tiền (TL 52): lễ tân được đánh dấu/bỏ đánh dấu; Chủ bật danh sách kênh được áp dụng (mặc định: mọi kênh trừ app Khách và vãng lai, như hiện giờ). Đang làm, nhánh claude/khong-hoan-theo-kenh | TL 52 | backend/src/booking, staff.policy.ts, apps/partner_app | opus
-- Số đo 60 giây: chú giải (tooltip) khi đưa chuột vào tiêu đề tham số (TL 53) | TL 53 | apps/partner_app/lib/ui/hotel_settings_screen.dart | sonnet
+- Chọn số ngày (1-30) cho số đo 60 giây ở app Lễ tân (TL 53 "có tùy chỉnh", cần hiểu đúng ý) | apps/partner_app/lib/ui/hotel_settings_screen.dart | sonnet
+- CLAUDE.md chưa ghi ngoại lệ đã chốt: lễ tân vẫn xem hồ sơ khách đang ở khi ẩn danh bật (TL 64). Phiên tự động không sửa CLAUDE.md, chờ chủ dự án. | CLAUDE.md | haiku
+- Chạy thử app Khách trên giả lập (TL 22/12): máy cloud không có KVM nên chưa chạy giả lập Android; có thể thử bản web của app và chụp màn hình | apps/customer_app | sonnet
 
 ## Bị chặn (không làm)
 - Cảnh báo/chặn khi sửa đơn thuộc kỳ đã đối soát (phần còn lại của TL 52): app chưa có khái niệm "kỳ đã đối soát" hay khoá kỳ, xem câu 68.

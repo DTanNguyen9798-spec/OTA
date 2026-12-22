@@ -223,7 +223,11 @@ export class StaffService {
     });
   }
 
-  /** Cấp mật khẩu tạm mới, gỡ tạm khoá và đăng xuất mọi máy. */
+  /**
+   * Cấp mật khẩu tạm mới, gỡ tạm khoá và đăng xuất mọi máy. Người đặt lại biết mật khẩu tạm
+   * nên đăng nhập thay được: không phải Chủ thì thu mọi quyền duyệt của tài khoản đó, để
+   * Quản lý không mượn được quyền Chủ chỉ cấp cho người kia.
+   */
   async resetPassword(
     actor: StaffUser,
     staffId: string,
@@ -233,12 +237,20 @@ export class StaffService {
     await this.db.transaction(async (tx) => {
       const current = await this.lockActor(tx, actor, staffId);
       await this.findTarget(tx, current, staffId);
+      // Theo vai trò đọc lại dưới khoá, không theo `actor`: Chủ vừa bị hạ quyền vẫn bị thu.
+      const permissionsRevoked =
+        current.role === 'owner'
+          ? []
+          : await this.revokeAllPermissions(tx, staffId);
       await this.setTemporaryPassword(tx, staffId, passwordHash);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
         action: 'staff.password_reset',
         target: { type: 'staff', id: staffId },
+        ...(permissionsRevoked.length > 0 && {
+          details: { permissionsRevoked: permissionsRevoked.join(',') },
+        }),
       });
     });
     return { temporaryPassword };

@@ -68,7 +68,7 @@ async function tokenOf(staffCode: string, hotelCode = 'KSA'): Promise<string> {
 
 const call = (
   token: string,
-  method: 'get' | 'put' | 'delete' | 'patch',
+  method: 'get' | 'put' | 'delete' | 'patch' | 'post',
   path: string,
   body?: object,
 ) => http()[method](path).set('Authorization', `Bearer ${token}`).send(body);
@@ -294,6 +294,123 @@ describe('quyền duyệt cấp riêng', () => {
       undefined,
     ]);
   });
+
+  const permissionsOf = async (id: string) =>
+    (
+      await pool.query<{ permission: string }>(
+        'SELECT permission FROM staff_permissions WHERE staff_id = $1 ORDER BY 1',
+        [id],
+      )
+    ).rows.map((r) => r.permission);
+  const resetPassword = async (token: string, id: string) => {
+    const response = await call(token, 'post', `/staff/${id}/reset-password`);
+    expect(response.status).toBe(200);
+    return (response.body as { temporaryPassword: string }).temporaryPassword;
+  };
+
+  it('Quản lý đặt lại mật khẩu thì thu quyền duyệt, đăng nhập thay không duyệt được', async () => {
+    const owner = await tokenOf('CHU');
+    const manager = await tokenOf('QL');
+    const id = await addStaff(hotelA, 'LT8', 'receptionist');
+    await grant(owner, id, 'approve_payments').expect(200);
+    await grant(owner, id, 'approve_channel_bookings').expect(200);
+
+    // Đường khác của Quản lý: đổi tên giữ quyền (không lộ mật khẩu); khoá rồi mở khoá thì mất.
+    await call(manager, 'patch', `/staff/${id}`, { displayName: 'X' }).expect(200);
+    expect(await permissionsOf(id)).toHaveLength(2);
+
+    const temporaryPassword = await resetPassword(manager, id);
+    expect(await permissionsOf(id)).toEqual([]);
+    const login = async (password: string) =>
+      (
+        (
+          await http()
+            .post('/auth/login')
+            .send({ hotelCode: 'KSA', staffCode: 'LT8', password })
+            .expect(200)
+        ).body as { token: string }
+      ).token;
+    const token = await login(temporaryPassword);
+    const changed = await call(token, 'post', '/auth/change-password', {
+      currentPassword: temporaryPassword,
+      newPassword: PASSWORD,
+    });
+    expect(changed.status).toBeLessThan(300);
+    await call(token, 'get', '/probe/payments').expect(403);
+    await call(token, 'get', '/probe/channel-bookings').expect(403);
+
+    // Chủ cấp lại rồi Quản lý khoá, mở khoá: quyền không sống lại.
+    await grant(owner, id, 'approve_payments').expect(200);
+    await call(manager, 'patch', `/staff/${id}`, { isActive: false }).expect(200);
+    await call(manager, 'patch', `/staff/${id}`, { isActive: true }).expect(200);
+    expect(await permissionsOf(id)).toEqual([]);
+
+    const resets = (await audit(id)).filter(
+      (r) => r.action === 'staff.password_reset',
+    );
+    expect(resets.map((r) => r.details.permissionsRevoked)).toEqual([
+      'approve_channel_bookings,approve_payments',
+    ]);
+  });
+
+  it('Chủ đặt lại mật khẩu thì giữ quyền duyệt', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await addStaff(hotelA, 'LT9', 'receptionist');
+    await grant(owner, id, 'approve_payments').expect(200);
+    await resetPassword(owner, id);
+    expect(await permissionsOf(id)).toEqual(['approve_payments']);
+    const [reset] = (await audit(id)).filter(
+      (r) => r.action === 'staff.password_reset',
+    );
+    expect(reset.details).not.toHaveProperty('permissionsRevoked');
+  });
+
+  it.each([
+    // Như `setPermission`: khoá dòng nhân viên rồi mới thêm quyền.
+    ['cấp quyền', 'LT10', 'FOR UPDATE'],
+    // Như `PaymentReviewService.lockActor`: lượt duyệt đang giữ khoá chia sẻ.
+    ['duyệt tiền', 'LT11', 'FOR SHARE'],
+  ])(
+    'Quản lý đặt lại mật khẩu chờ lượt %s đang dở rồi mới thu quyền',
+    async (_name, code, lock) => {
+      const manager = await tokenOf('QL');
+      const id = await addStaff(hotelA, code, 'receptionist');
+      const holder = await pool.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query(`SELECT 1 FROM staff WHERE id = $1 ${lock}`, [id]);
+        await holder.query(
+          `INSERT INTO staff_permissions (staff_id, hotel_id, permission)
+           VALUES ($1, $2, 'approve_payments')`,
+          [id, hotelA],
+        );
+        const holderPid = (
+          await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+        ).rows[0].pid;
+        const reset = resetPassword(manager, id).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        await vi.waitFor(
+          async () => {
+            const { rows } = await pool.query<{ n: number }>(
+              `SELECT count(*)::int AS n FROM pg_stat_activity
+               WHERE $1 = ANY(pg_blocking_pids(pid))`,
+              [holderPid],
+            );
+            expect(rows[0].n).toBeGreaterThan(0);
+          },
+          { timeout: 3_000, interval: 20 },
+        );
+        await holder.query('COMMIT');
+        expect(await reset).toBeUndefined();
+      } finally {
+        await holder.query('ROLLBACK');
+        holder.release();
+      }
+      expect(await permissionsOf(id)).toEqual([]);
+    },
+  );
 
   it('Chủ bị hạ vai trò thì không cấp được nữa, kể cả bằng phiên mới', async () => {
     const boss = await addStaff(hotelA, 'CHU3', 'owner');

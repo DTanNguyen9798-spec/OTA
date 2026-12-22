@@ -60,7 +60,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   SaleChannel? _heldChannel;
   bool _sending = false;
 
-  /// Đánh dấu đơn không hoàn tiền ngay sau khi xác nhận (chỉ chủ, quản lý thấy ô này).
+  /// Đánh dấu đơn không hoàn tiền ngay sau khi xác nhận (ô chỉ hiện khi kênh được bật).
   bool _nonRefundable = false;
 
   /// Số đêm tối đa của "Theo ngày": trần chống gõ nhầm, không phải quy định khách sạn.
@@ -284,6 +284,12 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     }
     final route = ModalRoute.of(context)!;
     final channel = _channel;
+    // Chốt theo ô đang hiện lúc bấm: Chủ tắt kênh giữa chừng thì máy chủ từ chối và màn
+    // báo rõ, không lặng lẽ bỏ dấu.
+    final mark =
+        _nonRefundable &&
+        channel != null &&
+        _store.canMarkNonRefundableChannel(channel.code);
     final roomsNote = _roomCount > 1 ? ' ($_roomCount phòng)' : '';
     setState(() => _sending = true);
     try {
@@ -351,10 +357,6 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
       // Đơn đã xác nhận: từ đây không giữ chỗ lại, không xác nhận lại. Đánh dấu hỏng
       // thì vẫn đóng màn và báo, để không ai bấm "Lưu đơn" thành đơn thứ hai.
       String? markError;
-      final mark =
-          _nonRefundable &&
-          channel != null &&
-          _store.canMarkNonRefundableChannel(channel.code);
       if (mark) {
         try {
           await _store.markNonRefundable(held.bookingId, true);

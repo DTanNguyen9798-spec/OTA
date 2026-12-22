@@ -73,11 +73,19 @@ export class StaffPolicy {
 
   /**
    * Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"): đổi cách đối soát
-   * đơn huỷ, không đến. Không có trong bảng chốt mục 11: tự chọn Chủ, Quản lý như
-   * `editLockedPrice`, chưa hỏi chủ dự án. Nơi gọi phải ghi nhật ký.
+   * đơn huỷ, không đến. Chủ dự án chốt (câu 52): Chủ, Quản lý, Lễ tân. Nơi gọi phải ghi
+   * nhật ký.
    */
   markNonRefundable(user: StaffUser | null) {
-    return has(user, 'owner', 'manager');
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /**
+   * Xem và chọn kênh nào được đánh dấu không hoàn tiền: chỉ Chủ (chủ dự án chốt, câu 52).
+   * Nơi gọi phải ghi nhật ký.
+   */
+  manageNonRefundableChannels(user: StaffUser | null) {
+    return has(user, 'owner');
   }
 
   /** Xem giá thật và các khoản đã thu của booking. Không có trong bảng chốt: thêm Kế toán. */

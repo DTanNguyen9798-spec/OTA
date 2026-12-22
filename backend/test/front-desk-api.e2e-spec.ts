@@ -1046,9 +1046,18 @@ describe('đánh dấu đơn không hoàn tiền', () => {
     });
   });
 
-  it('lễ tân, kế toán 403; khách sạn khác 404; sai body 400', async () => {
+  it('lễ tân đánh dấu và bỏ được, có nhật ký', async () => {
     const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
-    await mark(a.tokens.LT, bookingId, true).expect(403);
+    await mark(a.tokens.LT, bookingId, true).expect(200);
+    await mark(a.tokens.LT, bookingId, false).expect(200);
+    const log = (await auditLog()).filter(
+      (r) => r.action === 'booking.non_refundable_updated',
+    );
+    expect(log.map((r) => r.actor_id)).toEqual([a.staff.LT, a.staff.LT]);
+  });
+
+  it('kế toán 403; khách sạn khác 404; sai body 400', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
     await mark(a.tokens.KT, bookingId, true).expect(403);
     await mark(b.tokens.CHU, bookingId, true).expect(404);
     await mark(a.tokens.CHU, UNKNOWN, true).expect(404);

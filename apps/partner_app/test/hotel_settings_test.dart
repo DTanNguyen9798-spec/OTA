@@ -236,6 +236,46 @@ class FakeSettingsApi implements HotelSettingsApi {
     );
   }
 
+  List<NonRefundableChannel> nonRefundable = const [
+    NonRefundableChannel(
+      code: 'g2j',
+      name: 'G2J',
+      isActive: true,
+      enabled: true,
+    ),
+    NonRefundableChannel(
+      code: 'cu',
+      name: 'Kênh cũ',
+      isActive: false,
+      enabled: false,
+    ),
+  ];
+  Object? failNonRefundableUpdate;
+
+  @override
+  Future<List<NonRefundableChannel>> nonRefundableChannels() async {
+    calls.add('nonRefundable');
+    return nonRefundable;
+  }
+
+  @override
+  Future<NonRefundableChannel> updateNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  }) async {
+    calls.add('nonRefundable:$code:$enabled');
+    if (failNonRefundableUpdate != null) throw failNonRefundableUpdate!;
+    final old = nonRefundable.firstWhere((c) => c.code == code);
+    final next = NonRefundableChannel(
+      code: code,
+      name: old.name,
+      isActive: old.isActive,
+      enabled: enabled,
+    );
+    nonRefundable = [for (final c in nonRefundable) c.code == code ? next : c];
+    return next;
+  }
+
   @override
   Future<HotelArea> unassignHotelArea() async {
     calls.add('unassignArea');
@@ -265,6 +305,7 @@ void main() {
     required bool canManage,
     FakeSettingsApi? fake,
     bool canAssignArea = false,
+    bool canSetNonRefundable = false,
   }) async {
     final api = fake ?? FakeSettingsApi();
     tester.view
@@ -277,6 +318,7 @@ void main() {
           api: api,
           canManage: canManage,
           canAssignArea: canAssignArea,
+          canSetNonRefundable: canSetNonRefundable,
         ),
       ),
     );
@@ -501,6 +543,98 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Số giờ tối đa từ 1 đến 24'), findsOneWidget);
     expect(api.calls, isNot(contains('update')));
+  });
+
+  group('kênh không hoàn tiền', () {
+    test('API: đúng đường dẫn và nội dung; chỉ Chủ có quyền', () async {
+      final sent = <http.Request>[];
+      const g2j = {
+        'code': 'g2j',
+        'name': 'G2J',
+        'isActive': true,
+        'enabled': false,
+      };
+      final api = HttpHotelSettingsApi(
+        ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient((request) async {
+            sent.add(request);
+            return http.Response(
+              jsonEncode(request.method == 'GET' ? [g2j] : g2j),
+              200,
+            );
+          }),
+        ),
+      );
+      expect((await api.nonRefundableChannels()).single.enabled, isFalse);
+      await api.updateNonRefundableChannel('g2j', enabled: false);
+      expect(sent.map((r) => '${r.method} ${r.url.path}'), [
+        'GET /hotel/non-refundable-channels',
+        'PUT /hotel/non-refundable-channels/g2j',
+      ]);
+      expect(jsonDecode(sent[1].body), {'enabled': false});
+      for (final (role, can) in [
+        ('owner', true),
+        ('manager', false),
+        ('receptionist', false),
+        ('accountant', false),
+      ]) {
+        final staff = Staff(
+          displayName: 'A',
+          mustChangePassword: false,
+          role: role,
+        );
+        expect(staff.canManageNonRefundableChannels, can, reason: role);
+      }
+    });
+
+    testWidgets('không phải Chủ: không hiện, không gọi máy chủ', (
+      tester,
+    ) async {
+      final api = await open(tester, canManage: true);
+      expect(api.calls, isNot(contains('nonRefundable')));
+    });
+
+    Future<void> reveal(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        key('nonRefundable-cu'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    bool on(WidgetTester tester, String code) =>
+        tester.widget<SwitchListTile>(key('nonRefundable-$code')).value;
+
+    testWidgets('Chủ thấy từng kênh, bật tắt được', (tester) async {
+      final api = await open(tester, canManage: true, canSetNonRefundable: true);
+      await reveal(tester);
+      expect((on(tester, 'g2j'), on(tester, 'cu')), (true, false));
+      expect(find.text('Kênh đã ngừng nhận đơn mới'), findsOneWidget);
+      await tester.tap(key('nonRefundable-g2j'));
+      await tester.pumpAndSettle();
+      expect(api.calls.last, 'nonRefundable:g2j:false');
+      expect((on(tester, 'g2j'), on(tester, 'cu')), (false, false));
+    });
+
+    testWidgets('lưu lỗi thì giữ giá trị cũ và báo', (tester) async {
+      await open(
+        tester,
+        canManage: true,
+        canSetNonRefundable: true,
+        fake: FakeSettingsApi()
+          ..failNonRefundableUpdate = const ApiException(
+            'Không có quyền',
+            statusCode: 403,
+          ),
+      );
+      await reveal(tester);
+      await tester.tap(key('nonRefundable-g2j'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Không có quyền'), findsOneWidget);
+      expect(on(tester, 'g2j'), isTrue);
+    });
   });
 
   group('khu vực', () {

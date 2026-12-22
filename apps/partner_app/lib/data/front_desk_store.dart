@@ -429,11 +429,15 @@ class FrontDeskStore extends ChangeNotifier {
       channelHasExternalCode(booking) == true;
 
   /// Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (backend
-  /// `StaffPolicy.markNonRefundable`: chủ, quản lý). Chỉ đơn đã xác nhận, hoặc đã huỷ
+  /// `StaffPolicy.markNonRefundable`: chủ, quản lý, lễ tân). Chỉ đơn đã xác nhận, hoặc đã huỷ
   /// sau khi xác nhận; không có đơn app Khách (`direct`) và khách tại quầy (`walk_in`).
-  /// Máy chủ kiểm lại.
+  /// Đơn đã đánh dấu thì bỏ được cả khi Chủ đã tắt kênh. Máy chủ kiểm lại.
   bool canMarkNonRefundable(Booking booking) {
-    if (!canMarkNonRefundableChannel(booking.channelCode)) return false;
+    final code = booking.channelCode;
+    if (!_mayMarkNonRefundable(code)) return false;
+    if (!booking.nonRefundable && !canMarkNonRefundableChannel(code)) {
+      return false;
+    }
     return switch (booking.status) {
       BookingStatus.confirmed => true,
       BookingStatus.cancelled => booking.confirmedAt != null,
@@ -441,12 +445,22 @@ class FrontDeskStore extends ChangeNotifier {
     };
   }
 
-  /// Vai trò và kênh được đánh dấu không hoàn tiền (chủ, quản lý; không có `direct`,
-  /// `walk_in`). Màn nhập đơn kênh dùng để hiện ô đánh dấu ngay lúc nhập. Máy chủ
-  /// kiểm lại.
-  bool canMarkNonRefundableChannel(String? channelCode) {
+  /// Vai trò và kênh được đánh dấu không hoàn tiền: không có `direct`, `walk_in` và kênh
+  /// Chủ đã tắt trong Cài đặt khách sạn. Màn nhập đơn kênh dùng để hiện ô đánh dấu ngay
+  /// lúc nhập. Kênh không có trong danh sách đã tải thì chưa biết, vẫn cho: máy chủ kiểm.
+  bool canMarkNonRefundableChannel(String? channelCode) =>
+      _mayMarkNonRefundable(channelCode) &&
+      (_channels
+              ?.where((c) => c.code == channelCode)
+              .firstOrNull
+              ?.nonRefundableAllowed ??
+          true);
+
+  bool _mayMarkNonRefundable(String? channelCode) {
     final role = this.role?.call();
-    if (role != 'owner' && role != 'manager') return false;
+    if (role != 'owner' && role != 'manager' && role != 'receptionist') {
+      return false;
+    }
     return channelCode != 'direct' && channelCode != 'walk_in';
   }
 

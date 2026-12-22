@@ -222,6 +222,32 @@ class HotelArea {
   final String? areaName;
 }
 
+/// Kênh và việc được đánh dấu đơn không hoàn tiền (backend
+/// `hotel/non-refundable-channels`). Không có kênh app Khách và tại quầy.
+class NonRefundableChannel {
+  const NonRefundableChannel({
+    required this.code,
+    required this.name,
+    required this.isActive,
+    required this.enabled,
+  });
+
+  factory NonRefundableChannel.fromJson(Map<String, Object?> json) =>
+      NonRefundableChannel(
+        code: json['code'] as String,
+        name: json['name'] as String,
+        isActive: json['isActive'] as bool,
+        enabled: json['enabled'] as bool,
+      );
+
+  final String code;
+  final String name;
+
+  /// false: kênh đã ngừng nhận đơn mới, đơn cũ vẫn đánh dấu được.
+  final bool isActive;
+  final bool enabled;
+}
+
 /// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
@@ -256,6 +282,13 @@ abstract interface class HotelSettingsApi {
   Future<HotelArea> hotelArea();
   Future<HotelArea> assignHotelArea(String areaId);
   Future<HotelArea> unassignHotelArea();
+
+  /// Kênh được đánh dấu đơn không hoàn tiền. Chỉ chủ.
+  Future<List<NonRefundableChannel>> nonRefundableChannels();
+  Future<NonRefundableChannel> updateNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  });
 }
 
 class HttpHotelSettingsApi implements HotelSettingsApi {
@@ -359,5 +392,23 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   @override
   Future<HotelArea> unassignHotelArea() async => HotelArea.fromJson(
     await client.delete('hotel/area') as Map<String, Object?>,
+  );
+
+  @override
+  Future<List<NonRefundableChannel>> nonRefundableChannels() async =>
+      (await client.get('hotel/non-refundable-channels') as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .map(NonRefundableChannel.fromJson)
+          .toList();
+
+  @override
+  Future<NonRefundableChannel> updateNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  }) async => NonRefundableChannel.fromJson(
+    await client.put('hotel/non-refundable-channels/$code', {
+          'enabled': enabled,
+        })
+        as Map<String, Object?>,
   );
 }

@@ -265,6 +265,7 @@ class _HomeShellState extends State<HomeShell> {
           builder: (_) => StayDeclarationScreen(
             api: api,
             canViewPast: me.canViewPastGuests,
+            canDelete: me.canDeleteStayGuests,
           ),
         ),
       );

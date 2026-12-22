@@ -437,6 +437,7 @@ class _StaySection extends StatelessWidget {
                   stay.roomCode == null
                       ? stay.type.label
                       : 'Phòng ${stay.roomCode}',
+                  canDelete: store.canDeleteStayGuests,
                 ),
                 child: const Text('Hồ sơ lưu trú'),
               ),

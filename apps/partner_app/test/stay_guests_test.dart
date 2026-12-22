@@ -31,6 +31,9 @@ class FakeStayGuestApi implements StayGuestApi {
   final Set<String> declared = {};
   ApiException? declareError;
 
+  /// Máy chủ đã xoá nhưng client vẫn nhận lỗi.
+  ApiException? deleteErrorAfterSave;
+
   /// Mỗi lần gọi [pending] lấy phần tử đầu (còn một thì giữ lại).
   List<PendingDeclarations> pendingResults = [];
 
@@ -56,6 +59,21 @@ class FakeStayGuestApi implements StayGuestApi {
     declared.add(id);
     if (declareError case final error?) throw error;
     return _summary(id);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    calls.add('delete $id');
+    // Như máy chủ: hồ sơ đã khai thì từ chối.
+    if (declared.contains(id)) {
+      throw const ApiException(
+        'Hồ sơ đã đánh dấu khai, không xoá được',
+        statusCode: 409,
+        errorCode: 'stay_guest_declared',
+      );
+    }
+    saved.remove(id);
+    if (deleteErrorAfterSave case final error?) throw error;
   }
 
   @override
@@ -114,6 +132,7 @@ void main() {
     StayStatus status, {
     FakeStayGuestApi? guests,
     StayGuestApi? api,
+    String? role,
   }) async {
     tester.view
       ..physicalSize = const Size(800, 1600)
@@ -130,6 +149,7 @@ void main() {
       ),
       clock: () => now,
       stayGuests: api ?? fake,
+      role: () => role,
     );
     addTearDown(store.dispose);
     await store.refresh();
@@ -629,6 +649,177 @@ void main() {
     expect(key('stay-guests-error'), findsOneWidget);
     // Máy chủ đã ghi: danh sách tải lại cho thấy đúng trạng thái.
     expect(find.textContaining('Đã khai ·'), findsOneWidget);
+  });
+
+  group('xoá hồ sơ nhập nhầm', () {
+    FakeStayGuestApi twoGuests() => FakeStayGuestApi()
+      ..saved['g1'] = {
+        for (final f in stayGuestFields) f: null,
+        'fullName': 'Khách Cũ',
+      }
+      ..saved['g2'] = {for (final f in stayGuestFields) f: null};
+
+    testWidgets('chỉ chủ thấy nút', (tester) async {
+      for (final role in ['manager', 'receptionist', 'accountant', null]) {
+        await open(
+          tester,
+          StayStatus.checkedIn,
+          guests: twoGuests(),
+          role: role,
+        );
+        await tap(tester, key('stay-guests-a1'));
+        expect(find.text('Khách 1'), findsOneWidget);
+        expect(find.text('Xoá hồ sơ'), findsNothing, reason: '$role');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('hỏi lại; Quay lại thì không xoá, xác nhận thì xoá, tải lại', (
+      tester,
+    ) async {
+      final api = await open(
+        tester,
+        StayStatus.checkedIn,
+        guests: twoGuests(),
+        role: 'owner',
+      );
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-delete-g1'));
+      expect(find.text('Xoá hồ sơ Khách 1?'), findsOneWidget);
+      expect(find.textContaining('Khách Cũ'), findsNothing);
+      await tap(tester, find.text('Quay lại'));
+      expect(api.calls, ['list a1']);
+
+      await tap(tester, key('stay-guest-delete-g1'));
+      await tap(tester, key('confirm'));
+      expect(api.calls, ['list a1', 'delete g1', 'list a1']);
+      expect(key('stay-guest-g1'), findsNothing);
+      expect(key('stay-guest-g2'), findsOneWidget);
+      expect(key('stay-guests-error'), findsNothing);
+    });
+
+    testWidgets('đã khai: máy chủ trả 409, báo lý do, hồ sơ còn nguyên', (
+      tester,
+    ) async {
+      final api = await open(
+        tester,
+        StayStatus.checkedIn,
+        guests: twoGuests()..declared.add('g1'),
+        role: 'owner',
+      );
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-delete-g1'));
+      await tap(tester, key('confirm'));
+      expect(api.calls, ['list a1', 'delete g1', 'list a1']);
+      expect(
+        find.text('Hồ sơ đã đánh dấu khai, không xoá được'),
+        findsOneWidget,
+      );
+      expect(key('stay-guest-g1'), findsOneWidget);
+    });
+
+    testWidgets('lỗi mạng nhưng máy chủ đã xoá: báo lỗi, danh sách đúng', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        StayStatus.checkedIn,
+        guests: twoGuests()
+          ..deleteErrorAfterSave = const ApiException('Mất kết nối'),
+        role: 'owner',
+      );
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-delete-g1'));
+      await tap(tester, key('confirm'));
+      expect(find.text('Mất kết nối'), findsOneWidget);
+      expect(key('stay-guest-g1'), findsNothing);
+    });
+
+    testWidgets('xoá chưa rõ kết quả: khoá Xoá tới khi bấm Xem kiểm tra', (
+      tester,
+    ) async {
+      final api = await open(
+        tester,
+        StayStatus.checkedIn,
+        guests: twoGuests()
+          ..deleteErrorAfterSave = const ApiException('Mất kết nối'),
+        role: 'owner',
+      );
+      await tap(tester, key('stay-guests-a1'));
+      await tap(tester, key('stay-guest-delete-g1'));
+      await tap(tester, key('confirm'));
+
+      // Khách 2 đã dồn lên thành Khách 1: bấm xoá lại không được.
+      expect(find.text('Khách 1'), findsOneWidget);
+      expect(find.text('Khách 2'), findsNothing);
+      expect(find.textContaining('Chưa rõ đã xoá chưa'), findsOneWidget);
+      await tester.tap(key('stay-guest-delete-g2'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(key('confirm'), findsNothing);
+      expect(api.calls, ['list a1', 'delete g1', 'list a1']);
+
+      // Xem rồi đóng: danh sách tải lại, xoá được.
+      await tap(tester, find.text('Xem'));
+      await tap(tester, key('stay-guest-cancel'));
+      expect(api.calls.skip(3), ['view g2', 'list a1']);
+      expect(find.textContaining('Chưa rõ đã xoá chưa'), findsNothing);
+      await tap(tester, key('stay-guest-delete-g2'));
+      expect(find.text('Xoá hồ sơ Khách 1?'), findsOneWidget);
+    });
+
+    testWidgets('mở từ màn khai lưu trú: nút theo canDelete', (tester) async {
+      for (final canDelete in [true, false]) {
+        final fake = twoGuests()
+          ..pendingResults = [
+            PendingDeclarations(
+              stays: [
+                PendingStay(
+                  bookingRoomId: 'a1',
+                  bookingCode: 'ABC234',
+                  roomCode: '101',
+                  checkedInAt: at(-60),
+                  checkedOutAt: null,
+                  guestCount: 2,
+                  guests: const [],
+                ),
+              ],
+              truncated: false,
+            ),
+          ];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StayDeclarationScreen(
+              api: fake,
+              canViewPast: true,
+              canDelete: canDelete,
+              clock: () => now,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, key('declaration-open-a1'));
+        expect(
+          key('stay-guest-delete-g1'),
+          canDelete ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    test('gọi DELETE đúng đường dẫn, 204 không có nội dung', () async {
+      final sent = <String>[];
+      final api = HttpStayGuestApi(
+        ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient((request) async {
+            sent.add('${request.method} ${request.url.path}');
+            return http.Response('', 204);
+          }),
+        ),
+      );
+      await api.delete('g1');
+      expect(sent, ['DELETE /stay-guests/g1']);
+    });
   });
 
   group('màn khai lưu trú', () {

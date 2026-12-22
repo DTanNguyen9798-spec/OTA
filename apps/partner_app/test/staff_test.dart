@@ -177,7 +177,9 @@ void main() {
     expect(s('owner').canViewAuditLog, isTrue);
     expect(s('manager').canViewAuditLog, isFalse);
     expect(s('owner').canGrantApprovals, isTrue);
+    expect(s('owner').canDeleteStayGuests, isTrue);
     for (final role in ['manager', 'receptionist', 'accountant', null]) {
+      expect(s(role).canDeleteStayGuests, isFalse);
       expect(s(role).canGrantApprovals, isFalse);
     }
     expect(

@@ -72,6 +72,9 @@ class Staff {
   /// (`StaffPolicy.viewPastGuestDocuments`).
   bool get canViewPastGuests => role == 'owner' || role == 'manager';
 
+  /// Xoá hồ sơ lưu trú nhập nhầm: chỉ chủ (`StaffPolicy.deleteStayGuests`).
+  bool get canDeleteStayGuests => role == 'owner';
+
   /// Gán, gỡ khu vực của khách sạn: chỉ chủ (`StaffPolicy.assignHotelArea`).
   bool get canAssignHotelArea => role == 'owner';
 

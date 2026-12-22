@@ -219,6 +219,10 @@ abstract interface class StayGuestApi {
   /// chủ không ghi thêm, nên gửi lại sau lỗi mạng là an toàn.
   Future<StayGuestSummary> declare(String id);
 
+  /// Xoá cứng hồ sơ nhập nhầm, chỉ chủ. Hồ sơ đã đánh dấu khai thì máy chủ trả
+  /// `409 stay_guest_declared`.
+  Future<void> delete(String id);
+
   /// Phòng còn người chưa khai. [past] = khách đã trả phòng (chủ, quản lý).
   Future<PendingDeclarations> pending({bool past = false});
 }
@@ -270,6 +274,11 @@ class HttpStayGuestApi implements StayGuestApi {
     await client.post('stay-guests/${Uri.encodeComponent(id)}/declaration'),
     StayGuestSummary.fromJson,
   );
+
+  @override
+  Future<void> delete(String id) async {
+    await client.delete('stay-guests/${Uri.encodeComponent(id)}');
+  }
 
   @override
   Future<PendingDeclarations> pending({bool past = false}) async => _parse(

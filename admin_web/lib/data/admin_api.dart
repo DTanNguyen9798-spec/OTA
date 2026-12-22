@@ -162,6 +162,14 @@ abstract interface class AdminApi {
   Future<bool> guestAppAnonymous();
   Future<bool> setGuestAppAnonymous(bool anonymous);
 
+  /// Mở chặn máy khách đặt ảo: xoá các lượt không đến đang bị đếm của máy đã
+  /// đặt đơn này. Trả số lượt vừa xoá. Không có đơn: 404 `booking_not_found`;
+  /// đơn không từ app Khách: 409 `not_guest_app_booking`.
+  Future<int> unblockGuestDevice({
+    required String hotelCode,
+    required String bookingCode,
+  });
+
   Future<List<Area>> areas();
   Future<Area> createArea({
     required String name,
@@ -219,6 +227,18 @@ class HttpAdminApi implements AdminApi {
   Future<bool> setGuestAppAnonymous(bool anonymous) async => _anonymous(
     await client.patch('platform/guest-privacy', {'anonymous': anonymous}),
   );
+
+  @override
+  Future<int> unblockGuestDevice({
+    required String hotelCode,
+    required String bookingCode,
+  }) async {
+    final json = await client.post('platform/guest-devices/unblock', {
+      'hotelCode': hotelCode,
+      'bookingCode': bookingCode,
+    }) as Map<String, Object?>;
+    return (json['noShows'] as num).toInt();
+  }
 
   @override
   Future<List<Area>> areas() async => [

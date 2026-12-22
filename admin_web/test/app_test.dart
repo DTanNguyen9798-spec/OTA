@@ -68,6 +68,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Chưa có kênh nào.'), findsOneWidget);
 
+      await tester.tap(find.text('Mở chặn'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mở chặn máy đặt ảo'), findsOneWidget);
+
       await tester.tap(find.byKey(const ValueKey('logout')));
       await tester.pumpAndSettle();
       expect(paths.last, 'POST /platform/logout');

@@ -8,6 +8,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 - **Khu vực:** xem, thêm, đổi tên, đổi thứ tự, đặt toạ độ tâm, xoá (`GET/POST /platform/areas`, `PATCH/DELETE /platform/areas/:id`). Xoá phải xác nhận và chỉ được khi chưa có khách sạn nào gắn khu vực; còn gắn thì máy chủ trả 409 `area_in_use`, gỡ khu vực khỏi các khách sạn đó trước.
 - **Kênh:** xem, thêm, đổi tên, bật/tắt kênh bán (`GET/POST /platform/channels`, `PATCH /platform/channels/:code`). Không xoá, không đổi mã, "có mã đơn" chỉ chọn lúc tạo. Tắt kênh phải xác nhận; kênh app Khách và tại quầy luôn bật.
 - **Điều khoản kênh:** xem và thêm điều khoản theo kênh (hiệu lực từ ngày mai, không sửa hay xoá dòng cũ).
+- **Mở chặn:** mở chặn máy khách bị chặn giữ chỗ vì không đến (`POST /platform/guest-devices/unblock`, câu 62). Nhập mã khách sạn và mã một đơn khách đã đặt qua app, xác nhận; web hiện số lượt không đến đã xoá. Không đổi trạng thái đơn, không đổi tiền, không hiện mã máy hay thông tin khách.
 
 Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.
 
@@ -41,8 +42,8 @@ flutter test
 | `lib/config.dart` | Đọc `API_BASE_URL` |
 | `lib/data/api_client.dart` | HTTP + JSON, gắn token, 401 thì về màn đăng nhập |
 | `lib/data/session.dart` | Đăng nhập bằng token, lưu phiên, đăng xuất |
-| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh |
-| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh |
+| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, mở chặn máy khách |
+| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh, Mở chặn |
 | `web/flutter_bootstrap.js` | Lấy CanvasKit từ máy chủ của web, không qua Google |
 
 ## Lưu ý

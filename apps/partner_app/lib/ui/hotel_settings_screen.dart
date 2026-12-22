@@ -838,9 +838,28 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   Widget _ackStatsSection() {
     final stats = _ackStats;
     final error = _ackStatsError;
-    final title = Text(
-      'Nhận đơn $ackStatsDays ngày qua',
-      style: Theme.of(context).textTheme.titleMedium,
+    final title = Tooltip(
+      key: const ValueKey('ackStatsHelp'),
+      message:
+          'Tỷ lệ đơn được quầy bấm nhận trong 60 giây kể từ lúc đơn được '
+          'xác nhận. Đơn huỷ hoặc hết hạn không tính.\n'
+          'Nhận muộn: nhận sau 60 giây. Chưa ai nhận: quá 60 giây mà chưa '
+          'ai bấm.\n'
+          'Tin nhắn dự phòng: số tin đã tính vào hạn mức.',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              'Nhận đơn $ackStatsDays ngày qua',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.help_outline, size: 18),
+        ],
+      ),
     );
     if (stats == null) {
       return Column(

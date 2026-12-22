@@ -906,6 +906,11 @@ void main() {
         find.byKey(const ValueKey('ackStats-2026-12-16')),
       );
       expect(today.dy, lessThan(before.dy));
+
+      final help = tester.widget<Tooltip>(
+        find.byKey(const ValueKey('ackStatsHelp'), skipOffstage: false),
+      );
+      expect(help.message, contains('Đơn huỷ hoặc hết hạn không tính'));
     });
 
     testWidgets('tải lỗi thì báo, thử lại được; tải lại bằng nút', (

@@ -84,13 +84,19 @@ class FakeAdminApi implements AdminApi {
   Future<Area> createArea({
     required String name,
     required int sortOrder,
+    AreaCenter center = noAreaCenter,
   }) async {
-    calls.add('create $name $sortOrder');
+    calls.add(
+      center == noAreaCenter
+          ? 'create $name $sortOrder'
+          : 'create $name $sortOrder ${center.lat},${center.lng}',
+    );
     await _maybeFail(write: true);
     final area = Area(
       id: 'a${areaList.length + 1}',
       name: name,
       sortOrder: sortOrder,
+      center: center,
     );
     areaList.add(area);
     _afterWrite();
@@ -98,8 +104,14 @@ class FakeAdminApi implements AdminApi {
   }
 
   @override
-  Future<Area> updateArea(String id, {String? name, int? sortOrder}) async {
-    calls.add('update $id ${name ?? '-'} ${sortOrder ?? '-'}');
+  Future<Area> updateArea(
+    String id, {
+    String? name,
+    int? sortOrder,
+    AreaCenter? center,
+  }) async {
+    final centerText = center == null ? '' : ' ${center.lat},${center.lng}';
+    calls.add('update $id ${name ?? '-'} ${sortOrder ?? '-'}$centerText');
     await _maybeFail(write: true);
     final i = areaList.indexWhere((a) => a.id == id);
     final old = areaList[i];
@@ -107,6 +119,7 @@ class FakeAdminApi implements AdminApi {
       id: id,
       name: name ?? old.name,
       sortOrder: sortOrder ?? old.sortOrder,
+      center: center ?? old.center,
     );
     areaList[i] = area;
     _afterWrite();

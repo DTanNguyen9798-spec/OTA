@@ -66,7 +66,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 
 ## 7. Giao diện
 
-- **App Lễ tân, màn "Đơn kênh chờ duyệt"** (chỉ quyền mới `reviewIntake`, mặc định Chủ theo mục 11):
+- **App Lễ tân, màn "Đơn kênh chờ duyệt"** (chỉ quyền `approveChannelBookings` đã có trong code, mặc định Chủ theo mục 11):
   - mỗi đơn: mã đơn kênh, hạng phòng, giờ vào/ra, số tiền trong email, tên theo quy tắc ẩn danh;
   - nút **Duyệt** và **Duyệt tất cả**; nút **Huỷ đơn** dùng luồng huỷ có sẵn;
   - tab **Cần xem tay**: thư không tạo được đơn, kèm lý do. Nút "Nhập đơn kênh" mở form có sẵn, điền trước số liệu đọc được.
@@ -84,7 +84,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Cần mẫu email trước.**
 2. Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus: bảo mật).
 3. Tạo đơn từ email, báo hết phòng (Opus, `booking-core`).
-4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `reviewIntake` (Sonnet; review Opus).
+4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `approveChannelBookings` (Sonnet; review Opus).
 5. Màn khai người gửi và map hạng phòng trên web quản trị (Sonnet).
 
 ## 10. Cần chủ dự án trả lời / gửi

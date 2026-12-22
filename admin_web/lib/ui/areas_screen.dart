@@ -114,7 +114,12 @@ class _AreasScreenState extends State<AreasScreen> {
                     ListTile(
                       key: ValueKey('area-${area.id}'),
                       title: Text(area.name),
-                      subtitle: Text('Thứ tự ${area.sortOrder}'),
+                      subtitle: Text(
+                        area.center == noAreaCenter
+                            ? 'Thứ tự ${area.sortOrder}'
+                            : 'Thứ tự ${area.sortOrder} · tâm '
+                                  '${formatCenter(area.center)}',
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -141,6 +146,22 @@ class _AreasScreenState extends State<AreasScreen> {
   }
 }
 
+/// `10.7725, 106.6678`, cùng dạng Google Maps chép ra; chưa có thì trống.
+String formatCenter(AreaCenter center) =>
+    center == noAreaCenter ? '' : '${center.lat}, ${center.lng}';
+
+/// Đọc ô toạ độ: trống là không có, sai dạng hoặc ngoài khoảng thì null.
+AreaCenter? parseCenter(String text) {
+  if (text.trim().isEmpty) return noAreaCenter;
+  final parts = text.split(',');
+  if (parts.length != 2) return null;
+  final lat = double.tryParse(parts[0].trim());
+  final lng = double.tryParse(parts[1].trim());
+  if (lat == null || lng == null) return null;
+  if (!(lat.abs() <= 90 && lng.abs() <= 180)) return null;
+  return (lat: lat, lng: lng);
+}
+
 /// Thêm ([area] null) hoặc sửa khu vực. Trả `true` khi máy chủ đã ghi.
 class AreaDialog extends StatefulWidget {
   const AreaDialog({super.key, required this.api, this.area});
@@ -157,11 +178,15 @@ class _AreaDialogState extends State<AreaDialog> {
   late final _order = TextEditingController(
     text: '${widget.area?.sortOrder ?? 0}',
   );
+  late final _center = TextEditingController(
+    text: formatCenter(widget.area?.center ?? noAreaCenter),
+  );
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
+    _center.dispose();
     _name.dispose();
     _order.dispose();
     super.dispose();
@@ -176,8 +201,17 @@ class _AreaDialogState extends State<AreaDialog> {
         () => _error = 'Thứ tự là số nguyên từ 0 đến $areaSortOrderMax.',
       );
     }
+    final center = parseCenter(_center.text);
+    if (center == null) {
+      return setState(
+        () => _error = 'Toạ độ dạng "vĩ độ, kinh độ", vd. 10.7725, 106.6678.',
+      );
+    }
     final area = widget.area;
-    if (area != null && name == area.name && order == area.sortOrder) {
+    if (area != null &&
+        name == area.name &&
+        order == area.sortOrder &&
+        center == area.center) {
       return Navigator.pop(context, false);
     }
     setState(() {
@@ -186,12 +220,17 @@ class _AreaDialogState extends State<AreaDialog> {
     });
     try {
       if (area == null) {
-        await widget.api.createArea(name: name, sortOrder: order);
+        await widget.api.createArea(
+          name: name,
+          sortOrder: order,
+          center: center,
+        );
       } else {
         await widget.api.updateArea(
           area.id,
           name: name == area.name ? null : name,
           sortOrder: order == area.sortOrder ? null : order,
+          center: center == area.center ? null : center,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -240,6 +279,16 @@ class _AreaDialogState extends State<AreaDialog> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: const InputDecoration(
               labelText: 'Thứ tự (số nhỏ đứng trước)',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('areaCenter'),
+            controller: _center,
+            enabled: !_busy,
+            decoration: const InputDecoration(
+              labelText: 'Toạ độ tâm (vĩ độ, kinh độ)',
+              helperText: 'Không bắt buộc. Để trống là chưa có.',
             ),
           ),
           if (_error != null) ...[

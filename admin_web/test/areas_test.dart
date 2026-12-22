@@ -196,4 +196,30 @@ void main() {
       expect(find.text('Quận 1'), findsOneWidget);
     },
   );
+
+  testWidgets('toạ độ tâm: thêm, sai dạng thì chặn, xoá trống thì gửi null', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addArea')));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('areaCenter'));
+    for (final bad in ['10.7', '91, 106', '10, x', 'NaN, 106']) {
+      await tester.enterText(field, bad);
+      await fill(tester, name: 'Quận 10');
+      expect(find.textContaining('Toạ độ dạng'), findsOneWidget);
+    }
+    expect(api.calls, ['list areas']);
+    await tester.enterText(field, ' 10.7725, 106.6678 ');
+    await fill(tester);
+    expect(api.calls[1], 'create Quận 10 0 10.7725,106.6678');
+    expect(find.text('Thứ tự 0 · tâm 10.7725, 106.6678'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '');
+    await fill(tester);
+    expect(api.calls[3], 'update a1 - - null,null');
+    expect(find.text('Thứ tự 0'), findsOneWidget);
+  });
 }

@@ -64,6 +64,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   Map<String, Set<String>> get _unknownStays =>
       _deleteUnknown[widget.api] ??= {};
 
+  /// Đã từng khai (kể cả `outdated`) thì máy chủ không cho xoá: không hiện nút.
+  bool _deletable(StayGuestSummary guest) =>
+      widget.canDelete && guest.declarationStatus == 'not_declared';
+
   bool _deleteLocked(StayGuestSummary guest) =>
       _unknownStays[widget.bookingRoomId]?.contains(guest.id) == false;
 
@@ -213,7 +217,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
           // Danh sách trống, hoặc khách nào cũng đã xem lại, thì khỏi nhắc.
           if (list == null
               ? _unknownStays.containsKey(widget.bookingRoomId)
-              : list.guests.any(_deleteLocked))
+              : list.guests.any((g) => _deletable(g) && _deleteLocked(g)))
             Text(
               _deleteUnknownHint,
               key: const ValueKey('stay-guests-delete-unknown'),
@@ -251,7 +255,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
                 ),
               ),
               // Dòng riêng: trên điện thoại hàng nút của ListTile đã hết chỗ.
-              if (widget.canDelete)
+              if (_deletable(guest))
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(

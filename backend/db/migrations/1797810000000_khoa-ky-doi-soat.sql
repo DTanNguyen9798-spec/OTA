@@ -22,8 +22,9 @@ CREATE TABLE settlement_locks (
   )
 );
 
--- Kỳ đối soát của kênh chứa ngày `p_day`, theo điều khoản có hiệu lực ngày đó. Chưa ghi kỳ thì
--- coi là nửa tháng (01–15, 16–cuối tháng).
+-- Kỳ đối soát của kênh chứa ngày `p_day`. Cả tháng dùng một kiểu kỳ, theo điều khoản có hiệu
+-- lực ngày 1: điều khoản đổi kỳ giữa tháng thì áp từ tháng sau, để hai kỳ không chồng nhau.
+-- Chưa ghi kỳ thì coi là nửa tháng (01–15, 16–cuối tháng).
 CREATE FUNCTION settlement_period(
   p_hotel uuid, p_channel text, p_day date, OUT period_from date, OUT period_to date
 ) LANGUAGE sql STABLE AS $$
@@ -35,7 +36,7 @@ CREATE FUNCTION settlement_period(
   FROM (SELECT date_trunc('month', p_day)::date AS first_day) m,
     LATERAL (SELECT COALESCE((
       SELECT t.settlement_cycle FROM channel_terms t
-      WHERE t.hotel_id = p_hotel AND t.channel_code = p_channel AND t.effective_from <= p_day
+      WHERE t.hotel_id = p_hotel AND t.channel_code = p_channel AND t.effective_from <= m.first_day
       ORDER BY t.effective_from DESC LIMIT 1), 'semi_monthly') AS cycle) c
 $$;
 
@@ -77,10 +78,11 @@ END $$;
 CREATE FUNCTION bookings_settlement_lock() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM settlement_assert_unlocked(NEW.id);
-  RETURN NULL;
+  RETURN NEW;
 END $$;
 
-CREATE TRIGGER bookings_settlement_lock AFTER UPDATE ON bookings
+-- Kiểm cả trước (kênh cũ khi đổi kênh) lẫn sau.
+CREATE TRIGGER bookings_settlement_lock_before BEFORE UPDATE ON bookings
   FOR EACH ROW WHEN (
     OLD.status IS DISTINCT FROM NEW.status
     OR OLD.channel_code IS DISTINCT FROM NEW.channel_code
@@ -88,6 +90,22 @@ CREATE TRIGGER bookings_settlement_lock AFTER UPDATE ON bookings
     OR OLD.hotel_discount_vnd IS DISTINCT FROM NEW.hotel_discount_vnd
     OR OLD.channel_discount_vnd IS DISTINCT FROM NEW.channel_discount_vnd
     OR OLD.non_refundable IS DISTINCT FROM NEW.non_refundable
+    OR OLD.confirmed_at IS DISTINCT FROM NEW.confirmed_at
+    OR OLD.cancelled_at IS DISTINCT FROM NEW.cancelled_at
+    OR OLD.free_cancel_minutes IS DISTINCT FROM NEW.free_cancel_minutes
+  )
+  EXECUTE FUNCTION bookings_settlement_lock();
+CREATE TRIGGER bookings_settlement_lock_after AFTER UPDATE ON bookings
+  FOR EACH ROW WHEN (
+    OLD.status IS DISTINCT FROM NEW.status
+    OR OLD.channel_code IS DISTINCT FROM NEW.channel_code
+    OR OLD.list_price_vnd IS DISTINCT FROM NEW.list_price_vnd
+    OR OLD.hotel_discount_vnd IS DISTINCT FROM NEW.hotel_discount_vnd
+    OR OLD.channel_discount_vnd IS DISTINCT FROM NEW.channel_discount_vnd
+    OR OLD.non_refundable IS DISTINCT FROM NEW.non_refundable
+    OR OLD.confirmed_at IS DISTINCT FROM NEW.confirmed_at
+    OR OLD.cancelled_at IS DISTINCT FROM NEW.cancelled_at
+    OR OLD.free_cancel_minutes IS DISTINCT FROM NEW.free_cancel_minutes
   )
   EXECUTE FUNCTION bookings_settlement_lock();
 
@@ -145,7 +163,8 @@ DROP TRIGGER booking_rooms_settlement_lock_insert_before ON booking_rooms;
 DROP TRIGGER booking_rooms_settlement_lock_after ON booking_rooms;
 DROP TRIGGER booking_rooms_settlement_lock_before ON booking_rooms;
 DROP FUNCTION booking_rooms_settlement_lock();
-DROP TRIGGER bookings_settlement_lock ON bookings;
+DROP TRIGGER bookings_settlement_lock_after ON bookings;
+DROP TRIGGER bookings_settlement_lock_before ON bookings;
 DROP FUNCTION bookings_settlement_lock();
 DROP FUNCTION settlement_assert_unlocked(uuid);
 DROP FUNCTION settlement_lock_key(uuid, text);

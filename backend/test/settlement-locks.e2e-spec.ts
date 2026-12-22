@@ -415,6 +415,11 @@ describe('khoá kỳ', () => {
       ),
     ).rejects.toMatchObject(refused);
     await expect(stayed('2026-04-11')).rejects.toMatchObject(refused);
+    await expect(
+      pool.query("UPDATE bookings SET channel_code = 'zalo' WHERE id = $1", [
+        id,
+      ]),
+    ).rejects.toMatchObject(refused);
     // Đổi thứ không dính tới tiền thì được.
     await pool.query('UPDATE bookings SET guest_nickname = $2 WHERE id = $1', [
       id,
@@ -516,5 +521,20 @@ describe('khoá kỳ', () => {
     expect(await notes()).toContain('chưa khoá');
     await lock('KT', '2026-08-01').expect(200);
     expect(await notes()).toContain('đã khoá');
+  });
+
+  it('điều khoản đổi kỳ giữa tháng: tháng đó giữ kỳ cũ, tháng sau mới đổi', async () => {
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+       VALUES ($1, 'zalo', '2026-09-10', 'monthly')`,
+      [hotelA],
+    );
+    expect(await periods('2026-09', 'zalo')).toMatchObject([
+      { from: '2026-09-01', to: '2026-09-15' },
+      { from: '2026-09-16', to: '2026-09-30' },
+    ]);
+    expect(await periods('2026-10', 'zalo')).toMatchObject([
+      { from: '2026-10-01', to: '2026-10-31' },
+    ]);
   });
 });

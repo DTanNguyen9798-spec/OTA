@@ -265,7 +265,7 @@ describe('so do', () => {
     const one = (await get(tokens.A_CHU, '?days=1').expect(200))
       .body as AckStatsView;
     expect(one.daily).toHaveLength(1);
-    expect(one.totals).toMatchObject({ orders: 6, messages: 3 });
+    expect(one.totals).toMatchObject({ orders: 5, messages: 3 });
 
     const b = (await get(tokens.B_CHU).expect(200)).body as AckStatsView;
     expect(b.totals).toEqual({

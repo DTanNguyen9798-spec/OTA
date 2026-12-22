@@ -81,6 +81,18 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Khuyến nghị: A, cùng lúc với câu 72. Sau khi merge chạy npm run db:migrate.
 - TL:
 
+### 75. Một điện thoại được giữ cùng lúc bao nhiêu đơn đã xác nhận? (ghi 23/12 03:10 giờ VN)
+- Vì sao có: hiện không giới hạn. Một máy có thể đặt, xác nhận rồi đặt tiếp, làm kín phòng cả khách sạn trong vài phút mà không cần cọc; huỷ trước giờ thì không bị tính lượt không đến.
+- A: giới hạn số đơn chưa tới giờ của một máy (đề xuất 3, tính trên toàn hệ thống, chỉnh được trong cấu hình). B: giữ như hiện giờ, chờ có cọc/OTP.
+- Khuyến nghị: A. Chưa tự làm vì đổi cách khách đặt phòng. A không chặn được người đổi mã máy liên tục.
+- TL:
+
+### 76. Người ngoài biết mã nhân viên có thể làm cả quầy không đăng nhập được, sửa không? (ghi 23/12 03:10 giờ VN)
+- Vì sao có: sai 5 lần thì khoá 15 phút, tính theo tài khoản. Người biết mã khách sạn và mã nhân viên (ví dụ lễ tân đã nghỉ) cứ gõ sai là khoá được mọi người, kể cả Chủ.
+- A: đếm sai theo cả tài khoản lẫn địa chỉ mạng, kèm một mức trần cao hơn cho mỗi tài khoản. B: giữ luật hiện giờ.
+- Khuyến nghị: A. Chưa tự làm vì đổi luật khoá đã ghi trong tài liệu.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.

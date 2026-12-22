@@ -926,7 +926,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             for (final days in ackStatsDayChoices)
               DropdownMenuItem(value: days, child: Text('$days ngày')),
           ],
-          onChanged: _loading(_Part.ackStats)
+          // Khoá cả khi chưa tới lượt tải: menu đang mở mà bắt đầu tải thì lựa chọn bị bỏ qua.
+          onChanged:
+              _loading(_Part.ackStats) ||
+                  (stats == null && _ackStatsError == null)
               ? null
               : (days) => _setAckStatsDays(days!),
         ),

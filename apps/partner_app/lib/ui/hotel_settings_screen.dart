@@ -952,7 +952,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
         ),
         const Text(
           '60 giây tính từ lúc đơn được xác nhận; đơn còn trong 60 giây đầu '
-          'chưa tính. Tỷ lệ thấp thì kiểm tra chuông '
+          'chưa tính, đơn huỷ hoặc hết hạn không tính. Tỷ lệ thấp thì kiểm tra chuông '
           'và thông báo trên máy quầy trước, không nên tăng hạn mức tin.',
         ),
         for (final d in stats.daily.reversed)

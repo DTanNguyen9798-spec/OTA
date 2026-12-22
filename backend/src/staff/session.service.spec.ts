@@ -97,6 +97,56 @@ describe('SessionService', () => {
     });
   });
 
+  describe('hết hạn phiên (bổ sung)', () => {
+    it('hạn tính bằng now() của database, không dùng giờ máy chủ Node', async () => {
+      const { service, txQuery, tx } = setup();
+      txQuery.mockResolvedValue({ rows: [{ expiresAt: new Date() }] });
+      await service.open(tx as never, 'st-1');
+      const [sql, params] = txQuery.mock.calls[0];
+      expect(sql).toMatch(/now\(\s*\)\s*\+\s*make_interval\s*\(/i);
+      expect(params.some((p: unknown) => p instanceof Date)).toBe(false);
+    });
+
+    it('findUser so hạn chặt (>): đúng thời điểm hết hạn là hết hiệu lực', async () => {
+      const { service, dbQuery } = setup();
+      dbQuery.mockResolvedValue([]);
+      await service.findUser('tok');
+      const [sql] = dbQuery.mock.calls[0];
+      // Không phụ thuộc alias bảng hay khoảng trắng; vẫn bắt buộc so chặt với now().
+      expect(sql).toMatch(/\bexpires_at\s*>\s*now\(\s*\)/i);
+      expect(sql).not.toMatch(/\bexpires_at\s*>=\s*now\(\s*\)/i);
+    });
+
+    it('findActiveIds: không phiên nào còn hạn thì Set rỗng', async () => {
+      const { service, dbQuery } = setup();
+      dbQuery.mockResolvedValue([]);
+      await expect(service.findActiveIds(['ss-1'])).resolves.toEqual(new Set());
+    });
+
+    it('findUser đọc lại quyền từ database mỗi lần: vừa thu thì lần sau rỗng', async () => {
+      const { service, dbQuery } = setup();
+      const base = { id: 'st-1', sessionId: 'ss-1', role: 'receptionist' };
+      // Trạng thái database thay đổi giữa hai lần đọc: trước có quyền, sau khi thu thì hết.
+      dbQuery
+        .mockResolvedValueOnce([{ ...base, permissions: ['approve_payments'] }])
+        .mockResolvedValueOnce([{ ...base, permissions: [] }]);
+
+      const before = await service.findUser('tok');
+      const after = await service.findUser('tok');
+
+      expect(before?.permissions).toEqual(['approve_payments']);
+      expect(after?.permissions).toEqual([]);
+      // Không đệm kết quả: lần đọc sau vẫn chạy lại cùng câu SQL lấy quyền theo đúng nhân viên.
+      expect(dbQuery).toHaveBeenCalledTimes(2);
+      const [sqlBefore] = dbQuery.mock.calls[0];
+      const [sqlAfter] = dbQuery.mock.calls[1];
+      expect(sqlAfter).toBe(sqlBefore);
+      expect(sqlAfter).toMatch(
+        /FROM\s+staff_permissions\s+(\w+)\s+WHERE\s+\1\.staff_id\s*=\s*\w+\.id\s+ORDER\s+BY\s+\1\.permission/i,
+      );
+    });
+  });
+
   describe('revokeAll', () => {
     it('giữ lại phiên được trừ ra và trả số phiên đã thu hồi', async () => {
       const { service, txQuery, tx } = setup();
@@ -110,7 +160,18 @@ describe('SessionService', () => {
       expect(params).toEqual(['st-1', 'ss-1']);
     });
 
-    it('không trừ phiên nào thì truyền null; rowCount null coi như 0', async () => {
+    it('không trừ phiên nào: chỉ thu phiên còn hạn, chưa thu hồi, trả đúng số dòng', async () => {
+      const { service, txQuery, tx } = setup();
+      txQuery.mockResolvedValue({ rowCount: 2 });
+      await expect(service.revokeAll(tx as never, 'st-1')).resolves.toBe(2);
+      const [sql, params] = txQuery.mock.calls[0];
+      expect(sql).toMatch(/\bstaff_id\s*=\s*\$1\b/);
+      expect(sql).toMatch(/\brevoked_at\s+IS\s+NULL\b/i);
+      expect(sql).toMatch(/\bexpires_at\s*>\s*now\(\s*\)/i);
+      expect(params).toEqual(['st-1', null]);
+    });
+
+    it('rowCount null coi như 0', async () => {
       const { service, txQuery, tx } = setup();
       txQuery.mockResolvedValue({ rowCount: null });
       await expect(service.revokeAll(tx as never, 'st-1')).resolves.toBe(0);

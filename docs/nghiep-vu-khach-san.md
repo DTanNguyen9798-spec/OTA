@@ -90,6 +90,11 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Công nợ ròng = DEBT − 8% × tổng tiền − 800.000đ. Ý nghĩa của 8% và 800.000đ **cần xác nhận**.
 - Tổng theo kênh lọc theo ngày ghi nhận, nhưng công nợ ròng lọc theo ngày check-out. Hai số có thể lệch ở booking vắt qua tháng.
 
+### Báo cáo theo kênh
+- **Đã làm (chỉ đọc, 22/12/2026):** `GET /settlements/channels?from=YYYY-MM-DD&to=YYYY-MM-DD` (`backend/src/settlement/channel-report*.ts`), quyền `viewSettlements`. Mỗi kênh một dòng: phần **ghi nhận** (số đơn, giá trị, khách sạn thu, thu thêm) lọc theo `confirmed_at`, phần **công nợ** (hoa hồng, phí, ròng) lọc theo ngày check-out, cùng cách tính với đối soát G2J. Không trả tên khách. App Đối tác: nút "Theo kênh" ở màn Đối soát G2J, xem theo tháng.
+- Kênh chưa có điều khoản (EZCloud, câu 1 và 15) hiện công nợ "Chưa biết", không điền 0.
+- **Tự chọn, chưa hỏi chủ dự án:** "ngày ghi nhận" = ngày đơn được xác nhận; `walk_in`, `direct`, `zalo`, `facebook` coi là khách trả thẳng, không hiện công nợ (trừ khi có khai điều khoản).
+
 [Đề xuất] Tỷ lệ, phí, kỳ và mốc ngày là **cấu hình theo kênh, có ngày hiệu lực**. Không viết cứng trong code.
 
 ## 4. Hoá đơn [Có]
@@ -121,9 +126,9 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Lưu **chữ thường, không mã hoá** (theo chốt 15/12/2026 ở trên), mỗi trường một cột có CHECK. Bảo vệ bằng phân quyền, nhật ký người xem và giới hạn người vào database.
 - Trường (chỉ những gì mục này nêu, đều được bỏ trống): `fullName`, `birthDate` (YYYY-MM-DD), `gender` (`male`/`female`), `documentType` (`cccd`/`passport`/`other`), `documentNumber`, `nationality` (mã 2 chữ cái), `address` (một dòng), `phone`. Chỗ tài liệu chưa rõ chọn phương án thu ít nhất, **chưa chốt**: giới tính hai giá trị như giấy tờ, địa chỉ không tách cấp, không thu ảnh giấy tờ.
 - API (quyền mục 11; khách đang ở = chuỗi lượt còn lượt `reserved`/`checked_in`; khách cũ = còn lại, chỉ chủ và quản lý): `GET /booking-rooms/:id/guests` (chỉ id, `missingFields`, không có dữ liệu khách, không ghi nhật ký xem), `POST /booking-rooms/:id/guests`, `GET /stay-guests/:id` (xem đầy đủ, **mỗi lần ghi `stay_guest.viewed`**), `PUT /stay-guests/:id` (thay cả hồ sơ, ghi `stay_guest.updated` kèm tên trường đổi). Lượt huỷ, không đến: `409` (`stay_not_open`). Nhật ký không chứa dữ liệu khách.
-- **Ẩn danh (hai nút), chủ dự án TL "A" câu 63, 64:** khách **đang ở** thì ẩn danh không chặn, lễ tân vẫn xem, nhập, sửa, khai. **Khách cũ** mà đơn đang ẩn danh thì máy chủ trả `404` như không tìm thấy cho danh sách, thêm, xem, sửa, khai (mọi vai trò, xét trước quyền, không ghi nhật ký xem); `POST /guest-lookup` không khớp giấy tờ, điện thoại của khách cũ đó, chỉ còn khớp biệt danh. Đơn nhiều phòng xét theo từng phòng.
+- **Ẩn danh (hai nút), chủ dự án TL "A" câu 63, 64:** khách **đang ở** thì ẩn danh không chặn, lễ tân vẫn xem, nhập, sửa, khai (xoá theo quyền mục 11). **Khách cũ** mà đơn đang ẩn danh thì máy chủ trả `404` như không tìm thấy cho danh sách, thêm, xem, sửa, khai, xoá (mọi vai trò, xét trước quyền, không ghi nhật ký xem); `POST /guest-lookup` không khớp giấy tờ, điện thoại của khách cũ đó, chỉ còn khớp biệt danh. Đơn nhiều phòng xét theo từng phòng.
 - **Thời hạn lưu: chưa chốt**, không có xoá tự động.
-- **Xoá hồ sơ nhập nhầm** (chủ dự án TL "A", 19/12/2026): `DELETE /stay-guests/:id` → `204`, chỉ Chủ (`StaffPolicy.deleteStayGuests`, không cấp riêng được). Xoá cứng và ghi `stay_guest.deleted` vào `audit_log` trong cùng transaction (chỉ mã hồ sơ, `bookingRoomId`, người xoá, thời điểm; không có dữ liệu khách, không có lý do). Hồ sơ đã đánh dấu khai: `409 stay_guest_declared` (lần khai chỉ thêm, **chưa chốt** cách xử lý). Khách sạn khác hoặc không có: `404`.
+- **Xoá hồ sơ nhập nhầm** (chủ dự án TL "A", 19/12/2026): `DELETE /stay-guests/:id` → `204`, chỉ Chủ (`StaffPolicy.deleteStayGuests`, không cấp riêng được). Xoá cứng và ghi `stay_guest.deleted` vào `audit_log` trong cùng transaction (chỉ mã hồ sơ, `bookingRoomId`, người xoá, thời điểm; không có dữ liệu khách, không có lý do). Hồ sơ đã đánh dấu khai: `409 stay_guest_declared` (lần khai chỉ thêm, **chưa chốt** cách xử lý). Khách sạn khác hoặc không có: `404`. Khách cũ mà đơn đang ẩn danh: cũng `404` (kể cả hồ sơ đã khai, không trả `409`), không xoá, không ghi nhật ký; khách đang ở vẫn xoá được.
 
 **Đã làm 17/12/2026: trạng thái khai** (`backend/src/stay/`, migration `trang-thai-khai-luu-tru`, app Lễ tân). Không gửi gì ra ngoài: quầy khai ở nơi khác rồi bấm "Đã khai" trong app.
 - Bảng `stay_declarations`: mỗi dòng một **lần khai** (ai, lúc nào, sha256 của hồ sơ lúc khai). Chỉ thêm. Trạng thái tính khi đọc: chưa có lần khai `not_declared` (CHƯA KHAI); hash hồ sơ hiện tại khớp lần khai cuối `declared` (ĐÃ KHAI); khác `outdated` (ĐÃ KHAI — HỒ SƠ ĐÃ CẬP NHẬT, khai lại thì thành lần khai mới).
@@ -275,7 +280,8 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`, `booking_restricted`.
 - **Chặn đặt ảo** (chủ dự án: làm theo mô hình app hiện tại, ưu tiên G2J; Go2Joy khoá tài khoản và có trả trước, mình chưa có thanh toán nên chỉ làm phần khoá): mã máy bị quầy chốt không đến từ **N** đơn trong **D** ngày thì `POST /public/holds` trả `403` (`booking_restricted`), câu báo lịch sự, không nói lý do hay số lần. Code: `backend/src/booking/guest-no-show.ts`.
   - Mặc định N = 2, D = 90: **số tự chọn, chủ dự án chưa chốt con số**. Chỉnh bằng `GUEST_NO_SHOW_LIMIT` (N, `0` là tắt) và `GUEST_NO_SHOW_DAYS` (D, từ 1 đến 3650); sai dạng thì backend không khởi động.
-  - Đếm đơn từ app của mã máy ở mọi khách sạn, theo giờ hẹn của lượt bị chốt `no_show`. Không tính đơn đã huỷ, đơn nhân viên nhập hay kênh khác. Chốt không đến rồi khách vẫn tới nhận phòng thì không tính. Hết D ngày thì tự mở lại; chưa có cách mở tay ngoài SQL.
+  - Đếm đơn từ app của mã máy ở mọi khách sạn, theo giờ hẹn của lượt bị chốt `no_show`. Không tính đơn đã huỷ, đơn nhân viên nhập hay kênh khác. Chốt không đến rồi khách vẫn tới nhận phòng thì không tính. Hết D ngày thì tự mở lại.
+  - **Mở tay = xoá nợ** (câu 62, TL: A, 21/12/2026): quản trị toàn hệ thống gọi `POST /platform/guest-devices/unblock` `{ hotelCode, bookingCode }` với mã đơn của một đơn từ máy đó (mã đơn chỉ duy nhất trong một khách sạn nên cần mã khách sạn); máy chủ tự tra mã máy từ đơn, không nhận và không trả mã máy. Ghi mốc vào `guest_no_show_resets` (`device_hash`, `reset_at`, migration `1797770000000`); từ đó chỉ đếm lượt không đến có giờ hẹn **sau** mốc, tái phạm vẫn bị chặn lại. **Không đổi trạng thái `no_show`** nên tiền và báo cáo không đổi. Trả `{ bookingId, noShows, resetAt }` (`noShows` = số lượt đang bị đếm ngay trước khi xoá nợ). Ghi `guest_device.no_show_reset` vào `platform_audit_log`, chỉ có mã đơn và số lượt (không tên, điện thoại, mã băm). Không có đơn `404` (`booking_not_found`); đơn không từ app `409` (`not_guest_app_booking`). Quyền `PlatformPolicy.resetGuestNoShows`: chỉ quản trị hệ thống, vì lượt đếm tính ở mọi khách sạn (tự chọn, chưa hỏi chủ dự án).
   - Chỉ chặn giữ chỗ mới: chỗ đang giữ gửi lại vẫn nhận lại được, xác nhận được; đơn đã có vẫn xem, huỷ được.
   - Chỉ hạn chế một phần: xoá app hoặc xoá dữ liệu app là thành máy mới, không còn lịch sử.
   - **Điểm mở rộng cọc/OTP** (chủ dự án yêu cầu làm sẵn, **mặc định tắt**; code `backend/src/booking/guest-verification.ts`): thay vì chặn hẳn, máy bị chặn có thể giữ chỗ nếu gửi bằng chứng đã cọc hoặc đã nhập OTP trong header `x-guest-verification`. Tắt (`GUEST_VERIFICATION_MODE` trống hoặc `off`) thì y như trên, header bị bỏ qua.
@@ -366,9 +372,9 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
 Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 **Chốt 19/12/2026 (sau khi so với RevPilot), ba việc đi trước danh sách trên:**
-- [ ] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Đang làm ở nhánh `tu-dong/khoa-phong-so-mo-ban`.
-- [ ] Sơ đồ phòng theo giờ, màn chỉ xem.
-- [ ] Tài liệu đào tạo lễ tân.
+- [x] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Làm 19/12/2026, xem mục 8 "Khoá phòng và số phòng mở bán".
+- [x] Sơ đồ phòng theo giờ, màn chỉ xem.
+- [x] Tài liệu đào tạo lễ tân.
 
 Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
 

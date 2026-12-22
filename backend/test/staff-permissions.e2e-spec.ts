@@ -1,4 +1,9 @@
-import { Controller, Get, INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  INestApplication,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { Test } from '@nestjs/testing';
@@ -7,6 +12,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DatabaseService } from '../src/database/database.service.js';
+import { PaymentReviewService } from '../src/payment/payment-review.service.js';
 import { StaffPolicy } from '../src/staff/staff.policy.js';
 import { StaffService } from '../src/staff/staff.service.js';
 import { StaffRole, StaffUser } from '../src/staff/staff.types.js';
@@ -186,6 +192,26 @@ describe('quyền duyệt cấp riêng', () => {
     expect(rows.every((r) => r.actor === 'CHU')).toBe(true);
   });
 
+  it('duyệt kênh: cấp thì vào được, thu thì bị chặn ngay', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await addStaff(hotelA, 'LTK', 'receptionist');
+    const token = await tokenOf('LTK');
+    await call(token, 'get', '/probe/channel-bookings').expect(403);
+
+    await grant(owner, id, 'approve_channel_bookings').expect(200);
+    await call(token, 'get', '/probe/channel-bookings').expect(200);
+    await call(token, 'get', '/probe/payments').expect(403);
+
+    const revoked = await revoke(owner, id, 'approve_channel_bookings').expect(
+      200,
+    );
+    expect((revoked.body as { permissions: string[] }).permissions).toEqual(
+      [],
+    );
+    await call(token, 'get', '/probe/channel-bookings').expect(403);
+    await call(owner, 'get', '/probe/channel-bookings').expect(200);
+  });
+
   it('chỉ Chủ cấp/thu; không cấp cho Chủ, cho mình, cho khách sạn khác', async () => {
     const owner = await tokenOf('CHU');
     const manager = await tokenOf('QL');
@@ -306,4 +332,115 @@ describe('quyền duyệt cấp riêng', () => {
     await revoke(owner, id, 'approve_payments').expect(200);
     expect((await lock()).permissions).toEqual([]);
   });
+
+  it('lockActor loại phiên đã hết hạn, kể cả hết hạn giữa transaction', async () => {
+    const id = await addStaff(hotelA, 'KT5', 'accountant');
+    const token = await tokenOf('KT5');
+    const me = (await call(token, 'get', '/auth/me').expect(200))
+      .body as StaffUser;
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM staff_sessions WHERE staff_id = $1 AND revoked_at IS NULL',
+      [id],
+    );
+    const actor = { ...me, sessionId: rows[0].id };
+    type Locker = {
+      lockActor(tx: pg.ClientBase, actor: StaffUser): Promise<StaffUser>;
+    };
+    const db = app.get(DatabaseService);
+    for (const service of [
+      app.get(StaffService),
+      app.get(PaymentReviewService),
+    ] as unknown as Locker[]) {
+      const lock = (sleepSeconds = 0) =>
+        db.transaction(async (tx) => {
+          await tx.query('SELECT pg_sleep($1)', [sleepSeconds]);
+          return service.lockActor(tx, actor);
+        });
+      const expireIn = (ms: number) =>
+        pool.query(
+          `UPDATE staff_sessions
+           SET expires_at = clock_timestamp() + $2 * interval '1 millisecond' WHERE id = $1`,
+          [actor.sessionId, ms],
+        );
+      await expireIn(60_000);
+      expect((await lock()).role).toBe('accountant');
+      // Còn hạn lúc transaction bắt đầu, hết hạn trước khi kiểm.
+      await expireIn(1_000);
+      await expect(lock(1.5)).rejects.toThrow(UnauthorizedException);
+      await expireIn(-1_000);
+      await expect(lock()).rejects.toThrow(UnauthorizedException);
+    }
+  });
+
+  it.each([
+    ['StaffService', StaffService],
+    ['PaymentReviewService', PaymentReviewService],
+  ])(
+    '%s.lockActor chờ khoá xong thì đọc quyền và phiên mới nhất',
+    async (name, type) => {
+      const code = name === 'StaffService' ? 'KT6' : 'KT7';
+      const id = await addStaff(hotelA, code, 'accountant');
+      const token = await tokenOf(code);
+      await grant(await tokenOf('CHU'), id, 'approve_payments').expect(200);
+      const me = (await call(token, 'get', '/auth/me').expect(200))
+        .body as StaffUser;
+      const { rows } = await pool.query<{ id: string }>(
+        'SELECT id FROM staff_sessions WHERE staff_id = $1 AND revoked_at IS NULL',
+        [id],
+      );
+      const actor = { ...me, sessionId: rows[0].id };
+      const service = app.get<unknown>(type) as {
+        lockActor(tx: pg.ClientBase, actor: StaffUser): Promise<StaffUser>;
+      };
+      const db = app.get(DatabaseService);
+
+      /** Người khác giữ khoá dòng nhân viên và chạy `sql`; chỉ nhả khi lockActor đã phải chờ. */
+      const raceWith = async (sql: string) => {
+        const holder = await pool.connect();
+        try {
+          await holder.query('BEGIN');
+          await holder.query('SELECT 1 FROM staff WHERE id = $1 FOR UPDATE', [id]);
+          await holder.query(sql, [id]);
+          let pid = 0;
+          const result = db
+            .transaction(async (tx) => {
+              const backend = await tx.query<{ pid: number }>(
+                'SELECT pg_backend_pid() AS pid',
+              );
+              pid = backend.rows[0].pid;
+              return service.lockActor(tx, actor);
+            })
+            .then(
+              (user) => ({ user, error: undefined }),
+              (error: unknown) => ({ user: undefined, error }),
+            );
+          await vi.waitFor(
+            async () => {
+              const { rows: blocked } = await pool.query<{ n: number }>(
+                'SELECT cardinality(pg_blocking_pids($1)) AS n',
+                [pid],
+              );
+              expect(blocked[0].n).toBeGreaterThan(0);
+            },
+            { timeout: 3_000, interval: 20 },
+          );
+          await holder.query('COMMIT');
+          return await result;
+        } finally {
+          await holder.query('ROLLBACK');
+          holder.release();
+        }
+      };
+
+      const afterRevoke = await raceWith(
+        'DELETE FROM staff_permissions WHERE staff_id = $1',
+      );
+      expect(afterRevoke.error).toBeUndefined();
+      expect(afterRevoke.user?.permissions).toEqual([]);
+      const afterLogout = await raceWith(
+        'UPDATE staff_sessions SET revoked_at = now() WHERE staff_id = $1',
+      );
+      expect(afterLogout.error).toBeInstanceOf(UnauthorizedException);
+    },
+  );
 });

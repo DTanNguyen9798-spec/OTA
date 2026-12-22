@@ -37,6 +37,9 @@ API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
 - Đơn có trạng thái đơn (`confirmed`/`cancelled`) và lượt ở (`reserved`, `checked_in`, `checked_out`, `cancelled`,
   `no_show`). Huỷ được khi chưa nhận phòng và chưa qua giờ ra, như backend.
 
+## Khu vực
+Khách chọn khu vực bằng tay ở màn tìm; app không dùng vị trí thật. Bản nối API lấy danh sách từ `GET /public/areas` và tìm khách sạn theo `areaId`; bản giả dùng `sampleAreas` trong `lib/data/sample_data.dart`.
+
 ## Địa chỉ API
 Truyền qua `--dart-define`, không ghi cứng trong code:
 ```
@@ -65,4 +68,4 @@ bằng máy chủ giả (`MockClient` của gói `http`), không cần backend.
 - Đã thử với backend thật trên máy dev (14/12/2026, qua `flutter test`), chưa chạy trên máy ảo hay máy thật.
 - Múi giờ khách sạn cố định +07:00 (mọi khách sạn ở TP.HCM). Backend chưa trả múi giờ từng khách sạn.
 - Mức mặc định của ô chọn giờ lấy từ `GET /public/rules`; backend cũ chưa có route hoặc mất mạng thì app dùng mức ghi cứng `BookingRules()` (trùng `DEFAULT_BOOKING_RULES`).
-- Đơn từ backend không có khu vực, nên chi tiết đơn không hiện dòng "Khu vực".
+- Đơn từ backend không kèm khu vực (máy chủ cũ, hoặc khách sạn chưa gán khu vực) thì chi tiết đơn ẩn dòng "Khu vực".

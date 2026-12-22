@@ -381,7 +381,11 @@ HotelListing _listing(Object? raw) {
 RoomOffer _offer(Object? raw) {
   final o = _map(raw);
   return RoomOffer(
-    roomType: RoomType(id: _str(o, 'roomTypeId'), name: _str(o, 'name')),
+    roomType: RoomType(
+      id: _str(o, 'roomTypeId'),
+      name: _str(o, 'name'),
+      imageUrl: o['imageUrl'] is String ? o['imageUrl'] as String : null,
+    ),
     description: (o['description'] as String?) ?? '',
     amenities: [
       for (final a in (o['amenities'] as List<Object?>?) ?? const [])

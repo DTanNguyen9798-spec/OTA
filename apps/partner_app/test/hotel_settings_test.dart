@@ -900,8 +900,17 @@ void main() {
       expect(fake.ackStatsDays, 7);
       expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsOneWidget);
       expect(find.text('2/3 đơn (67%)'), findsOneWidget);
-      expect(find.text('0 đơn'), findsOneWidget);
-      expect(find.text('1 đơn'), findsOneWidget);
+      // Số phải nằm đúng hàng của tên tham số.
+      for (final (id, value) in [('late', '0 đơn'), ('notAck', '1 đơn')]) {
+        final row = find.ancestor(
+          of: find.byKey(ValueKey('ackHelp-$id')),
+          matching: find.byType(Row),
+        );
+        expect(
+          find.descendant(of: row.first, matching: find.text(value)),
+          findsOneWidget,
+        );
+      }
       expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
       expect(find.text('17/12'), findsOneWidget);
       // Một ở tổng, một ở dòng ngày 17/12.

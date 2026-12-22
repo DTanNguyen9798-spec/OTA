@@ -41,12 +41,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (dữ liệu cá nhân). Đã giữ A, không đổi gì. Muốn B thì ghi "TL: B".
 - TL:
 
-### 68. Thế nào là "kỳ đã đối soát" và ai khoá kỳ? (ghi 22/12 tối)
-- Vì sao có: câu 52 bạn muốn sửa đơn thuộc kỳ đã đối soát thì cảnh báo, có khoá kỳ thì chặn. App mới chỉ có bảng đối soát để xem, chưa có nút "đã đối soát" hay "khoá kỳ".
-- A: thêm nút "Khoá kỳ" theo tháng và theo kênh cho Chủ, Kế toán; đơn thuộc kỳ khoá thì không sửa được. B: chưa làm khoá kỳ, chỉ ghi lịch sử như hiện giờ.
-- Khuyến nghị: A, nhưng cần bạn xác nhận kỳ tính theo tháng hay theo đợt trả tiền của từng kênh. Chưa tự làm.
-- TL:
-
 ### 69. Kênh mà Chủ chưa chỉnh có được đánh dấu "không hoàn tiền" không? (ghi 22/12 tối)
 - Hiện giờ: Chủ đã tắt được từng kênh. Kênh chưa chỉnh (kể cả kênh thêm sau) mặc định ĐƯỢC đánh dấu, như trước khi có công tắc. Lễ tân nay cũng đánh dấu được.
 - A: giữ mặc định được đánh dấu. B: mặc định tắt, Chủ bật kênh nào mới đánh dấu được kênh đó (an toàn hơn về tiền, nhưng trước khi Chủ bật thì quầy không đánh dấu được gì).
@@ -65,22 +59,10 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: B (không xuất hoá đơn cho tiền chưa thu). Đụng số tiền nên chưa tự làm.
 - TL:
 
-### 72. Merge hai bản sửa bảo mật PR #210 và #211 được không? (ghi 22/12 đêm)
-- Hiện giờ: (1) Quản lý đặt lại mật khẩu lễ tân đang được Chủ cho duyệt tiền rồi đăng nhập thay để duyệt được; #210 thu quyền đó khi người đặt lại không phải Chủ. (2) Biệt danh gõ số điện thoại bằng chữ số toàn khổ lọt qua chặn; #211 chặn (cần chạy db:migrate). Đã test và review đạt; auto mode chặn bước merge trong phiên tự động.
-- A: merge cả hai. B: chưa merge.
-- Khuyến nghị: A.
-- TL:
-
 ### 73. Chủ cấp quyền duyệt tiền khi Quản lý còn biết mật khẩu của nhân viên thì chặn thế nào? (ghi 22/12 đêm)
 - Vì sao có: Quản lý biết mật khẩu tạm khi tạo tài khoản hoặc đặt lại; nếu Chủ cấp quyền sau đó, Quản lý vẫn đăng nhập thay được.
 - A: trước khi cấp quyền, Chủ tự đặt lại mật khẩu (app nhắc hoặc bắt buộc). B: giữ như hiện giờ, chỉ dựa vào nhật ký.
 - Khuyến nghị: A. Chưa tự làm vì đổi cách vận hành.
-- TL:
-
-### 74. Mở PR và merge bản chặn số toàn khổ ở nhãn số nhận tin (ghi 23/12 01:00 giờ VN)
-- Hiện giờ: code ở nhánh claude/nhan-toan-kho-2212 (chồng trên PR #211), đã đẩy lên; lint, build, test 1100, e2e 658 đạt, review không có lỗi chặn. Auto mode chặn bước tạo PR nên chưa có PR.
-- A: bạn mở PR (nền claude/biet-danh-2212) rồi merge sau #211. B: chưa làm.
-- Khuyến nghị: A, cùng lúc với câu 72. Sau khi merge chạy npm run db:migrate.
 - TL:
 
 ### 75. Một điện thoại được giữ cùng lúc bao nhiêu đơn đã xác nhận? (ghi 23/12 03:10 giờ VN)
@@ -109,6 +91,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TREO: Cần xem lại (treo 22/12)
 - 29. Khách ở quá giờ: coi phòng còn bận, giữ thêm từng khối 30 phút tới khi quầy bấm trả.
   TREO: Cần xem lại (treo 22/12)
+- 68. Khoá kỳ đối soát: theo từng kênh, dài theo kỳ trong điều khoản kênh (chưa khai thì nửa tháng). Chủ, Kế toán khoá; chỉ Chủ mở khoá, phải ghi lý do. Còn đơn chưa kết thúc thì chưa khoá được. Đổi ở staff.policy.ts và session.dart.
 - 11. "Admin" duyệt tiền = Chủ khách sạn, Chủ cấp quyền cho người khác được.
 - 12. Khách sạn chỉ thấy đủ thông tin khách khi cả hai nút ẩn danh đều tắt.
 - 13. Khu vực chưa phân cấp thành phố/quận, làm khi có thành phố thứ hai.
@@ -138,9 +121,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Cảnh báo kỳ đối soát đã qua khi sửa giá, thu tiền, sửa giờ (đánh dấu không hoàn tiền đã có ở #197); sau đó khoá kỳ theo khuyến nghị câu 68, tạm chọn kỳ theo tháng và theo kênh. | backend/src, apps/partner_app | opus
 - Làm theo khuyến nghị các câu 70, 71, 73, 75, 76, mỗi câu một PR. | backend/src | opus
-- PR #210, #211 (câu 72) rồi nhánh claude/nhan-toan-kho-2212 (câu 74): cập nhật main, chạy lại kiểm tra, đủ điều kiện thì merge. | backend/src | opus
 - Ô nhập toạ độ khách sạn để app Khách hiện khoảng cách (kiểm #202 trước). | admin_web, backend/src | sonnet
 - Màn xem KPI đơn nhận trễ theo lễ tân hằng tháng: TL 53 chỉ yêu cầu lưu (đã có trong booking_acks); muốn có màn xem thì làm lát riêng. | backend/src/alert | opus
 - App Khách: `defaultWindowFor` còn ném lỗi khi hôm nay hết giờ vào và hạn đặt trước là 1 ngày (hiện khó gặp vì màn chính dùng quy tắc chung 3 ngày). Cần chốt app hiện gì. | apps/customer_app/lib/domain/stay_window.dart | -

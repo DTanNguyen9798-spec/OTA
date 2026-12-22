@@ -8,6 +8,10 @@ import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { BookingAckService } from './booking-ack.service.js';
+import {
+  checkSettlementPeriod,
+  readSettlementPeriod,
+} from '../settlement/settlement-period.js';
 import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
 import {
   type AmendStay,
@@ -253,9 +257,20 @@ export class FrontDeskService {
           'Khách đang ở: giờ ra mới phải sau bây giờ. Khách ra rồi thì bấm trả phòng',
         );
       }
+      // Sửa giờ ra có thể dời đơn sang kỳ khác: cảnh báo cả kỳ trước lẫn kỳ sau khi sửa.
+      const before = await readSettlementPeriod(tx, stay.bookingId);
+      const endedBefore = checkSettlementPeriod(
+        before,
+        request.confirmEndedPeriod,
+      );
       await tx.query(
         'UPDATE booking_rooms SET starts_at = $2, ends_at = $3 WHERE id = $1',
         [bookingRoomId, startsAt, endsAt],
+      );
+      const after = await readSettlementPeriod(tx, stay.bookingId);
+      const endedAfter = checkSettlementPeriod(
+        after,
+        request.confirmEndedPeriod,
       );
       return {
         action: 'booking.amended',
@@ -266,6 +281,12 @@ export class FrontDeskService {
           toStartsAt: startsAt.toISOString(),
           fromEndsAt: stay.endsAt.toISOString(),
           toEndsAt: endsAt.toISOString(),
+          ...endedBefore,
+          ...(endedAfter &&
+            after?.from !== before?.from && {
+              movedToPeriodFrom: endedAfter.endedPeriodFrom,
+              movedToPeriodTo: endedAfter.endedPeriodTo,
+            }),
         },
       };
     });

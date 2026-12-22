@@ -216,15 +216,13 @@ class _BookingDetail extends StatelessWidget {
     try {
       await store.setNonRefundable(booking, mark);
     } on FrontDeskException catch (error) {
-      if (error.errorCode != 'settlement_period_ended') {
+      if (error.errorCode != settlementPeriodEnded) {
         return showDeskError(navigator, error.message);
       }
       if (!navigator.mounted) return;
-      final proceed = await confirmAction(
+      final proceed = await confirmEndedPeriod(
         navigator.context,
-        title: 'Kỳ đối soát đã qua',
-        body: '${error.message}\nVẫn đổi thì có ghi nhật ký.',
-        action: 'Vẫn đổi',
+        error.message,
       );
       if (!proceed || !navigator.mounted) return;
       await runDeskAction(
@@ -361,33 +359,6 @@ class _ConfirmHoldDialogState extends State<_ConfirmHoldDialog> {
       ),
     ],
   );
-}
-
-Future<bool> confirmAction(
-  BuildContext context, {
-  required String title,
-  required String body,
-  required String action,
-}) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Quay lại'),
-        ),
-        FilledButton(
-          key: const ValueKey('confirm'),
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
-  return ok ?? false;
 }
 
 class _StaySection extends StatelessWidget {
@@ -669,7 +640,7 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
     setState(() => set(_keep(original, next)));
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool confirmEndedPeriod = false}) async {
     // Hai lần bấm trong cùng một khung hình: lần sau không được ghi đè lỗi hay mở
     // khoá nút khi lần đầu còn đang gửi.
     if (_busy) return;
@@ -677,16 +648,20 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
       _busy = true;
       _error = null;
     });
+    String? endedPeriod;
     try {
       await widget.store.amendStay(
         widget.stay,
         reason: _reason.text,
         startsAt: _start,
         endsAt: _end,
+        confirmEndedPeriod: confirmEndedPeriod,
       );
       if (mounted) Navigator.pop(context);
     } on FrontDeskException catch (error) {
-      if (mounted) {
+      if (error.errorCode == settlementPeriodEnded && !confirmEndedPeriod) {
+        endedPeriod = error.message;
+      } else if (mounted) {
         setState(() {
           _outcomeUnknown = error.outcomeUnknown;
           _error = error.outcomeUnknown
@@ -697,7 +672,14 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (endedPeriod == null || !mounted) return;
+    if (await _askEndedPeriod(endedPeriod) && mounted) {
+      await _save(confirmEndedPeriod: true);
+    }
   }
+
+  Future<bool> _askEndedPeriod(String message) =>
+      confirmEndedPeriod(context, message);
 
   Widget _moment(
     String label,

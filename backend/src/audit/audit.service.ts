@@ -46,6 +46,8 @@ export type AuditAction =
   | 'payment.corrected'
   | 'payment.reviewed'
   | 'payment.review_reopened'
+  | 'settlement.locked'
+  | 'settlement.unlocked'
   | 'alert_contact.created'
   | 'alert_contact.removed'
   | 'stay_guest.created'

@@ -107,14 +107,18 @@ describe('summarize', () => {
   it('thu thêm tại quầy và chuyển khoản chưa duyệt chỉ được báo riêng', () => {
     const { totals, pending } = summarize([
       line({ extraCollectedVnd: 50_000, bankingUnconfirmed: 1 }),
-      line({ state: 'needs_review', extraCollectedVnd: 9_000, channelNetVnd: null }),
+      line({
+        state: 'needs_review',
+        extraCollectedVnd: 9_000,
+        channelNetVnd: null,
+      }),
     ]);
     expect(totals.channelNetVnd).toBe(159_220);
     expect(pending).toMatchObject({
       extraNotCommissionedVnd: 50_000,
       bookingsWithUnconfirmedBanking: 1,
     });
-    expect(reportNotes(pending, 'semi_monthly')).toEqual(
+    expect(reportNotes(pending, 'semi_monthly', false)).toEqual(
       expect.arrayContaining([
         expect.stringContaining('câu 13'),
         expect.stringContaining('chưa duyệt'),
@@ -125,9 +129,17 @@ describe('summarize', () => {
 
   it('ghi chú khi điều khoản không ghi kỳ nửa tháng', () => {
     const { pending } = summarize([]);
-    expect(reportNotes(pending, 'semi_monthly').join()).not.toContain(
+    expect(reportNotes(pending, 'semi_monthly', false).join()).not.toContain(
       'semi_monthly',
     );
-    expect(reportNotes(pending, null).join()).toContain('semi_monthly');
+    expect(reportNotes(pending, null, false).join()).toContain('semi_monthly');
+  });
+
+  it('kỳ đã khoá và chưa khoá ghi chú khác nhau', () => {
+    const { pending } = summarize([]);
+    expect(reportNotes(pending, 'semi_monthly', true)[0]).toContain('đã khoá');
+    expect(reportNotes(pending, 'semi_monthly', false)[0]).toContain(
+      'chưa khoá',
+    );
   });
 });

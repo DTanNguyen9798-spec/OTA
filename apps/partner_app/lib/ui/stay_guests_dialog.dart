@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/stay_guest_api.dart';
-import 'booking_detail.dart' show confirmAction;
+import 'desk_action.dart' show confirmAction;
 
 /// "Đủ thông tin" hoặc "Còn thiếu: ..." theo tên trường tiếng Việt.
 String missingText(List<String> fields) => fields.isEmpty

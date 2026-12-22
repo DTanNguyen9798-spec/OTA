@@ -106,6 +106,20 @@ class _FakeSettlements implements SettlementsApi {
     required String from,
     required String to,
   }) => throw UnimplementedError();
+
+  @override
+  Future<List<SettlementPeriod>> periods({required String month}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> lockPeriod(SettlementPeriod period) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> unlockPeriod(
+    SettlementPeriod period, {
+    required String reason,
+  }) => throw UnimplementedError();
 }
 
 Future<void> _open(

@@ -36,3 +36,43 @@ Future<void> showDeskError(NavigatorState navigator, String message) async {
     ),
   );
 }
+
+Future<bool> confirmAction(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String action,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Quay lại'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm'),
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+/// Mã lỗi máy chủ trả khi đơn thuộc kỳ đối soát đã qua: hỏi lại rồi gửi kèm
+/// `confirmEndedPeriod`.
+const settlementPeriodEnded = 'settlement_period_ended';
+
+/// Hỏi có vẫn đổi đơn thuộc kỳ đối soát đã qua không. [message] của máy chủ.
+Future<bool> confirmEndedPeriod(BuildContext context, String message) =>
+    confirmAction(
+      context,
+      title: 'Kỳ đối soát đã qua',
+      body: '$message\nVẫn đổi thì có ghi nhật ký.',
+      action: 'Vẫn đổi',
+    );

@@ -57,6 +57,9 @@ const TABLE = {
   // Đơn không hoàn tiền và kênh được áp dụng (chủ dự án chốt, câu 52).
   markNonRefundable: ['owner', 'manager', 'receptionist'],
   manageNonRefundableChannels: ['owner'],
+  // Câu 68: Chủ, Kế toán khoá kỳ; chỉ Chủ mở khoá.
+  lockSettlements: ['owner', 'accountant'],
+  unlockSettlements: ['owner'],
   // Không có trong bảng chốt: báo cáo đối soát kênh cho Chủ, Quản lý, Kế toán.
   viewSettlements: ['owner', 'manager', 'accountant'],
 } as const;

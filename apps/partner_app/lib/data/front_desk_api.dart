@@ -82,6 +82,7 @@ abstract interface class FrontDeskApi {
     required String reason,
     DateTime? startsAt,
     DateTime? endsAt,
+    bool confirmEndedPeriod = false,
   });
 }
 
@@ -275,9 +276,11 @@ class HttpFrontDeskApi implements FrontDeskApi {
     required String reason,
     DateTime? startsAt,
     DateTime? endsAt,
+    bool confirmEndedPeriod = false,
   }) => client.post('booking-rooms/$stayId/amend', {
     'reason': reason,
     'startsAt': ?_optionalInstant(startsAt),
     'endsAt': ?_optionalInstant(endsAt),
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
   });
 }

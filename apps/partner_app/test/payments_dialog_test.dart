@@ -8,6 +8,20 @@ import 'package:partner_app/ui/payments_dialog.dart';
 class _FakeApi implements PaymentsApi {
   final calls = <String>[];
   final requestIds = <String>[];
+
+  /// Khác `null`: đơn thuộc kỳ đối soát đã qua, đòi xác nhận.
+  String? endedPeriodMessage;
+
+  void _checkPeriod(bool confirmed) {
+    if (endedPeriodMessage case final message? when !confirmed) {
+      throw ApiException(
+        message,
+        statusCode: 409,
+        errorCode: 'settlement_period_ended',
+      );
+    }
+  }
+
   ApiException? failRecord;
   ApiException? failList;
   int collected = 0;
@@ -46,8 +60,10 @@ class _FakeApi implements PaymentsApi {
     required int? listPriceVnd,
     required int? hotelDiscountVnd,
     required int? channelDiscountVnd,
+    bool confirmEndedPeriod = false,
   }) async {
     calls.add('price $listPriceVnd $hotelDiscountVnd $channelDiscountVnd');
+    _checkPeriod(confirmEndedPeriod);
     return null;
   }
 
@@ -58,9 +74,11 @@ class _FakeApi implements PaymentsApi {
     required String kind,
     required String method,
     required int amountVnd,
+    bool confirmEndedPeriod = false,
   }) async {
     calls.add('record $kind $method $amountVnd');
     requestIds.add(requestId);
+    _checkPeriod(confirmEndedPeriod);
     collected += amountVnd;
     if (failRecord case final e?) throw e;
     return null;
@@ -73,8 +91,10 @@ class _FakeApi implements PaymentsApi {
     required String correctsId,
     required String method,
     required int amountVnd,
+    bool confirmEndedPeriod = false,
   }) async {
     calls.add('correct $correctsId $amountVnd');
+    _checkPeriod(confirmEndedPeriod);
     return null;
   }
 }
@@ -224,6 +244,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls.last, 'record booking cash 200000');
     expect(find.text('Hoàn/sửa'), findsOneWidget);
+  });
+
+  testWidgets('kỳ đối soát đã qua: hỏi lại, đồng ý thì gửi cùng mã yêu cầu', (
+    tester,
+  ) async {
+    final api = _FakeApi()
+      ..endedPeriodMessage = 'Đơn thuộc kỳ đối soát 01/01–15/01/2026 đã qua.';
+    await _pump(tester, api, true);
+    Future<void> record() async {
+      await tester.tap(find.text('Ghi khoản thu'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('payment-amount')),
+        '50000',
+      );
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+    }
+
+    await record();
+    expect(find.textContaining('01/01–15/01/2026'), findsOneWidget);
+    await tester.tap(find.text('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(api.collected, 0);
+
+    await record();
+    await tester.tap(find.byKey(const ValueKey('confirm')));
+    await tester.pumpAndSettle();
+    expect(api.collected, 50000);
+    expect(api.requestIds, hasLength(3));
+    expect(api.requestIds[1], api.requestIds[2]);
+
+    // Mất mạng sau khi đã đồng ý: gửi lại không hỏi lần nữa.
+    api.failRecord = const ApiException('Mất mạng.');
+    await record();
+    await tester.tap(find.byKey(const ValueKey('confirm')));
+    await tester.pumpAndSettle();
+    api.failRecord = null;
+    await tester.tap(find.byKey(const ValueKey('resend-pending')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('confirm')), findsNothing);
+    expect(api.requestIds.last, api.requestIds[api.requestIds.length - 2]);
   });
 
   testWidgets('lỗi không rõ kết quả: tải lại và báo kiểm tra', (tester) async {

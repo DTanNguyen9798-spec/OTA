@@ -102,6 +102,22 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager', 'accountant');
   }
 
+  /**
+   * Khoá kỳ đối soát của kênh: Chủ, Kế toán (câu 68 hàng chờ, làm theo khuyến nghị, chủ dự án
+   * chưa trả lời). Nơi gọi phải ghi nhật ký.
+   */
+  lockSettlements(user: StaffUser | null) {
+    return has(user, 'owner', 'accountant');
+  }
+
+  /**
+   * Mở khoá kỳ đối soát: chỉ Chủ, để người khoá không tự mở ra sửa (tự chọn khi làm câu 68).
+   * Nơi gọi phải bắt ghi lý do và ghi nhật ký.
+   */
+  unlockSettlements(user: StaffUser | null) {
+    return has(user, 'owner');
+  }
+
   /** Cấp, thu quyền duyệt cho từng nhân viên: chỉ Chủ. Nơi gọi phải ghi nhật ký. */
   grantApprovals(user: StaffUser | null) {
     return has(user, 'owner');

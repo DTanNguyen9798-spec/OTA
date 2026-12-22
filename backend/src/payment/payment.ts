@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { confirmEndedPeriodSchema } from '../settlement/settlement-period.js';
 import { idSchema } from '../staff/staff.schemas.js';
 
 /**
@@ -27,6 +28,7 @@ export const setPriceSchema = z
     listPriceVnd: vnd('Giá thật').nullable(),
     hotelDiscountVnd: vnd('Khách sạn giảm').nullable(),
     channelDiscountVnd: vnd('Kênh bù').nullable(),
+    confirmEndedPeriod: confirmEndedPeriodSchema,
   })
   .refine(
     (p) =>
@@ -45,6 +47,7 @@ export const recordPaymentSchema = z.strictObject({
   kind: z.enum(PAYMENT_KINDS),
   method: z.enum(PAYMENT_METHODS),
   amountVnd: positiveVnd,
+  confirmEndedPeriod: confirmEndedPeriodSchema,
 });
 export type RecordPayment = z.infer<typeof recordPaymentSchema>;
 
@@ -54,6 +57,7 @@ export const correctPaymentSchema = z.strictObject({
   correctsId: idSchema,
   method: z.enum(PAYMENT_METHODS),
   amountVnd: positiveVnd,
+  confirmEndedPeriod: confirmEndedPeriodSchema,
 });
 export type CorrectPayment = z.infer<typeof correctPaymentSchema>;
 

@@ -57,12 +57,19 @@ describe('StayDeclarationService.pending', () => {
       'hotel-1',
       'checked_in',
       PENDING_DECLARATION_LIMIT + 1,
+      false,
+      false,
     ]);
+    // Khách đang ở không xét ẩn danh: không đọc hai nút.
+    expect(query).toHaveBeenCalledTimes(1);
     expect(sqlOf(query)).toContain('ORDER BY h.checked_in_at, h.id');
   });
 
   it('past: kiem quyen xem khach cu truoc khi doc, luot da tra phong, moi nhat truoc', async () => {
     const { service, query, authorize } = setup();
+    query.mockResolvedValueOnce([
+      { hotelAnonymous: false, guestAppAnonymous: true },
+    ]);
     await service.pending(actor, { scope: 'past' });
     expect(authorize).toHaveBeenCalledWith(
       expect.anything(),
@@ -72,12 +79,23 @@ describe('StayDeclarationService.pending', () => {
     expect(authorize.mock.invocationCallOrder[0]).toBeLessThan(
       query.mock.invocationCallOrder[0],
     );
-    expect(paramsOf(query)).toEqual([
+    // Lần đọc đầu là hai nút ẩn danh, lần hai là danh sách.
+    const [sql, params] = query.mock.calls[1] as [string, unknown[]];
+    expect(params).toEqual([
       'hotel-1',
       'checked_out',
       PENDING_DECLARATION_LIMIT + 1,
+      false,
+      true,
     ]);
-    expect(sqlOf(query)).toContain('ORDER BY h.checked_out_at DESC, h.id');
+    expect(sql).toContain('ORDER BY h.checked_out_at DESC, h.id');
+  });
+
+  it('past: khong doc duoc cai dat thi coi nhu dang an danh', async () => {
+    const { service, query } = setup();
+    await service.pending(actor, { scope: 'past' });
+    const [, params] = query.mock.calls[1] as [string, unknown[]];
+    expect(params.slice(3)).toEqual([true, true]);
   });
 
   it('past khong co quyen: khong doc database', async () => {

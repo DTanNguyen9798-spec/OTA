@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { AuditService } from '../src/audit/audit.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
@@ -63,7 +64,7 @@ const inMinutes = (minutes: number) =>
 
 const call = (
   token: string,
-  method: 'get' | 'post' | 'put',
+  method: 'get' | 'post' | 'put' | 'delete',
   path: string,
   body?: object,
 ) => {
@@ -73,9 +74,9 @@ const call = (
   return body ? req.send(body) : req;
 };
 
-async function booked(hotel: Hotel) {
+async function booked(hotel: Hotel, channelCode = 'zalo') {
   const held = await call(hotel.tokens.LT, 'post', '/bookings', {
-    channelCode: 'zalo',
+    channelCode,
     guestNickname: 'Gau Truc',
     rooms: [
       {
@@ -97,8 +98,8 @@ async function booked(hotel: Hotel) {
   return { bookingId, stayId: rows[0].id };
 }
 
-async function checkedIn(hotel: Hotel, room = '102') {
-  const stay = await booked(hotel);
+async function checkedIn(hotel: Hotel, room = '102', channelCode = 'zalo') {
+  const stay = await booked(hotel, channelCode);
   await call(
     hotel.tokens.LT,
     'post',
@@ -204,7 +205,8 @@ beforeEach(async () => {
     ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
     TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
     ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
-    UPDATE hotels SET guest_anonymous = false;`);
+    UPDATE hotels SET guest_anonymous = false;
+    UPDATE platform_settings SET guest_app_anonymous = true;`);
 });
 
 describe('nhap ho so', () => {
@@ -399,18 +401,18 @@ describe('xem ho so', () => {
       for (const secret of SECRETS) {
         expect(JSON.stringify(res.body)).not.toContain(secret);
       }
-      // Sửa, khai cũng 404; danh sách không lộ id hồ sơ.
+      // Sửa, khai, danh sách, thêm cũng 404.
       await call(a.tokens[who], 'put', `/stay-guests/${id}`, {
         ...PROFILE,
         address: '34 Đường Khác',
       }).expect(404);
       await markDeclared(a.tokens[who], id).expect(404);
-      const list = await call(
+      await call(
         a.tokens[who],
         'get',
         `/booking-rooms/${stayId}/guests`,
-      ).expect(200);
-      expect(list.body).toEqual({ guests: [] });
+      ).expect(404);
+      await addGuest(a.tokens[who], stayId).expect(404);
     }
     // Lễ tân (không có quyền khách cũ): 404 như hồ sơ không tồn tại, không phải 403.
     await call(a.tokens.LT, 'get', `/stay-guests/${id}`).expect(404);
@@ -424,6 +426,109 @@ describe('xem ho so', () => {
       [id],
     );
     expect(rows[0]).toEqual({ address: PROFILE.address, n: 0 });
+  });
+
+  it('nut an danh app Khach bat, don app Khach, khach cu: mo, sua, khai, nhap, danh sach 404', async () => {
+    const past = await checkedIn(a, '102', 'direct');
+    const { id } = (await addGuest(a.tokens.LT, past.stayId).expect(201))
+      .body as GuestBody;
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${past.stayId}/check-out`,
+    ).expect(200);
+    // Khách đang ở, cùng kênh app Khách: vẫn thấy hồ sơ.
+    const staying = await checkedIn(a, '202', 'direct');
+    const { id: stayingId } = (
+      await addGuest(a.tokens.LT, staying.stayId, {
+        ...PROFILE,
+        documentNumber: '079090005678',
+      }).expect(201)
+    ).body as GuestBody;
+    // Nút khách sạn tắt (beforeEach), nút app Khách bật.
+
+    for (const who of ['QL', 'CHU', 'LT']) {
+      const res = await call(a.tokens[who], 'get', `/stay-guests/${id}`).expect(
+        404,
+      );
+      for (const secret of SECRETS) {
+        expect(JSON.stringify(res.body)).not.toContain(secret);
+      }
+      await call(a.tokens[who], 'put', `/stay-guests/${id}`, {
+        ...PROFILE,
+        address: '34 Đường Khác',
+      }).expect(404);
+      await markDeclared(a.tokens[who], id).expect(404);
+      await addGuest(a.tokens[who], past.stayId).expect(404);
+    }
+    for (const who of ['QL', 'CHU']) {
+      const list = await call(
+        a.tokens[who],
+        'get',
+        `/booking-rooms/${past.stayId}/guests`,
+      ).expect(404);
+      expect(JSON.stringify(list.body)).not.toContain(id);
+    }
+    const current = await call(
+      a.tokens.LT,
+      'get',
+      `/booking-rooms/${staying.stayId}/guests`,
+    ).expect(200);
+    expect(
+      (current.body as { guests: GuestBody[] }).guests.map((g) => g.id),
+    ).toEqual([stayingId]);
+    await call(a.tokens.LT, 'get', `/stay-guests/${stayingId}`).expect(200);
+
+    // Không ghi gì vào hồ sơ khách cũ.
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
+    const { rows } = await pool.query<{
+      address: string;
+      n: number;
+      g: number;
+    }>(
+      `SELECT g.address,
+         (SELECT count(*)::int FROM stay_declarations d WHERE d.stay_guest_id = g.id) AS n,
+         (SELECT count(*)::int FROM stay_guests x WHERE x.booking_room_id = $2) AS g
+       FROM stay_guests g WHERE g.id = $1`,
+      [id, past.stayId],
+    );
+    expect(rows[0]).toEqual({ address: PROFILE.address, n: 0, g: 1 });
+
+    // Đối chứng: tắt nút app Khách thì chủ mở lại được.
+    await pool.query(
+      'UPDATE platform_settings SET guest_app_anonymous = false',
+    );
+    await call(a.tokens.CHU, 'get', `/stay-guests/${id}`).expect(200);
+    const list = await call(
+      a.tokens.CHU,
+      'get',
+      `/booking-rooms/${past.stayId}/guests`,
+    ).expect(200);
+    expect(
+      (list.body as { guests: GuestBody[] }).guests.map((g) => g.id),
+    ).toEqual([id]);
+  });
+
+  it('nut an danh app Khach bat khong che khach cu don kenh khac', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
+    await call(a.tokens.CHU, 'get', `/stay-guests/${id}`).expect(200);
+    const list = await call(
+      a.tokens.CHU,
+      'get',
+      `/booking-rooms/${stayId}/guests`,
+    ).expect(200);
+    expect(
+      (list.body as { guests: GuestBody[] }).guests.map((g) => g.id),
+    ).toEqual([id]);
   });
 
   it('khach san bat an danh, khach dang o: van sua va khai duoc', async () => {
@@ -510,6 +615,127 @@ describe('quyen (muc 11)', () => {
       'stay_guest.viewed',
     ]);
     expect(entries[1].details).toEqual({ past: true });
+  });
+});
+
+describe('xoa ho so nhap nham (muc 5)', () => {
+  const remove = (token: string, id: string) =>
+    call(token, 'delete', `/stay-guests/${id}`);
+  const exists = async (id: string) =>
+    (await pool.query('SELECT 1 FROM stay_guests WHERE id = $1', [id]))
+      .rowCount === 1;
+
+  it('chu xoa duoc: mat han, nhat ky khong co du lieu khach, xoa lai thi 404', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await remove(a.tokens.CHU, id).expect(204);
+    expect(await exists(id)).toBe(false);
+    await remove(a.tokens.CHU, id).expect(404);
+    const entries = await auditOf(id);
+    expect(entries.map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.deleted',
+    ]);
+    expect(entries[1].details).toEqual({ bookingRoomId: stayId });
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(entries)).not.toContain(secret);
+    }
+  });
+
+  it('khong phai chu thi 403, khach san khac hoac khong co thi 404', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    for (const who of ['QL', 'LT', 'KT']) {
+      await remove(a.tokens[who], id).expect(403);
+    }
+    await remove(b.tokens.CHU, id).expect(404);
+    await remove(a.tokens.CHU, UNKNOWN).expect(404);
+    expect(await exists(id)).toBe(true);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
+  });
+
+  it('da danh dau khai thi 409, ho so va lan khai con nguyen', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await markDeclared(a.tokens.LT, id).expect(200);
+    const res = await remove(a.tokens.CHU, id).expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'stay_guest_declared' });
+    expect(await exists(id)).toBe(true);
+    const { rows } = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM stay_declarations WHERE stay_guest_id = $1',
+      [id],
+    );
+    expect(rows[0].n).toBe(1);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.declared',
+    ]);
+  });
+
+  it('khach san bat an danh, khach cu: chua khai va da khai deu 404, ho so con nguyen', async () => {
+    const { stayId } = await checkedIn(a);
+    const undeclared = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    const declared = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await markDeclared(a.tokens.LT, declared.id).expect(200);
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    // Cùng phản hồi với hồ sơ không tồn tại: không lộ hồ sơ có hay không, đã khai hay chưa.
+    const unknown = await remove(a.tokens.CHU, UNKNOWN).expect(404);
+    for (const { id } of [undeclared, declared]) {
+      const res = await remove(a.tokens.CHU, id).expect(404);
+      expect(res.body).toEqual(unknown.body);
+      expect(await exists(id)).toBe(true);
+      expect((await auditOf(id)).map((e) => e.action)).not.toContain(
+        'stay_guest.deleted',
+      );
+    }
+  });
+
+  it('khach san bat an danh, khach dang o: chu van xoa duoc', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    await remove(a.tokens.CHU, id).expect(204);
+    expect(await exists(id)).toBe(false);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.deleted',
+    ]);
+  });
+
+  it('ghi nhat ky loi thi khong xoa', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    const record = vi
+      .spyOn(app.get(AuditService, { strict: false }), 'record')
+      .mockRejectedValue(new Error('nhat ky hong'));
+    try {
+      await remove(a.tokens.CHU, id).expect(500);
+      expect(record).toHaveBeenCalledOnce();
+    } finally {
+      record.mockRestore();
+    }
+    expect(await exists(id)).toBe(true);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
   });
 });
 
@@ -741,5 +967,59 @@ describe('trang thai khai (muc 5)', () => {
       ((await pending(a.tokens.QL, 'past').expect(200)).body as PendingBody)
         .stays,
     ).toEqual([]);
+  });
+
+  it('danh sach khach cu theo hai nut an danh: bat thi khong lo gi, tat thi tra du', async () => {
+    const checkOut = (stayId: string) =>
+      call(a.tokens.LT, 'post', `/booking-rooms/${stayId}/check-out`).expect(
+        200,
+      );
+    // Khách cũ: kênh khác, app Khách, và một lượt chưa nhập hồ sơ nào.
+    const zalo = await checkedIn(a, '102');
+    await addGuest(a.tokens.LT, zalo.stayId).expect(201);
+    await checkOut(zalo.stayId);
+    const direct = await checkedIn(a, '102', 'direct');
+    await addGuest(a.tokens.LT, direct.stayId).expect(201);
+    await checkOut(direct.stayId);
+    const empty = await checkedIn(a, '102');
+    await checkOut(empty.stayId);
+    // Khách đang ở, đơn app Khách.
+    const staying = await checkedIn(a, '202', 'direct');
+    await addGuest(a.tokens.LT, staying.stayId).expect(201);
+
+    const list = async (token: string, scope?: string) =>
+      (await pending(token, scope).expect(200)).body as PendingBody;
+    const ids = (body: PendingBody) =>
+      body.stays.map((s) => s.bookingRoomId).sort();
+    const setFlags = async (hotel: boolean, guestApp: boolean) => {
+      await pool.query('UPDATE hotels SET guest_anonymous = $2 WHERE id = $1', [
+        a.id,
+        hotel,
+      ]);
+      await pool.query(
+        'UPDATE platform_settings SET guest_app_anonymous = $1',
+        [guestApp],
+      );
+    };
+
+    const all = [zalo.stayId, direct.stayId, empty.stayId].sort();
+    const notDirect = [zalo.stayId, empty.stayId].sort();
+    for (const [hotel, guestApp, expected] of [
+      [false, false, all],
+      [false, true, notDirect],
+      [true, false, []],
+      [true, true, []],
+    ] as [boolean, boolean, string[]][]) {
+      await setFlags(hotel, guestApp);
+      for (const role of ['CHU', 'QL']) {
+        const past = await list(a.tokens[role], 'past');
+        expect(ids(past)).toEqual(expected);
+        expect(past.truncated).toBe(false);
+      }
+      // Khách đang ở không bị ảnh hưởng.
+      const current = await list(a.tokens.LT);
+      expect(ids(current)).toEqual([staying.stayId]);
+      expect(current.stays[0].guests).toHaveLength(1);
+    }
   });
 });

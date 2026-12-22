@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// Vùng ảnh của thẻ khách sạn/hạng phòng.
 ///
-/// Backend chưa có ảnh nên mọi nơi gọi hiện không truyền [imageUrl]: hiện nền
-/// gradient và biểu tượng. Khi backend có URL ảnh, chỉ cần truyền vào đây;
-/// ảnh lỗi hoặc đang tải vẫn rơi về nền này. [heroTag] chỉ có tác dụng khi có ảnh.
+/// Không có [imageUrl] thì hiện nền gradient và biểu tượng (ảnh khách sạn hiện
+/// chưa truyền URL). Ảnh lỗi hoặc đang tải cũng rơi về nền này.
+/// [heroTag] chỉ có tác dụng khi có ảnh.
 class RoomPhoto extends StatelessWidget {
   const RoomPhoto({
     super.key,

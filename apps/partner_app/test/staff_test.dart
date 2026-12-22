@@ -177,7 +177,9 @@ void main() {
     expect(s('owner').canViewAuditLog, isTrue);
     expect(s('manager').canViewAuditLog, isFalse);
     expect(s('owner').canGrantApprovals, isTrue);
+    expect(s('owner').canDeleteStayGuests, isTrue);
     for (final role in ['manager', 'receptionist', 'accountant', null]) {
+      expect(s(role).canDeleteStayGuests, isFalse);
       expect(s(role).canGrantApprovals, isFalse);
     }
     expect(
@@ -597,6 +599,7 @@ void main() {
 
   test('nhật ký: có tên cho sửa bảng giá và sửa giờ đơn đã chốt', () {
     expect(auditActionLabels['hotel.room_rate_updated'], 'Sửa bảng giá phòng');
+    expect(auditActionLabels['hotel.room_rate_deleted'], 'Xoá giá hạng phòng');
     expect(auditActionLabels['staff.permission_granted'], 'Cấp quyền duyệt');
     expect(auditActionLabels['staff.permission_revoked'], 'Thu quyền duyệt');
     expect(auditActionLabels['booking.amended'], 'Sửa giờ đơn đã chốt');

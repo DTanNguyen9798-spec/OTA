@@ -1,4 +1,8 @@
 import {
+  BadRequestException,
+  StandardSchemaValidationPipe,
+} from '@nestjs/common';
+import {
   assignAreaSchema,
   createAreaSchema,
   updateAreaSchema,
@@ -76,6 +80,38 @@ describe('toạ độ tâm khu vực', () => {
     expect(createAreaSchema.safeParse({ name: 'Q1', ...center }).success).toBe(
       false,
     );
+  });
+});
+
+// Cùng loại pipe toàn cục khai trong app.module.ts.
+describe('thiếu một nửa toạ độ thì trả 400', () => {
+  const pipe = new StandardSchemaValidationPipe();
+  const catchError = async (schema: unknown, body: unknown) => {
+    try {
+      await pipe.transform(body, { type: 'body', schema } as never);
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+
+  it.each([
+    [{ centerLat: 10.7769 }],
+    [{ centerLng: 106.7009 }],
+    [{ centerLat: 10.7769, centerLng: null }],
+    [{ centerLat: null, centerLng: 106.7009 }],
+  ])('tạo và sửa với %j', async (center) => {
+    for (const error of [
+      await catchError(createAreaSchema, { name: 'Q1', ...center }),
+      await catchError(updateAreaSchema, center),
+    ]) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      const response = (error as BadRequestException).getResponse();
+      expect(response).toMatchObject({ statusCode: 400 });
+      expect(JSON.stringify(response)).toContain(
+        'Vĩ độ và kinh độ phải đi cùng nhau',
+      );
+    }
   });
 });
 

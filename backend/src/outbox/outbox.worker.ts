@@ -120,7 +120,7 @@ export class OutboxWorker implements OnModuleDestroy {
     try {
       await withTimeout((signal) => handler(event, signal));
     } catch (error) {
-      const delay = Math.min(2 ** Math.min(attempts, 10), MAX_RETRY_SECONDS);
+      const delay = retryDelaySeconds(attempts);
       // Không ghi error.message: lỗi của dịch vụ ngoài có thể chứa thông tin khách.
       this.logger.warn(
         `Gui ${event.type} #${event.id} loi lan ${attempts}: ${errorCode(error)}, thu lai sau ${delay}s`,
@@ -142,10 +142,16 @@ export class OutboxWorker implements OnModuleDestroy {
 
 type ClaimedEvent = OutboxEvent & { attempts: number };
 
-async function withTimeout(
+/** Lùi giờ gửi lại: 2, 4 rồi dừng ở MAX_RETRY_SECONDS giây. */
+export function retryDelaySeconds(attempts: number): number {
+  return Math.min(2 ** Math.min(attempts, 10), MAX_RETRY_SECONDS);
+}
+
+export async function withTimeout(
   work: (signal: AbortSignal) => Promise<void>,
+  ms = HANDLER_TIMEOUT_MS,
 ): Promise<void> {
-  const signal = AbortSignal.timeout(HANDLER_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(ms);
   // Handler có thể lờ signal đi, nên vẫn phải tự dừng chờ.
   const timedOut = new Promise<never>((_, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason as Error), {
@@ -169,7 +175,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   if (!(error instanceof Error)) return 'khong ro';
   const { code } = error as Error & { code?: unknown };
   return typeof code === 'string' ? `${error.name} ${code}` : error.name;

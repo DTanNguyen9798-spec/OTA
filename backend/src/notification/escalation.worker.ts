@@ -14,7 +14,7 @@ import { FieldCrypto } from '../crypto/field-crypto.js';
 import { DatabaseService } from '../database/database.service.js';
 
 /** Vì sao không lập hoặc không gửi tin. Ghi vào `alert_messages.error_code`. */
-type SkipReason =
+export type SkipReason =
   | 'acknowledged'
   | 'closed'
   | 'booking_inactive'
@@ -33,7 +33,7 @@ export interface EscalationRound {
   sent: number;
 }
 
-interface BookingState {
+export interface BookingState {
   bookingStatus: string;
   ackStatus: string;
   beforeEnd: boolean;
@@ -542,7 +542,7 @@ async function bookingState(
   return rows[0];
 }
 
-function skipReason(state: BookingState): SkipReason | null {
+export function skipReason(state: BookingState): SkipReason | null {
   if (state.ackStatus === 'acknowledged') return 'acknowledged';
   if (state.ackStatus !== 'waiting') return 'closed';
   if (state.bookingStatus !== 'confirmed') return 'booking_inactive';
@@ -553,7 +553,7 @@ function skipReason(state: BookingState): SkipReason | null {
 }
 
 /** Nhà cung cấp trả kết quả lạ thì coi như không biết tin đã đi chưa. */
-function validResult(result: unknown): SendResult {
+export function validResult(result: unknown): SendResult {
   const r = result as Partial<Record<string, unknown>> | null;
   if (r?.outcome === 'accepted') {
     return {
@@ -584,7 +584,7 @@ function validResult(result: unknown): SendResult {
  * Mã lỗi của nhà cung cấp đi vào database và log, nên chỉ nhận mã ngắn đúng dạng và không
  * có dãy số dài: phản hồi gốc có thể nhắc lại số điện thoại hay nội dung tin.
  */
-function cleanCode(code: string): string {
+export function cleanCode(code: string): string {
   const lower = code.trim().toLowerCase();
   if (!/^[a-z0-9_.:-]{1,40}$/.test(lower) || /[0-9]{6,}/.test(lower)) {
     return 'unrecognized';
@@ -605,7 +605,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   if (!(error instanceof Error)) return 'khong ro';
   const { code } = error as Error & { code?: unknown };
   return typeof code === 'string' ? `${error.name} ${code}` : error.name;

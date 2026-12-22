@@ -71,6 +71,9 @@ class FrontDeskStore extends ChangeNotifier {
 
   /// Vai trò người đăng nhập, chỉ để ẩn hiện nút.
   final String? Function()? role;
+
+  /// Xoá hồ sơ lưu trú nhập nhầm: chỉ chủ, như `Staff.canDeleteStayGuests`.
+  bool get canDeleteStayGuests => role?.call() == 'owner';
   final DateTime Function() clock;
 
   /// Danh sách đơn tải tới bây giờ cộng khoảng này (máy chủ cho tối đa 366 ngày).

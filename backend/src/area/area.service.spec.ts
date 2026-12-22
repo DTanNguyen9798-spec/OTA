@@ -160,6 +160,71 @@ describe('AreaService', () => {
     });
   });
 
+  describe('remove', () => {
+    const area = { id: 'a-1', name: 'Quan 1', sortOrder: 2 };
+
+    it('khong tim thay thi nem NotFound, khong xoa', async () => {
+      const { service, txQuery, platformAudit } = setup();
+      txQuery.mockResolvedValueOnce(q([]));
+      await expect(service.remove(admin, 'a-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(txQuery).toHaveBeenCalledTimes(1);
+      expect(txQuery.mock.calls[0][0]).toContain('FOR UPDATE');
+      expect(platformAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('con khach san gan thi nem 409 area_in_use, khong xoa', async () => {
+      const { service, txQuery, platformAudit } = setup();
+      txQuery
+        .mockResolvedValueOnce(q([area]))
+        .mockResolvedValueOnce(q([{ count: 2 }]));
+      const promise = service.remove(admin, 'a-1');
+      await expect(promise).rejects.toBeInstanceOf(ConflictException);
+      await expect(promise).rejects.toMatchObject({
+        response: {
+          errorCode: 'area_in_use',
+          message: expect.stringContaining('2 khách sạn'),
+        },
+      });
+      expect(txQuery).toHaveBeenCalledTimes(2);
+      expect(platformAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('khoa ngoai chan (23503) thi cung nem 409 area_in_use', async () => {
+      const { service, txQuery, platformAudit } = setup();
+      const err = new pg.DatabaseError('fk', 0, 'error');
+      err.code = '23503';
+      txQuery
+        .mockResolvedValueOnce(q([area]))
+        .mockResolvedValueOnce(q([{ count: 0 }]))
+        .mockRejectedValueOnce(err);
+      await expect(service.remove(admin, 'a-1')).rejects.toMatchObject({
+        response: { errorCode: 'area_in_use' },
+      });
+      expect(platformAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('chua gan khach san: xoa va ghi nhat ky he thong', async () => {
+      const { service, txQuery, platformAudit, tx } = setup();
+      txQuery
+        .mockResolvedValueOnce(q([area]))
+        .mockResolvedValueOnce(q([{ count: 0 }]))
+        .mockResolvedValueOnce(q([]));
+      await expect(service.remove(admin, 'a-1')).resolves.toEqual(area);
+      expect(txQuery.mock.calls[2]).toEqual([
+        'DELETE FROM areas WHERE id = $1',
+        ['a-1'],
+      ]);
+      expect(platformAudit.record).toHaveBeenCalledWith(tx, {
+        actorId: 'adm-1',
+        action: 'area.deleted',
+        target: { type: 'area', id: 'a-1' },
+        details: { name: 'Quan 1', sortOrder: 2 },
+      });
+    });
+  });
+
   describe('hotelArea', () => {
     it('tra ve khu vuc cua khach san dang dang nhap', async () => {
       const { service, dbQuery } = setup();

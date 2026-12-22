@@ -76,6 +76,9 @@ abstract interface class RoomRatesApi {
 
   /// Thêm mới hoặc thay cả dòng giá của hạng; trả hạng kèm giá mới.
   Future<RoomTypeRate> updateRoomRate(String roomTypeId, RoomRate rate);
+
+  /// Đưa hạng về "chưa có giá"; trả hạng với `rate` là `null`.
+  Future<RoomTypeRate> deleteRoomRate(String roomTypeId);
 }
 
 class HttpRoomRatesApi implements RoomRatesApi {
@@ -96,6 +99,14 @@ class HttpRoomRatesApi implements RoomRatesApi {
         await client.put(
           'hotel/room-rates/${Uri.encodeComponent(roomTypeId)}',
           rate.toJson(),
+        ) as Map<String, Object?>,
+      );
+
+  @override
+  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async =>
+      RoomTypeRate.fromJson(
+        await client.delete(
+          'hotel/room-rates/${Uri.encodeComponent(roomTypeId)}',
         ) as Map<String, Object?>,
       );
 }

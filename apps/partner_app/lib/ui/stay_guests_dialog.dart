@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/stay_guest_api.dart';
+import 'booking_detail.dart' show confirmAction;
 
 /// "Đủ thông tin" hoặc "Còn thiếu: ..." theo tên trường tiếng Việt.
 String missingText(List<String> fields) => fields.isEmpty
@@ -10,13 +11,14 @@ String missingText(List<String> fields) => fields.isEmpty
 
 /// Hồ sơ khai lưu trú của một lượt ở (mục 5). Danh sách không có dữ liệu khách;
 /// bấm "Xem" mới tải hồ sơ đầy đủ (máy chủ ghi nhật ký mỗi lần xem). Hồ sơ chỉ nằm
-/// trong hộp thoại đang mở.
+/// trong hộp thoại đang mở. [canDelete] hiện nút xoá (chỉ chủ); máy chủ kiểm lại.
 Future<void> showStayGuests(
   BuildContext context,
   StayGuestApi api,
   String bookingRoomId,
-  String title,
-) => showDialog<void>(
+  String title, {
+  bool canDelete = false,
+}) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
     child: ConstrainedBox(
@@ -25,6 +27,7 @@ Future<void> showStayGuests(
         api: api,
         bookingRoomId: bookingRoomId,
         title: title,
+        canDelete: canDelete,
       ),
     ),
   ),
@@ -36,11 +39,13 @@ class StayGuestsPanel extends StatefulWidget {
     required this.api,
     required this.bookingRoomId,
     required this.title,
+    this.canDelete = false,
   });
 
   final StayGuestApi api;
   final String bookingRoomId;
   final String title;
+  final bool canDelete;
 
   @override
   State<StayGuestsPanel> createState() => _StayGuestsPanelState();
@@ -50,6 +55,21 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   StayGuestList? _list;
   String? _error;
   bool _busy = false;
+
+  /// Lượt ở có lần xoá chưa rõ kết quả: máy chủ có thể đã xoá và các khách sau dồn
+  /// số lên. Khoá Xoá mọi khách của lượt, trừ mã hồ sơ chủ đã bấm Xem kiểm tra
+  /// (giá trị của map). Gắn với [StayGuestApi] để đóng mở lại hộp thoại vẫn khoá.
+  static final _deleteUnknown = Expando<Map<String, Set<String>>>();
+
+  Map<String, Set<String>> get _unknownStays =>
+      _deleteUnknown[widget.api] ??= {};
+
+  bool _deleteLocked(StayGuestSummary guest) =>
+      _unknownStays[widget.bookingRoomId]?.contains(guest.id) == false;
+
+  static const _deleteUnknownHint =
+      'Chưa rõ đã xoá chưa, số thứ tự có thể đã đổi, bấm Xem để kiểm tra trước '
+      'khi xoá lại.';
 
   @override
   void initState() {
@@ -79,16 +99,40 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
     }
   }
 
-  /// Đánh dấu đã khai rồi tải lại. Máy chủ bỏ qua lần bấm trùng, nên lỗi mạng
-  /// chỉ cần tải lại để xem trạng thái thật.
-  Future<void> _declare(StayGuestSummary guest) async {
+  /// Đánh dấu đã khai. Máy chủ bỏ qua lần bấm trùng.
+  Future<void> _declare(StayGuestSummary guest) =>
+      _runThenLoad(() => widget.api.declare(guest.id));
+
+  /// Hỏi lại rồi xoá. Hồ sơ đã khai thì máy chủ từ chối (409) kèm lý do. Chỉ gọi
+  /// khách theo thứ tự: danh sách không có tên.
+  Future<void> _delete(StayGuestSummary guest, int position) async {
+    final ok = await confirmAction(
+      context,
+      title: 'Xoá hồ sơ Khách $position?',
+      body: 'Chỉ xoá hồ sơ nhập nhầm. Xoá rồi không khôi phục được.',
+      action: 'Xoá hồ sơ',
+    );
+    if (!ok || !mounted) return;
+    await _runThenLoad(() async {
+      try {
+        await widget.api.delete(guest.id);
+      } on ApiException catch (error) {
+        if (error.outcomeUnknown) _unknownStays[widget.bookingRoomId] = {};
+        rethrow;
+      }
+    });
+  }
+
+  /// Chạy lệnh ghi rồi luôn tải lại: lỗi mạng thì chưa rõ máy chủ đã ghi chưa,
+  /// danh sách mới cho thấy trạng thái thật.
+  Future<void> _runThenLoad(Future<void> Function() action) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     String? failed;
     try {
-      await widget.api.declare(guest.id);
+      await action();
     } on ApiException catch (error) {
       failed = error.message;
     } finally {
@@ -127,7 +171,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
             : widget.api.update(current.id, profile),
       ),
     );
-    if (mounted) await _load();
+    if (!mounted) return;
+    // Chủ đã kiểm tra đúng khách này: chỉ mở khoá xoá cho khách này.
+    if (guest != null) _unknownStays[widget.bookingRoomId]?.add(guest.id);
+    await _load();
   }
 
   @override
@@ -163,10 +210,19 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
               key: const ValueKey('stay-guests-error'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+          // Danh sách trống, hoặc khách nào cũng đã xem lại, thì khỏi nhắc.
+          if (list == null
+              ? _unknownStays.containsKey(widget.bookingRoomId)
+              : list.guests.any(_deleteLocked))
+            Text(
+              _deleteUnknownHint,
+              key: const ValueKey('stay-guests-delete-unknown'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           if (list != null && list.guests.isEmpty)
             const Text('Chưa nhập khách nào.'),
           if (list != null)
-            for (final (index, guest) in list.guests.indexed)
+            for (final (index, guest) in list.guests.indexed) ...[
               ListTile(
                 key: ValueKey('stay-guest-${guest.id}'),
                 contentPadding: EdgeInsets.zero,
@@ -194,6 +250,23 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
                   ],
                 ),
               ),
+              // Dòng riêng: trên điện thoại hàng nút của ListTile đã hết chỗ.
+              if (widget.canDelete)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: ValueKey('stay-guest-delete-${guest.id}'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: _busy || !canEdit || _deleteLocked(guest)
+                        ? null
+                        : () => _delete(guest, index + 1),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Xoá hồ sơ'),
+                  ),
+                ),
+            ],
           FilledButton.icon(
             key: const ValueKey('stay-guest-add'),
             onPressed: _busy || !canEdit ? null : () => _open(null),

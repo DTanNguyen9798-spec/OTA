@@ -12,7 +12,10 @@ export class PlatformPolicy {
     return isPlatformAdmin(user);
   }
 
-  /** Tạo, đổi tên, đổi thứ tự khu vực (phương án B, chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống. */
+  /**
+   * Tạo, đổi tên, đổi thứ tự, xoá (khi chưa gắn khách sạn) khu vực (phương án B, chốt
+   * 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
+   */
   manageAreas(user: PlatformAdmin | null) {
     return isPlatformAdmin(user);
   }
@@ -36,6 +39,15 @@ export class PlatformPolicy {
    * Nút ẩn danh của quản trị app Khách (chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
    */
   manageGuestAppPrivacy(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
+  /**
+   * Mở tay máy khách bị chặn giữ chỗ vì không đến (câu 62, TL: A, 21/12/2026). Lượt đếm
+   * tính ở mọi khách sạn nên không giao cho nhân viên một khách sạn. Nơi gọi phải ghi
+   * nhật ký hệ thống.
+   */
+  resetGuestNoShows(user: PlatformAdmin | null) {
     return isPlatformAdmin(user);
   }
 }

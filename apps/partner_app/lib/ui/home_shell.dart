@@ -73,7 +73,7 @@ class HomeShell extends StatefulWidget {
   /// Như [settingsApi], cho màn duyệt chuyển khoản.
   final PaymentReviewsApi? paymentReviewsApi;
 
-  /// Như [settingsApi], cho màn đối soát G2J.
+  /// Như [settingsApi], cho màn đối soát G2J và báo cáo theo kênh.
   final SettlementsApi? settlementsApi;
 
   /// Như [settingsApi], cho màn tra khách cũ.
@@ -265,6 +265,7 @@ class _HomeShellState extends State<HomeShell> {
           builder: (_) => StayDeclarationScreen(
             api: api,
             canViewPast: me.canViewPastGuests,
+            canDelete: me.canDeleteStayGuests,
           ),
         ),
       );
@@ -394,7 +395,7 @@ class _HomeShellState extends State<HomeShell> {
           if (me != null && me.canViewSettlements)
             IconButton(
               key: const ValueKey('settlements'),
-              tooltip: 'Đối soát G2J',
+              tooltip: 'Đối soát và báo cáo kênh',
               onPressed: _openSettlements,
               icon: const Icon(Icons.account_balance_outlined),
             ),

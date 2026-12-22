@@ -1,6 +1,6 @@
 # App lễ tân (`partner_app`)
 
-Màn hình quầy: đăng nhập nhân viên, sơ đồ phòng, danh sách đơn, check-in/check-out, khách vãng lai, thêm giờ, chuyển phòng, xác nhận/huỷ đơn, nhập đơn kênh, giá phòng, nhân viên, nhật ký, cài đặt khách sạn, hồ sơ lưu trú. Dữ liệu lấy từ backend. Đơn mới được báo qua WebSocket `/front-desk`; app vẫn tự tải lại mỗi 20 giây phòng khi kênh đứt. Chuông reo cho mọi đơn máy chủ đang chờ nhận (`ack.status = waiting`), kể cả đơn tới lúc mất mạng, và tắt ở mọi máy khi một người bấm "Nhận đơn".
+Màn hình quầy: đăng nhập nhân viên, sơ đồ phòng, danh sách đơn, check-in/check-out, khách vãng lai, thêm giờ, chuyển phòng, xác nhận/huỷ đơn, nhập đơn kênh, giá phòng, nhân viên, nhật ký, cài đặt khách sạn, hồ sơ lưu trú, duyệt chuyển khoản, đối soát và báo cáo kênh, khai lưu trú, tra khách cũ, khoá phòng và số mở bán trên app Khách. Dữ liệu lấy từ backend. Đơn mới được báo qua WebSocket `/front-desk`; app vẫn tự tải lại mỗi 20 giây phòng khi kênh đứt. Chuông reo cho mọi đơn máy chủ đang chờ nhận (`ack.status = waiting`), kể cả đơn tới lúc mất mạng, và tắt ở mọi máy khi một người bấm "Nhận đơn".
 
 ## Chạy thử
 
@@ -38,7 +38,7 @@ flutter test
 
 ### Màn phụ
 
-Nút **Nhập đơn kênh**, **Nhân viên** và **Nhật ký thao tác** chỉ hiện khi tài khoản có quyền (theo `home_shell.dart`). Nút **Cài đặt khách sạn**, **Bảng giá phòng** và **Hồ sơ lưu trú** (trong chi tiết đơn) luôn hiện theo trạng thái; máy chủ chặn quyền thật.
+Nút **Bán trên app**, **Nhập đơn kênh**, **Tra khách cũ**, **Khai lưu trú**, **Nhân viên**, **Duyệt chuyển khoản**, **Đối soát và báo cáo kênh** và **Nhật ký thao tác** chỉ hiện khi tài khoản có quyền (theo `home_shell.dart`). Nút **Cài đặt khách sạn**, **Bảng giá phòng** và **Hồ sơ lưu trú** (trong chi tiết đơn) luôn hiện theo trạng thái; máy chủ chặn quyền thật.
 
 - **Cài đặt khách sạn** (`hotel_settings_screen.dart`, nút `tune`): quy tắc nhận khách, phút dọn phòng và ẩn danh thông tin khách mọi nhân viên xem được, chỉ chủ hoặc quản lý sửa. Phần số nhận tin và báo lại bằng tin nhắn chỉ hiện với chủ hoặc quản lý.
 - **Bảng giá phòng** (`room_rates_screen.dart`, nút `sell_outlined`): giá từng hạng theo giờ, qua đêm và theo ngày. Chỉ chủ hoặc quản lý sửa.
@@ -46,6 +46,11 @@ Nút **Nhập đơn kênh**, **Nhân viên** và **Nhật ký thao tác** chỉ 
 - **Nhật ký thao tác** (`audit_log_screen.dart`, nút `history`, khi có `canViewAuditLog`): xem nhật ký, tải thêm từng trang.
 - **Hồ sơ lưu trú** (`stay_guests_dialog.dart`, nút "Hồ sơ lưu trú" trong chi tiết đơn): hiện cho lượt chưa huỷ và chưa không đến. Nhập và xem hồ sơ khai lưu trú của từng khách trong một lượt ở. Danh sách không hiện dữ liệu khách; bấm "Xem" mới tải hồ sơ đầy đủ.
 - **Nhập đơn kênh** (`channel_booking_dialog.dart`, nút `post_add`, khi có `receivesBookings`: chủ, quản lý, lễ tân): tạo đơn từ kênh tại quầy, giữ chỗ rồi xác nhận.
+- **Bán trên app** (`room_sales_screen.dart`, nút `storefront_outlined`, khi app sửa được phòng bán; khi có quyền canManageRoomSales: chủ, quản lý, lễ tân): khoá tạm từng phòng để app Khách không bán, và nhập số phòng mở bán theo hạng. Chấm nhắc trên nút khi còn hạng chưa nhập số mở bán hôm nay. Dữ liệu dùng chung với lời nhắc ở màn chính (`room_sales_store.dart`).
+- **Tra khách cũ** (`guest_lookup_screen.dart`, nút `person_search`, khi có `canLookupPastGuests`): tra theo số giấy tờ, điện thoại hoặc biệt danh; kết quả hiện ngày ở gần nhất kèm năm. Kết quả chỉ giữ trên màn này, không lưu, không ghi log; hồ sơ khách cũ chỉ đọc; đơn đang ẩn danh không mở được hồ sơ.
+- **Khai lưu trú** (`stay_declaration_screen.dart`, nút `assignment_ind_outlined`, khi có `canDeclareStays`): danh sách đơn còn thiếu khai lưu trú theo phòng. App không gửi gì đi; quầy khai ở nơi khác rồi bấm "Đánh dấu đã khai". Bấm "Hồ sơ" mới mở hồ sơ của phòng đó.
+- **Duyệt chuyển khoản** (`payment_review_screen.dart`, nút `fact_check_outlined`, khi có `canApprovePayments`): hàng chờ duyệt tiền chuyển khoản theo `docs/nghiep-vu-khach-san.md` mục 3. Người duyệt nhập số tiền thực nhận; kết quả (Đã khớp, Lệch tiền, Chưa thấy tiền) suy từ số, hoặc chọn "Không nhận tiền – Đã hủy booking". Lệnh không rõ kết quả thì gửi lại đúng mã; khi còn lượt treo hoặc lần tải gần nhất hỏng thì khoá duyệt mới.
+- **Đối soát và báo cáo kênh** (`settlement_screen.dart` và `channel_report_screen.dart`, nút `account_balance_outlined`, khi có `canViewSettlements`): báo cáo đối soát G2J theo kỳ nửa tháng và báo cáo tổng theo kênh của một tháng. Chỉ đọc: số do máy chủ tính, app không cộng hay sửa.
 
 ## Chưa có
 

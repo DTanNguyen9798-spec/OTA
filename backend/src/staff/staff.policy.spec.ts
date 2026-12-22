@@ -93,3 +93,50 @@ describe('StaffPolicy', () => {
     }
   });
 });
+
+// Mục 11, "Quyền duyệt cấp riêng": Chủ luôn có, mặc định không ai khác có.
+describe('StaffPolicy.approveChannelBookings', () => {
+  const others = STAFF_ROLES.filter((r) => r !== 'owner');
+  const check = vi.fn((user: StaffUser | null) =>
+    policy.approveChannelBookings(user),
+  );
+
+  it('mặc định chỉ Chủ, kể cả khi thiếu hoặc sai dạng danh sách quyền', () => {
+    expect(check(as('owner'))).toBe(true);
+    expect(check({ role: 'owner' } as StaffUser)).toBe(true);
+    for (const role of others) {
+      expect(check(as(role))).toBe(false);
+      expect(check({ role } as StaffUser)).toBe(false);
+      expect(
+        check({
+          role,
+          permissions: 'approve_channel_bookings',
+        } as unknown as StaffUser),
+      ).toBe(false);
+    }
+    expect(check(null)).toBe(false);
+  });
+
+  it('cấp approve_channel_bookings thì được, quyền khác không mở', () => {
+    for (const role of others) {
+      const user = as(role, ['approve_channel_bookings']);
+      expect(check(user)).toBe(true);
+      expect(policy.approvePayments(user)).toBe(false);
+      expect(policy.grantApprovals(user)).toBe(false);
+      expect(check(as(role, ['approve_payments']))).toBe(false);
+    }
+  });
+
+  it('thu quyền thì bị chặn, Chủ vẫn giữ', () => {
+    for (const role of others) {
+      const user = as(role, ['approve_payments', 'approve_channel_bookings']);
+      expect(check(user)).toBe(true);
+      user.permissions = user.permissions.filter(
+        (p) => p !== 'approve_channel_bookings',
+      );
+      expect(check(user)).toBe(false);
+      expect(policy.approvePayments(user)).toBe(true);
+    }
+    expect(check(as('owner', []))).toBe(true);
+  });
+});

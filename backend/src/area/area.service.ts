@@ -28,7 +28,19 @@ const VIEW = `id, name, sort_order AS "sortOrder",
   center_lat AS "centerLat", center_lng AS "centerLng"`;
 
 const areaMissing = () => new NotFoundException('Không tìm thấy khu vực');
-const hotelMissing = () => new NotFoundException('Không tìm thấy khách sạn');
+const areaInUse = (hotels: number | null, cause?: unknown) =>
+  new ConflictException(
+    {
+      statusCode: 409,
+      message:
+        hotels === null
+          ? 'Khu vực đang có khách sạn gắn, hãy gỡ khu vực khỏi các khách sạn đó trước khi xoá'
+          : `Khu vực đang có ${hotels} khách sạn gắn, hãy gỡ khu vực khỏi các khách sạn đó trước khi xoá`,
+      errorCode: 'area_in_use',
+    },
+    cause === undefined ? undefined : { cause },
+  );
+const hotelMissing =() => new NotFoundException('Không tìm thấy khách sạn');
 
 /** `areas.name` UNIQUE toàn hệ thống (migration khu-vuc). */
 async function nameTaken<T>(work: () => Promise<T>): Promise<T> {
@@ -155,6 +167,41 @@ export class AreaService {
         return updated;
       }),
     );
+  }
+
+  /**
+   * Xoá khu vực chưa gắn khách sạn nào. `FOR UPDATE` chặn việc gán khu vực đang chạy song
+   * song (bên gán giữ `FOR KEY SHARE`); khoá ngoại `hotels.area_id` là chốt cuối.
+   */
+  remove(actor: PlatformAdmin, id: string): Promise<AreaAdminView> {
+    return this.db.transaction(async (tx) => {
+      const { rows: found } = await tx.query<AreaAdminView>(
+        `SELECT ${VIEW} FROM areas WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (found.length === 0) throw areaMissing();
+      const { rows: used } = await tx.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM hotels WHERE area_id = $1',
+        [id],
+      );
+      if (used[0].count > 0) throw areaInUse(used[0].count);
+      try {
+        await tx.query('DELETE FROM areas WHERE id = $1', [id]);
+      } catch (error) {
+        if (error instanceof pg.DatabaseError && error.code === '23503') {
+          throw areaInUse(null, error);
+        }
+        throw error;
+      }
+      const area = found[0];
+      await this.platformAudit.record(tx, {
+        actorId: actor.id,
+        action: 'area.deleted',
+        target: { type: 'area', id },
+        details: { name: area.name, sortOrder: area.sortOrder },
+      });
+      return area;
+    });
   }
 
   async hotelArea(actor: StaffUser): Promise<HotelAreaView> {

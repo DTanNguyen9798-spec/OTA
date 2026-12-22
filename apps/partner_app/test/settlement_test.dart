@@ -100,6 +100,12 @@ class _FakeSettlements implements SettlementsApi {
     calls.add('$month/$half');
     return handler(month, half);
   }
+
+  @override
+  Future<ChannelReport> channels({
+    required String from,
+    required String to,
+  }) => throw UnimplementedError();
 }
 
 Future<void> _open(

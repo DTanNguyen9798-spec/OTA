@@ -443,6 +443,80 @@ describe('quản trị khu vực', () => {
     expect(await auditOf(hotelA)).toEqual(before);
     expect(await hotelAreaOf(hotelA)).toBeNull();
   });
+
+  it('xoá khu vực: còn khách sạn gắn thì 409; gỡ xong thì xoá được, có nhật ký', async () => {
+    const q7 = (
+      (
+        await http()
+          .post('/platform/areas')
+          .set(auth('QTHT'))
+          .send({ name: 'Quận 7', sortOrder: 7 })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    await http()
+      .put('/hotel/area')
+      .set(auth('CHUB'))
+      .send({ areaId: q7 })
+      .expect(200);
+
+    const before = await platformAudit();
+    const blocked = await http()
+      .delete(`/platform/areas/${q7}`)
+      .set(auth('QTHT'))
+      .expect(409);
+    expect(blocked.body).toMatchObject({
+      errorCode: 'area_in_use',
+      message:
+        'Khu vực đang có 1 khách sạn gắn, hãy gỡ khu vực khỏi các khách sạn đó trước khi xoá',
+    });
+    expect(await platformAudit()).toEqual(before);
+    expect(await hotelAreaOf(hotelB)).toBe(q7);
+
+    // Nhân viên khách sạn (kể cả chủ) và người chưa đăng nhập không xoá được.
+    for (const who of ['CHU', 'CHUB', 'QL', 'LT', 'KT']) {
+      await http()
+        .delete(`/platform/areas/${q7}`)
+        .set(auth(who))
+        .expect(401);
+    }
+    await http().delete(`/platform/areas/${q7}`).expect(401);
+    await http()
+      .delete(`/platform/areas/${MISSING}`)
+      .set(auth('QTHT'))
+      .expect(404);
+    await http()
+      .delete('/platform/areas/khong-phai-uuid')
+      .set(auth('QTHT'))
+      .expect(400);
+    expect(await platformAudit()).toEqual(before);
+
+    await http().delete('/hotel/area').set(auth('CHUB')).expect(200);
+    const deleted = await http()
+      .delete(`/platform/areas/${q7}`)
+      .set(auth('QTHT2'))
+      .expect(200);
+    expect(deleted.body).toEqual({ id: q7, name: 'Quận 7', sortOrder: 7 });
+    expect(
+      (await pool.query('SELECT 1 FROM areas WHERE id = $1', [q7])).rowCount,
+    ).toBe(0);
+    expect((await areaAuditOf()).at(-1)).toEqual({
+      action: 'area.deleted',
+      actor_id: ids.QTHT2,
+      target_type: 'area',
+      target_id: q7,
+      details: { name: 'Quận 7', sortOrder: 7 },
+    });
+    await http()
+      .delete(`/platform/areas/${q7}`)
+      .set(auth('QTHT'))
+      .expect(404);
+    await http()
+      .put('/hotel/area')
+      .set(auth('CHUB'))
+      .send({ areaId: q7 })
+      .expect(404);
+  });
 });
 
 describe('cấp và thu hồi quyền quản trị hệ thống', () => {

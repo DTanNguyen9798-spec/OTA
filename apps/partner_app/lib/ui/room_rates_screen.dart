@@ -102,12 +102,55 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
       context: context,
       builder: (context) => _RateDialog(type: type),
     );
-    if (rate == null || !mounted || !_canEdit) return;
+    if (rate == null) return;
+    await _write(
+      () => widget.api.updateRoomRate(type.roomTypeId, rate),
+      done: 'Đã lưu giá ${type.name}',
+      verb: 'lưu',
+    );
+  }
+
+  Future<void> _delete(RoomTypeRate type) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Xoá giá ${type.name}?'),
+        content: const Text(
+          'Hạng này sẽ về "Chưa có giá". Đơn đã có và chỗ đang giữ không đổi.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            key: const ValueKey('rateDeleteConfirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xoá giá'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _write(
+      () => widget.api.deleteRoomRate(type.roomTypeId),
+      done: 'Đã xoá giá ${type.name}',
+      verb: 'xoá',
+    );
+  }
+
+  /// Gửi lệnh ghi giá (lưu hoặc xoá) rồi cập nhật hạng theo kết quả máy chủ trả.
+  Future<void> _write(
+    Future<RoomTypeRate> Function() send, {
+    required String done,
+    required String verb,
+  }) async {
+    if (!mounted || !_canEdit) return;
     String? failure;
     var outcomeUnknown = false;
     setState(() => _busy = true);
     try {
-      final saved = await widget.api.updateRoomRate(type.roomTypeId, rate);
+      final saved = await send();
       if (mounted) {
         // Bỏ mọi phản hồi tải danh sách gửi trước lúc lưu.
         _loadSeq++;
@@ -135,17 +178,17 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     if (!mounted) return;
     if (failure == null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Đã lưu giá ${type.name}')));
+          .showSnackBar(SnackBar(content: Text(done)));
       return;
     }
     if (!outcomeUnknown) {
-      await _fail('Chưa lưu được', failure);
+      await _fail('Chưa $verb được', failure);
       return;
     }
-    // Chưa biết máy chủ đã lưu chưa: đánh dấu giá có thể cũ, tải lại.
+    // Chưa biết máy chủ đã ghi chưa: đánh dấu giá có thể cũ, tải lại.
     setState(() => _stale = true);
     await _fail(
-      'Chưa biết đã lưu hay chưa',
+      'Chưa biết đã $verb hay chưa',
       '$failure\nĐang tải lại bảng giá để xem giá thật trước khi sửa tiếp.',
     );
     if (mounted) await _load();
@@ -166,11 +209,23 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
       ),
       isThreeLine: rate != null,
       trailing: widget.canManage
-          ? IconButton(
-              key: ValueKey('edit-${type.roomTypeId}'),
-              tooltip: 'Sửa giá',
-              onPressed: _canEdit ? () => _edit(type) : null,
-              icon: const Icon(Icons.edit_outlined),
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (rate != null)
+                  IconButton(
+                    key: ValueKey('delete-${type.roomTypeId}'),
+                    tooltip: 'Xoá giá',
+                    onPressed: _canEdit ? () => _delete(type) : null,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                IconButton(
+                  key: ValueKey('edit-${type.roomTypeId}'),
+                  tooltip: 'Sửa giá',
+                  onPressed: _canEdit ? () => _edit(type) : null,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
             )
           : null,
     );

@@ -213,7 +213,8 @@ describe('so do', () => {
     await order('A', '10 minutes', 60); // đúng hạn vẫn tính là kịp
     await order('A', '10 minutes', 120); // nhận muộn
     const missed = await order('A', '10 minutes', null); // quá hạn chưa ai nhận
-    await order('A', '10 minutes', null, true); // huỷ khi chưa ai nhận
+    await order('A', '10 minutes', null, true); // huỷ khi chưa ai nhận: không tính
+    await order('A', '10 minutes', 120, true); // nhận muộn rồi huỷ: không tính
     await order('A', '20 seconds', null); // còn trong 60 giây: chưa tính
     await order('A', '20 seconds', 5); // nhận ngay trong 60 giây: tính
     const old = await order('A', '2 days', 10);
@@ -234,10 +235,10 @@ describe('so do', () => {
     const twoDaysAgo = await localDay('A', '2 days');
     expect(body.daily.find((d) => d.day === today)).toEqual({
       day: today,
-      orders: 6,
+      orders: 5,
       acknowledgedInTime: 3,
       acknowledgedLate: 1,
-      notAcknowledged: 2,
+      notAcknowledged: 1,
       messages: 3,
     });
     expect(body.daily.find((d) => d.day === twoDaysAgo)).toEqual({
@@ -249,10 +250,10 @@ describe('so do', () => {
       messages: 1,
     });
     expect(body.totals).toEqual({
-      orders: 7,
+      orders: 6,
       acknowledgedInTime: 4,
       acknowledgedLate: 1,
-      notAcknowledged: 2,
+      notAcknowledged: 1,
       messages: 4,
     });
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -197,13 +199,25 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     });
   }
 
-  /// Số ngày xem số đo nhận đơn, tính cả hôm nay.
-  static const ackStatsDays = 7;
+  /// Các khoảng xem số đo nhận đơn, tính cả hôm nay (máy chủ nhận 1–30 ngày).
+  static const ackStatsDayChoices = [7, 14, 30];
+  int _ackStatsDays = ackStatsDayChoices.first;
 
   Future<bool> _loadAckStats() => _fetch(_Part.ackStats, () async {
-    final stats = await widget.api.ackStats(days: ackStatsDays);
+    final stats = await widget.api.ackStats(days: _ackStatsDays);
     if (mounted) setState(() => _ackStats = stats);
   }, (error) => _ackStatsError = error);
+
+  void _setAckStatsDays(int days) {
+    if (days == _ackStatsDays) return;
+    setState(() {
+      _ackStatsDays = days;
+      // Số của khoảng cũ không được đứng dưới tiêu đề khoảng mới.
+      _ackStats = null;
+      _ackStatsError = null;
+    });
+    unawaited(_loadAckStats());
+  }
 
   /// Bật lên là tốn tiền tin nhắn nên hỏi lại trước.
   Future<void> _setAlertsEnabled(bool enabled) async {
@@ -807,14 +821,56 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     return 'Nhận trong 60 giây: ${d.acknowledgedInTime}/${d.orders} đơn ($percent%)';
   }
 
+  /// Đưa chuột vào (máy quầy) hoặc chạm (điện thoại) thì hiện lời giải thích.
+  Widget _explained(String message, Widget child) => Tooltip(
+    message: message,
+    triggerMode: TooltipTriggerMode.tap,
+    showDuration: const Duration(seconds: 6),
+    child: child,
+  );
+
   /// Chỉ xem. Tỷ lệ thấp thì sửa chuông/thông báo trước, không tăng hạn mức tin
   /// (docs/thiet-ke-nhan-don.md mục 6).
   Widget _ackStatsSection() {
     final stats = _ackStats;
     final error = _ackStatsError;
-    final title = Text(
-      'Nhận đơn $ackStatsDays ngày qua',
-      style: Theme.of(context).textTheme.titleMedium,
+    final title = Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _explained(
+              'Mỗi đơn mới phải có người ở quầy bấm nhận trong 60 giây. '
+              'Đơn huỷ hoặc hết hạn không tính. Chỉ Chủ và Quản lý xem được.',
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Nhận đơn $_ackStatsDays ngày qua',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  const Icon(Icons.info_outline, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+        DropdownButton<int>(
+          key: const ValueKey('ackStatsDays'),
+          value: _ackStatsDays,
+          items: [
+            for (final days in ackStatsDayChoices)
+              DropdownMenuItem(value: days, child: Text('$days ngày')),
+          ],
+          onChanged: _loading(_Part.ackStats)
+              ? null
+              : (days) => _setAckStatsDays(days!),
+        ),
+      ],
     );
     if (stats == null) {
       return Column(
@@ -843,10 +899,27 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           key: const ValueKey('ackStatsTotal'),
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.timer_outlined),
-          title: Text(describeAck(t)),
-          subtitle: Text(
-            'Nhận muộn ${t.acknowledgedLate}, chưa ai nhận ${t.notAcknowledged}. '
-            'Tin nhắn dự phòng: ${t.messages} tin.',
+          title: _explained(
+            'Số đơn được bấm nhận trong 60 giây trên tổng số đơn cần nhận.',
+            Text(describeAck(t)),
+          ),
+          subtitle: Wrap(
+            spacing: 12,
+            children: [
+              _explained(
+                'Đơn có người nhận, nhưng sau 60 giây.',
+                Text('Nhận muộn ${t.acknowledgedLate}'),
+              ),
+              _explained(
+                'Đơn đã quá 60 giây mà chưa ai bấm nhận.',
+                Text('Chưa ai nhận ${t.notAcknowledged}'),
+              ),
+              _explained(
+                'Tin nhắn hệ thống gửi khi đơn chưa ai nhận, tính vào hạn mức '
+                'tin và tốn tiền. Gồm cả tin của đơn sau đó bị huỷ.',
+                Text('Tin nhắn dự phòng: ${t.messages} tin'),
+              ),
+            ],
           ),
           trailing: IconButton(
             key: const ValueKey('ackStatsReload'),

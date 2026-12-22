@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -760,8 +761,8 @@ void main() {
       await reveal(tester);
       expect(fake.ackStatsDays, 7);
       expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsNWidgets(2));
-      expect(find.textContaining('chưa ai nhận 1'), findsOneWidget);
-      expect(find.textContaining('Tin nhắn dự phòng: 4 tin.'), findsOneWidget);
+      expect(find.text('Chưa ai nhận 1'), findsOneWidget);
+      expect(find.text('Tin nhắn dự phòng: 4 tin'), findsOneWidget);
       expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
       expect(find.text('17/12'), findsOneWidget);
       expect(find.text('4 tin'), findsOneWidget);
@@ -772,6 +773,50 @@ void main() {
         find.byKey(const ValueKey('ackStats-2026-12-16')),
       );
       expect(today.dy, lessThan(before.dy));
+    });
+
+    testWidgets('đổi khoảng ngày thì tải lại theo số ngày đã chọn', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi();
+      await open(tester, canManage: true, fake: fake);
+      await reveal(tester);
+      await tester.tap(find.byKey(const ValueKey('ackStatsDays')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 ngày').last);
+      await tester.pumpAndSettle();
+      expect(fake.ackStatsDays, 30);
+      expect(find.text('Nhận đơn 30 ngày qua'), findsOneWidget);
+      expect(find.text('Nhận đơn 7 ngày qua'), findsNothing);
+
+      // Khoảng mới tải lỗi thì không để lại số của khoảng cũ.
+      fake.failAckStats = const ApiException('Mất mạng', statusCode: 503);
+      await tester.tap(find.byKey(const ValueKey('ackStatsDays')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('14 ngày').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Mất mạng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ackStatsTotal')), findsNothing);
+    });
+
+    testWidgets('đưa chuột vào tiêu đề thì hiện giải thích', (tester) async {
+      await open(tester, canManage: true, fake: FakeSettingsApi());
+      await reveal(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Nhận đơn 7 ngày qua')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Đơn huỷ hoặc hết hạn không tính'),
+        findsOneWidget,
+      );
+      await mouse.moveTo(tester.getCenter(find.text('Nhận muộn 0')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Đơn có người nhận, nhưng sau 60 giây.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('tải lỗi thì báo, thử lại được; tải lại bằng nút', (

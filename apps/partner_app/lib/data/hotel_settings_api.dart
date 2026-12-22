@@ -148,12 +148,12 @@ class AckStatsDay {
   /// `YYYY-MM-DD`; rỗng ở dòng tổng.
   final String day;
 
-  /// Đơn cần nhận đã có kết quả (đã nhận, hoặc đã quá 60 giây).
+  /// Đơn cần nhận đã có kết quả (đã nhận, hoặc đã quá 60 giây), không gồm đơn huỷ, hết hạn.
   final int orders;
   final int acknowledgedInTime;
   final int acknowledgedLate;
 
-  /// Quá 60 giây chưa ai nhận, hoặc huỷ/hết hạn khi chưa ai nhận.
+  /// Quá 60 giây chưa ai nhận.
   final int notAcknowledged;
 
   /// Tin nhắn dự phòng đã tính vào hạn mức (tốn tiền).

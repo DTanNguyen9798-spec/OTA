@@ -13,12 +13,20 @@ Future<FakeAdminApi> pump(WidgetTester tester, [FakeAdminApi? api]) async {
   return fake;
 }
 
-Future<void> fill(WidgetTester tester, {String? name, String? order}) async {
+Future<void> fill(
+  WidgetTester tester, {
+  String? name,
+  String? order,
+  String? center,
+}) async {
   if (name != null) {
     await tester.enterText(find.byKey(const ValueKey('areaName')), name);
   }
   if (order != null) {
     await tester.enterText(find.byKey(const ValueKey('areaOrder')), order);
+  }
+  if (center != null) {
+    await tester.enterText(find.byKey(const ValueKey('areaCenter')), center);
   }
   await tester.tap(find.byKey(const ValueKey('saveArea')));
   await tester.pumpAndSettle();
@@ -40,7 +48,7 @@ void main() {
     final q1 = tester.getTopLeft(find.text('Quận 1')).dy;
     final q3 = tester.getTopLeft(find.text('Quận 3')).dy;
     expect(q1, lessThan(q3));
-    expect(find.text('Thứ tự 2'), findsOneWidget);
+    expect(find.text('Thứ tự 2 · chưa có toạ độ'), findsOneWidget);
   });
 
   testWidgets('thêm khu vực: gọn khoảng trắng, tải lại danh sách', (
@@ -84,7 +92,57 @@ void main() {
     await tester.pumpAndSettle();
     await fill(tester, order: '7');
     expect(api.calls, ['list areas', 'update a1 - 7', 'list areas']);
-    expect(find.text('Thứ tự 7'), findsOneWidget);
+    expect(find.textContaining('Thứ tự 7'), findsOneWidget);
+  });
+
+  test('đọc toạ độ dán vào', () {
+    const q1 = (lat: 10.7769, lng: 106.7009);
+    for (final text in [
+      '10.7769, 106.7009',
+      ' 10.7769,106.7009 ',
+      '(10.7769, 106.7009)',
+      '10.7769 106.7009',
+    ]) {
+      expect(parseCenter(text), q1, reason: text);
+    }
+    expect(parseCenter('-90, 180'), (lat: -90.0, lng: 180.0));
+    for (final text in [
+      '',
+      '10.7769',
+      '106.7009, 10.7769', // đảo thứ tự: vĩ độ vượt 90
+      '10.7, 180.1',
+      'Quận 1, 106',
+      '10, 106, 5',
+    ]) {
+      expect(parseCenter(text), isNull, reason: text);
+    }
+  });
+
+  testWidgets('toạ độ: thêm, không đổi thì không gửi, xoá trống thì gỡ', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addArea')));
+    await tester.pumpAndSettle();
+    await fill(tester, name: 'Quận 1', center: '106.7009, 10.7769');
+    expect(find.textContaining('Toạ độ gồm vĩ độ rồi kinh độ'), findsOneWidget);
+    expect(api.calls, ['list areas']);
+    await fill(tester, center: '10.7769, 106.7009');
+    expect(api.calls.last, 'list areas');
+    expect(api.calls, contains('create Quận 1 0 10.7769,106.7009'));
+    expect(find.text('Thứ tự 0 · 10.7769, 106.7009'), findsOneWidget);
+
+    api.calls.clear();
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    await fill(tester);
+    expect(api.calls, isEmpty);
+
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    await fill(tester, center: '');
+    expect(api.calls, ['update a1 - - null,null', 'list areas']);
+    expect(find.text('Thứ tự 0 · chưa có toạ độ'), findsOneWidget);
   });
 
   testWidgets('xoá: phải xác nhận; huỷ thì không gửi; xoá xong tải lại', (

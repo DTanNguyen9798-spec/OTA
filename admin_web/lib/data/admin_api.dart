@@ -2,18 +2,36 @@ import 'api_client.dart';
 
 /// Khu vực chung (`GET /platform/areas`), xếp theo thứ tự rồi tên.
 class Area {
-  const Area({required this.id, required this.name, required this.sortOrder});
+  const Area({
+    required this.id,
+    required this.name,
+    required this.sortOrder,
+    this.center,
+  });
 
   factory Area.fromJson(Map<String, Object?> json) => Area(
     id: json['id'] as String,
     name: json['name'] as String,
     sortOrder: (json['sortOrder'] as num).toInt(),
+    center: switch ((json['centerLat'], json['centerLng'])) {
+      (final num lat, final num lng) => (
+        lat: lat.toDouble(),
+        lng: lng.toDouble(),
+      ),
+      _ => null,
+    },
   );
 
   final String id;
   final String name;
   final int sortOrder;
+
+  /// Tâm khu vực, chỉ để tính khoảng cách tới khách sạn. `null` = chưa có.
+  final AreaCenter? center;
 }
+
+/// Toạ độ WGS84: vĩ độ -90..90, kinh độ -180..180.
+typedef AreaCenter = ({double lat, double lng});
 
 /// Thứ tự khu vực: số nguyên 0..10000 (backend `AREA_SORT_ORDER_MAX`).
 const areaSortOrderMax = 10000;
@@ -148,10 +166,19 @@ abstract interface class AdminApi {
   Future<bool> setGuestAppAnonymous(bool anonymous);
 
   Future<List<Area>> areas();
-  Future<Area> createArea({required String name, required int sortOrder});
+  Future<Area> createArea({
+    required String name,
+    required int sortOrder,
+    AreaCenter? center,
+  });
 
-  /// Chỉ gửi trường có giá trị.
-  Future<Area> updateArea(String id, {String? name, int? sortOrder});
+  /// Chỉ gửi trường có giá trị. [center] gửi khi có hàm: trả `null` là xoá toạ độ.
+  Future<Area> updateArea(
+    String id, {
+    String? name,
+    int? sortOrder,
+    AreaCenter? Function()? center,
+  });
 
   /// Chỉ xoá được khu vực chưa gắn khách sạn nào; còn gắn thì máy chủ trả 409
   /// `area_in_use`.
@@ -206,19 +233,33 @@ class HttpAdminApi implements AdminApi {
   Future<Area> createArea({
     required String name,
     required int sortOrder,
+    AreaCenter? center,
   }) async => Area.fromJson(
-    await client.post('platform/areas', {'name': name, 'sortOrder': sortOrder})
-        as Map<String, Object?>,
+    await client.post('platform/areas', {
+      'name': name,
+      'sortOrder': sortOrder,
+      if (center != null) ..._centerJson(center),
+    }) as Map<String, Object?>,
   );
 
+  static Map<String, Object?> _centerJson(AreaCenter? center) => {
+    'centerLat': center?.lat,
+    'centerLng': center?.lng,
+  };
+
   @override
-  Future<Area> updateArea(String id, {String? name, int? sortOrder}) async =>
-      Area.fromJson(
-        await client.patch('platform/areas/${Uri.encodeComponent(id)}', {
-          'name': ?name,
-          'sortOrder': ?sortOrder,
-        }) as Map<String, Object?>,
-      );
+  Future<Area> updateArea(
+    String id, {
+    String? name,
+    int? sortOrder,
+    AreaCenter? Function()? center,
+  }) async => Area.fromJson(
+    await client.patch('platform/areas/${Uri.encodeComponent(id)}', {
+      'name': ?name,
+      'sortOrder': ?sortOrder,
+      if (center != null) ..._centerJson(center()),
+    }) as Map<String, Object?>,
+  );
 
   @override
   Future<void> deleteArea(String id) async {

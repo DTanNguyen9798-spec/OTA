@@ -114,7 +114,12 @@ class _AreasScreenState extends State<AreasScreen> {
                     ListTile(
                       key: ValueKey('area-${area.id}'),
                       title: Text(area.name),
-                      subtitle: Text('Thứ tự ${area.sortOrder}'),
+                      subtitle: Text(
+                        area.center == null
+                            ? 'Thứ tự ${area.sortOrder} · chưa có toạ độ'
+                            : 'Thứ tự ${area.sortOrder} · '
+                                  '${formatCenter(area.center!)}',
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -141,6 +146,21 @@ class _AreasScreenState extends State<AreasScreen> {
   }
 }
 
+/// Dạng "vĩ độ, kinh độ" như nút chép toạ độ của Google Maps.
+String formatCenter(AreaCenter center) => '${center.lat}, ${center.lng}';
+
+/// Đọc "10.7769, 106.7009". Sai dạng hoặc ngoài khoảng thì `null`.
+AreaCenter? parseCenter(String text) {
+  final match = RegExp(
+    r'^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$',
+  ).firstMatch(text);
+  if (match == null) return null;
+  final lat = double.parse(match[1]!);
+  final lng = double.parse(match[2]!);
+  if (lat.abs() > 90 || lng.abs() > 180) return null;
+  return (lat: lat, lng: lng);
+}
+
 /// Thêm ([area] null) hoặc sửa khu vực. Trả `true` khi máy chủ đã ghi.
 class AreaDialog extends StatefulWidget {
   const AreaDialog({super.key, required this.api, this.area});
@@ -157,11 +177,18 @@ class _AreaDialogState extends State<AreaDialog> {
   late final _order = TextEditingController(
     text: '${widget.area?.sortOrder ?? 0}',
   );
+  late final _center = TextEditingController(
+    text: switch (widget.area?.center) {
+      final center? => formatCenter(center),
+      null => '',
+    },
+  );
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
+    _center.dispose();
     _name.dispose();
     _order.dispose();
     super.dispose();
@@ -176,8 +203,20 @@ class _AreaDialogState extends State<AreaDialog> {
         () => _error = 'Thứ tự là số nguyên từ 0 đến $areaSortOrderMax.',
       );
     }
+    final centerText = _center.text.trim();
+    final center = parseCenter(centerText);
+    if (centerText.isNotEmpty && center == null) {
+      return setState(
+        () => _error =
+            'Toạ độ gồm vĩ độ rồi kinh độ, vd. 10.7769, 106.7009. '
+            'Để trống nếu chưa có.',
+      );
+    }
     final area = widget.area;
-    if (area != null && name == area.name && order == area.sortOrder) {
+    if (area != null &&
+        name == area.name &&
+        order == area.sortOrder &&
+        center == area.center) {
       return Navigator.pop(context, false);
     }
     setState(() {
@@ -186,12 +225,17 @@ class _AreaDialogState extends State<AreaDialog> {
     });
     try {
       if (area == null) {
-        await widget.api.createArea(name: name, sortOrder: order);
+        await widget.api.createArea(
+          name: name,
+          sortOrder: order,
+          center: center,
+        );
       } else {
         await widget.api.updateArea(
           area.id,
           name: name == area.name ? null : name,
           sortOrder: order == area.sortOrder ? null : order,
+          center: center == area.center ? null : () => center,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -240,6 +284,19 @@ class _AreaDialogState extends State<AreaDialog> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: const InputDecoration(
               labelText: 'Thứ tự (số nhỏ đứng trước)',
+            ),
+          ),
+          TextField(
+            key: const ValueKey('areaCenter'),
+            controller: _center,
+            enabled: !_busy,
+            decoration: const InputDecoration(
+              labelText: 'Toạ độ tâm (vĩ độ, kinh độ)',
+              hintText: '10.7769, 106.7009',
+              helperText:
+                  'Dán từ Google Maps. Để trống nếu chưa có: app Khách '
+                  'không hiện khoảng cách.',
+              helperMaxLines: 2,
             ),
           ),
           if (_error != null) ...[

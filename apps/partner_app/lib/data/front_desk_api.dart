@@ -52,7 +52,13 @@ abstract interface class FrontDeskApi {
 
   /// Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (chủ, quản lý). Gửi lại đúng giá
   /// trị đang có thì máy chủ không đổi gì, nên gửi lại sau lỗi mạng là an toàn.
-  Future<void> setNonRefundable(String bookingId, bool nonRefundable);
+  /// [confirmEndedPeriod]: người dùng đã đọc cảnh báo kỳ đối soát của đơn đã qua
+  /// (máy chủ trả 409 `settlement_period_ended` khi chưa có).
+  Future<void> setNonRefundable(
+    String bookingId,
+    bool nonRefundable, {
+    bool confirmEndedPeriod = false,
+  });
   Future<void> cancel(String bookingId);
 
   /// Bỏ giữ chỗ: máy chủ chỉ huỷ đơn còn đang giữ. Trả về trạng thái sau đó.
@@ -206,10 +212,14 @@ class HttpFrontDeskApi implements FrontDeskApi {
       .put('bookings/$bookingId/external-code', {'externalCode': externalCode});
 
   @override
-  Future<void> setNonRefundable(String bookingId, bool nonRefundable) =>
-      client.put('bookings/$bookingId/non-refundable', {
-        'nonRefundable': nonRefundable,
-      });
+  Future<void> setNonRefundable(
+    String bookingId,
+    bool nonRefundable, {
+    bool confirmEndedPeriod = false,
+  }) => client.put('bookings/$bookingId/non-refundable', {
+    'nonRefundable': nonRefundable,
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
+  });
 
   @override
   Future<void> cancel(String bookingId) =>

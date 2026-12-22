@@ -82,6 +82,8 @@ export type ExternalCode = z.infer<typeof externalCodeSchema>;
 /** Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"). */
 export const nonRefundableSchema = z.strictObject({
   nonRefundable: z.boolean(),
+  // Người dùng đã đọc cảnh báo kỳ đối soát của đơn đã qua (409 `settlement_period_ended`).
+  confirmEndedPeriod: z.boolean().default(false),
 });
 export type NonRefundable = z.infer<typeof nonRefundableSchema>;
 

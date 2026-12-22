@@ -112,9 +112,7 @@ class _BookingDetail extends StatelessWidget {
                     api,
                     booking.id,
                     canRecord: canRecordPayments(store.role?.call()),
-                    canEditLockedPrice: canEditLockedPrice(
-                      store.role?.call(),
-                    ),
+                    canEditLockedPrice: canEditLockedPrice(store.role?.call()),
                     cancelled: booking.status == BookingStatus.cancelled,
                   ),
                   child: const Text('Giá và khoản thu'),
@@ -214,7 +212,26 @@ class _BookingDetail extends StatelessWidget {
       action: mark ? 'Đánh dấu' : 'Bỏ đánh dấu',
     );
     if (!ok || !context.mounted) return;
-    await runDeskAction(context, () => store.setNonRefundable(booking, mark));
+    final navigator = Navigator.of(context);
+    try {
+      await store.setNonRefundable(booking, mark);
+    } on FrontDeskException catch (error) {
+      if (error.errorCode != 'settlement_period_ended') {
+        return showDeskError(navigator, error.message);
+      }
+      if (!navigator.mounted) return;
+      final proceed = await confirmAction(
+        navigator.context,
+        title: 'Kỳ đối soát đã qua',
+        body: '${error.message}\nVẫn đổi thì có ghi nhật ký.',
+        action: 'Vẫn đổi',
+      );
+      if (!proceed || !navigator.mounted) return;
+      await runDeskAction(
+        navigator.context,
+        () => store.setNonRefundable(booking, mark, confirmEndedPeriod: true),
+      );
+    }
   }
 
   Future<void> _cancel(BuildContext context, Booking booking) async {

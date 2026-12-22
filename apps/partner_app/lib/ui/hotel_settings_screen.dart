@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -204,13 +206,25 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     });
   }
 
-  /// Số ngày xem số đo nhận đơn, tính cả hôm nay.
-  static const ackStatsDays = 7;
+  /// Các khoảng xem số đo nhận đơn, tính cả hôm nay (máy chủ nhận 1–30 ngày).
+  static const ackStatsDayChoices = [7, 14, 30];
+  int _ackStatsDays = ackStatsDayChoices.first;
 
   Future<bool> _loadAckStats() => _fetch(_Part.ackStats, () async {
-    final stats = await widget.api.ackStats(days: ackStatsDays);
+    final stats = await widget.api.ackStats(days: _ackStatsDays);
     if (mounted) setState(() => _ackStats = stats);
   }, (error) => _ackStatsError = error);
+
+  void _setAckStatsDays(int days) {
+    if (days == _ackStatsDays) return;
+    setState(() {
+      _ackStatsDays = days;
+      // Số của khoảng cũ không được đứng dưới tiêu đề khoảng mới.
+      _ackStats = null;
+      _ackStatsError = null;
+    });
+    unawaited(_loadAckStats());
+  }
 
   /// Bật lên là tốn tiền tin nhắn nên hỏi lại trước.
   Future<void> _setAlertsEnabled(bool enabled) async {
@@ -873,7 +887,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   Widget _ackStatsSection() {
     final stats = _ackStats;
     final error = _ackStatsError;
-    final title = Tooltip(
+    final heading = Tooltip(
       key: const ValueKey('ackStatsHelp'),
       message:
           'Tỷ lệ đơn được quầy bấm nhận trong 60 giây kể từ lúc đơn được '
@@ -887,7 +901,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
         children: [
           Flexible(
             child: Text(
-              'Nhận đơn $ackStatsDays ngày qua',
+              'Nhận đơn $_ackStatsDays ngày qua',
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
@@ -895,6 +909,31 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
           const Icon(Icons.help_outline, size: 18),
         ],
       ),
+    );
+    final title = Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: heading,
+          ),
+        ),
+        DropdownButton<int>(
+          key: const ValueKey('ackStatsDays'),
+          value: _ackStatsDays,
+          items: [
+            for (final days in ackStatsDayChoices)
+              DropdownMenuItem(value: days, child: Text('$days ngày')),
+          ],
+          // Khoá cả khi chưa tới lượt tải: menu đang mở mà bắt đầu tải thì lựa chọn bị bỏ qua.
+          onChanged:
+              _loading(_Part.ackStats) ||
+                  (stats == null && _ackStatsError == null)
+              ? null
+              : (days) => _setAckStatsDays(days!),
+        ),
+      ],
     );
     if (stats == null) {
       return Column(

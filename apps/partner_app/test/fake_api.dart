@@ -342,9 +342,26 @@ class FakeApi implements FrontDeskApi {
   /// [failAfterWrite] như xác nhận.
   ApiException? nonRefundableFailure;
 
+  /// Khác `null`: đơn thuộc kỳ đối soát đã qua, đòi xác nhận.
+  String? endedPeriodMessage;
+
   @override
-  Future<void> setNonRefundable(String bookingId, bool nonRefundable) async {
-    calls.add('non-refundable $bookingId $nonRefundable');
+  Future<void> setNonRefundable(
+    String bookingId,
+    bool nonRefundable, {
+    bool confirmEndedPeriod = false,
+  }) async {
+    calls.add(
+      'non-refundable $bookingId $nonRefundable'
+      '${confirmEndedPeriod ? ' ended' : ''}',
+    );
+    if (endedPeriodMessage case final message? when !confirmEndedPeriod) {
+      throw ApiException(
+        message,
+        statusCode: 409,
+        errorCode: 'settlement_period_ended',
+      );
+    }
     final failure = nonRefundableFailure ?? actionFailure;
     if (failure != null && !failAfterWrite) throw failure;
     final i = bookingList.indexWhere((b) => b.id == bookingId);

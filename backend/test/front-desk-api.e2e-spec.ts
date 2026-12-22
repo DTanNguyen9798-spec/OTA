@@ -980,11 +980,16 @@ describe('bổ sung mã đơn của kênh', () => {
 });
 
 describe('đánh dấu đơn không hoàn tiền', () => {
-  const mark = (token: string, id: string, nonRefundable: unknown) =>
+  const mark = (
+    token: string,
+    id: string,
+    nonRefundable: unknown,
+    more: object = {},
+  ) =>
     request(app.getHttpServer())
       .put(`/bookings/${id}/non-refundable`)
       .set('Authorization', `Bearer ${token}`)
-      .send({ nonRefundable });
+      .send({ nonRefundable, ...more });
   const detail = async (id: string) =>
     (await get(a.tokens.LT, `/bookings/${id}`)).body as BookingView;
   const settlement = async (id: string) =>
@@ -1086,6 +1091,96 @@ describe('đánh dấu đơn không hoàn tiền', () => {
     await mark(a.tokens.CHU, walkInId, true).expect(400);
     expect(await detail(walkInId)).toMatchObject({ nonRefundable: false });
     expect(await actions()).not.toContain('booking.non_refundable_updated');
+  });
+
+  describe('đơn thuộc kỳ đối soát đã qua', () => {
+    // Đặt ngày ra của lượt; hôm nay theo múi giờ khách sạn (mặc định Việt Nam).
+    const leaveOn = (stayId: string, day: string) =>
+      pool.query(
+        `UPDATE booking_rooms SET status = 'cancelled',
+           starts_at = ($2::date + time '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+           ends_at = ($2::date + time '12:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+         WHERE id = $1`,
+        [stayId, day],
+      );
+    const dayOf = async (sql: string) =>
+      (
+        await pool.query<{ day: string }>(
+          `SELECT (${sql})::date::text AS day
+           FROM (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today) t`,
+        )
+      ).rows[0].day;
+    async function cancelledOn(day: string) {
+      const { bookingId, stayId } = await booked(a, 60, 120, {
+        channel: 'g2j',
+      });
+      await post(a.tokens.LT, `/bookings/${bookingId}/cancel`).expect(200);
+      await leaveOn(stayId, day);
+      return bookingId;
+    }
+
+    it('cảnh báo 409, xác nhận rồi mới ghi, nhật ký có kỳ', async () => {
+      const id = await cancelledOn('2026-01-15');
+      const warned = await mark(a.tokens.LT, id, true).expect(409);
+      expect(warned.body).toMatchObject({
+        errorCode: 'settlement_period_ended',
+        message: expect.stringContaining('01/01–15/01/2026'),
+      });
+      expect(await detail(id)).toMatchObject({ nonRefundable: false });
+      expect(await actions()).not.toContain('booking.non_refundable_updated');
+
+      await mark(a.tokens.LT, id, true, { confirmEndedPeriod: true }).expect(
+        200,
+      );
+      expect((await auditLog()).at(-1)).toMatchObject({
+        action: 'booking.non_refundable_updated',
+        actor_id: a.staff.LT,
+        details: {
+          to: true,
+          endedPeriodFrom: '2026-01-01',
+          endedPeriodTo: '2026-01-15',
+        },
+      });
+      // Bỏ dấu cũng đổi số đối soát nên cũng cảnh báo; không đổi gì thì không.
+      await mark(a.tokens.CHU, id, true).expect(200);
+      await mark(a.tokens.CHU, id, false).expect(409);
+    });
+
+    it('nửa sau tháng tính tới hết tháng, kể cả tháng 2', async () => {
+      const id = await cancelledOn('2026-02-16');
+      const warned = await mark(a.tokens.LT, id, true).expect(409);
+      expect((warned.body as { message: string }).message).toContain(
+        '16/02–28/02/2026',
+      );
+    });
+
+    it('kênh đối soát theo tháng: kỳ là cả tháng', async () => {
+      await pool.query(
+        `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+         VALUES ($1, 'g2j', '2026-03-01', 'monthly')`,
+        [a.id],
+      );
+      try {
+        const id = await cancelledOn('2026-03-10');
+        const warned = await mark(a.tokens.LT, id, true).expect(409);
+        expect((warned.body as { message: string }).message).toContain(
+          '01/03–31/03/2026',
+        );
+      } finally {
+        await pool.query('DELETE FROM channel_terms WHERE hotel_id = $1', [
+          a.id,
+        ]);
+      }
+    });
+
+    it('ngày cuối của kỳ đang chạy thì chưa cảnh báo', async () => {
+      const last = await dayOf(
+        `CASE WHEN extract(day FROM today) <= 15
+           THEN date_trunc('month', today) + interval '14 days'
+           ELSE date_trunc('month', today) + interval '1 month - 1 day' END`,
+      );
+      await mark(a.tokens.LT, await cancelledOn(last), true).expect(200);
+    });
   });
 });
 

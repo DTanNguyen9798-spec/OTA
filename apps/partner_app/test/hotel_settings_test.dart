@@ -880,6 +880,30 @@ void main() {
           messages: messages,
         );
 
+    testWidgets('đổi khoảng ngày thì tải lại theo số ngày đã chọn', (
+      tester,
+    ) async {
+      final fake = FakeSettingsApi();
+      await open(tester, canManage: true, fake: fake);
+      await reveal(tester);
+      await tester.tap(find.byKey(const ValueKey('ackStatsDays')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 ngày').last);
+      await tester.pumpAndSettle();
+      expect(fake.ackStatsDays, 30);
+      expect(find.text('Nhận đơn 30 ngày qua'), findsOneWidget);
+      expect(find.text('Nhận đơn 7 ngày qua'), findsNothing);
+
+      // Khoảng mới tải lỗi thì không để lại số của khoảng cũ.
+      fake.failAckStats = const ApiException('Mất mạng', statusCode: 503);
+      await tester.tap(find.byKey(const ValueKey('ackStatsDays')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('14 ngày').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Mất mạng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ackStatsTotal')), findsNothing);
+    });
+
     testWidgets('hiện tỷ lệ, số tin tổng và từng ngày, mới nhất trước', (
       tester,
     ) async {

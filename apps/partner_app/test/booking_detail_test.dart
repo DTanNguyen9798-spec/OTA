@@ -248,6 +248,28 @@ void main() {
     },
   );
 
+  testWidgets('lễ tân đánh dấu được; kỳ đối soát đã qua thì cảnh báo trước', (
+    tester,
+  ) async {
+    await open(tester, [
+      booking('a', [stay('a1', at(30), at(90))], channelCode: 'g2j'),
+    ], role: 'receptionist');
+    api.endedPeriodMessage = 'Đơn thuộc kỳ đối soát 01/01–15/01/2026 đã qua.';
+    await tap(tester, find.text('Đánh dấu không hoàn tiền'));
+    await tap(tester, key('confirm'));
+    expect(find.text('Kỳ đối soát đã qua'), findsOneWidget);
+    expect(find.textContaining('01/01–15/01/2026'), findsOneWidget);
+    await tap(tester, find.text('Quay lại'));
+    expect(api.calls, ['non-refundable a true']);
+    expect(key('non-refundable'), findsNothing);
+
+    await tap(tester, find.text('Đánh dấu không hoàn tiền'));
+    await tap(tester, key('confirm'));
+    await tap(tester, key('confirm'));
+    expect(api.calls.last, 'non-refundable a true ended');
+    expect(key('non-refundable'), findsOneWidget);
+  });
+
   testWidgets('đơn đã huỷ sau khi xác nhận vẫn đánh dấu được', (tester) async {
     await open(tester, [
       Booking(

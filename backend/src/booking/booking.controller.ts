@@ -140,6 +140,7 @@ export class BookingController {
       actorOf(user),
       id,
       body.nonRefundable,
+      body.confirmEndedPeriod,
     );
   }
 

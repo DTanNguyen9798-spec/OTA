@@ -41,8 +41,15 @@ class FullDayAlert {
 
 /// Thao tác không làm được. [message] hiển thị thẳng cho lễ tân.
 class FrontDeskException implements Exception {
-  const FrontDeskException(this.message, {this.outcomeUnknown = false});
+  const FrontDeskException(
+    this.message, {
+    this.outcomeUnknown = false,
+    this.errorCode,
+  });
   final String message;
+
+  /// Mã lỗi của máy chủ, nếu có.
+  final String? errorCode;
 
   /// Mất mạng hoặc máy chủ trả lời lạ: thao tác có thể đã được ghi.
   final bool outcomeUnknown;
@@ -464,8 +471,17 @@ class FrontDeskStore extends ChangeNotifier {
     return channelCode != 'direct' && channelCode != 'walk_in';
   }
 
-  Future<void> setNonRefundable(Booking booking, bool nonRefundable) =>
-      markNonRefundable(booking.id, nonRefundable);
+  Future<void> setNonRefundable(
+    Booking booking,
+    bool nonRefundable, {
+    bool confirmEndedPeriod = false,
+  }) => _act(
+    () => api.setNonRefundable(
+      booking.id,
+      nonRefundable,
+      confirmEndedPeriod: confirmEndedPeriod,
+    ),
+  );
 
   /// Như [setNonRefundable] nhưng theo mã đơn, cho đơn vừa xác nhận ở màn nhập đơn
   /// kênh (có thể chưa có trong danh sách đã tải). Gửi lại an toàn: máy chủ gặp
@@ -698,6 +714,7 @@ class FrontDeskStore extends ChangeNotifier {
                   'hãy xem lại danh sách trước khi bấm lại.'
             : error.message,
         outcomeUnknown: error.outcomeUnknown,
+        errorCode: error.errorCode,
       );
     } finally {
       // Lỗi cũng tải lại: thường là do màn hình đang cũ.

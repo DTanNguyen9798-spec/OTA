@@ -94,9 +94,9 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Chọn số ngày (1-30) cho số đo 60 giây ở app Lễ tân (TL 53 "có tùy chỉnh", cần hiểu đúng ý) | apps/partner_app/lib/ui/hotel_settings_screen.dart | sonnet
+HẾT VIỆC 2026-12-22 (tối, phiên cloud), sau PR #205 trên main. Đã rà docs/test/code mới merge: không còn việc có căn cứ mà không chờ câu trả lời. Có `TL:` mới hoặc main đổi thì rà lại.
 - CLAUDE.md chưa ghi ngoại lệ đã chốt: lễ tân vẫn xem hồ sơ khách đang ở khi ẩn danh bật (TL 64). Phiên tự động không sửa CLAUDE.md, chờ chủ dự án. | CLAUDE.md | haiku
-- Chạy thử app Khách trên giả lập (TL 22/12): máy cloud không có KVM nên chưa chạy giả lập Android; có thể thử bản web của app và chụp màn hình | apps/customer_app | sonnet
+- PR #197 (phiên khác) đang xung đột với main và cách mặc định kênh "không hoàn tiền" khác câu 69 (PR tắt sẵn, main bật sẵn). Không đụng. Phần còn riêng của nó: chọn 7/14/30 ngày cho số đo 60 giây, ô toạ độ ở web quản trị (kiểm lại với #202), cảnh báo kỳ đã qua. | chờ chủ dự án | -
 
 ## Bị chặn (không làm)
 - Cảnh báo/chặn khi sửa đơn thuộc kỳ đã đối soát (phần còn lại của TL 52): app chưa có khái niệm "kỳ đã đối soát" hay khoá kỳ, xem câu 68.
@@ -108,6 +108,7 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Xoá hồ sơ lưu trú và thời hạn giữ: chờ câu 39.
 
 ## Ghi chú môi trường
+- Cloud (22/12): chạy được e2e bằng PostgreSQL 16 có sẵn + `apt-get install postgresql-16-postgis-3`; chạy được test Flutter khi clone SDK stable; không có KVM nên thử app bằng bản web dựng tạm (profile, proxy cùng nguồn). Đã thử trọn luồng khách giữ chỗ, xác nhận, quầy thấy đơn mới.
 - Thư mục chính D:\Code\OTA đang ở nhánh cũ schema-phong-booking, có sửa chưa commit ở CLAUDE.md và docs/nghiep-vu-khach-san.md (thêm mục "Quy tắc kênh bán" và câu hỏi 9-14). Phiên tự động không đụng. Lưu ý: tài liệu trên main đã đi xa hơn nhánh này (đã có mục 10 và 11 khác), nên khi đưa phần sửa đó lên main phải ghép tay và đánh số lại mục.
 - Chỉ phiên quản lý chạy `git fetch`, agent phụ không fetch (tránh lỗi "cannot lock ref").
 - Flutter: PUB_CACHE đã đặt cố định sang D:\dev\pub-cache (câu 15). Đã xoá thư mục gói cũ ở ổ C (AppData\Local\Pub\Cache, 147 MB) theo lệnh bạn, 15/12.

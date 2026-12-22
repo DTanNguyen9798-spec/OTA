@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/admin_api.dart';
@@ -105,7 +106,7 @@ class _UnblockScreenState extends State<UnblockScreen> {
           'Các lượt không đến của máy đã đặt đơn $bookingCode (khách sạn '
           '$hotelCode), tính ở mọi khách sạn, sẽ được xoá. '
           'Trạng thái đơn, tiền và báo cáo không đổi. '
-          'Nếu sau này máy đó lại không đến thì vẫn bị chặn như thường.',
+          'Nếu sau này máy đó lại không đến thì vẫn bị tính và có thể bị chặn lại.',
         ),
         actions: [
           TextButton(
@@ -148,6 +149,9 @@ class _UnblockScreenState extends State<UnblockScreen> {
                   controller: _hotelCode,
                   enabled: !_busy,
                   maxLength: 16,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                  ],
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(labelText: 'Mã khách sạn'),
                 ),
@@ -156,6 +160,9 @@ class _UnblockScreenState extends State<UnblockScreen> {
                   controller: _bookingCode,
                   enabled: !_busy,
                   maxLength: 6,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                  ],
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(labelText: 'Mã đơn'),
                   onSubmitted: (_) => _submit(),

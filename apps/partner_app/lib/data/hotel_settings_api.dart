@@ -222,7 +222,6 @@ class HotelArea {
   final String? areaName;
 }
 
-/// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
 /// Kênh Chủ cho đánh dấu đơn không hoàn tiền (backend `hotel/non-refundable-channels`).
 class NonRefundableChannel {
   const NonRefundableChannel({
@@ -248,6 +247,7 @@ class NonRefundableChannel {
   final bool enabled;
 }
 
+/// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
   Future<BookingRules> updateBookingRules(BookingRules rules);

@@ -304,6 +304,7 @@ void main() {
         createdAt: at(0),
         status: BookingStatus.cancelled,
         confirmedAt: at(-60),
+        allowsNonRefundable: true,
         stays: [stay('a1', at(30), at(90), status: StayStatus.cancelled)],
       ),
     ], role: 'owner');
@@ -334,6 +335,7 @@ void main() {
             createdAt: at(0),
             status: status,
             confirmedAt: confirmedAt,
+            allowsNonRefundable: code == 'g2j',
             stays: [stay('a1', at(30), at(90))],
           ),
         ], role: role);

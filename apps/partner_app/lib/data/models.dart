@@ -144,6 +144,7 @@ class Booking {
     this.checkinCode,
     this.quotedPriceVnd,
     this.nonRefundable = false,
+    this.allowsNonRefundable = false,
     this.confirmedAt,
   });
 
@@ -171,6 +172,7 @@ class Booking {
       checkinCode: json['checkinCode'] as String?,
       quotedPriceVnd: (json['quotedPriceVnd'] as num?)?.toInt(),
       nonRefundable: json['nonRefundable'] as bool? ?? false,
+      allowsNonRefundable: json['allowsNonRefundable'] as bool? ?? false,
       confirmedAt: _optionalTime(json['confirmedAt']),
       stays: [
         for (final s in stays)
@@ -213,6 +215,9 @@ class Booking {
 
   /// Đơn không hoàn tiền (mục 12): huỷ hay không đến vẫn tính công nợ với kênh.
   final bool nonRefundable;
+
+  /// Chủ đã bật đánh dấu không hoàn tiền cho kênh của đơn, đúng cả khi kênh đã tắt.
+  final bool allowsNonRefundable;
 
   /// Lúc xác nhận. `null`: chưa từng xác nhận (kể cả đơn huỷ khi còn giữ chỗ), hoặc
   /// máy chủ không gửi.

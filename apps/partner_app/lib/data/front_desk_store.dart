@@ -440,11 +440,8 @@ class FrontDeskStore extends ChangeNotifier {
   /// đã huỷ sau khi xác nhận. Đánh dấu thì kênh phải được Chủ bật; bỏ đánh dấu thì
   /// không cần. Máy chủ kiểm lại.
   bool canMarkNonRefundable(Booking booking) {
-    if (booking.nonRefundable
-        ? !_marksNonRefundable
-        : !canMarkNonRefundableChannel(booking.channelCode)) {
-      return false;
-    }
+    if (!_marksNonRefundable) return false;
+    if (!booking.nonRefundable && !booking.allowsNonRefundable) return false;
     return switch (booking.status) {
       BookingStatus.confirmed => true,
       BookingStatus.cancelled => booking.confirmedAt != null,

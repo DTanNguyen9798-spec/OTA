@@ -1085,6 +1085,9 @@ describe('đánh dấu đơn không hoàn tiền', () => {
 
   it('kênh Chủ chưa bật thì 409; tắt kênh rồi vẫn gỡ được dấu cũ', async () => {
     const zalo = await booked(a, 60, 120);
+    expect(await detail(zalo.bookingId)).toMatchObject({
+      allowsNonRefundable: false,
+    });
     const refused = await mark(a.tokens.CHU, zalo.bookingId, true).expect(409);
     expect(refused.body).toMatchObject({
       errorCode: 'non_refundable_channel_disabled',
@@ -1094,7 +1097,20 @@ describe('đánh dấu đơn không hoàn tiền', () => {
     await mark(a.tokens.CHU, zalo.bookingId, true).expect(409);
 
     const g2j = await booked(a, 130, 190, { channel: 'g2j' });
-    await mark(a.tokens.LT, g2j.bookingId, true).expect(200);
+    // Nền tảng tắt kênh thì đơn cũ của kênh vẫn đánh dấu được.
+    await pool.query(
+      `UPDATE channels SET is_active = false WHERE code = 'g2j'`,
+    );
+    try {
+      expect(await detail(g2j.bookingId)).toMatchObject({
+        allowsNonRefundable: true,
+      });
+      await mark(a.tokens.LT, g2j.bookingId, true).expect(200);
+    } finally {
+      await pool.query(
+        `UPDATE channels SET is_active = true WHERE code = 'g2j'`,
+      );
+    }
     await allow(a.tokens.CHU, 'g2j', false).expect(200);
     expect(await detail(g2j.bookingId)).toMatchObject({ nonRefundable: true });
     await mark(a.tokens.LT, g2j.bookingId, false).expect(200);

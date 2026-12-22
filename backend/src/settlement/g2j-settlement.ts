@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Báo cáo đối soát G2J, chỉ đọc (docs/nghiep-vu-khach-san.md, mục 3 "Đối soát G2J" và
  * mục 12). Số từng đơn lấy nguyên từ view `booking_settlement`; ở đây chỉ chia kỳ và cộng.
- * Chưa có chốt kỳ: số của kỳ cũ còn đổi được khi đơn được sửa.
+ * Kỳ chưa khoá (`SettlementLockService`) thì số còn đổi được khi đơn được sửa.
  */
 export const G2J_CHANNEL = 'g2j';
 
@@ -11,7 +11,9 @@ const monthMessage = { message: 'Tháng dạng YYYY-MM, năm 2000–2099' };
 const halfMessage = { message: 'Kỳ là 1 (ngày 01–15) hoặc 2 (16–cuối tháng)' };
 
 export const g2jSettlementQuerySchema = z.strictObject({
-  month: z.string(monthMessage).regex(/^20\d{2}-(0[1-9]|1[0-2])$/, monthMessage),
+  month: z
+    .string(monthMessage)
+    .regex(/^20\d{2}-(0[1-9]|1[0-2])$/, monthMessage),
   half: z.enum(['1', '2'], halfMessage).transform((v) => (v === '1' ? 1 : 2)),
 });
 export type G2jSettlementQuery = z.infer<typeof g2jSettlementQuerySchema>;
@@ -26,11 +28,15 @@ export function periodBounds(
   const lastDay = new Date(Date.UTC(year, mon, 0)).getUTCDate();
   return half === 1
     ? { from: `${month}-01`, to: `${month}-15` }
-    : { from: `${month}-16`, to: `${month}-${String(lastDay).padStart(2, '0')}` };
+    : {
+        from: `${month}-16`,
+        to: `${month}-${String(lastDay).padStart(2, '0')}`,
+      };
 }
 
 /** Trạng thái của view `booking_settlement`. */
-export type SettlementState = 'open' | 'counted' | 'not_counted' | 'needs_review';
+export type SettlementState =
+  'open' | 'counted' | 'not_counted' | 'needs_review';
 
 /** Một đơn trong kỳ. Không có tên, số điện thoại khách. */
 export interface G2jSettlementLine {
@@ -133,7 +139,8 @@ export function summarize(
       totals.serviceFeeVnd += row.serviceFeeVnd ?? 0;
       totals.channelNetVnd += row.channelNetVnd ?? 0;
       pending.extraNotCommissionedVnd += row.extraCollectedVnd;
-      if (row.bankingUnconfirmed > 0) pending.bookingsWithUnconfirmedBanking += 1;
+      if (row.bankingUnconfirmed > 0)
+        pending.bookingsWithUnconfirmedBanking += 1;
     } else if (row.state === 'open') {
       pending.open += 1;
     } else if (row.state === 'not_counted') {
@@ -150,9 +157,12 @@ export function summarize(
 export function reportNotes(
   pending: G2jSettlementPending,
   termsCycle: string | null,
+  locked: boolean,
 ): string[] {
   const notes = [
-    'Chưa chốt kỳ: số có thể đổi khi đơn được sửa giá, thu tiền hoặc đánh dấu không hoàn tiền.',
+    locked
+      ? 'Kỳ đã khoá: đơn trong kỳ không sửa được giá, tiền, giờ. Duyệt chuyển khoản vẫn làm được.'
+      : 'Kỳ chưa khoá: số có thể đổi khi đơn được sửa giá, thu tiền, sửa giờ hoặc đánh dấu không hoàn tiền.',
     'Chưa tính VAT 8% (mục 12 có nhắc, công thức đối soát mục 3 chưa có).',
   ];
   if (termsCycle !== 'semi_monthly') {

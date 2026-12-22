@@ -8,6 +8,11 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import {
+  checkSettlementPeriod,
+  readSettlementPeriod,
+  translatePeriodLocked,
+} from '../settlement/settlement-period.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { PaymentReviewService } from './payment-review.service.js';
@@ -94,7 +99,7 @@ export class PaymentService {
     bookingId: string,
     input: SetPrice,
   ): Promise<BookingPrice> {
-    return this.db.transaction(async (tx) => {
+    return this.write(async (tx) => {
       const before = await this.lockBooking(tx, bookingId, actor);
       if (!PAYABLE.has(before.status)) throw notPayable();
       // Kiểm dưới khoá booking: ghi thu cũng khoá dòng này trước, nên không đua được.
@@ -112,6 +117,15 @@ export class PaymentService {
           });
         }
       }
+      const unchanged =
+        before.listPriceVnd === input.listPriceVnd &&
+        before.hotelDiscountVnd === input.hotelDiscountVnd &&
+        before.channelDiscountVnd === input.channelDiscountVnd;
+      if (unchanged) return priceOf(before);
+      const endedPeriod = checkSettlementPeriod(
+        await readSettlementPeriod(tx, bookingId),
+        input.confirmEndedPeriod,
+      );
       const { rows } = await tx.query<BookingPrice>(
         `UPDATE bookings SET list_price_vnd = $3, hotel_discount_vnd = $4,
            channel_discount_vnd = $5
@@ -125,26 +139,21 @@ export class PaymentService {
         ],
       );
       const after = rows[0];
-      const changed =
-        before.listPriceVnd !== after.listPriceVnd ||
-        before.hotelDiscountVnd !== after.hotelDiscountVnd ||
-        before.channelDiscountVnd !== after.channelDiscountVnd;
-      if (changed) {
-        await this.audit.record(tx, {
-          hotelId: actor.hotelId,
-          actorId: actor.id,
-          action: 'booking.price_updated',
-          target: { type: 'booking', id: bookingId },
-          details: {
-            listPriceVndFrom: before.listPriceVnd,
-            listPriceVndTo: after.listPriceVnd,
-            hotelDiscountVndFrom: before.hotelDiscountVnd,
-            hotelDiscountVndTo: after.hotelDiscountVnd,
-            channelDiscountVndFrom: before.channelDiscountVnd,
-            channelDiscountVndTo: after.channelDiscountVnd,
-          },
-        });
-      }
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'booking.price_updated',
+        target: { type: 'booking', id: bookingId },
+        details: {
+          listPriceVndFrom: before.listPriceVnd,
+          listPriceVndTo: after.listPriceVnd,
+          hotelDiscountVndFrom: before.hotelDiscountVnd,
+          hotelDiscountVndTo: after.hotelDiscountVnd,
+          channelDiscountVndFrom: before.channelDiscountVnd,
+          channelDiscountVndTo: after.channelDiscountVnd,
+          ...endedPeriod,
+        },
+      });
       return after;
     });
   }
@@ -154,7 +163,7 @@ export class PaymentService {
     bookingId: string,
     input: RecordPayment,
   ): Promise<PaymentRow> {
-    return this.db.transaction(async (tx) => {
+    return this.write(async (tx) => {
       const booking = await this.lockBooking(tx, bookingId, actor);
       const existing = await this.findRequest(tx, actor, input.requestId);
       if (existing) {
@@ -168,6 +177,10 @@ export class PaymentService {
         return strip(existing);
       }
       if (!PAYABLE.has(booking.status)) throw notPayable();
+      const endedPeriod = checkSettlementPeriod(
+        await readSettlementPeriod(tx, bookingId),
+        input.confirmEndedPeriod,
+      );
       const row = await this.insert(tx, actor, bookingId, {
         requestId: input.requestId,
         kind: input.kind,
@@ -192,6 +205,7 @@ export class PaymentService {
           method: row.method,
           amountVnd: row.amountVnd,
           ...(reviewStatus ? { reviewStatus } : {}),
+          ...endedPeriod,
         },
       });
       return row;
@@ -204,7 +218,7 @@ export class PaymentService {
     bookingId: string,
     input: CorrectPayment,
   ): Promise<PaymentRow> {
-    return this.db.transaction(async (tx) => {
+    return this.write(async (tx) => {
       await this.lockBooking(tx, bookingId, actor);
       const existing = await this.findRequest(tx, actor, input.requestId);
       if (existing) {
@@ -232,6 +246,10 @@ export class PaymentService {
           'Chỉ sửa được khoản thu gốc, không sửa dòng điều chỉnh',
         );
       }
+      const endedPeriod = checkSettlementPeriod(
+        await readSettlementPeriod(tx, bookingId),
+        input.confirmEndedPeriod,
+      );
       let row: PaymentRow;
       try {
         row = await this.insert(tx, actor, bookingId, {
@@ -268,11 +286,17 @@ export class PaymentService {
           kind: row.kind,
           method: row.method,
           amountVnd: row.amountVnd,
+          ...endedPeriod,
         },
       });
       await this.reviews.onCorrected(tx, actor, bookingId, row);
       return row;
     });
+  }
+
+  /** Kỳ bị khoá giữa lúc đang ghi thì trigger trong database chặn: báo như kiểm ở trên. */
+  private write<T>(work: (tx: pg.PoolClient) => Promise<T>): Promise<T> {
+    return translatePeriodLocked(() => this.db.transaction(work));
   }
 
   private async lockBooking(
@@ -334,6 +358,11 @@ export class PaymentService {
     return rows[0];
   }
 }
+
+const priceOf = ({
+  status: _status,
+  ...price
+}: BookingPrice & { status: string }): BookingPrice => price;
 
 const strip = ({
   bookingId: _bookingId,

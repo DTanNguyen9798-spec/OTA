@@ -78,6 +78,8 @@ function fakeTx(opts: {
       return { rows: [{ checkedIn: opts.checkedIn ?? false }] };
     }
     if (sql.includes('INSERT INTO payment_reviews')) return { rows: [] };
+    // Đơn chưa vào kỳ đối soát nào.
+    if (sql.includes('FROM booking_settlement')) return { rows: [] };
     throw new Error(`SQL không mong đợi: ${sql}`);
   });
   return { query } as unknown as pg.PoolClient & {
@@ -762,6 +764,8 @@ describe('PaymentService.setPrice', () => {
         const after = opts.after ?? price;
         return { rows: [{ ...after, guestTotalVnd: null }] };
       }
+      // Đơn chưa vào kỳ đối soát nào.
+      if (sql.includes('FROM booking_settlement')) return { rows: [] };
       throw new Error(`SQL không mong đợi: ${sql}`);
     });
     return { query } as unknown as ReturnType<typeof fakeTx>;

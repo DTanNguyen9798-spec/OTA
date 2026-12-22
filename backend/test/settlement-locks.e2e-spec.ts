@@ -1,0 +1,520 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import type { SettlementPeriodRow } from '../src/settlement/settlement-lock.js';
+import { StaffRole } from '../src/staff/staff.types.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const PASSWORD = 'mat-khau-dung-1';
+const NICKNAME = 'gau.truc';
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let hotelA: string;
+let hotelB: string;
+const typeIds: Record<string, string> = {};
+const tokens: Partial<Record<string, string>> = {};
+
+const http = () => request(app.getHttpServer());
+const get = (who: string, path: string, query: object) =>
+  http()
+    .get(path)
+    .query(query)
+    .set({ Authorization: `Bearer ${tokens[who]}` });
+const send = (
+  method: 'post' | 'put',
+  who: string,
+  path: string,
+  body: object,
+) =>
+  http()
+    [method](path)
+    .send(body)
+    .set({ Authorization: `Bearer ${tokens[who]}` });
+const periods = async (month: string, code = 'g2j') =>
+  (
+    (await get('CHU', '/settlements/locks', { month }).expect(200))
+      .body as SettlementPeriodRow[]
+  ).filter((p) => p.channelCode === code);
+const lock = (who: string, from: string, channelCode = 'g2j') =>
+  send('post', who, '/settlements/locks', { channelCode, from });
+const unlock = (who: string, from: string, reason = 'Kênh báo sai số') =>
+  send('post', who, '/settlements/locks/unlock', {
+    channelCode: 'g2j',
+    from,
+    reason,
+  });
+const lastAudit = async () =>
+  (
+    await pool.query<{ action: string; details: Record<string, unknown> }>(
+      'SELECT action, details FROM audit_log ORDER BY id DESC LIMIT 1',
+    )
+  ).rows[0];
+const stayOf = async (bookingId: string) =>
+  (
+    await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE booking_id = $1',
+      [bookingId],
+    )
+  ).rows[0].id;
+
+const at = (s: string) => new Date(`${s}+07:00`);
+
+interface Stay {
+  hotelId?: string;
+  channel: string;
+  confirmedAt: string;
+  from: string;
+  to: string;
+  end?: 'checked_out' | 'no_show' | 'cancelled';
+  /** `null` = chưa biết giá. */
+  price?: number | null;
+}
+
+/** Khách sạn giảm 10k, kênh bù 20k. Mỗi đơn một phòng riêng. */
+async function booking(s: Stay) {
+  const hotelId = s.hotelId ?? hotelA;
+  const price = s.price === undefined ? 200_000 : s.price;
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO bookings (hotel_id, channel_code, confirmed_at, guest_nickname,
+       list_price_vnd, hotel_discount_vnd, channel_discount_vnd)
+     VALUES ($1, $2, $3, $4, $5, 10000, 20000) RETURNING id`,
+    [hotelId, s.channel, at(s.confirmedAt), NICKNAME, price],
+  );
+  const bookingId = rows[0].id;
+  const { rows: rooms } = await pool.query<{ id: string }>(
+    `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, $3) RETURNING id`,
+    [hotelId, typeIds[hotelId], `P${randomUUID().slice(0, 8).toUpperCase()}`],
+  );
+  const { rows: stays } = await pool.query<{ id: string }>(
+    `INSERT INTO booking_rooms
+       (hotel_id, booking_id, room_type_id, room_id, stay_type, starts_at, ends_at)
+     VALUES ($1, $2, $3, $4, 'hour', $5, $6) RETURNING id`,
+    [hotelId, bookingId, typeIds[hotelId], rooms[0].id, at(s.from), at(s.to)],
+  );
+  const stayId = stays[0].id;
+  if (s.end === 'checked_out') {
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = $2 WHERE id = $1`,
+      [stayId, at(s.from)],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = $2 WHERE id = $1`,
+      [stayId, at(s.to)],
+    );
+  } else if (s.end === 'no_show') {
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'no_show' WHERE id = $1`,
+      [stayId],
+    );
+  } else if (s.end === 'cancelled') {
+    // Huỷ ngay sau khi đặt: đúng hạn.
+    await pool.query(
+      `UPDATE bookings SET status = 'cancelled', cancelled_at = $2 WHERE id = $1`,
+      [bookingId, at(s.confirmedAt)],
+    );
+  }
+  return bookingId;
+}
+
+/** Đơn đã trả phòng 10:00 ngày `day`, giá 200k. */
+const stayed = (day: string, channel = 'g2j', over: Partial<Stay> = {}) =>
+  booking({
+    channel,
+    confirmedAt: `${day}T07:00:00`,
+    from: `${day}T09:00:00`,
+    to: `${day}T10:00:00`,
+    end: 'checked_out',
+    ...over,
+  });
+const PRICE = {
+  listPriceVnd: 300_000,
+  hotelDiscountVnd: 0,
+  channelDiscountVnd: 0,
+};
+const cash = (over: object = {}) => ({
+  requestId: randomUUID(),
+  kind: 'booking',
+  method: 'cash',
+  amountVnd: 50_000,
+  ...over,
+});
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  const hasher = new PasswordHasher({ logN: 10 });
+  const passwordHash = await hasher.hash(PASSWORD);
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO hotels (name, code) VALUES ('A', 'KSA'), ('B', 'KSB') RETURNING id`,
+  );
+  [hotelA, hotelB] = rows.map((r) => r.id);
+  for (const hotelId of [hotelA, hotelB]) {
+    const types = await pool.query<{ id: string }>(
+      `INSERT INTO room_types (hotel_id, code, name) VALUES ($1, 'STANDARD', 'Standard')
+       RETURNING id`,
+      [hotelId],
+    );
+    typeIds[hotelId] = types.rows[0].id;
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, commission_bps,
+         service_fee_vnd, settlement_cycle, free_cancel_minutes)
+       VALUES ($1, 'g2j', '2026-01-01', 1620, 3000, 'semi_monthly', 0)`,
+      [hotelId],
+    );
+  }
+
+  const { AppModule } = await import('../src/app.module.js');
+  app = (
+    await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PasswordHasher)
+      .useValue(hasher)
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile()
+  ).createNestApplication<INestApplication<App>>();
+  await app.init();
+
+  const staff: [string, string, string, StaffRole][] = [
+    ['CHU', hotelA, 'KSA', 'owner'],
+    ['QL', hotelA, 'KSA', 'manager'],
+    ['LT', hotelA, 'KSA', 'receptionist'],
+    ['KT', hotelA, 'KSA', 'accountant'],
+    ['KTB', hotelB, 'KSB', 'accountant'],
+  ];
+  for (const [code, hotelId, hotelCode, role] of staff) {
+    await pool.query(
+      `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+       VALUES ($1, $2, $2, $3, $4, false)`,
+      [hotelId, code, role, passwordHash],
+    );
+    const response = await http()
+      .post('/auth/login')
+      .send({ hotelCode, staffCode: code, password: PASSWORD })
+      .expect(200);
+    tokens[code] = (response.body as { token: string }).token;
+  }
+});
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+describe('cảnh báo kỳ đã qua', () => {
+  const ended = { errorCode: 'settlement_period_ended' };
+  const period = {
+    endedPeriodFrom: '2026-01-01',
+    endedPeriodTo: '2026-01-15',
+  };
+
+  it('sửa giá: 409, xác nhận thì ghi và nhật ký có kỳ; không đổi giá thì không hỏi', async () => {
+    const id = await stayed('2026-01-15');
+    const path = `/bookings/${id}/price`;
+    const warned = await send('put', 'QL', path, PRICE).expect(409);
+    expect(warned.body).toMatchObject({
+      ...ended,
+      message: expect.stringContaining('01/01–15/01/2026'),
+    });
+    await send('put', 'QL', path, {
+      ...PRICE,
+      confirmEndedPeriod: true,
+    }).expect(200);
+    expect(await lastAudit()).toMatchObject({
+      action: 'booking.price_updated',
+      details: { listPriceVndTo: 300_000, ...period },
+    });
+    const same = await send('put', 'QL', path, PRICE).expect(200);
+    expect(same.body).toEqual({ ...PRICE, guestTotalVnd: 300_000 });
+  });
+
+  it('thu tiền và hoàn tiền: 409, gửi lại cùng mã kèm xác nhận thì ghi một lần', async () => {
+    const id = await stayed('2026-01-12');
+    const path = `/bookings/${id}/payments`;
+    const body = cash();
+    expect(
+      (await send('post', 'LT', path, body).expect(409)).body,
+    ).toMatchObject(ended);
+    const ok = { ...body, confirmEndedPeriod: true };
+    const row = (await send('post', 'LT', path, ok).expect(201)).body as {
+      id: string;
+    };
+    expect(await lastAudit()).toMatchObject({
+      action: 'payment.recorded',
+      details: period,
+    });
+    // Đã ghi rồi thì gửi lại không hỏi nữa.
+    await send('post', 'LT', path, body).expect(201);
+    const fix = {
+      requestId: randomUUID(),
+      correctsId: row.id,
+      method: 'cash',
+      amountVnd: 10_000,
+    };
+    await send('post', 'LT', `${path}/corrections`, fix).expect(409);
+    await send('post', 'LT', `${path}/corrections`, {
+      ...fix,
+      confirmEndedPeriod: true,
+    }).expect(201);
+    expect(await lastAudit()).toMatchObject({
+      action: 'payment.corrected',
+      details: period,
+    });
+  });
+
+  it('sửa giờ: 409, kéo đơn sang kỳ khác thì nhật ký có cả hai kỳ', async () => {
+    const id = await stayed('2026-01-13', 'g2j', { end: 'no_show' });
+    const path = `/booking-rooms/${await stayOf(id)}/amend`;
+    const body = { reason: 'Nhập nhầm', endsAt: at('2026-01-16T10:00:00') };
+    expect(
+      (await send('post', 'LT', path, body).expect(409)).body,
+    ).toMatchObject(ended);
+    await send('post', 'LT', path, {
+      ...body,
+      confirmEndedPeriod: true,
+    }).expect(200);
+    expect(await lastAudit()).toMatchObject({
+      action: 'booking.amended',
+      details: {
+        ...period,
+        movedToPeriodFrom: '2026-01-16',
+        movedToPeriodTo: '2026-01-31',
+      },
+    });
+  });
+
+  it('khách tại quầy và đơn chưa kết thúc: không hỏi', async () => {
+    const walkIn = await stayed('2026-01-11', 'walk_in');
+    await send('post', 'LT', `/bookings/${walkIn}/payments`, cash()).expect(
+      201,
+    );
+    const open = await stayed('2026-01-14', 'zalo', { end: undefined });
+    await send('post', 'LT', `/bookings/${open}/payments`, cash()).expect(201);
+  });
+});
+
+describe('khoá kỳ', () => {
+  const locked = { errorCode: 'settlement_period_locked' };
+
+  it('kế toán, chủ khoá; chỉ chủ mở; khách sạn khác không ảnh hưởng', async () => {
+    await stayed('2026-02-10');
+    await lock('QL', '2026-02-01').expect(403);
+    await lock('LT', '2026-02-01').expect(403);
+    await get('LT', '/settlements/locks', { month: '2026-02' }).expect(403);
+    expect(await periods('2026-02')).toMatchObject([
+      {
+        from: '2026-02-01',
+        to: '2026-02-15',
+        ended: true,
+        counted: 1,
+        lockedAt: null,
+      },
+      { from: '2026-02-16', to: '2026-02-28', counted: 0, lockedAt: null },
+    ]);
+    const done = await lock('KT', '2026-02-01').expect(200);
+    expect(done.body).toMatchObject({ to: '2026-02-15', lockedBy: 'KT' });
+    expect(await lastAudit()).toMatchObject({
+      action: 'settlement.locked',
+      details: {
+        channel: 'g2j',
+        from: '2026-02-01',
+        to: '2026-02-15',
+        counted: 1,
+      },
+    });
+    // Khoá lại thì giữ nguyên người khoá.
+    const again = await lock('CHU', '2026-02-01').expect(200);
+    expect(again.body).toMatchObject({ lockedBy: 'KT' });
+    const other = await stayed('2026-02-10', 'g2j', { hotelId: hotelB });
+    await pool.query(
+      'UPDATE bookings SET list_price_vnd = 1000000 WHERE id = $1',
+      [other],
+    );
+    await unlock('KT', '2026-02-01').expect(403);
+    await unlock('CHU', '2026-02-01', ' ').expect(400);
+    const opened = await unlock('CHU', '2026-02-01').expect(200);
+    expect(opened.body).toMatchObject({ lockedAt: null });
+    expect(await lastAudit()).toMatchObject({
+      action: 'settlement.unlocked',
+      details: { reason: 'Kênh báo sai số' },
+    });
+  });
+
+  it('kỳ khoá chặn mọi cách sửa, kể cả đã xác nhận; mở khoá thì sửa được', async () => {
+    const id = await stayed('2026-03-10');
+    const late = await stayed('2026-03-20', 'g2j', { end: 'no_show' });
+    const zalo = await stayed('2026-03-10', 'zalo');
+    await send('post', 'LT', `/bookings/${id}/payments`, {
+      ...cash(),
+      confirmEndedPeriod: true,
+    }).expect(201);
+    await lock('KT', '2026-03-01').expect(200);
+
+    const yes = { confirmEndedPeriod: true };
+    const calls = [
+      send('put', 'CHU', `/bookings/${id}/price`, { ...PRICE, ...yes }),
+      send('post', 'CHU', `/bookings/${id}/payments`, { ...cash(), ...yes }),
+      send('put', 'CHU', `/bookings/${id}/non-refundable`, {
+        nonRefundable: true,
+        ...yes,
+      }),
+      send('post', 'CHU', `/booking-rooms/${await stayOf(id)}/amend`, {
+        reason: 'x',
+        startsAt: at('2026-03-10T08:00:00'),
+        ...yes,
+      }),
+      // Đơn kỳ sau bị dời vào kỳ khoá.
+      send('post', 'CHU', `/booking-rooms/${await stayOf(late)}/amend`, {
+        reason: 'x',
+        startsAt: at('2026-03-12T09:00:00'),
+        endsAt: at('2026-03-12T10:00:00'),
+        ...yes,
+      }),
+    ];
+    for (const call of calls) {
+      expect((await call.expect(409)).body).toMatchObject(locked);
+    }
+    // Kênh khác và kỳ khác không bị khoá theo.
+    await send('put', 'CHU', `/bookings/${zalo}/price`, {
+      ...PRICE,
+      ...yes,
+    }).expect(200);
+    await send('put', 'CHU', `/bookings/${late}/price`, {
+      ...PRICE,
+      ...yes,
+    }).expect(200);
+
+    await unlock('CHU', '2026-03-01').expect(200);
+    await send('put', 'CHU', `/bookings/${id}/price`, {
+      ...PRICE,
+      ...yes,
+    }).expect(200);
+  });
+
+  it('database chặn cả đường ghi thẳng: giá, trạng thái, tiền, thêm đơn vào kỳ', async () => {
+    const id = await stayed('2026-04-10');
+    await lock('KT', '2026-04-01').expect(200);
+    const refused = { constraint: 'settlement_period_locked' };
+    await expect(
+      pool.query('UPDATE bookings SET list_price_vnd = 1000000 WHERE id = $1', [
+        id,
+      ]),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      pool.query(
+        `INSERT INTO payments (hotel_id, booking_id, kind, method, amount_vnd, request_id)
+         VALUES ($1, $2, 'extra', 'cash', 1000, $3)`,
+        [hotelA, id, randomUUID()],
+      ),
+    ).rejects.toMatchObject(refused);
+    await expect(stayed('2026-04-11')).rejects.toMatchObject(refused);
+    // Đổi thứ không dính tới tiền thì được.
+    await pool.query('UPDATE bookings SET guest_nickname = $2 WHERE id = $1', [
+      id,
+      'meo',
+    ]);
+  });
+
+  it('giữ chỗ hết hạn nằm trong kỳ khoá vẫn dọn được', async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO bookings (hotel_id, channel_code, status, hold_expires_at)
+       VALUES ($1, 'g2j', 'held', now() - interval '1 minute') RETURNING id`,
+      [hotelA],
+    );
+    await pool.query(
+      `INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
+       VALUES ($1, $2, $3, 'hour', $4, $5)`,
+      [
+        hotelA,
+        rows[0].id,
+        typeIds[hotelA],
+        at('2026-05-05T09:00:00'),
+        at('2026-05-05T10:00:00'),
+      ],
+    );
+    await lock('KT', '2026-05-01').expect(200);
+    await get('LT', '/bookings/availability', {
+      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+    }).expect(200);
+    const { rows: after } = await pool.query(
+      'SELECT status FROM bookings WHERE id = $1',
+      [rows[0].id],
+    );
+    expect(after).toEqual([{ status: 'expired' }]);
+  });
+
+  it('còn đơn chưa kết thúc, kỳ chưa hết, ngày đầu kỳ sai, kênh khách trả thẳng: không khoá', async () => {
+    await stayed('2026-06-10', 'g2j', { end: undefined });
+    const open = await lock('KT', '2026-06-01').expect(409);
+    expect(open.body).toMatchObject({
+      errorCode: 'settlement_period_has_open',
+      message: expect.stringContaining('1 đơn'),
+    });
+    await lock('KT', '2026-06-02').expect(400);
+    await lock('KT', '2026-06-01', 'walk_in').expect(400);
+    await lock('KT', '2026-06-01', 'khong_co').expect(400);
+    const next = new Date();
+    next.setUTCMonth(next.getUTCMonth() + 2, 1);
+    const future = await lock('KT', next.toISOString().slice(0, 10)).expect(
+      409,
+    );
+    expect(future.body).toMatchObject({
+      errorCode: 'settlement_period_not_ended',
+    });
+  });
+
+  it('khoá kỳ chờ lượt sửa đang ghi dở, không để lọt', async () => {
+    const id = await stayed('2026-07-10');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'UPDATE bookings SET list_price_vnd = 900000 WHERE id = $1',
+        [id],
+      );
+      let done = false;
+      const locking = lock('KT', '2026-07-01').then((r) => {
+        done = true;
+        return r;
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      expect(done).toBe(false);
+      await client.query('COMMIT');
+      expect((await locking).status).toBe(200);
+    } finally {
+      client.release();
+    }
+  });
+
+  it('kênh đối soát theo tháng: một kỳ là cả tháng; báo cáo G2J ghi kỳ đã khoá', async () => {
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+       VALUES ($1, 'g2j', '2026-08-01', 'monthly')`,
+      [hotelA],
+    );
+    await stayed('2026-08-20');
+    expect(await periods('2026-08')).toMatchObject([
+      { from: '2026-08-01', to: '2026-08-31', counted: 1 },
+    ]);
+    const notes = async () =>
+      (
+        (
+          await get('KT', '/settlements/g2j', {
+            month: '2026-08',
+            half: 2,
+          }).expect(200)
+        ).body as { notes: string[] }
+      ).notes[0];
+    expect(await notes()).toContain('chưa khoá');
+    await lock('KT', '2026-08-01').expect(200);
+    expect(await notes()).toContain('đã khoá');
+  });
+});

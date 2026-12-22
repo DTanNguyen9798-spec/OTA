@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { confirmEndedPeriodSchema } from '../settlement/settlement-period.js';
 import { idSchema } from '../staff/staff.schemas.js';
 import { BOOKING_STATUSES, STAY_TYPES } from './booking.service.js';
 
@@ -82,8 +83,7 @@ export type ExternalCode = z.infer<typeof externalCodeSchema>;
 /** Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"). */
 export const nonRefundableSchema = z.strictObject({
   nonRefundable: z.boolean(),
-  // Người dùng đã đọc cảnh báo kỳ đối soát của đơn đã qua (409 `settlement_period_ended`).
-  confirmEndedPeriod: z.boolean().default(false),
+  confirmEndedPeriod: confirmEndedPeriodSchema,
 });
 export type NonRefundable = z.infer<typeof nonRefundableSchema>;
 
@@ -113,6 +113,7 @@ export const amendStaySchema = z
       .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ'),
     startsAt: instant.optional(),
     endsAt: instant.optional(),
+    confirmEndedPeriod: confirmEndedPeriodSchema,
   })
   .refine(
     (body) => body.startsAt !== undefined || body.endsAt !== undefined,

@@ -4,6 +4,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import pg from 'pg';
+import {
+  isPeriodLockedError,
+  periodLocked,
+} from '../settlement/settlement-period.js';
 
 // Ràng buộc trong database -> thông báo cho người dùng.
 const CONFLICTS: Record<string, string> = {
@@ -47,6 +51,7 @@ export async function translateErrors<T>(work: () => Promise<T>): Promise<T> {
     return await work();
   } catch (error) {
     if (!(error instanceof pg.DatabaseError)) throw error;
+    if (isPeriodLockedError(error)) throw periodLocked(undefined, error);
     const constraint = error.constraint ?? '';
     if (CONFLICTS[constraint]) {
       throw new ConflictException(CONFLICTS[constraint], { cause: error });

@@ -48,6 +48,12 @@ SELECT settlement_cycle AS cycle FROM channel_terms
 WHERE hotel_id = $1 AND channel_code = $2 AND effective_from <= $3::date
 ORDER BY effective_from DESC LIMIT 1`;
 
+// Khoá phủ hết kỳ của báo cáo (kênh đối soát theo tháng thì một khoá phủ cả hai nửa).
+const LOCKED_SQL = `
+SELECT 1 FROM settlement_locks
+WHERE hotel_id = $1 AND channel_code = $2
+  AND period_from <= $3::date AND period_to >= $4::date`;
+
 /** Báo cáo đối soát G2J theo kỳ nửa tháng. Chỉ đọc, không ghi database, không ghi nhật ký. */
 @Injectable()
 export class G2jSettlementService {
@@ -59,7 +65,7 @@ export class G2jSettlementService {
   ): Promise<G2jSettlementReport> {
     const { month, half } = query;
     const { from, to } = periodBounds(month, half);
-    const [rows, terms] = await Promise.all([
+    const [rows, terms, locks] = await Promise.all([
       this.db.query<G2jSettlementRow>(LINES_SQL, [
         actor.hotelId,
         G2J_CHANNEL,
@@ -71,6 +77,7 @@ export class G2jSettlementService {
         G2J_CHANNEL,
         to,
       ]),
+      this.db.query(LOCKED_SQL, [actor.hotelId, G2J_CHANNEL, from, to]),
     ]);
     const termsCycle = terms[0]?.cycle ?? null;
     const { totals, pending, lines } = summarize(rows);
@@ -81,7 +88,7 @@ export class G2jSettlementService {
       totals,
       pending,
       lines,
-      notes: reportNotes(pending, termsCycle),
+      notes: reportNotes(pending, termsCycle, locks.length > 0),
     };
   }
 }

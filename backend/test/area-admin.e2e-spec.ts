@@ -137,6 +137,8 @@ describe('quản trị khu vực', () => {
       id: expect.any(String),
       name: 'Quận 1',
       sortOrder: 2,
+      centerLat: null,
+      centerLng: null,
     });
     q1 = (created.body as { id: string }).id;
     q3 = (
@@ -150,8 +152,20 @@ describe('quản trị khu vực', () => {
     ).id;
 
     const expected = [
-      { id: q3, name: 'Quận 3', sortOrder: 0 },
-      { id: q1, name: 'Quận 1', sortOrder: 2 },
+      {
+        id: q3,
+        name: 'Quận 3',
+        sortOrder: 0,
+        centerLat: null,
+        centerLng: null,
+      },
+      {
+        id: q1,
+        name: 'Quận 1',
+        sortOrder: 2,
+        centerLat: null,
+        centerLng: null,
+      },
     ];
     for (const [path, who] of [
       ['/areas', 'CHU'],
@@ -168,14 +182,24 @@ describe('quản trị khu vực', () => {
         actor_id: ids.QTHT,
         target_type: 'area',
         target_id: q1,
-        details: { name: 'Quận 1', sortOrder: 2 },
+        details: {
+          name: 'Quận 1',
+          sortOrder: 2,
+          centerLat: null,
+          centerLng: null,
+        },
       },
       {
         action: 'area.created',
         actor_id: ids.QTHT2,
         target_type: 'area',
         target_id: q3,
-        details: { name: 'Quận 3', sortOrder: 0 },
+        details: {
+          name: 'Quận 3',
+          sortOrder: 0,
+          centerLat: null,
+          centerLng: null,
+        },
       },
     ]);
     // Dữ liệu chung: không ghi vào nhật ký khách sạn nào.
@@ -212,7 +236,13 @@ describe('quản trị khu vực', () => {
       .set(auth('QTHT'))
       .send({ name: 'Quận Một', sortOrder: 1 })
       .expect(200);
-    expect(response.body).toEqual({ id: q1, name: 'Quận Một', sortOrder: 1 });
+    expect(response.body).toEqual({
+      id: q1,
+      name: 'Quận Một',
+      sortOrder: 1,
+      centerLat: null,
+      centerLng: null,
+    });
     await http()
       .patch(`/platform/areas/${q1}`)
       .set(auth('QTHT'))
@@ -445,10 +475,7 @@ describe('quản trị khu vực', () => {
 
     // Nhân viên khách sạn (kể cả chủ) và người chưa đăng nhập không xoá được.
     for (const who of ['CHU', 'CHUB', 'QL', 'LT', 'KT']) {
-      await http()
-        .delete(`/platform/areas/${q7}`)
-        .set(auth(who))
-        .expect(401);
+      await http().delete(`/platform/areas/${q7}`).set(auth(who)).expect(401);
     }
     await http().delete(`/platform/areas/${q7}`).expect(401);
     await http()
@@ -466,7 +493,13 @@ describe('quản trị khu vực', () => {
       .delete(`/platform/areas/${q7}`)
       .set(auth('QTHT2'))
       .expect(200);
-    expect(deleted.body).toEqual({ id: q7, name: 'Quận 7', sortOrder: 7 });
+    expect(deleted.body).toEqual({
+      id: q7,
+      name: 'Quận 7',
+      sortOrder: 7,
+      centerLat: null,
+      centerLng: null,
+    });
     expect(
       (await pool.query('SELECT 1 FROM areas WHERE id = $1', [q7])).rowCount,
     ).toBe(0);
@@ -475,17 +508,44 @@ describe('quản trị khu vực', () => {
       actor_id: ids.QTHT2,
       target_type: 'area',
       target_id: q7,
-      details: { name: 'Quận 7', sortOrder: 7 },
+      details: {
+        name: 'Quận 7',
+        sortOrder: 7,
+        centerLat: null,
+        centerLng: null,
+      },
     });
-    await http()
-      .delete(`/platform/areas/${q7}`)
-      .set(auth('QTHT'))
-      .expect(404);
+    await http().delete(`/platform/areas/${q7}`).set(auth('QTHT')).expect(404);
     await http()
       .put('/hotel/area')
       .set(auth('CHUB'))
       .send({ areaId: q7 })
       .expect(404);
+  });
+
+  it('toạ độ tâm: tạo, đổi tên vẫn giữ, gửi một nửa thì 400, null cả hai thì xoá', async () => {
+    const send = (method: 'post' | 'patch', path: string, body: object) =>
+      http()[method](path).set(auth('QTHT')).send(body);
+    const created = await send('post', '/platform/areas', {
+      name: 'Quận 10',
+      centerLat: 10.7725,
+      centerLng: 106.6678,
+    }).expect(201);
+    const { id } = created.body as { id: string };
+    const center = { centerLat: 10.7725, centerLng: 106.6678 };
+    expect(created.body).toMatchObject(center);
+
+    const renamed = await send('patch', `/platform/areas/${id}`, {
+      name: 'Quận 10 mới',
+    }).expect(200);
+    expect(renamed.body).toMatchObject(center);
+    await send('patch', `/platform/areas/${id}`, { centerLat: 1 }).expect(400);
+
+    const cleared = await send('patch', `/platform/areas/${id}`, {
+      centerLat: null,
+      centerLng: null,
+    }).expect(200);
+    expect(cleared.body).toMatchObject({ centerLat: null, centerLng: null });
   });
 });
 

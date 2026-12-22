@@ -19,16 +19,42 @@ const sortOrder = z
   .min(0, 'Thứ tự là số nguyên từ 0 đến 10000')
   .max(AREA_SORT_ORDER_MAX, 'Thứ tự là số nguyên từ 0 đến 10000');
 
-export const createAreaSchema = z.strictObject({
-  name,
-  sortOrder: sortOrder.default(0),
-});
+// Toạ độ tâm khu vực (WGS84). null cả hai = chưa có / xoá toạ độ.
+const centerLat = z
+  .number('Vĩ độ là số từ -90 đến 90')
+  .min(-90, 'Vĩ độ là số từ -90 đến 90')
+  .max(90, 'Vĩ độ là số từ -90 đến 90')
+  .nullable();
+const centerLng = z
+  .number('Kinh độ là số từ -180 đến 180')
+  .min(-180, 'Kinh độ là số từ -180 đến 180')
+  .max(180, 'Kinh độ là số từ -180 đến 180')
+  .nullable();
+
+// Ràng buộc areas_center_both: hai toạ độ cùng có hoặc cùng trống. Gửi thì phải gửi đủ cặp.
+const centerPaired = (v: {
+  centerLat?: number | null;
+  centerLng?: number | null;
+}) =>
+  (v.centerLat === undefined) === (v.centerLng === undefined) &&
+  (v.centerLat === null) === (v.centerLng === null);
+const CENTER_PAIR_MESSAGE = 'Vĩ độ và kinh độ phải đi cùng nhau';
+
+export const createAreaSchema = z
+  .strictObject({
+    name,
+    sortOrder: sortOrder.default(0),
+    centerLat: centerLat.optional(),
+    centerLng: centerLng.optional(),
+  })
+  .refine(centerPaired, CENTER_PAIR_MESSAGE);
 export type CreateArea = z.infer<typeof createAreaSchema>;
 
 export const updateAreaSchema = z
-  .strictObject({ name, sortOrder })
+  .strictObject({ name, sortOrder, centerLat, centerLng })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, 'Không có gì để sửa');
+  .refine((v) => Object.keys(v).length > 0, 'Không có gì để sửa')
+  .refine(centerPaired, CENTER_PAIR_MESSAGE);
 export type UpdateArea = z.infer<typeof updateAreaSchema>;
 
 export const assignAreaSchema = z.strictObject({

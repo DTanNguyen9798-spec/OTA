@@ -323,7 +323,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
   - **Quản trị khu vực, phương án B (chủ dự án chốt 15/12/2026):** khu vực là dữ liệu chung.
-    - Chỉ **quản trị toàn hệ thống** (xem mục 11, "Quản trị toàn hệ thống") tạo, đổi tên, đổi thứ tự: `GET/POST /platform/areas`, `PATCH /platform/areas/:id` (`name`, `sortOrder`). Mỗi thay đổi ghi `area.created`/`area.updated` vào nhật ký hệ thống `platform_audit_log` (kèm giá trị cũ và mới; không đổi gì thì không ghi). Tên khu vực duy nhất toàn hệ thống, trùng thì `409` (`area_name_taken`).
+    - Chỉ **quản trị toàn hệ thống** (xem mục 11, "Quản trị toàn hệ thống") tạo, đổi tên, đổi thứ tự: `GET/POST /platform/areas`, `PATCH /platform/areas/:id` (`name`, `sortOrder`, `centerLat`, `centerLng`). Toạ độ tâm khu vực không bắt buộc, gửi đủ cả cặp; cả hai `null` là xoá. Mỗi thay đổi ghi `area.created`/`area.updated` vào nhật ký hệ thống `platform_audit_log` (kèm giá trị cũ và mới; không đổi gì thì không ghi). Tên khu vực duy nhất toàn hệ thống, trùng thì `409` (`area_name_taken`).
     - **Chủ khách sạn** (`assignHotelArea`) chỉ xem danh sách `GET /areas` và gán, gỡ khu vực cho khách sạn mình: `GET/PUT/DELETE /hotel/area`; ghi `hotel.area_assigned`/`hotel.area_unassigned` vào nhật ký khách sạn. `POST /areas`, `PATCH /areas/:id` cũ đã bỏ.
 - Chưa có: giá cuối tuần/lễ, phụ thu quá giờ, tiền gia hạn, toạ độ khách sạn, mô tả và tiện ích của hạng, đặt cọc.
 

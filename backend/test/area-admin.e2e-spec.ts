@@ -496,7 +496,13 @@ describe('quản trị khu vực', () => {
       .delete(`/platform/areas/${q7}`)
       .set(auth('QTHT2'))
       .expect(200);
-    expect(deleted.body).toEqual({ id: q7, name: 'Quận 7', sortOrder: 7 });
+    expect(deleted.body).toEqual({
+      id: q7,
+      name: 'Quận 7',
+      sortOrder: 7,
+      centerLat: null,
+      centerLng: null,
+    });
     expect(
       (await pool.query('SELECT 1 FROM areas WHERE id = $1', [q7])).rowCount,
     ).toBe(0);

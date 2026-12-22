@@ -63,6 +63,7 @@ const auditActionLabels = {
   'stay_guest.deleted': 'Xoá hồ sơ lưu trú',
   'guest_lookup.searched': 'Tra khách cũ',
   'booking.external_code_added': 'Bổ sung mã đơn của kênh',
+  'hotel.non_refundable_channel_updated': 'Bật/tắt kênh không hoàn tiền',
   'booking.non_refundable_updated': 'Đánh dấu đơn không hoàn tiền',
   'alert_contact.created': 'Thêm số nhận tin',
   'alert_contact.removed': 'Xoá số nhận tin',

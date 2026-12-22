@@ -19,6 +19,12 @@ const walkInChannel = SaleChannel(
   name: 'Tại quầy',
   hasExternalCode: false,
 );
+const g2jOff = SaleChannel(
+  code: 'g2j',
+  name: 'G2J',
+  hasExternalCode: true,
+  nonRefundableAllowed: false,
+);
 const directChannel = SaleChannel(
   code: 'direct',
   name: 'App',
@@ -487,11 +493,11 @@ void main() {
   });
 
   group('không hoàn tiền lúc nhập', () {
-    test('chỉ chủ, quản lý; không có kênh direct, walk_in', () {
+    test('chủ, quản lý, lễ tân; không có kênh direct, walk_in', () {
       for (final (role, channel, can) in [
         ('owner', 'g2j', true),
         ('manager', 'zalo', true),
-        ('receptionist', 'g2j', false),
+        ('receptionist', 'g2j', true),
         ('accountant', 'g2j', false),
         (null, 'g2j', false),
         ('owner', 'direct', false),
@@ -511,9 +517,34 @@ void main() {
       }
     });
 
-    testWidgets('lễ tân không thấy ô đánh dấu', (tester) async {
+    testWidgets('Chủ tắt giữa chừng: đơn đã lưu, báo rõ là chưa đánh dấu', (
+      tester,
+    ) async {
       await open(tester, role: 'receptionist');
       await fill(tester, channel: 'g2j');
+      await tap(tester, key('nonRefundable'));
+      api
+        ..channelList.replaceRange(0, api.channelList.length, [g2jOff])
+        ..nonRefundableFailure = const ApiException(
+          'Chủ khách sạn không bật không hoàn tiền cho kênh này',
+          statusCode: 409,
+        );
+      await tap(tester, key('save'));
+      expect(writes().last, 'non-refundable h1 true');
+      expect(
+        find.textContaining('chưa đánh dấu được không hoàn tiền: Chủ khách sạn'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('kênh Chủ không bật: không có ô, không gửi đánh dấu', (
+      tester,
+    ) async {
+      await open(tester, role: 'owner', channels: [g2jOff, zaloChannel]);
+      await fill(tester, channel: 'zalo');
+      await tap(tester, key('nonRefundable'));
+      // Đã tích ở Zalo rồi đổi sang kênh không bật.
+      await tap(tester, key('channel-g2j'));
       expect(key('nonRefundable'), findsNothing);
       await tap(tester, key('save'));
       expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);

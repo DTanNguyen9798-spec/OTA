@@ -25,7 +25,8 @@ export const HOLD_MINUTES = 10;
 
 /**
  * Kênh không đánh dấu không hoàn tiền: `direct` (app Khách, cọc hoàn theo quy tắc riêng, mục 8
- * "Hoàn cọc") và `walk_in` (khách tại quầy đã nhận phòng). Tự chọn, chưa hỏi chủ dự án.
+ * "Hoàn cọc") và `walk_in` (khách tại quầy đã nhận phòng). Các kênh khác theo cài đặt của
+ * Chủ (câu 52), database chặn: trigger `bookings_non_refundable_channel`.
  */
 const NON_REFUNDABLE_EXCLUDED_CHANNELS = ['direct', 'walk_in'];
 
@@ -305,7 +306,8 @@ export class BookingService {
    * Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"). Cờ chỉ đổi cách đối soát
    * (`booking_settlement`: huỷ hay không đến vẫn tính công nợ), không đổi trạng thái, phòng
    * hay tiền đã thu. Chỉ đơn đã xác nhận, hoặc đã huỷ sau khi xác nhận; không nhận đơn app Khách và khách tại
-   * quầy (tự chọn, chưa hỏi chủ dự án). Gửi lại đúng giá trị đang có thì không ghi nhật ký.
+   * quầy. Kênh Chủ đã tắt thì không đánh dấu thêm (409, trigger trong database), nhưng đơn
+   * đã đánh dấu vẫn giữ và bỏ đánh dấu được. Gửi lại đúng giá trị đang có thì không ghi nhật ký.
    */
   async setNonRefundable(
     actor: BookingActor,

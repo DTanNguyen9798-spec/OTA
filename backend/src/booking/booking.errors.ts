@@ -10,6 +10,8 @@ const CONFLICTS: Record<string, string> = {
   room_availability_capacity: 'Hạng phòng đã hết trong khung giờ này',
   bookings_cancel_after_check_in: 'Khách đã nhận phòng, không thể huỷ booking',
   bookings_status_transition: 'Booking không còn ở trạng thái cho phép',
+  bookings_non_refundable_channel:
+    'Chủ khách sạn không bật không hoàn tiền cho kênh này',
   bookings_external_code_key: 'Mã đơn của kênh đã có ở một booking khác',
   booking_rooms_no_overlap: 'Phòng đã có khách trong khung giờ này',
   booking_rooms_one_guest_in_room: 'Phòng đang có khách chưa trả',

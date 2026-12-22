@@ -72,4 +72,3 @@ Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi g�
 6. **Thời hạn lưu hồ sơ giấy tờ khách và xoá theo thời hạn:** chưa chốt. Xoá hồ sơ nhập nhầm đã có, chỉ Chủ được xoá (nghiep-vu mục 5).
 7. **Tra khách cũ cho lễ tân:** hiện chưa cho lễ tân, chưa hỏi chủ dự án.
 8. **Mẫu email huỷ / đổi giờ của từng kênh** và việc kéo đơn kênh tự động: chưa có, lễ tân vẫn nhập tay.
-9. **Nguồn gốc quy tắc:** yêu cầu nêu "mục 9, Chốt 19/12/2026", nhưng mục 9 trong file nguồn là "Thứ tự làm" (không có đoạn chốt ngày đó). Chỉ có chốt 19/12/2026 về khoá phòng và số phòng mở bán (mục 8). Cần chủ dự án cho biết đoạn đúng để đối chiếu lại tài liệu này.

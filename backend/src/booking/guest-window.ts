@@ -59,14 +59,16 @@ export function isGuestWindow(
   const current = wallClock(now, timeZone);
   if (start % HALF_HOUR_MS !== 0 || end <= start) return false;
   if (start < current - LATE_GRACE_MS) return false;
-  if (start >= startOfDay(current) + rules.bookableDays * DAY_MS) return false;
+  // Qua đêm và theo ngày: vào lúc 1 giờ sáng vẫn thuộc đêm hôm trước.
+  const date = startOfDay(
+    stayType === 'hour' ? start : start - CHECKOUT_HOUR * HOUR_MS,
+  );
+  if (date >= startOfDay(current) + rules.bookableDays * DAY_MS) return false;
 
   if (stayType === 'hour') {
     const duration = end - start;
     return duration % HOUR_MS === 0 && duration <= rules.maxHours * HOUR_MS;
   }
-  // Vào lúc 1 giờ sáng vẫn thuộc đêm hôm trước.
-  const date = startOfDay(start - CHECKOUT_HOUR * HOUR_MS);
   const [entry, last] =
     stayType === 'night'
       ? [NIGHT_ENTRY_HOUR, NIGHT_LAST_START_HOUR]

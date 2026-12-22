@@ -104,6 +104,34 @@ describe('khung giờ khách tự đặt', () => {
       );
     });
 
+    it('đặt trước 1 ngày: vào sau nửa đêm vẫn thuộc đêm nay', () => {
+      const today = rules({ bookableDays: 1 });
+      for (const type of ['night', 'day'] as const) {
+        const late = (from: string, to: string) =>
+          check(type, from, to, '10T23:40', today);
+        expect(late('11T00:00', '11T12:00')).toBe(true);
+        expect(late('11T03:00', '11T12:00')).toBe(true);
+        expect(late('11T03:30', '11T12:00')).toBe(false);
+        // Đêm và ngày mai vẫn ngoài hạn.
+        expect(late('11T14:00', '12T12:00')).toBe(false);
+        expect(late('11T22:00', '12T12:00')).toBe(false);
+        expect(late('12T00:00', '12T12:00')).toBe(false);
+      }
+      // Theo giờ vẫn tính theo ngày của giờ vào.
+      expect(check('hour', '11T00:00', '11T02:00', '10T23:40', today)).toBe(
+        false,
+      );
+    });
+
+    it('đặt trước 3 ngày: đêm cuối nhận tới 03:00, đêm kế tiếp thì không', () => {
+      for (const type of ['night', 'day'] as const) {
+        expect(check(type, '13T00:00', '13T12:00')).toBe(true);
+        expect(check(type, '13T03:00', '13T12:00')).toBe(true);
+        expect(check(type, '13T22:00', '14T12:00')).toBe(false);
+        expect(check(type, '14T00:00', '14T12:00')).toBe(false);
+      }
+    });
+
     it('theo ngày: vào trễ nhất theo dayLastStartHour', () => {
       const ten = rules({ dayLastStartHour: 22 });
       expect(check('day', '10T22:00', '11T12:00', '10T09:00', ten)).toBe(true);

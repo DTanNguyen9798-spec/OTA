@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
-/// Khu vực chung (quận, khu) để chủ khách sạn chọn. Chỉ thêm và sửa; backend
-/// chưa có xoá khu vực.
+/// Khu vực chung (quận, khu) để chủ khách sạn chọn. Thêm, sửa, xoá; chỉ xoá
+/// được khu vực chưa gắn khách sạn nào (máy chủ kiểm).
 class AreasScreen extends StatefulWidget {
   const AreasScreen({super.key, required this.api});
 
@@ -59,6 +59,14 @@ class _AreasScreenState extends State<AreasScreen> {
     if (saved == true && mounted) await _load();
   }
 
+  Future<void> _delete(Area area) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (context) => DeleteAreaDialog(api: widget.api, area: area),
+    );
+    if (deleted == true && mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final areas = _areas;
@@ -107,10 +115,21 @@ class _AreasScreenState extends State<AreasScreen> {
                       key: ValueKey('area-${area.id}'),
                       title: Text(area.name),
                       subtitle: Text('Thứ tự ${area.sortOrder}'),
-                      trailing: IconButton(
-                        tooltip: 'Sửa',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _edit(area),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Sửa',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => _edit(area),
+                          ),
+                          IconButton(
+                            key: ValueKey('deleteArea-${area.id}'),
+                            tooltip: 'Xoá',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _delete(area),
+                          ),
+                        ],
                       ),
                     ),
                 ],
@@ -243,6 +262,88 @@ class _AreaDialogState extends State<AreaDialog> {
         key: const ValueKey('saveArea'),
         onPressed: _busy ? null : _save,
         child: const Text('Lưu'),
+      ),
+    ],
+  );
+}
+
+/// Xác nhận xoá [area]. Trả `true` khi máy chủ đã xoá. Còn khách sạn gắn thì
+/// máy chủ từ chối (409) và hộp thoại hiện lý do.
+class DeleteAreaDialog extends StatefulWidget {
+  const DeleteAreaDialog({super.key, required this.api, required this.area});
+
+  final AdminApi api;
+  final Area area;
+
+  @override
+  State<DeleteAreaDialog> createState() => _DeleteAreaDialogState();
+}
+
+class _DeleteAreaDialogState extends State<DeleteAreaDialog> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _delete() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.api.deleteArea(widget.area.id);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.outcomeUnknown
+            ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã xoá chưa.'
+            : error.message;
+      });
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Có lỗi không mong đợi.\nĐóng rồi tải lại danh sách để xem đã xoá chưa.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Xoá khu vực'),
+    content: SizedBox(
+      width: 360,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Xoá khu vực "${widget.area.name}"? Chỉ xoá được khi chưa có '
+            'khách sạn nào gắn khu vực này.',
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              key: const ValueKey('deleteAreaError'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context, false),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('confirmDeleteArea'),
+        onPressed: _busy ? null : _delete,
+        child: const Text('Xoá'),
       ),
     ],
   );

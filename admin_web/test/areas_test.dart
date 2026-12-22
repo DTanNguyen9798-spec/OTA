@@ -87,6 +87,49 @@ void main() {
     expect(find.text('Thứ tự 7'), findsOneWidget);
   });
 
+  testWidgets('xoá: phải xác nhận; huỷ thì không gửi; xoá xong tải lại', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()
+      ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1));
+    await pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('deleteArea-a1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Xoá khu vực "Quận 1"?'), findsOneWidget);
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list areas']);
+
+    await tester.tap(find.byKey(const ValueKey('deleteArea-a1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDeleteArea')));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list areas', 'delete area a1', 'list areas']);
+    expect(find.text('Chưa có khu vực nào.'), findsOneWidget);
+  });
+
+  testWidgets('xoá khu vực còn khách sạn gắn: báo lý do, giữ hộp thoại', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()
+      ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1))
+      ..areasInUse.add('a1');
+    await pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('deleteArea-a1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDeleteArea')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('hãy gỡ khu vực khỏi các khách sạn'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('confirmDeleteArea')), findsOneWidget);
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list areas', 'delete area a1']);
+    expect(find.text('Quận 1'), findsOneWidget);
+  });
+
   testWidgets(
     'máy chủ từ chối (trùng tên): báo trong hộp thoại, giữ hộp thoại',
     (tester) async {

@@ -48,6 +48,13 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Hỏi rõ file/mục tiêu thay vì để Claude quét cả dự án. Không đọc `node_modules`, `build`, `.dart_tool`, file lock (đã chặn trong `.claude/settings.json`).
 - Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào việc.
 
+## Merge và hoàn tác
+- Trước khi merge phải chạy đủ lint, build, test và e2e trên máy, và ghi kết quả vào PR. Không có CI thì đây là bước duy nhất chặn merge sai.
+- Kiểm tra trạng thái PR trước: bản nháp, xung đột, nhánh đã cập nhật `main` chưa.
+- Hoàn tác bằng revert qua PR, không force push lên `main`, và không reset `main` trừ khi người dùng yêu cầu rõ.
+- Trước khi revert migration, kiểm tra database nào đã chạy nó. Revert code không tự xoá bảng đã tạo.
+- CI của GitHub đang tắt vì billing: ghi rõ trong PR. Không coi "xanh trên máy" là bằng chứng đã qua CI chính thức.
+
 ## Chưa làm / lưu ý
 - Máy dev Windows: **không build được iOS** (cần Mac hoặc Codemagic). Cài Flutter/Android SDK ở ổ D (ổ C gần đầy).
 - Git: nhánh `main`, remote `origin` trên GitHub (repo private). Commit message tiếng Việt không dấu, ngắn.

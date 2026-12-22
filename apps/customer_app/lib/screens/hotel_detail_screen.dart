@@ -268,9 +268,9 @@ class _OfferCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Chưa có ảnh phòng từ backend: truyền imageUrl vào đây khi có.
           RoomPhoto(
             seed: offer.roomType.name,
+            imageUrl: offer.roomType.imageUrl,
             height: 120,
             dimmed: soldOut,
             badge: soldOut

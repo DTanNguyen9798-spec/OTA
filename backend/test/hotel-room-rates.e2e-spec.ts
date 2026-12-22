@@ -39,6 +39,10 @@ const as = (who: string) => ({
       .put(`/hotel/room-rates/${roomTypeId}`)
       .set('Authorization', `Bearer ${tokens[who]}`)
       .send(body as object),
+  remove: (roomTypeId: string) =>
+    http()
+      .delete(`/hotel/room-rates/${roomTypeId}`)
+      .set('Authorization', `Bearer ${tokens[who]}`),
 });
 const auditOf = async (hotelId: string) =>
   (
@@ -261,5 +265,92 @@ describe('PUT /hotel/room-rates/:roomTypeId', () => {
       rate: edge,
     });
     expect(await rateRow(deluxe)).toMatchObject({ hour_first_hours: 24 });
+  });
+});
+
+describe('DELETE /hotel/room-rates/:roomTypeId', () => {
+  const deletedAudit = async () =>
+    (await auditOf(hotelA)).filter(
+      (r) => r.action === 'hotel.room_rate_deleted',
+    );
+
+  it('lễ tân, kế toán không xoá được; chưa đăng nhập 401', async () => {
+    await as('CHU').put(standard, RATE).expect(200);
+    for (const who of ['LT', 'KT']) {
+      await as(who).remove(standard).expect(403);
+    }
+    await http().delete(`/hotel/room-rates/${standard}`).expect(401);
+    expect(await rateRow(standard)).toBeDefined();
+  });
+
+  it('hạng của khách sạn khác hoặc không tồn tại thì 404; mã sai dạng 400', async () => {
+    await pool.query(
+      `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 2, 100000, 40000, 200000, 300000)
+       ON CONFLICT (room_type_id) DO NOTHING`,
+      [typeB, hotelB],
+    );
+    const auditBefore = (await auditOf(hotelA)).length;
+    await as('CHU').remove(typeB).expect(404);
+    await as('CHUB').remove(standard).expect(404);
+    await as('CHU').remove('00000000-0000-4000-8000-000000000000').expect(404);
+    await as('CHU').remove('khong-phai-uuid').expect(400);
+    expect(await rateRow(standard)).toBeDefined();
+    expect(await rateRow(typeB)).toBeDefined();
+    expect(await auditOf(hotelA)).toHaveLength(auditBefore);
+    expect(await auditOf(hotelB)).toEqual([]);
+  });
+
+  it('quản lý xoá giá, hạng về null, có nhật ký; xoá lại thì không ghi', async () => {
+    expect((await as('QL').remove(standard).expect(200)).body).toEqual({
+      roomTypeId: standard,
+      code: 'STANDARD',
+      name: 'Standard',
+      rate: null,
+    });
+    expect(await rateRow(standard)).toBeUndefined();
+    await as('CHU').remove(standard).expect(200);
+
+    const list = (await as('LT').list().expect(200)).body as {
+      roomTypeId: string;
+      rate: unknown;
+    }[];
+    expect(list.find((r) => r.roomTypeId === standard)?.rate).toBeNull();
+    // Hạng khác giữ nguyên giá.
+    expect(list.find((r) => r.roomTypeId === deluxe)?.rate).not.toBeNull();
+
+    expect(await deletedAudit()).toEqual([
+      {
+        action: 'hotel.room_rate_deleted',
+        actor_id: ids.QL,
+        target_type: 'room_type',
+        target_id: standard,
+        details: {
+          hourFirstHoursFrom: 2,
+          hourFirstHoursTo: null,
+          hourFirstVndFrom: 150_000,
+          hourFirstVndTo: null,
+          hourExtraVndFrom: 50_000,
+          hourExtraVndTo: null,
+          nightVndFrom: 300_000,
+          nightVndTo: null,
+          dayVndFrom: 450_000,
+          dayVndTo: null,
+        },
+      },
+    ]);
+  });
+
+  it('chủ xoá được; đặt lại giá sau khi xoá thì giá cũ là null', async () => {
+    await as('CHU').remove(deluxe).expect(200);
+    expect(await rateRow(deluxe)).toBeUndefined();
+    await as('CHU').put(deluxe, RATE).expect(200);
+    const last = (await auditOf(hotelA)).at(-1);
+    expect(last).toMatchObject({
+      action: 'hotel.room_rate_updated',
+      target_id: deluxe,
+      details: { nightVndFrom: null, nightVndTo: 300_000 },
+    });
   });
 });

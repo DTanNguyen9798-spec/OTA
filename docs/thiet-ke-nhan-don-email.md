@@ -1,0 +1,97 @@
+# Thiết kế: nhận booking từ kênh qua email (đợt 1: G2J)
+
+Trạng thái: **đề xuất**, chưa làm code. Chủ dự án chốt ngày 19/12/2026:
+- Email về một **hộp Gmail riêng** của hệ thống, khách sạn tự chuyển tiếp email của kênh vào đó.
+- Email đơn mới về thì hệ thống **giữ phòng ngay**, đơn vào bảng kê ở trạng thái **chờ admin duyệt**.
+- Làm **G2J trước**. ezCloud (Agoda, Trip…) làm ở đợt sau.
+
+Liên quan: `docs/nghiep-vu-khach-san.md` mục 2 ("Luồng booking từ kênh về"), mục 10 (câu 9, 11, 12, 15), mục 12 (quy tắc G2J).
+
+## 1. Luồng
+
+```
+G2J gửi email → hộp thư khách sạn → (bộ lọc Gmail tự chuyển tiếp)
+  → he.thong+<mã khách sạn>@gmail.com
+  → máy chủ đọc hộp thư mỗi 1 phút
+  → kiểm người gửi thật → tách nội dung → giữ phòng + xác nhận trong một transaction
+  → báo lễ tân (WebSocket + FCM như đơn mới) → bảng kê "Đơn kênh chờ duyệt"
+  → admin bấm Duyệt (hoặc Duyệt tất cả) → chờ khách nhận phòng → check-in như cũ
+```
+
+## 2. Hộp thư
+
+- Một tài khoản Gmail cho cả hệ thống. **Chủ dự án tự tạo** tài khoản, bật xác minh 2 bước và tạo **mật khẩu ứng dụng**. Mật khẩu ghi vào `backend/.env` (`INTAKE_IMAP_USER`, `INTAKE_IMAP_PASSWORD`), không commit.
+- Máy chủ đọc bằng **IMAP** (thư viện `imapflow`). Chọn IMAP thay vì Gmail API vì không cần tạo dự án Google Cloud và màn đồng ý OAuth. Sau này đổi sang Gmail API vẫn giữ nguyên phần sau bước đọc thư.
+- **Nhận diện khách sạn** bằng địa chỉ có dấu cộng: `he.thong+MAU@gmail.com` → khách sạn mã `MAU`. Đọc từ header `Delivered-To`/`To`. Mã không khớp khách sạn nào thì cho vào danh sách "cần xem tay".
+- Gmail yêu cầu xác nhận địa chỉ nhận chuyển tiếp: thư xác nhận rơi vào chính hộp hệ thống. Đợt 1 thì chủ dự án mở Gmail lấy mã. Chưa làm màn hiện mã.
+- Đọc theo UID IMAP, lưu UID cuối đã đọc. Chạy bằng `@nestjs/schedule`, có khoá `@nestjs/locks` để chỉ một máy chủ đọc. Đọc xong thì gắn nhãn `da-xu-ly`, không xoá thư.
+
+## 3. Chống email giả (quan trọng)
+
+Ai biết địa chỉ hộp thư cũng gửi được thư vào. Thư giả mà được giữ phòng tự động thì quầy mất phòng thật. Vì vậy chỉ **tự giữ phòng** khi qua đủ cả ba điều kiện:
+1. Người gửi gốc (`From`) nằm trong danh sách địa chỉ của kênh, cấu hình theo kênh (G2J: **chờ chủ dự án gửi địa chỉ**).
+2. Header `Authentication-Results`/`ARC-Authentication-Results` do Gmail ghi có `dkim=pass` cho đúng tên miền của kênh.
+3. Thư đi qua đúng hộp thư khách sạn đã đăng ký cho mã đó. Mỗi khách sạn khai một địa chỉ chuyển tiếp, kiểm `X-Forwarded-For`/`Received`.
+
+Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cần xem tay" kèm lý do.
+
+## 4. Dữ liệu (migration mới)
+
+| Bảng/cột | Nội dung |
+|---|---|
+| `inbound_emails` | `id`, `hotel_id` (null nếu chưa nhận ra), `message_id` **duy nhất**, `received_at`, `sender`, `channel_code`, `kind` (`new`/`cancel`/`change`/`unknown`), `status` (`booked`/`needs_manual`/`ignored`/`duplicate`), `reason`, `booking_id`, `raw_expires_at` |
+| `inbound_email_raw` | Nội dung thư gốc, **tách bảng riêng**, chỉ quyền Chủ đọc, **tự xoá sau 30 ngày** (chờ chủ dự án chốt số ngày). Thư có tên thật và số điện thoại khách. |
+| `channel_room_map` | (khách sạn, kênh, tên hạng phòng trong email) → `room_type_id`. Admin khai. Tên chưa khai thì thư vào "cần xem tay". |
+| `channel_senders` | (kênh, địa chỉ người gửi, tên miền DKIM) |
+| `bookings.intake_email_id` | Đơn tạo từ email nào |
+| `bookings.intake_reviewed_at`, `intake_reviewed_by` | Null = **chờ duyệt** |
+
+- **Chống trùng:** đã có ràng buộc duy nhất (khách sạn, kênh, mã đơn). Cùng mã về lần hai (G2J gửi lại hoặc khách sạn chuyển tiếp hai lần) thì ghi `duplicate`, không tạo đơn mới. Thư trùng `message_id` thì bỏ qua ngay.
+- Không đổi máy trạng thái `bookings`. Đơn từ email vào thẳng `confirmed`, cờ "chờ duyệt" là cột riêng nên không ảnh hưởng đối soát, check-in hay huỷ.
+
+## 5. Tạo đơn (phần Opus, `booking-core`)
+
+- Dùng lại `hold` + `confirm` nhưng gộp trong **một transaction** với tác nhân hệ thống (`actorId = null`, nhật ký `booking.held`/`booking.confirmed` kèm `source: 'email'`). Không để đơn ở trạng thái `held` 10 phút: kênh đã bán thì không có chuyện khách bỏ ngang.
+- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hourly`. Email ghi qua đêm/theo ngày thì làm theo loại trong email.
+- Giá: ghi `listPriceVnd` và các khoản giảm **chỉ khi email tách rõ** (câu 12 mục 10 còn mở). Gộp chung thì để `null` cho view `booking_settlement` ra `needs_review`. **Không đoán.**
+- **Hết phòng** (kênh bán vượt): không giữ được thì vẫn ghi thư là `needs_manual` lý do `no_capacity`, và báo **khẩn** cho lễ tân và chủ (cùng đường báo như đơn mới, kèm SMS/Zalo ngay, không chờ 60 giây). Lễ tân tự xử lý: đổi hạng, gọi kênh.
+- Email huỷ, đổi giờ: **chưa có mẫu**, nên đợt 1 nhận ra loại thư theo tiêu đề rồi cho vào "cần xem tay", không tự huỷ hay sửa đơn.
+
+## 6. Tách nội dung email G2J
+
+- Mỗi kênh một bộ tách (`parsers/g2j.ts`), nhận văn bản thư và trả về `{ kind, externalCode, roomTypeName, stayType, startsAt, endsAt, amounts, paymentStatus, guestName }` hoặc lỗi kèm lý do.
+- Theo mẫu đã thấy (14/12/2026), email G2J song ngữ, có: mã đặt phòng, loại phòng, loại đặt (Giờ), giờ nhận ~ trả, tiền phòng, phụ thu, tiền sản phẩm, phí dịch vụ, giảm giá, số tiền thanh toán, tình trạng thanh toán, tên khách.
+- Test dùng **mẫu đã xoá tên và số điện thoại thật** (`backend/test/fixtures/email/g2j-*.eml`). Không chép tên khách vào code, test hay log.
+- Thiếu trường bắt buộc (mã đơn, hạng phòng, giờ vào/ra) thì `needs_manual`, không tạo đơn.
+
+## 7. Giao diện
+
+- **App Lễ tân, màn "Đơn kênh chờ duyệt"** (chỉ quyền mới `reviewIntake`, mặc định Chủ theo mục 11):
+  - mỗi đơn: mã đơn kênh, hạng phòng, giờ vào/ra, số tiền trong email, tên theo quy tắc ẩn danh;
+  - nút **Duyệt** và **Duyệt tất cả**; nút **Huỷ đơn** dùng luồng huỷ có sẵn;
+  - tab **Cần xem tay**: thư không tạo được đơn, kèm lý do. Nút "Nhập đơn kênh" mở form có sẵn, điền trước số liệu đọc được.
+- **Web quản trị:** khai `channel_senders` và `channel_room_map` theo khách sạn.
+- Chưa duyệt vẫn **check-in được** (khách đến thì không bắt chờ). Chờ chủ dự án xác nhận.
+
+## 8. Riêng tư
+
+- Log và thông báo chỉ có mã đơn, mã khách sạn, lý do. Không có tên, số điện thoại hay nội dung thư.
+- Tên khách trong email ghi vào `guest_full_name` như đơn nhập tay (quy tắc ở `CLAUDE.md`). Số điện thoại **không lưu** ở đợt 1.
+- Thư gốc tự xoá theo `raw_expires_at`.
+
+## 9. Chia PR
+
+1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Cần mẫu email trước.**
+2. Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus: bảo mật).
+3. Tạo đơn từ email, báo hết phòng (Opus, `booking-core`).
+4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `reviewIntake` (Sonnet; review Opus).
+5. Màn khai người gửi và map hạng phòng trên web quản trị (Sonnet).
+
+## 10. Cần chủ dự án trả lời / gửi
+
+1. **2–3 email G2J thật** dạng `.eml` (trong Gmail: ⋮ → Tải thư xuống), gồm đơn mới, **huỷ**, **đổi giờ** nếu có. Thay tên và số điện thoại khách bằng chữ giả trước khi gửi.
+2. Địa chỉ người gửi của G2J.
+3. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?
+4. Giữ thư gốc bao nhiêu ngày (đề xuất 30)?
+5. Đơn chưa duyệt có cho check-in không (đề xuất: có)?
+6. Hết phòng khi đơn kênh về: báo khẩn như mục 5 có đủ không?

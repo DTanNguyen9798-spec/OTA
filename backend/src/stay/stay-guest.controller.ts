@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { StaffPolicy } from '../staff/staff.policy.js';
@@ -53,5 +62,16 @@ export class StayGuestController {
     @Body({ schema: stayGuestProfileSchema }) body: StayGuestInput,
   ) {
     return this.guests.replace(user, id, body);
+  }
+
+  /** Chủ xoá hồ sơ nhập nhầm: ghi `stay_guest.deleted`, trả 204. */
+  @Delete('stay-guests/:id')
+  @Can(StaffPolicy, 'deleteStayGuests')
+  @HttpCode(204)
+  async remove(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<void> {
+    await this.guests.remove(user, id);
   }
 }

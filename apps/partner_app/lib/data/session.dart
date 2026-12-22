@@ -55,6 +55,11 @@ class Staff {
   /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
   bool get canManageHotel => role == 'owner' || role == 'manager';
 
+  /// Khoá tạm phòng, số phòng mở bán cho app Khách: mọi vai trò trừ kế toán
+  /// (`StaffPolicy.manageRoomSales`).
+  bool get canManageRoomSales =>
+      role == 'owner' || role == 'manager' || role == 'receptionist';
+
   /// Tra khách cũ: chủ và quản lý (`StaffPolicy.lookupPastGuests`).
   bool get canLookupPastGuests => role == 'owner' || role == 'manager';
 

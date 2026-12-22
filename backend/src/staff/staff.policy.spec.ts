@@ -15,6 +15,8 @@ const as = (role: StaffRole, permissions: StaffPermission[] = []) =>
 const TABLE = {
   operateBookings: ['owner', 'manager', 'receptionist'],
   editClosedBookings: ['owner', 'manager', 'receptionist'],
+  // Khoá phòng và số phòng mở bán: chủ dự án chốt, kế toán không.
+  manageRoomSales: ['owner', 'manager', 'receptionist'],
   // Chốt 15/12/2026: chỉ Chủ duyệt (mục 11, câu 10), trừ khi Chủ cấp riêng (test dưới).
   approvePayments: ['owner'],
   approveChannelBookings: ['owner'],
@@ -26,6 +28,8 @@ const TABLE = {
   // Tra khách cũ dùng giấy tờ khách cũ: theo quyền trên (chặt nhất, chưa hỏi).
   lookupPastGuests: ['owner', 'manager'],
   viewAuditLog: ['owner'],
+  // Xoá hồ sơ lưu trú nhập nhầm: chỉ Chủ (chủ dự án TL "A", mục 39 hàng chờ).
+  deleteStayGuests: ['owner'],
   manageStaff: ['owner', 'manager'],
   // Q5 chưa chốt, đang theo đề xuất trong docs/thiet-ke-nhan-don.md.
   manageAlertContacts: ['owner', 'manager'],
@@ -84,6 +88,7 @@ describe('StaffPolicy', () => {
         }
         expect(policy.grantApprovals(user)).toBe(false);
         expect(policy.viewAuditLog(user)).toBe(false);
+        expect(policy.deleteStayGuests(user)).toBe(false);
       }
     }
   });

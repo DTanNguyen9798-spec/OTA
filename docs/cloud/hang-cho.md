@@ -51,6 +51,18 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Khuyến nghị: A (không làm quầy đổi cách làm đột ngột). Đã tự chọn A. Muốn B thì ghi "TL: B".
 - TL:
 
+### 70. Khách sạn tự huỷ đơn kênh đã đánh dấu "không hoàn tiền" thì kênh có còn nợ tiền đơn đó không? (ghi 22/12 đêm)
+- Vì sao có: ví dụ đơn G2J 500.000 đã đánh dấu, khách sạn hết phòng nên lễ tân bấm "Huỷ đơn". Đối soát vẫn tính G2J còn nợ khách sạn, vì app không lưu ai là bên huỷ.
+- A: giữ như hiện giờ, quầy tự bỏ đánh dấu trước khi huỷ. B: ghi bên huỷ, đơn khách sạn huỷ thì không tính (phải thêm cột và thêm một bước khi huỷ).
+- Khuyến nghị: B về lâu dài, nhưng là chuyện tiền nên chưa tự làm. Hiện giữ A; khi huỷ do khách sạn, nhắc lễ tân bỏ đánh dấu.
+- TL:
+
+### 71. Đơn Zalo, Facebook chưa thu đồng nào mà đánh dấu "không hoàn tiền" thì có tính doanh thu không? (ghi 22/12 đêm)
+- Vì sao có: đơn 500.000 chưa thu, đánh dấu rồi khách huỷ, báo cáo vẫn cộng 500.000 vào giá trị đơn và số xuất hoá đơn, dù đã thu 0.
+- A: giữ như hiện giờ. B: kênh nhắn tin trực tiếp chưa thu tiền thì không tính, dù có đánh dấu. Chủ cũng có thể tự tắt đánh dấu cho hai kênh này ngay bây giờ.
+- Khuyến nghị: B (không xuất hoá đơn cho tiền chưa thu). Đụng số tiền nên chưa tự làm.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.

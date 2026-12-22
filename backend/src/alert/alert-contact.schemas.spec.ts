@@ -41,6 +41,26 @@ describe('createAlertContactSchema', () => {
     ).toEqual({ label: 'Quầy', phone: '+84901234567' });
   });
 
+  it.each([
+    'Quầy ０９０１２３４５６７',
+    '０９０-１２３-４５６７',
+    'Quầy 0９0１2３4５6',
+  ])('nhan co so dien thoai toan kho %s thi tu choi', (label) => {
+    expect(
+      createAlertContactSchema.safeParse({ label, phone: '0901234567' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('nhan co it chu so toan kho thi giu nguyen, khong doi sang NFKC', () => {
+    expect(
+      createAlertContactSchema.parse({
+        label: 'Quầy ０１２３４５６７',
+        phone: '0901234567',
+      }).label,
+    ).toBe('Quầy ０１２３４５６７');
+  });
+
   it('khong nhan truong la', () => {
     expect(
       createAlertContactSchema.safeParse({

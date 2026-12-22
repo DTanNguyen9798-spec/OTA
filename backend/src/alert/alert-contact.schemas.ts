@@ -28,8 +28,9 @@ const label = z
   .min(1)
   .max(50)
   // Nhãn hiện trong nhật ký và trên app: không để số điện thoại lọt vào (khớp trigger database).
+  // Kiểm trên bản NFKC để bắt cả chữ số toàn khổ (０９０...); giá trị lưu vẫn là NFC.
   .refine(
-    (value) => value.replace(/[^0-9]/g, '').length < 9,
+    (value) => value.normalize('NFKC').replace(/[^0-9]/g, '').length < 9,
     'Nhãn không được chứa số điện thoại',
   );
 

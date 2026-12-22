@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -608,7 +609,11 @@ void main() {
         tester.widget<SwitchListTile>(key('nonRefundable-$code')).value;
 
     testWidgets('Chủ thấy từng kênh, bật tắt được', (tester) async {
-      final api = await open(tester, canManage: true, canSetNonRefundable: true);
+      final api = await open(
+        tester,
+        canManage: true,
+        canSetNonRefundable: true,
+      );
       await reveal(tester);
       expect((on(tester, 'g2j'), on(tester, 'cu')), (true, false));
       expect(find.text('Kênh đã ngừng nhận đơn mới'), findsOneWidget);
@@ -893,12 +898,23 @@ void main() {
       await open(tester, canManage: true, fake: fake);
       await reveal(tester);
       expect(fake.ackStatsDays, 7);
-      expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsNWidgets(2));
-      expect(find.textContaining('chưa ai nhận 1'), findsOneWidget);
-      expect(find.textContaining('Tin nhắn dự phòng: 4 tin.'), findsOneWidget);
+      expect(find.text('Nhận trong 60 giây: 2/3 đơn (67%)'), findsOneWidget);
+      expect(find.text('2/3 đơn (67%)'), findsOneWidget);
+      // Số phải nằm đúng hàng của tên tham số.
+      for (final (id, value) in [('late', '0 đơn'), ('notAck', '1 đơn')]) {
+        final row = find.ancestor(
+          of: find.byKey(ValueKey('ackHelp-$id')),
+          matching: find.byType(Row),
+        );
+        expect(
+          find.descendant(of: row.first, matching: find.text(value)),
+          findsOneWidget,
+        );
+      }
       expect(find.text('Chưa có đơn cần nhận'), findsOneWidget);
       expect(find.text('17/12'), findsOneWidget);
-      expect(find.text('4 tin'), findsOneWidget);
+      // Một ở tổng, một ở dòng ngày 17/12.
+      expect(find.text('4 tin'), findsNWidgets(2));
       final today = tester.getTopLeft(
         find.byKey(const ValueKey('ackStats-2026-12-17')),
       );
@@ -911,6 +927,41 @@ void main() {
         find.byKey(const ValueKey('ackStatsHelp'), skipOffstage: false),
       );
       expect(help.message, contains('Đơn huỷ hoặc hết hạn không tính'));
+    });
+
+    testWidgets('chạm hoặc rê chuột vào tên từng tham số thì hiện giải thích', (
+      tester,
+    ) async {
+      await open(tester, canManage: true);
+      await reveal(tester);
+      const params = {
+        'inTime': ('Nhận trong 60 giây', 'trên tổng số đơn cần nhận'),
+        'late': ('Nhận muộn', 'nhưng sau 60 giây'),
+        'notAck': ('Chưa ai nhận', 'quá 60 giây mà chưa ai bấm'),
+        'messages': ('Tin nhắn dự phòng', 'tính vào hạn mức'),
+      };
+      for (final MapEntry(:key, value: (label, help)) in params.entries) {
+        final title = find.descendant(
+          of: find.byKey(ValueKey('ackHelp-$key')),
+          matching: find.text(label),
+        );
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        await tester.tap(title);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(help), findsOneWidget);
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(title));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(help), findsOneWidget);
+        await mouse.removePointer();
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('tải lỗi thì báo, thử lại được; tải lại bằng nút', (
@@ -1360,12 +1411,15 @@ void main() {
 
   group('ẩn danh thông tin khách', () {
     // Ô nhập cũng có Scrollable riêng: cuộn đúng danh sách của màn.
-    Future<void> show(WidgetTester tester, Finder finder) =>
-        tester.scrollUntilVisible(
-          finder,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
+    Future<void> show(WidgetTester tester, Finder finder) async {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // Cuộn tới xong phải dựng lại thì vị trí chạm mới đúng.
+      await tester.pump();
+    }
 
     Future<void> toggle(WidgetTester tester) async {
       await show(tester, key('guestAnonymous'));

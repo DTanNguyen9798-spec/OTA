@@ -29,6 +29,9 @@ class FakeStayGuestApi implements StayGuestApi {
 
   /// Hồ sơ đã đánh dấu khai (bỏ qua chuyện sửa sau khai).
   final Set<String> declared = {};
+
+  /// Đã khai rồi sửa hồ sơ.
+  final Set<String> outdated = {};
   ApiException? declareError;
 
   /// Máy chủ đã xoá nhưng client vẫn nhận lỗi.
@@ -43,7 +46,11 @@ class FakeStayGuestApi implements StayGuestApi {
   StayGuestSummary _summary(String id) => StayGuestSummary(
     id: id,
     missingFields: _missing(saved[id] ?? const {}),
-    declarationStatus: declared.contains(id) ? 'declared' : 'not_declared',
+    declarationStatus: outdated.contains(id)
+        ? 'outdated'
+        : declared.contains(id)
+        ? 'declared'
+        : 'not_declared',
   );
 
   @override
@@ -698,16 +705,37 @@ void main() {
       expect(key('stay-guests-error'), findsNothing);
     });
 
-    testWidgets('đã khai: máy chủ trả 409, báo lý do, hồ sơ còn nguyên', (
+    testWidgets('đã từng khai (declared, outdated) thì chủ cũng không có nút', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        StayStatus.checkedIn,
+        guests: twoGuests()
+          ..saved['g3'] = {for (final f in stayGuestFields) f: null}
+          ..declared.add('g1')
+          ..outdated.add('g2'),
+        role: 'owner',
+      );
+      await tap(tester, key('stay-guests-a1'));
+      expect(key('stay-guest-g1'), findsOneWidget);
+      expect(key('stay-guest-g2'), findsOneWidget);
+      expect(key('stay-guest-delete-g1'), findsNothing);
+      expect(key('stay-guest-delete-g2'), findsNothing);
+      expect(key('stay-guest-delete-g3'), findsOneWidget);
+    });
+
+    testWidgets('máy khác vừa khai: máy chủ trả 409, báo lý do, hồ sơ còn', (
       tester,
     ) async {
       final api = await open(
         tester,
         StayStatus.checkedIn,
-        guests: twoGuests()..declared.add('g1'),
+        guests: twoGuests(),
         role: 'owner',
       );
       await tap(tester, key('stay-guests-a1'));
+      api.declared.add('g1');
       await tap(tester, key('stay-guest-delete-g1'));
       await tap(tester, key('confirm'));
       expect(api.calls, ['list a1', 'delete g1', 'list a1']);

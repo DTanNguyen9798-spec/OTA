@@ -767,6 +767,46 @@ void main() {
       expect(find.text('Xoá hồ sơ Khách 1?'), findsOneWidget);
     });
 
+    testWidgets(
+      'khoá xoá còn sau khi đóng mở lại; Xem chỉ mở khoá đúng khách',
+      (tester) async {
+        final api = await open(
+          tester,
+          StayStatus.checkedIn,
+          guests: twoGuests()
+            ..saved['g3'] = {for (final f in stayGuestFields) f: null}
+            ..deleteErrorAfterSave = const ApiException('Mất kết nối'),
+          role: 'owner',
+        );
+        bool canDelete(String id) =>
+            tester
+                .widget<ButtonStyleButton>(key('stay-guest-delete-$id'))
+                .onPressed !=
+            null;
+        await tap(tester, key('stay-guests-a1'));
+        await tap(tester, key('stay-guest-delete-g1'));
+        await tap(tester, key('confirm'));
+        expect([canDelete('g2'), canDelete('g3')], [false, false]);
+
+        await tap(tester, find.byTooltip('Đóng').last);
+        expect(key('stay-guest-g2'), findsNothing);
+        await tap(tester, key('stay-guests-a1'));
+        expect([canDelete('g2'), canDelete('g3')], [false, false]);
+        expect(key('stay-guests-delete-unknown'), findsOneWidget);
+
+        // Xem lỗi thì chưa kiểm tra được: vẫn khoá.
+        api.viewError = const ApiException('Mất kết nối');
+        await tap(tester, find.text('Xem').first);
+        expect([canDelete('g2'), canDelete('g3')], [false, false]);
+
+        api.viewError = null;
+        await tap(tester, find.text('Xem').first);
+        await tap(tester, key('stay-guest-cancel'));
+        expect([canDelete('g2'), canDelete('g3')], [true, false]);
+        expect(key('stay-guests-delete-unknown'), findsOneWidget);
+      },
+    );
+
     testWidgets('mở từ màn khai lưu trú: nút theo canDelete', (tester) async {
       for (final canDelete in [true, false]) {
         final fake = twoGuests()

@@ -56,9 +56,16 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   String? _error;
   bool _busy = false;
 
-  /// Lần xoá trước chưa rõ kết quả: máy chủ có thể đã xoá và các khách sau dồn số
-  /// lên. Khoá Xoá tới khi chủ bấm Xem để kiểm tra và danh sách tải lại.
-  bool _deleteUnknown = false;
+  /// Lượt ở có lần xoá chưa rõ kết quả: máy chủ có thể đã xoá và các khách sau dồn
+  /// số lên. Khoá Xoá mọi khách của lượt, trừ mã hồ sơ chủ đã bấm Xem kiểm tra
+  /// (giá trị của map). Gắn với [StayGuestApi] để đóng mở lại hộp thoại vẫn khoá.
+  static final _deleteUnknown = Expando<Map<String, Set<String>>>();
+
+  Map<String, Set<String>> get _unknownStays =>
+      _deleteUnknown[widget.api] ??= {};
+
+  bool _deleteLocked(StayGuestSummary guest) =>
+      _unknownStays[widget.bookingRoomId]?.contains(guest.id) == false;
 
   static const _deleteUnknownHint =
       'Chưa rõ đã xoá chưa, số thứ tự có thể đã đổi, bấm Xem để kiểm tra trước '
@@ -110,7 +117,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       try {
         await widget.api.delete(guest.id);
       } on ApiException catch (error) {
-        if (error.outcomeUnknown) _deleteUnknown = true;
+        if (error.outcomeUnknown) _unknownStays[widget.bookingRoomId] = {};
         rethrow;
       }
     });
@@ -165,8 +172,8 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       ),
     );
     if (!mounted) return;
-    // Đã xem được một hồ sơ: chủ đã kiểm tra, danh sách mới cho xoá lại.
-    if (guest != null) _deleteUnknown = false;
+    // Chủ đã kiểm tra đúng khách này: chỉ mở khoá xoá cho khách này.
+    if (guest != null) _unknownStays[widget.bookingRoomId]?.add(guest.id);
     await _load();
   }
 
@@ -203,8 +210,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
               key: const ValueKey('stay-guests-error'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          // Danh sách tải lại mà trống thì chắc chắn đã xoá, khỏi nhắc.
-          if (_deleteUnknown && (list == null || list.guests.isNotEmpty))
+          // Danh sách trống, hoặc khách nào cũng đã xem lại, thì khỏi nhắc.
+          if (list == null
+              ? _unknownStays.containsKey(widget.bookingRoomId)
+              : list.guests.any(_deleteLocked))
             Text(
               _deleteUnknownHint,
               key: const ValueKey('stay-guests-delete-unknown'),
@@ -250,7 +259,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
                     style: TextButton.styleFrom(
                       foregroundColor: Theme.of(context).colorScheme.error,
                     ),
-                    onPressed: _busy || !canEdit || _deleteUnknown
+                    onPressed: _busy || !canEdit || _deleteLocked(guest)
                         ? null
                         : () => _delete(guest, index + 1),
                     icon: const Icon(Icons.delete_outline),

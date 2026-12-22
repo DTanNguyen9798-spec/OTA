@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { AuditService } from '../src/audit/audit.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
@@ -63,7 +64,7 @@ const inMinutes = (minutes: number) =>
 
 const call = (
   token: string,
-  method: 'get' | 'post' | 'put',
+  method: 'get' | 'post' | 'put' | 'delete',
   path: string,
   body?: object,
 ) => {
@@ -510,6 +511,85 @@ describe('quyen (muc 11)', () => {
       'stay_guest.viewed',
     ]);
     expect(entries[1].details).toEqual({ past: true });
+  });
+});
+
+describe('xoa ho so nhap nham (muc 5)', () => {
+  const remove = (token: string, id: string) =>
+    call(token, 'delete', `/stay-guests/${id}`);
+  const exists = async (id: string) =>
+    (await pool.query('SELECT 1 FROM stay_guests WHERE id = $1', [id]))
+      .rowCount === 1;
+
+  it('chu xoa duoc: mat han, nhat ky khong co du lieu khach, xoa lai thi 404', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await remove(a.tokens.CHU, id).expect(204);
+    expect(await exists(id)).toBe(false);
+    await remove(a.tokens.CHU, id).expect(404);
+    const entries = await auditOf(id);
+    expect(entries.map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.deleted',
+    ]);
+    expect(entries[1].details).toEqual({ bookingRoomId: stayId });
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(entries)).not.toContain(secret);
+    }
+  });
+
+  it('khong phai chu thi 403, khach san khac hoac khong co thi 404', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    for (const who of ['QL', 'LT', 'KT']) {
+      await remove(a.tokens[who], id).expect(403);
+    }
+    await remove(b.tokens.CHU, id).expect(404);
+    await remove(a.tokens.CHU, UNKNOWN).expect(404);
+    expect(await exists(id)).toBe(true);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
+  });
+
+  it('da danh dau khai thi 409, ho so va lan khai con nguyen', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await markDeclared(a.tokens.LT, id).expect(200);
+    const res = await remove(a.tokens.CHU, id).expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'stay_guest_declared' });
+    expect(await exists(id)).toBe(true);
+    const { rows } = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM stay_declarations WHERE stay_guest_id = $1',
+      [id],
+    );
+    expect(rows[0].n).toBe(1);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.declared',
+    ]);
+  });
+
+  it('ghi nhat ky loi thi khong xoa', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    const record = vi
+      .spyOn(app.get(AuditService, { strict: false }), 'record')
+      .mockRejectedValue(new Error('nhat ky hong'));
+    try {
+      await remove(a.tokens.CHU, id).expect(500);
+      expect(record).toHaveBeenCalledOnce();
+    } finally {
+      record.mockRestore();
+    }
+    expect(await exists(id)).toBe(true);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+    ]);
   });
 });
 

@@ -69,6 +69,38 @@ class FakeAdminApi implements AdminApi {
     return anonymous;
   }
 
+  /// `MÃ_KS/MÃ_ĐƠN` → số lượt không đến của máy đã đặt đơn; `null` là đơn
+  /// không từ app Khách. Không có khoá thì 404 như máy chủ.
+  final guestBookings = <String, int?>{};
+
+  @override
+  Future<int> unblockGuestDevice({
+    required String hotelCode,
+    required String bookingCode,
+  }) async {
+    calls.add('unblock $hotelCode $bookingCode');
+    await _maybeFail(write: true);
+    final key = '$hotelCode/$bookingCode';
+    if (!guestBookings.containsKey(key)) {
+      throw const ApiException(
+        'Không tìm thấy đơn',
+        statusCode: 404,
+        errorCode: 'booking_not_found',
+      );
+    }
+    final noShows = guestBookings[key];
+    if (noShows == null) {
+      throw const ApiException(
+        'Đơn này không đặt từ app Khách nên không gắn với máy nào',
+        statusCode: 409,
+        errorCode: 'not_guest_app_booking',
+      );
+    }
+    guestBookings[key] = 0;
+    _afterWrite();
+    return noShows;
+  }
+
   @override
   Future<List<Area>> areas() async {
     calls.add('list areas');

@@ -443,6 +443,8 @@ export class BookingService {
     bookingRoomId: string,
     newRoomId: string,
   ): Promise<{ bookingRoomId: string }> {
+    // Giữ chỗ đã hết 10 phút không được chặn khách chuyển phòng.
+    await this.releaseExpiredHolds(actor.hotelId);
     return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const { rows: found } = await tx.query<{ bookingId: string }>(

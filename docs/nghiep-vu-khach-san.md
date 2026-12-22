@@ -366,7 +366,7 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
 Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 **Chốt 19/12/2026 (sau khi so với RevPilot), ba việc đi trước danh sách trên:**
-- [ ] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Đang làm ở nhánh `tu-dong/khoa-phong-so-mo-ban`.
+- [x] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Làm 19/12/2026, xem mục 8 "Khoá phòng và số phòng mở bán".
 - [ ] Sơ đồ phòng theo giờ, màn chỉ xem.
 - [ ] Tài liệu đào tạo lễ tân.
 

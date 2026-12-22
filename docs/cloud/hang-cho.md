@@ -75,6 +75,12 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Khuyến nghị: A. Chưa tự làm vì đổi cách vận hành.
 - TL:
 
+### 74. Mở PR và merge bản chặn số toàn khổ ở nhãn số nhận tin (ghi 23/12 01:00 giờ VN)
+- Hiện giờ: code ở nhánh claude/nhan-toan-kho-2212 (chồng trên PR #211), đã đẩy lên; lint, build, test 1100, e2e 658 đạt, review không có lỗi chặn. Auto mode chặn bước tạo PR nên chưa có PR.
+- A: bạn mở PR (nền claude/biet-danh-2212) rồi merge sau #211. B: chưa làm.
+- Khuyến nghị: A, cùng lúc với câu 72. Sau khi merge chạy npm run db:migrate.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -124,7 +130,6 @@ HẾT VIỆC 2026-12-22 (đêm), sau PR #208 trên main. Đã review code mới 
 - CLAUDE.md chưa ghi ngoại lệ đã chốt: lễ tân vẫn xem hồ sơ khách đang ở khi ẩn danh bật (TL 64). Phiên tự động không sửa CLAUDE.md, chờ chủ dự án. | CLAUDE.md | haiku
 - PR #197 (phiên khác) đang xung đột với main và cách mặc định kênh "không hoàn tiền" khác câu 69 (PR tắt sẵn, main bật sẵn). Không đụng. Phần còn riêng của nó: chọn 7/14/30 ngày cho số đo 60 giây, ô toạ độ ở web quản trị (kiểm lại với #202), cảnh báo kỳ đã qua. | chờ chủ dự án | -
 
-- Nhãn số nhận tin vẫn lọt chữ số toàn khổ (zod và trigger). | backend/src/alert/alert-contact.schemas.ts | opus
 
 ## Bị chặn (không làm)
 - Cảnh báo/chặn khi sửa đơn thuộc kỳ đã đối soát (phần còn lại của TL 52): app chưa có khái niệm "kỳ đã đối soát" hay khoá kỳ, xem câu 68.

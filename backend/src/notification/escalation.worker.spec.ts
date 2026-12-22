@@ -594,3 +594,48 @@ describe('EscalationWorker.runOnce', () => {
     expect(await worker.runOnce()).toEqual({ lost: 1, planned: 1, sent: 1 });
   });
 });
+
+describe('EscalationWorker: con don ton thi khong nghi', () => {
+  const config = { batchSize: 1, pollMs: 60_000 };
+  const due = { dueMessages: [{ id: MESSAGE, bookingId: BOOKING }] };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it('lo gui day: lam tiep ngay toi khi het, roi moi nghi', async () => {
+    let calls = 0;
+    const ctx = setup(due, {
+      config,
+      send: async () => {
+        if (++calls === 3) ctx.s.dueMessages = [];
+        return { outcome: 'accepted' };
+      },
+    });
+    ctx.worker.start();
+    await settle();
+    expect(ctx.send).toHaveBeenCalledTimes(3);
+    // Ba vòng có tin, thêm một vòng thấy hết rồi mới nghỉ.
+    expect(ctx.find('ORDER BY available_at, id')).toHaveLength(4);
+    await ctx.worker.onModuleDestroy();
+  });
+
+  it('don trong lo dang bi khoa: nghi, khong quay vong rong', async () => {
+    const { worker, find } = setup(
+      { dueAcks: [{ bookingId: BOOKING }], lockedHotel: null },
+      { config },
+    );
+    worker.start();
+    await settle();
+    expect(find('ORDER BY escalate_at')).toHaveLength(1);
+    await worker.onModuleDestroy();
+  });
+
+  it('chuan bi tin loi: nghi, khong quay vong rong', async () => {
+    const { worker, find, transaction } = setup(due, { config });
+    transaction.mockImplementation(async () => {
+      throw new Error('mat ket noi');
+    });
+    worker.start();
+    await settle();
+    expect(find('ORDER BY available_at, id')).toHaveLength(1);
+    await worker.onModuleDestroy();
+  });
+});

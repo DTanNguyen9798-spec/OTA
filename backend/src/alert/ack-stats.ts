@@ -20,8 +20,9 @@ export interface AckStatsDay {
   /** Nhận sau 60 giây. */
   acknowledgedLate: number;
   /**
-   * Chưa ai nhận: còn chờ quá 60 giây. Đơn huỷ/hết hạn không tính vào số đo nào (chủ dự án
-   * chốt 22/12/2026), kể cả đã nhận trước khi huỷ; bản ghi `booking_acks` vẫn giữ.
+   * Chưa ai nhận: còn chờ quá 60 giây. Đơn huỷ/hết hạn không tính vào số đo 60 giây (chủ dự án
+   * chốt 22/12/2026), kể cả đã nhận trước khi huỷ; tin đã gửi cho đơn đó vẫn đếm ở `messages`,
+   * bản ghi `booking_acks` vẫn giữ.
    */
   notAcknowledged: number;
   /** Tin đã tính vào hạn mức: đang gửi, nhà cung cấp đã nhận, chưa rõ kết quả. */

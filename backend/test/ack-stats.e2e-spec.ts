@@ -260,7 +260,7 @@ describe('so do', () => {
     const month = (await get(tokens.A_CHU, '?days=30').expect(200))
       .body as AckStatsView;
     expect(month.daily).toHaveLength(30);
-    expect(month.totals.orders).toBe(7);
+    expect(month.totals.orders).toBe(6); // đơn 40 ngày trước vẫn ngoài khoảng
 
     const one = (await get(tokens.A_CHU, '?days=1').expect(200))
       .body as AckStatsView;

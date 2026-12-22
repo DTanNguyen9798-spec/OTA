@@ -573,6 +573,48 @@ describe('xoa ho so nhap nham (muc 5)', () => {
     ]);
   });
 
+  it('khach san bat an danh, khach cu: chua khai va da khai deu 404, ho so con nguyen', async () => {
+    const { stayId } = await checkedIn(a);
+    const undeclared = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    const declared = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await markDeclared(a.tokens.LT, declared.id).expect(200);
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayId}/check-out`,
+    ).expect(200);
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    // Cùng phản hồi với hồ sơ không tồn tại: không lộ hồ sơ có hay không, đã khai hay chưa.
+    const unknown = await remove(a.tokens.CHU, UNKNOWN).expect(404);
+    for (const { id } of [undeclared, declared]) {
+      const res = await remove(a.tokens.CHU, id).expect(404);
+      expect(res.body).toEqual(unknown.body);
+      expect(await exists(id)).toBe(true);
+      expect((await auditOf(id)).map((e) => e.action)).not.toContain(
+        'stay_guest.deleted',
+      );
+    }
+  });
+
+  it('khach san bat an danh, khach dang o: chu van xoa duoc', async () => {
+    const { stayId } = await checkedIn(a);
+    const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await pool.query('UPDATE hotels SET guest_anonymous = true WHERE id = $1', [
+      a.id,
+    ]);
+    await remove(a.tokens.CHU, id).expect(204);
+    expect(await exists(id)).toBe(false);
+    expect((await auditOf(id)).map((e) => e.action)).toEqual([
+      'stay_guest.created',
+      'stay_guest.deleted',
+    ]);
+  });
+
   it('ghi nhat ky loi thi khong xoa', async () => {
     const { stayId } = await checkedIn(a);
     const { id } = (await addGuest(a.tokens.LT, stayId).expect(201))

@@ -319,6 +319,8 @@ export class StayGuestService {
    *
    * Hồ sơ đã đánh dấu khai thì `409 stay_guest_declared`: lần khai chỉ thêm, không xoá
    * (`stay_declarations`), và xoá sẽ mất dấu vết đã khai. Cách xử lý chưa chốt.
+   *
+   * Khách cũ mà đơn đang ẩn danh: 404 như `view`, không xoá, không ghi nhật ký.
    */
   async remove(actor: StaffUser, id: string): Promise<void> {
     // Kiểm cả ở đây, không chỉ ở route: service gọi từ chỗ khác vẫn chỉ Chủ xoá được.
@@ -343,6 +345,10 @@ export class StayGuestService {
          FROM stay_guests g WHERE g.id = $1 AND g.hotel_id = $2`,
         [id, actor.hotelId],
       );
+      // Trước nhánh 409: 409 sẽ lộ là hồ sơ khách cũ ẩn danh có tồn tại và đã khai.
+      const { bookingRoomId } = rows[0];
+      const state = await this.stayState(rowsOf(tx), actor, bookingRoomId);
+      await this.assertPastVisible(tx, actor, bookingRoomId, state);
       if (rows[0].declared) {
         throw new ConflictException({
           statusCode: 409,
@@ -359,7 +365,7 @@ export class StayGuestService {
         actorId: actor.id,
         action: 'stay_guest.deleted',
         target: { type: 'stay_guest', id },
-        details: { bookingRoomId: rows[0].bookingRoomId },
+        details: { bookingRoomId },
       });
     });
   }

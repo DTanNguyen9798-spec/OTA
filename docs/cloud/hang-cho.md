@@ -33,6 +33,18 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
 - Khuyến nghị: A (dữ liệu cá nhân). Đã tự chọn A cho PR #188 nếu chưa có TL sau 2 phút. Muốn B thì ghi "TL: B".
 - TL: Đã tự chọn A cho PR #188 nếu chưa có TL sau 2 phút: TL: Đồng ý chọn A (22/12, bạn trả lời trong app)
 
+### 67. Đơn ẩn danh ở màn tra khách cũ: hai câu trả lời của bạn trái nhau, giữ cách nào? (ghi 22/12 tối)
+- Hiện giờ: khi ẩn danh bật, máy chủ chặn mở hồ sơ khách cũ (lễ tân vẫn xem được khách đang ở). Câu 63 bạn ghi "TL: B" (chỉ ẩn nút ở app, máy chủ không chặn), còn câu 64 và 66 bạn đồng ý chặn ở máy chủ.
+- A: giữ chặn ở máy chủ như hiện giờ. B: mở lại, chỉ ẩn nút ở app (ai gọi thẳng máy chủ vẫn xem được).
+- Khuyến nghị: A (dữ liệu cá nhân). Đã giữ A, không đổi gì. Muốn B thì ghi "TL: B".
+- TL:
+
+### 68. Thế nào là "kỳ đã đối soát" và ai khoá kỳ? (ghi 22/12 tối)
+- Vì sao có: câu 52 bạn muốn sửa đơn thuộc kỳ đã đối soát thì cảnh báo, có khoá kỳ thì chặn. App mới chỉ có bảng đối soát để xem, chưa có nút "đã đối soát" hay "khoá kỳ".
+- A: thêm nút "Khoá kỳ" theo tháng và theo kênh cho Chủ, Kế toán; đơn thuộc kỳ khoá thì không sửa được. B: chưa làm khoá kỳ, chỉ ghi lịch sử như hiện giờ.
+- Khuyến nghị: A, nhưng cần bạn xác nhận kỳ tính theo tháng hay theo đợt trả tiền của từng kênh. Chưa tự làm.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -76,12 +88,11 @@ Chỉ ghi việc còn sống (LUAT.md mục 8). Câu và việc đã đóng: `lu
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Toạ độ tâm khu vực (nhánh tudong/toado-khuvuc-clean, worktree tudong-toado-khuvuc, commit 09213c2 thêm test tạo/sửa/xoá toạ độ và lỗi 400 thiếu một nửa lat/lng; lint, build, area test 59 xanh; reviewer chấp nhận). Còn: e2e bị chặn quyền (DATABASE_URL, cần chủ dự án duyệt), chưa merge. 22/12 15:50 đã đúng theo main 49477ae; lint, build, area 59 test và flutter analyze/test admin_web xanh; chưa review lại. Lint có 1 cảnh báo ở escalation.worker.spec.ts:405 (không phải việc này). Migration là 1797760000000; nhánh không thêm migration hay route mới. Đừng đụng route @PlatformAdminRoute | docs mục 8 dòng 306 | backend/src/area/*, admin_web/lib/ui/areas_screen.dart | opus
-- Sửa docs cách xoá hồ sơ chưa chốt (nhánh tudong/docs-cu, commit 163b1f3; reviewer chấp nhận). Chưa merge: thư mục chính đang có sửa chưa commit ở docs/nghiep-vu-khach-san.md nên không merge tại đó; cần e2e trước khi merge. | docs/nghiep-vu-khach-san.md, docs/dao-tao-le-tan.md | haiku
-- Đơn huỷ không tính vào số đo 60 giây (TL 53): nhánh tudong/ack-stats-huy, commit 619ce98 (worktree tudong-ack-stats). Commit 619ce98 + cbfd1d0 (local, chưa push); reviewer Sonnet chấp nhận. Còn: 22/12 15:50 đã đúng theo main 49477ae, lint/build/unit (src/alert 63 test) xanh; e2e (`npm run test:e2e -- ack-stats`) bị chặn vì cần chủ dự án duyệt lệnh; chưa review lại; chưa merge vì thư mục chính đang có sửa chưa commit | docs/nghiep-vu-khach-san.md, backend/src/alert/ack-stats.ts | sonnet
-- Docs lạc hậu còn lại: sửa "cách xoá hồ sơ chưa chốt" mục 5 dòng 117 và docs/dao-tao-le-tan.md dòng 72 (chưa kiểm, cần rà lại trước khi giao) | docs/nghiep-vu-khach-san.md, docs/dao-tao-le-tan.md | haiku
+- Đơn không hoàn tiền (TL 52): lễ tân được đánh dấu/bỏ đánh dấu; Chủ bật danh sách kênh được áp dụng (mặc định: mọi kênh trừ app Khách và vãng lai, như hiện giờ). Đang làm, nhánh claude/khong-hoan-theo-kenh | TL 52 | backend/src/booking, staff.policy.ts, apps/partner_app | opus
+- Số đo 60 giây: chú giải (tooltip) khi đưa chuột vào tiêu đề tham số (TL 53) | TL 53 | apps/partner_app/lib/ui/hotel_settings_screen.dart | sonnet
 
 ## Bị chặn (không làm)
+- Cảnh báo/chặn khi sửa đơn thuộc kỳ đã đối soát (phần còn lại của TL 52): app chưa có khái niệm "kỳ đã đối soát" hay khoá kỳ, xem câu 68.
 - Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.

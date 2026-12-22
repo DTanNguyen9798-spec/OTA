@@ -178,6 +178,8 @@ class _HomeShellState extends State<HomeShell> {
         api: widget.settingsApi ?? HttpHotelSettingsApi(widget.auth.api),
         canManage: widget.auth.staff?.canManageHotel ?? false,
         canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
+        canManageNonRefundableChannels:
+            widget.auth.staff?.canManageNonRefundableChannels ?? false,
       ),
     ),
   );
@@ -259,8 +261,8 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openDeclarations(StayGuestApi api, Staff me) => Navigator.of(context)
-      .push(
+  void _openDeclarations(StayGuestApi api, Staff me) =>
+      Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => StayDeclarationScreen(
             api: api,

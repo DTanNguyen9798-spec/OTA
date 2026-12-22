@@ -97,7 +97,8 @@ describe('GET /channels cho quầy lễ tân', () => {
     expect(response.headers['cache-control']).toBe('no-store');
     const list = response.body as DeskChannel[];
     const { rows } = await pool.query<DeskChannel>(
-      `SELECT code, name, has_external_code AS "hasExternalCode" FROM channels
+      `SELECT code, name, has_external_code AS "hasExternalCode",
+         false AS "allowsNonRefundable" FROM channels
        ORDER BY lower(name), code`,
     );
     expect(list).toEqual(rows);
@@ -105,6 +106,7 @@ describe('GET /channels cho quầy lễ tân', () => {
       code: 'g2j',
       name: 'G2J',
       hasExternalCode: true,
+      allowsNonRefundable: false,
     });
   });
 
@@ -125,6 +127,7 @@ describe('GET /channels cho quầy lễ tân', () => {
       code: 'kynp',
       name: 'KYNP',
       hasExternalCode: false,
+      allowsNonRefundable: false,
     });
 
     const held = await http()

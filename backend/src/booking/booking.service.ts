@@ -7,6 +7,7 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { NON_REFUNDABLE_EXCLUDED_CHANNELS } from '../hotel/non-refundable-channels.js';
 import {
   GUEST_APP_CHANNEL,
   readGuestPrivacy,
@@ -22,12 +23,6 @@ import {
 } from './overstay.js';
 
 export const HOLD_MINUTES = 10;
-
-/**
- * Kênh không đánh dấu không hoàn tiền: `direct` (app Khách, cọc hoàn theo quy tắc riêng, mục 8
- * "Hoàn cọc") và `walk_in` (khách tại quầy đã nhận phòng). Tự chọn, chưa hỏi chủ dự án.
- */
-const NON_REFUNDABLE_EXCLUDED_CHANNELS = ['direct', 'walk_in'];
 
 export const STAY_TYPES = ['hour', 'night', 'day'] as const;
 export type StayType = (typeof STAY_TYPES)[number];
@@ -311,6 +306,7 @@ export class BookingService {
     actor: BookingActor,
     bookingId: string,
     nonRefundable: boolean,
+    confirmEndedPeriod = false,
   ): Promise<{ bookingId: string; nonRefundable: boolean }> {
     return translateErrors(() =>
       this.db.transaction(async (tx) => {
@@ -346,6 +342,32 @@ export class BookingService {
         if (booking.nonRefundable === nonRefundable) {
           return { bookingId, nonRefundable };
         }
+        // Danh sách kênh Chủ bật (câu 52). Chỉ xét khi đánh dấu: kênh tắt rồi vẫn gỡ dấu được.
+        if (nonRefundable) {
+          const { rowCount: allowed } = await tx.query(
+            `SELECT 1 FROM hotel_non_refundable_channels
+             WHERE hotel_id = $1 AND channel_code = $2`,
+            [actor.hotelId, booking.channelCode],
+          );
+          if (!allowed) {
+            throw new ConflictException({
+              statusCode: 409,
+              message:
+                'Chủ khách sạn chưa bật đánh dấu không hoàn tiền cho kênh này',
+              errorCode: 'non_refundable_channel_disabled',
+            });
+          }
+        }
+        const endedPeriod = await this.endedSettlementPeriod(tx, bookingId);
+        if (endedPeriod && !confirmEndedPeriod) {
+          throw new ConflictException({
+            statusCode: 409,
+            message:
+              `Đơn thuộc kỳ đối soát ${endedPeriod.label} đã qua. ` +
+              'Đổi lúc này có thể làm lệch số đã đối soát với kênh.',
+            errorCode: 'settlement_period_ended',
+          });
+        }
         await tx.query(
           'UPDATE bookings SET non_refundable = $2 WHERE id = $1',
           [bookingId, nonRefundable],
@@ -359,11 +381,58 @@ export class BookingService {
             from: booking.nonRefundable,
             to: nonRefundable,
             status: booking.status,
+            ...(endedPeriod && {
+              endedPeriodFrom: endedPeriod.from,
+              endedPeriodTo: endedPeriod.to,
+            }),
           },
         });
         return { bookingId, nonRefundable };
       }),
     );
+  }
+
+  /**
+   * Kỳ đối soát của đơn nếu kỳ đó đã hết (theo ngày ở múi giờ khách sạn), không thì `null`.
+   * Chưa có chốt kỳ nên "đã đối soát" tạm hiểu là kỳ đã qua; khi có khoá kỳ thì chặn hẳn ở
+   * đây. Kỳ theo ngày ra và điều khoản kênh; điều khoản chưa ghi kỳ thì coi là nửa tháng
+   * (hết sớm nhất nên cảnh báo sớm nhất).
+   */
+  private async endedSettlementPeriod(
+    tx: pg.ClientBase,
+    bookingId: string,
+  ): Promise<{ from: string; to: string; label: string } | null> {
+    const { rows } = await tx.query<{
+      from: string;
+      to: string;
+      label: string;
+    }>(
+      `WITH booking AS (
+         SELECT s.settle_on, (now() AT TIME ZONE h.timezone)::date AS today,
+           date_trunc('month', s.settle_on)::date AS month_start,
+           (date_trunc('month', s.settle_on) + interval '1 month - 1 day')::date AS month_end,
+           COALESCE((
+             SELECT t.settlement_cycle FROM channel_terms t
+             WHERE t.hotel_id = s.hotel_id AND t.channel_code = s.channel_code
+               AND t.effective_from <= s.settle_on
+             ORDER BY t.effective_from DESC LIMIT 1
+           ), 'semi_monthly') AS cycle
+         FROM booking_settlement s JOIN hotels h ON h.id = s.hotel_id
+         WHERE s.booking_id = $1
+       ), period AS (
+         SELECT today,
+           CASE WHEN cycle = 'semi_monthly' AND settle_on >= month_start + 15
+             THEN month_start + 15 ELSE month_start END AS starts,
+           CASE WHEN cycle = 'semi_monthly' AND settle_on < month_start + 15
+             THEN month_start + 14 ELSE month_end END AS ends
+         FROM booking
+       )
+       SELECT starts::text AS "from", ends::text AS "to",
+         to_char(starts, 'DD/MM') || '–' || to_char(ends, 'DD/MM/YYYY') AS label
+       FROM period WHERE ends < today`,
+      [bookingId],
+    );
+    return rows[0] ?? null;
   }
 
   /** Huỷ và nhả mọi phòng. Gọi lại thì không đổi gì, trả về trạng thái đang có. */

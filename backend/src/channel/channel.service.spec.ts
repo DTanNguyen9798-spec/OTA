@@ -77,7 +77,9 @@ describe('ChannelService.update', () => {
   });
 
   it('tắt kênh hệ thống bị trigger chặn -> 409 channel_required', async () => {
-    const { service, query } = setup([[view({ code: 'direct', system: true })]]);
+    const { service, query } = setup([
+      [view({ code: 'direct', system: true })],
+    ]);
     const err = Object.assign(new pg.DatabaseError('x', 0, 'error'), {
       constraint: 'channels_system_active',
     });
@@ -114,7 +116,11 @@ describe('ChannelService.create', () => {
       }),
     );
     await expect(
-      service.create(actor, { code: 'g2j', name: 'G2J', hasExternalCode: false }),
+      service.create(actor, {
+        code: 'g2j',
+        name: 'G2J',
+        hasExternalCode: false,
+      }),
     ).rejects.toMatchObject({ response: { errorCode: 'channel_code_taken' } });
   });
 });
@@ -123,7 +129,8 @@ describe('ChannelService.listActive', () => {
   it('chỉ lấy kênh đang bật', async () => {
     const { service, db } = setup([]);
     db.query.mockResolvedValueOnce([]);
-    await service.listActive();
+    await service.listActive('h-1');
     expect(db.query.mock.calls[0][0]).toMatch(/WHERE is_active/);
+    expect(db.query.mock.calls[0][1]).toEqual(['h-1']);
   });
 });

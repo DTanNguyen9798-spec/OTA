@@ -223,6 +223,31 @@ class HotelArea {
 }
 
 /// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
+/// Kênh Chủ cho đánh dấu đơn không hoàn tiền (backend `hotel/non-refundable-channels`).
+class NonRefundableChannel {
+  const NonRefundableChannel({
+    required this.code,
+    required this.name,
+    required this.isActive,
+    required this.enabled,
+  });
+
+  factory NonRefundableChannel.fromJson(Map<String, Object?> json) =>
+      NonRefundableChannel(
+        code: json['code'] as String,
+        name: json['name'] as String,
+        isActive: json['isActive'] as bool,
+        enabled: json['enabled'] as bool,
+      );
+
+  final String code;
+  final String name;
+
+  /// Kênh còn nhận đơn mới; quản trị hệ thống bật/tắt.
+  final bool isActive;
+  final bool enabled;
+}
+
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
   Future<BookingRules> updateBookingRules(BookingRules rules);
@@ -250,6 +275,13 @@ abstract interface class HotelSettingsApi {
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
   Future<void> addAlertContact({required String label, required String phone});
   Future<void> removeAlertContact(String id);
+
+  /// Mọi kênh đánh dấu được, kèm đang bật hay không. Chỉ chủ.
+  Future<List<NonRefundableChannel>> nonRefundableChannels();
+  Future<List<NonRefundableChannel>> setNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  });
 
   /// Danh sách khu vực để chọn, đã xếp theo thứ tự của máy chủ. Chỉ chủ.
   Future<List<Area>> areas();
@@ -338,6 +370,26 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   @override
   Future<void> removeAlertContact(String id) =>
       client.delete('alert-contacts/$id');
+
+  static List<NonRefundableChannel> _nonRefundable(Object? json) => [
+    for (final item in json! as List<Object?>)
+      NonRefundableChannel.fromJson(item! as Map<String, Object?>),
+  ];
+
+  @override
+  Future<List<NonRefundableChannel>> nonRefundableChannels() async =>
+      _nonRefundable(await client.get('hotel/non-refundable-channels'));
+
+  @override
+  Future<List<NonRefundableChannel>> setNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  }) async => _nonRefundable(
+    await client.put(
+      'hotel/non-refundable-channels/${Uri.encodeComponent(code)}',
+      {'enabled': enabled},
+    ),
+  );
 
   @override
   Future<List<Area>> areas() async =>

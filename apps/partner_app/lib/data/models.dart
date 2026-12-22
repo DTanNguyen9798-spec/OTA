@@ -234,12 +234,14 @@ class SaleChannel {
     required this.code,
     required this.name,
     required this.hasExternalCode,
+    this.allowsNonRefundable = false,
   });
 
   factory SaleChannel.fromJson(Map<String, Object?> json) => SaleChannel(
     code: json['code'] as String,
     name: json['name'] as String,
     hasExternalCode: json['hasExternalCode'] as bool,
+    allowsNonRefundable: json['allowsNonRefundable'] as bool? ?? false,
   );
 
   final String code;
@@ -247,6 +249,9 @@ class SaleChannel {
 
   /// Kênh cấp mã đơn riêng (G2J, EZ...): lễ tân nhập mã lúc xác nhận.
   final bool hasExternalCode;
+
+  /// Chủ khách sạn cho đánh dấu đơn không hoàn tiền ở kênh này (màn Cài đặt).
+  final bool allowsNonRefundable;
 }
 
 /// Một hạng phòng trong `GET /bookings/availability`: số phòng còn bán được trong

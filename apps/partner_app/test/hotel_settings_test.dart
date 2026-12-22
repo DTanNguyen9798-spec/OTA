@@ -206,6 +206,48 @@ class FakeSettingsApi implements HotelSettingsApi {
     contacts = contacts.where((c) => c.id != id).toList();
   }
 
+  List<NonRefundableChannel> refundChannels = const [
+    NonRefundableChannel(
+      code: 'g2j',
+      name: 'G2J',
+      isActive: true,
+      enabled: false,
+    ),
+    NonRefundableChannel(
+      code: 'cu',
+      name: 'Kênh cũ',
+      isActive: false,
+      enabled: true,
+    ),
+  ];
+  Object? failRefundUpdate;
+
+  @override
+  Future<List<NonRefundableChannel>> nonRefundableChannels() async {
+    calls.add('refundChannels');
+    return refundChannels;
+  }
+
+  @override
+  Future<List<NonRefundableChannel>> setNonRefundableChannel(
+    String code, {
+    required bool enabled,
+  }) async {
+    calls.add('refundChannel:$code:$enabled');
+    if (failRefundUpdate != null) throw failRefundUpdate!;
+    return refundChannels = [
+      for (final c in refundChannels)
+        c.code == code
+            ? NonRefundableChannel(
+                code: c.code,
+                name: c.name,
+                isActive: c.isActive,
+                enabled: enabled,
+              )
+            : c,
+    ];
+  }
+
   List<Area> areaList = const [
     Area(id: 'a1', name: 'Quận 1'),
     Area(id: 'a2', name: 'Quận 3'),
@@ -266,6 +308,7 @@ void main() {
     required bool canManage,
     FakeSettingsApi? fake,
     bool canAssignArea = false,
+    bool canManageNonRefundableChannels = false,
   }) async {
     final api = fake ?? FakeSettingsApi();
     tester.view
@@ -278,6 +321,7 @@ void main() {
           api: api,
           canManage: canManage,
           canAssignArea: canAssignArea,
+          canManageNonRefundableChannels: canManageNonRefundableChannels,
         ),
       ),
     );
@@ -719,6 +763,47 @@ void main() {
       await tester.pumpAndSettle();
       await reveal(tester);
       expect(key('alertsEnabled'), findsOneWidget);
+    });
+  });
+
+  group('kênh không hoàn tiền', () {
+    testWidgets('không phải chủ thì không hiện, không hỏi máy chủ', (
+      tester,
+    ) async {
+      final api = await open(tester, canManage: true);
+      expect(find.text('Đơn không hoàn tiền'), findsNothing);
+      expect(api.calls, isNot(contains('refundChannels')));
+    });
+
+    testWidgets('chủ bật kênh; máy chủ từ chối thì giữ trạng thái cũ', (
+      tester,
+    ) async {
+      final api = await open(
+        tester,
+        canManage: false,
+        canManageNonRefundableChannels: true,
+      );
+      bool on(String code) =>
+          tester.widget<SwitchListTile>(key('refundChannel-$code')).value;
+      await tester.scrollUntilVisible(
+        key('refundChannel-cu'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect((on('g2j'), on('cu')), (false, true));
+      expect(find.text('Kênh đang tắt'), findsOneWidget);
+
+      await tester.tap(key('refundChannel-g2j'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('refundChannel:g2j:true'));
+      expect(on('g2j'), isTrue);
+
+      api.failRefundUpdate = const ApiException('Không lưu', statusCode: 500);
+      await tester.tap(key('refundChannel-g2j'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Không lưu'), findsOneWidget);
+      expect(on('g2j'), isTrue);
     });
   });
 

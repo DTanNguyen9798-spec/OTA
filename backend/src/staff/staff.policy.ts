@@ -73,11 +73,16 @@ export class StaffPolicy {
 
   /**
    * Đánh dấu hoặc bỏ đánh dấu đơn không hoàn tiền (mục 12, "Huỷ"): đổi cách đối soát
-   * đơn huỷ, không đến. Không có trong bảng chốt mục 11: tự chọn Chủ, Quản lý như
-   * `editLockedPrice`, chưa hỏi chủ dự án. Nơi gọi phải ghi nhật ký.
+   * đơn huỷ, không đến. Chủ dự án chốt 22/12/2026 (câu 52): thêm Lễ tân. Nơi gọi phải kiểm
+   * danh sách kênh Chủ bật và ghi nhật ký.
    */
   markNonRefundable(user: StaffUser | null) {
-    return has(user, 'owner', 'manager');
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /** Bật/tắt kênh được đánh dấu không hoàn tiền: chỉ Chủ (câu 52). Nơi gọi phải ghi nhật ký. */
+  manageNonRefundableChannels(user: StaffUser | null) {
+    return has(user, 'owner');
   }
 
   /** Xem giá thật và các khoản đã thu của booking. Không có trong bảng chốt: thêm Kế toán. */
@@ -86,8 +91,8 @@ export class StaffPolicy {
   }
 
   /**
-   * Xem báo cáo đối soát kênh (mục 3), chỉ đọc. Không có trong bảng chốt mục 11: tự chọn
-   * Chủ, Quản lý, Kế toán (việc của kế toán; lễ tân không cần công nợ kênh). Chưa hỏi chủ dự án.
+   * Xem báo cáo đối soát kênh (mục 3), chỉ đọc: Chủ, Quản lý, Kế toán
+   * (chủ dự án chốt 22/12/2026, câu 57).
    */
   viewSettlements(user: StaffUser | null) {
     return has(user, 'owner', 'manager', 'accountant');
@@ -104,10 +109,9 @@ export class StaffPolicy {
   }
 
   /**
-   * Xem ai còn thiếu khai lưu trú và đánh dấu đã khai (mục 5). Không có trong bảng chốt
-   * mục 11: chọn chặt, đúng những người xem được giấy tờ khách đang ở (khai phải đối chiếu
-   * giấy tờ); Kế toán không. Khách cũ nơi gọi kiểm thêm `viewPastGuestDocuments`. Chưa
-   * hỏi chủ dự án. Nơi gọi phải ghi nhật ký mỗi lần đánh dấu.
+   * Xem ai còn thiếu khai lưu trú và đánh dấu đã khai (mục 5): đúng những người
+   * xem được giấy tờ khách đang ở (khai phải đối chiếu giấy tờ); Kế toán không. Khách cũ nơi
+   * gọi kiểm thêm `viewPastGuestDocuments`. Chủ dự án chốt 22/12/2026 (câu 57). Nơi gọi phải ghi nhật ký mỗi lần đánh dấu.
    */
   declareStayGuests(user: StaffUser | null) {
     return this.viewCurrentGuestDocuments(user);
@@ -128,8 +132,8 @@ export class StaffPolicy {
 
   /**
    * Tra khách cũ theo giấy tờ, điện thoại, biệt danh (mục 2 bước 1). Bảng chốt mục 11 chỉ
-   * có "xem giấy tờ khách cũ": tra theo giấy tờ khách cũ là dùng dữ liệu đó, nên chọn
-   * phương án chặt nhất là chủ và quản lý, lễ tân chưa được (chưa hỏi chủ dự án). Nơi gọi
+   * có "xem giấy tờ khách cũ": tra theo giấy tờ khách cũ là dùng dữ liệu đó, nên
+   * chỉ chủ và quản lý, lễ tân chưa được (chủ dự án chốt 22/12/2026, câu 57, 60). Nơi gọi
    * phải ghi nhật ký mỗi lần tra.
    */
   lookupPastGuests(user: StaffUser | null) {
@@ -156,8 +160,7 @@ export class StaffPolicy {
 
   /**
    * Xem tỷ lệ đơn nhận trong 60 giây và số tin nhắn mỗi ngày (mục 6 thiết kế nhận đơn).
-   * Tài liệu chưa ghi ai xem: tự chọn chủ và quản lý, theo quyền sửa hạn mức tin. Chưa hỏi
-   * chủ dự án. Chỉ đọc, không ghi nhật ký.
+   * Chủ và quản lý (chủ dự án chốt 22/12/2026, câu 53). Chỉ đọc, không ghi nhật ký.
    */
   viewAckStats(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

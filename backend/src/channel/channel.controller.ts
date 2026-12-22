@@ -13,6 +13,7 @@ import { PlatformAdminRoute } from '../platform/platform-admin.auth.js';
 import { PlatformPolicy } from '../platform/platform.policy.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
+import type { StaffUser } from '../staff/staff.types.js';
 import {
   type CreateChannelTerms,
   createChannelTermsSchema,
@@ -101,7 +102,7 @@ export class DeskChannelController {
   @Get()
   // Tắt/bật kênh phải tới quầy ở lần tải sau, không nằm lại trong cache.
   @Header('Cache-Control', 'no-store')
-  list() {
-    return this.channels.listActive();
+  list(@CurrentUser() user: StaffUser) {
+    return this.channels.listActive(user.hotelId);
   }
 }

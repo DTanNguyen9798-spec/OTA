@@ -14,6 +14,11 @@ import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 const NICKNAME = 'Gau Truc';
+interface DeskFlag {
+  code: string;
+  allowsNonRefundable: boolean;
+}
+
 const UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
 
 interface Hotel {
@@ -980,11 +985,29 @@ describe('bổ sung mã đơn của kênh', () => {
 });
 
 describe('đánh dấu đơn không hoàn tiền', () => {
-  const mark = (token: string, id: string, nonRefundable: unknown) =>
+  const mark = (
+    token: string,
+    id: string,
+    nonRefundable: unknown,
+    more: object = {},
+  ) =>
     request(app.getHttpServer())
       .put(`/bookings/${id}/non-refundable`)
       .set('Authorization', `Bearer ${token}`)
-      .send({ nonRefundable });
+      .send({ nonRefundable, ...more });
+  const PATH = '/hotel/non-refundable-channels';
+  const allow = (token: string, code: string, enabled: unknown) =>
+    request(app.getHttpServer())
+      .put(`${PATH}/${code}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ enabled });
+  beforeEach(async () => {
+    await pool.query('DELETE FROM hotel_non_refundable_channels');
+    await pool.query(
+      `INSERT INTO hotel_non_refundable_channels VALUES ($1, 'g2j')`,
+      [a.id],
+    );
+  });
   const detail = async (id: string) =>
     (await get(a.tokens.LT, `/bookings/${id}`)).body as BookingView;
   const settlement = async (id: string) =>
@@ -995,7 +1018,7 @@ describe('đánh dấu đơn không hoàn tiền', () => {
       )
     ).rows[0].state;
 
-  it('chủ, quản lý đánh dấu và bỏ được, có nhật ký, gửi lại không ghi thêm', async () => {
+  it('quản lý, chủ đánh dấu và bỏ được, có nhật ký, gửi lại không ghi thêm', async () => {
     const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
     expect(await detail(bookingId)).toMatchObject({
       nonRefundable: false,
@@ -1046,9 +1069,181 @@ describe('đánh dấu đơn không hoàn tiền', () => {
     });
   });
 
-  it('lễ tân, kế toán 403; khách sạn khác 404; sai body 400', async () => {
+  it('lễ tân đánh dấu và bỏ được, có nhật ký', async () => {
     const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
-    await mark(a.tokens.LT, bookingId, true).expect(403);
+    await mark(a.tokens.LT, bookingId, true).expect(200);
+    await mark(a.tokens.LT, bookingId, false).expect(200);
+    expect(
+      (await auditLog())
+        .filter((r) => r.action === 'booking.non_refundable_updated')
+        .map((r) => [r.actor_id, r.details.to]),
+    ).toEqual([
+      [a.staff.LT, true],
+      [a.staff.LT, false],
+    ]);
+  });
+
+  it('kênh Chủ chưa bật thì 409; tắt kênh rồi vẫn gỡ được dấu cũ', async () => {
+    const zalo = await booked(a, 60, 120);
+    const refused = await mark(a.tokens.CHU, zalo.bookingId, true).expect(409);
+    expect(refused.body).toMatchObject({
+      errorCode: 'non_refundable_channel_disabled',
+    });
+    // Danh sách của khách sạn khác không có tác dụng ở đây.
+    await allow(b.tokens.CHU, 'zalo', true).expect(200);
+    await mark(a.tokens.CHU, zalo.bookingId, true).expect(409);
+
+    const g2j = await booked(a, 130, 190, { channel: 'g2j' });
+    await mark(a.tokens.LT, g2j.bookingId, true).expect(200);
+    await allow(a.tokens.CHU, 'g2j', false).expect(200);
+    expect(await detail(g2j.bookingId)).toMatchObject({ nonRefundable: true });
+    await mark(a.tokens.LT, g2j.bookingId, false).expect(200);
+    await mark(a.tokens.LT, g2j.bookingId, true).expect(409);
+  });
+
+  it('chỉ Chủ xem và bật tắt kênh; có nhật ký, gửi lại không ghi thêm', async () => {
+    for (const who of ['QL', 'LT', 'KT']) {
+      await get(a.tokens[who], PATH).expect(403);
+      await allow(a.tokens[who], 'zalo', true).expect(403);
+    }
+    const list = (await get(a.tokens.CHU, PATH).expect(200)).body as {
+      code: string;
+      enabled: boolean;
+    }[];
+    expect(list.filter((c) => c.enabled).map((c) => c.code)).toEqual(['g2j']);
+    expect(list.map((c) => c.code)).toContain('zalo');
+    for (const code of ['direct', 'walk_in']) {
+      expect(list.map((c) => c.code)).not.toContain(code);
+      await allow(a.tokens.CHU, code, true).expect(400);
+    }
+    await allow(a.tokens.CHU, 'khong-co', true).expect((response) => {
+      expect([400, 404]).toContain(response.status);
+    });
+    await allow(a.tokens.CHU, 'zalo', 'true').expect(400);
+
+    const updated = await allow(a.tokens.CHU, 'zalo', true).expect(200);
+    expect(updated.body).toContainEqual(
+      expect.objectContaining({ code: 'zalo', enabled: true }),
+    );
+    await allow(a.tokens.CHU, 'zalo', true).expect(200);
+    await allow(a.tokens.CHU, 'zalo', false).expect(200);
+    const { rows } = await pool.query(
+      `SELECT hotel_id, actor_id, details FROM audit_log
+       WHERE action = 'hotel.non_refundable_channel_updated' ORDER BY id`,
+    );
+    expect(rows).toEqual([
+      {
+        hotel_id: a.id,
+        actor_id: a.staff.CHU,
+        details: { channelCode: 'zalo', from: false, to: true },
+      },
+      {
+        hotel_id: a.id,
+        actor_id: a.staff.CHU,
+        details: { channelCode: 'zalo', from: true, to: false },
+      },
+    ]);
+    // Quầy biết kênh nào đánh dấu được, theo khách sạn của mình.
+    const flags = async (token: string) =>
+      ((await get(token, '/channels').expect(200)).body as DeskFlag[])
+        .filter((c) => c.allowsNonRefundable)
+        .map((c) => c.code);
+    expect(await flags(a.tokens.LT)).toEqual(['g2j']);
+    expect(await flags(b.tokens.LT)).toEqual([]);
+  });
+
+  describe('đơn thuộc kỳ đối soát đã qua', () => {
+    // Đặt ngày ra của lượt; hôm nay theo múi giờ khách sạn (mặc định Việt Nam).
+    const leaveOn = (stayId: string, day: string) =>
+      pool.query(
+        `UPDATE booking_rooms SET status = 'cancelled',
+           starts_at = ($2::date + time '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+           ends_at = ($2::date + time '12:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+         WHERE id = $1`,
+        [stayId, day],
+      );
+    const dayOf = async (sql: string) =>
+      (
+        await pool.query<{ day: string }>(
+          `SELECT (${sql})::date::text AS day
+           FROM (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today) t`,
+        )
+      ).rows[0].day;
+    async function cancelledOn(day: string) {
+      const { bookingId, stayId } = await booked(a, 60, 120, {
+        channel: 'g2j',
+      });
+      await post(a.tokens.LT, `/bookings/${bookingId}/cancel`).expect(200);
+      await leaveOn(stayId, day);
+      return bookingId;
+    }
+
+    it('cảnh báo 409, xác nhận rồi mới ghi, nhật ký có kỳ', async () => {
+      const id = await cancelledOn('2026-01-15');
+      const warned = await mark(a.tokens.LT, id, true).expect(409);
+      expect(warned.body).toMatchObject({
+        errorCode: 'settlement_period_ended',
+        message: expect.stringContaining('01/01–15/01/2026'),
+      });
+      expect(await detail(id)).toMatchObject({ nonRefundable: false });
+      expect(await actions()).not.toContain('booking.non_refundable_updated');
+
+      await mark(a.tokens.LT, id, true, { confirmEndedPeriod: true }).expect(
+        200,
+      );
+      expect((await auditLog()).at(-1)).toMatchObject({
+        action: 'booking.non_refundable_updated',
+        actor_id: a.staff.LT,
+        details: {
+          to: true,
+          endedPeriodFrom: '2026-01-01',
+          endedPeriodTo: '2026-01-15',
+        },
+      });
+      // Bỏ dấu cũng đổi số đối soát nên cũng cảnh báo; không đổi gì thì không.
+      await mark(a.tokens.CHU, id, true).expect(200);
+      await mark(a.tokens.CHU, id, false).expect(409);
+    });
+
+    it('nửa sau tháng tính tới hết tháng, kể cả tháng 2', async () => {
+      const id = await cancelledOn('2026-02-16');
+      const warned = await mark(a.tokens.LT, id, true).expect(409);
+      expect((warned.body as { message: string }).message).toContain(
+        '16/02–28/02/2026',
+      );
+    });
+
+    it('kênh đối soát theo tháng: kỳ là cả tháng', async () => {
+      await pool.query(
+        `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+         VALUES ($1, 'g2j', '2026-03-01', 'monthly')`,
+        [a.id],
+      );
+      try {
+        const id = await cancelledOn('2026-03-10');
+        const warned = await mark(a.tokens.LT, id, true).expect(409);
+        expect((warned.body as { message: string }).message).toContain(
+          '01/03–31/03/2026',
+        );
+      } finally {
+        await pool.query('DELETE FROM channel_terms WHERE hotel_id = $1', [
+          a.id,
+        ]);
+      }
+    });
+
+    it('ngày cuối của kỳ đang chạy thì chưa cảnh báo', async () => {
+      const last = await dayOf(
+        `CASE WHEN extract(day FROM today) <= 15
+           THEN date_trunc('month', today) + interval '14 days'
+           ELSE date_trunc('month', today) + interval '1 month - 1 day' END`,
+      );
+      await mark(a.tokens.LT, await cancelledOn(last), true).expect(200);
+    });
+  });
+
+  it('kế toán 403; khách sạn khác 404; sai body 400', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
     await mark(a.tokens.KT, bookingId, true).expect(403);
     await mark(b.tokens.CHU, bookingId, true).expect(404);
     await mark(a.tokens.CHU, UNKNOWN, true).expect(404);

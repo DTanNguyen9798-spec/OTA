@@ -30,6 +30,8 @@ const auditActionLabels = {
   'staff.permission_revoked': 'Thu quyền duyệt',
   'hotel.booking_rules_updated': 'Sửa quy tắc nhận khách',
   'hotel.cleaning_minutes_updated': 'Sửa phút dọn phòng',
+  'hotel.non_refundable_channel_updated':
+      'Sửa kênh được đánh dấu không hoàn tiền',
   'hotel.area_assigned': 'Gán khu vực',
   'hotel.area_unassigned': 'Gỡ khu vực',
   'hotel.room_rate_updated': 'Sửa bảng giá phòng',

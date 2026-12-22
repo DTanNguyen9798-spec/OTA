@@ -248,6 +248,52 @@ void main() {
     },
   );
 
+  testWidgets('lễ tân đánh dấu được; kỳ đối soát đã qua thì cảnh báo trước', (
+    tester,
+  ) async {
+    await open(tester, [
+      booking('a', [stay('a1', at(30), at(90))], channelCode: 'g2j'),
+    ], role: 'receptionist');
+    api.endedPeriodMessage = 'Đơn thuộc kỳ đối soát 01/01–15/01/2026 đã qua.';
+    await tap(tester, find.text('Đánh dấu không hoàn tiền'));
+    await tap(tester, key('confirm'));
+    expect(find.text('Kỳ đối soát đã qua'), findsOneWidget);
+    expect(find.textContaining('01/01–15/01/2026'), findsOneWidget);
+    await tap(tester, find.text('Quay lại'));
+    expect(api.calls, ['non-refundable a true']);
+    expect(key('non-refundable'), findsNothing);
+
+    await tap(tester, find.text('Đánh dấu không hoàn tiền'));
+    await tap(tester, key('confirm'));
+    await tap(tester, key('confirm'));
+    expect(api.calls.last, 'non-refundable a true ended');
+    expect(key('non-refundable'), findsOneWidget);
+  });
+
+  testWidgets('kênh Chủ chưa bật: không đánh dấu được, vẫn bỏ được dấu cũ', (
+    tester,
+  ) async {
+    for (final marked in [false, true]) {
+      await open(tester, [
+        Booking(
+          id: 'a',
+          code: 'MA-a',
+          channel: 'Zalo',
+          channelCode: 'zalo',
+          createdAt: at(0),
+          status: BookingStatus.confirmed,
+          nonRefundable: marked,
+          stays: [stay('a1', at(30), at(90))],
+        ),
+      ], role: 'owner');
+      expect(
+        key('toggle-non-refundable'),
+        marked ? findsOneWidget : findsNothing,
+      );
+      await tap(tester, find.byTooltip('Đóng'));
+    }
+  });
+
   testWidgets('đơn đã huỷ sau khi xác nhận vẫn đánh dấu được', (tester) async {
     await open(tester, [
       Booking(
@@ -266,38 +312,40 @@ void main() {
     expect(api.calls, ['non-refundable a true']);
   });
 
-  testWidgets('không hiện nút không hoàn tiền: lễ tân, kế toán, chưa rõ vai trò, đơn giữ chỗ, '
-      'đơn huỷ chưa từng xác nhận, app Khách, khách tại quầy', (tester) async {
-    final cases = <(String?, BookingStatus, String, DateTime?)>[
-      ('receptionist', BookingStatus.confirmed, 'g2j', null),
-      ('accountant', BookingStatus.confirmed, 'g2j', null),
-      (null, BookingStatus.confirmed, 'g2j', null),
-      ('owner', BookingStatus.held, 'g2j', null),
-      ('owner', BookingStatus.cancelled, 'g2j', null),
-      ('owner', BookingStatus.confirmed, 'direct', null),
-      ('owner', BookingStatus.confirmed, 'walk_in', null),
-    ];
-    for (final (role, status, code, confirmedAt) in cases) {
-      await open(tester, [
-        Booking(
-          id: 'a',
-          code: 'MA-a',
-          channel: code,
-          channelCode: code,
-          createdAt: at(0),
-          status: status,
-          confirmedAt: confirmedAt,
-          stays: [stay('a1', at(30), at(90))],
-        ),
-      ], role: role);
-      expect(
-        key('toggle-non-refundable'),
-        findsNothing,
-        reason: '$role $status $code',
-      );
-      await tap(tester, find.byTooltip('Đóng'));
-    }
-  });
+  testWidgets(
+    'không hiện nút không hoàn tiền: kế toán, chưa rõ vai trò, đơn giữ chỗ, '
+    'đơn huỷ chưa từng xác nhận, app Khách, khách tại quầy',
+    (tester) async {
+      final cases = <(String?, BookingStatus, String, DateTime?)>[
+        ('accountant', BookingStatus.confirmed, 'g2j', null),
+        (null, BookingStatus.confirmed, 'g2j', null),
+        ('owner', BookingStatus.held, 'g2j', null),
+        ('owner', BookingStatus.cancelled, 'g2j', null),
+        ('owner', BookingStatus.confirmed, 'direct', null),
+        ('owner', BookingStatus.confirmed, 'walk_in', null),
+      ];
+      for (final (role, status, code, confirmedAt) in cases) {
+        await open(tester, [
+          Booking(
+            id: 'a',
+            code: 'MA-a',
+            channel: code,
+            channelCode: code,
+            createdAt: at(0),
+            status: status,
+            confirmedAt: confirmedAt,
+            stays: [stay('a1', at(30), at(90))],
+          ),
+        ], role: role);
+        expect(
+          key('toggle-non-refundable'),
+          findsNothing,
+          reason: '$role $status $code',
+        );
+        await tap(tester, find.byTooltip('Đóng'));
+      }
+    },
+  );
 
   testWidgets('hiện mã của kênh và mã check-in', (tester) async {
     await open(tester, [

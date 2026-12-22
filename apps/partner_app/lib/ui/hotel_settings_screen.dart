@@ -20,6 +20,7 @@ class HotelSettingsScreen extends StatefulWidget {
     required this.api,
     required this.canManage,
     this.canAssignArea = false,
+    this.canManageNonRefundableChannels = false,
   });
 
   final HotelSettingsApi api;
@@ -27,6 +28,9 @@ class HotelSettingsScreen extends StatefulWidget {
 
   /// `StaffPolicy.assignHotelArea`. Không có quyền thì không hiện, không gọi API.
   final bool canAssignArea;
+
+  /// Bật/tắt kênh được đánh dấu không hoàn tiền: chỉ chủ.
+  final bool canManageNonRefundableChannels;
 
   @override
   State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
@@ -43,6 +47,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _privacyError;
   AlertSettings? _alerts;
   String? _alertsError;
+  List<NonRefundableChannel>? _refundChannels;
+  String? _refundChannelsError;
   AckStats? _ackStats;
   String? _ackStatsError;
   List<Area>? _areas;
@@ -90,6 +96,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (widget.canManage && mounted) await _loadAlerts();
     if (widget.canManage && mounted) await _loadAckStats();
     if (widget.canAssignArea && mounted) await _loadArea();
+    if (widget.canManageNonRefundableChannels && mounted) {
+      await _loadRefundChannels();
+    }
   }
 
   /// Chạy một lần tải của [part]; lỗi đã biết thì trả lời báo, không ném.
@@ -198,6 +207,19 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       _dailyLimit.text = settings.dailyLimit?.toString() ?? '';
     });
   }
+
+  Future<bool> _loadRefundChannels() => _fetch(_Part.refundChannels, () async {
+    final channels = await widget.api.nonRefundableChannels();
+    if (mounted) setState(() => _refundChannels = channels);
+  }, (error) => _refundChannelsError = error);
+
+  Future<void> _setRefundChannel(String code, bool enabled) => _run(() async {
+    final channels = await widget.api.setNonRefundableChannel(
+      code,
+      enabled: enabled,
+    );
+    if (mounted) setState(() => _refundChannels = channels);
+  }, reload: _loadRefundChannels);
 
   /// Các khoảng xem số đo nhận đơn, tính cả hôm nay (máy chủ nhận 1–30 ngày).
   static const ackStatsDayChoices = [7, 14, 30];
@@ -948,6 +970,61 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _refundChannelsSection() {
+    final channels = _refundChannels;
+    final error = _refundChannelsError;
+    final title = Text(
+      'Đơn không hoàn tiền',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (channels == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.refundChannels, _loadRefundChannels),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final locked = _busy || error != null || _loading(_Part.refundChannels);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title,
+        const Text(
+          'Bật kênh nào thì chủ, quản lý và lễ tân đánh dấu được đơn của kênh đó '
+          'là không hoàn tiền: khách huỷ hay không đến vẫn tính công nợ. '
+          'Tắt thì đơn đã đánh dấu giữ nguyên.',
+        ),
+        for (final c in channels)
+          SwitchListTile(
+            key: ValueKey('refundChannel-${c.code}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(c.name),
+            subtitle: c.isActive ? null : const Text('Kênh đang tắt'),
+            value: c.enabled,
+            onChanged: locked ? null : (on) => _setRefundChannel(c.code, on),
+          ),
+        if (error != null)
+          _staleNotice(
+            'refundChannelsStale',
+            error,
+            _Part.refundChannels,
+            _loadRefundChannels,
+          ),
+      ],
+    );
+  }
+
   Widget _areaSection() {
     final areas = _areas;
     final current = _area;
@@ -1066,6 +1143,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             const Divider(height: 32),
             _areaSection(),
           ],
+          if (widget.canManageNonRefundableChannels) ...[
+            const Divider(height: 32),
+            _refundChannelsSection(),
+          ],
         ],
       );
     }
@@ -1081,7 +1162,16 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 }
 
-enum _Part { rules, cleaning, privacy, contacts, alerts, ackStats, area }
+enum _Part {
+  rules,
+  cleaning,
+  privacy,
+  contacts,
+  alerts,
+  ackStats,
+  area,
+  refundChannels,
+}
 
 class _AddContactDialog extends StatefulWidget {
   const _AddContactDialog();

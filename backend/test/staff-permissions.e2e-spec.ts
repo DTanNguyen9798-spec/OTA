@@ -192,6 +192,26 @@ describe('quyền duyệt cấp riêng', () => {
     expect(rows.every((r) => r.actor === 'CHU')).toBe(true);
   });
 
+  it('duyệt kênh: cấp thì vào được, thu thì bị chặn ngay', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await addStaff(hotelA, 'LTK', 'receptionist');
+    const token = await tokenOf('LTK');
+    await call(token, 'get', '/probe/channel-bookings').expect(403);
+
+    await grant(owner, id, 'approve_channel_bookings').expect(200);
+    await call(token, 'get', '/probe/channel-bookings').expect(200);
+    await call(token, 'get', '/probe/payments').expect(403);
+
+    const revoked = await revoke(owner, id, 'approve_channel_bookings').expect(
+      200,
+    );
+    expect((revoked.body as { permissions: string[] }).permissions).toEqual(
+      [],
+    );
+    await call(token, 'get', '/probe/channel-bookings').expect(403);
+    await call(owner, 'get', '/probe/channel-bookings').expect(200);
+  });
+
   it('chỉ Chủ cấp/thu; không cấp cho Chủ, cho mình, cho khách sạn khác', async () => {
     const owner = await tokenOf('CHU');
     const manager = await tokenOf('QL');

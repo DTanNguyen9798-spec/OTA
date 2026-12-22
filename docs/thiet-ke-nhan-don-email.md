@@ -52,7 +52,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 ## 5. Tạo đơn (phần Opus, `booking-core`)
 
 - Dùng lại `hold` + `confirm` nhưng gộp trong **một transaction** với tác nhân hệ thống (`actorId = null`, nhật ký `booking.held`/`booking.confirmed` kèm `source: 'email'`). Không để đơn ở trạng thái `held` 10 phút: kênh đã bán thì không có chuyện khách bỏ ngang.
-- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hourly`. Email ghi qua đêm/theo ngày thì làm theo loại trong email.
+- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hour`. Email ghi qua đêm/theo ngày thì làm theo loại trong email.
 - Giá: ghi `listPriceVnd` và các khoản giảm **chỉ khi email tách rõ** (câu 12 mục 10 còn mở). Gộp chung thì để `null` cho view `booking_settlement` ra `needs_review`. **Không đoán.**
 - **Hết phòng** (kênh bán vượt): không giữ được thì vẫn ghi thư là `needs_manual` lý do `no_capacity`, và báo **khẩn** cho lễ tân và chủ (cùng đường báo như đơn mới, kèm SMS/Zalo ngay, không chờ 60 giây). Lễ tân tự xử lý: đổi hạng, gọi kênh.
 - Email huỷ, đổi giờ: **chưa có mẫu**, nên đợt 1 nhận ra loại thư theo tiêu đề rồi cho vào "cần xem tay", không tự huỷ hay sửa đơn.

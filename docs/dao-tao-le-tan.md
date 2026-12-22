@@ -21,7 +21,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Giờ vào đã qua thì không gửi được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
 - Mất mạng giữa chừng: **mở danh sách đơn xem đã có chưa** trước khi nhập lại, vì quầy khác có thể vừa nhập. Chỗ giữ thừa tự hết hạn sau 10 phút.
 - "Bỏ đơn" chỉ dùng được khi đơn còn đang giữ chỗ. Đơn đã xác nhận muốn bỏ thì huỷ trong danh sách.
-- Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): chỉ Chủ và Quản lý đánh dấu.
+- Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): Chủ, Quản lý và Lễ tân đánh dấu được, nhưng chỉ với kênh Chủ đang bật.
 
 ## 3. Check-in bằng mã
 - Đơn từ app Khách có **mã check-in 6 chữ số** (khác mã đơn 6 ký tự). Khách đọc mã, lễ tân tìm đơn theo mã.

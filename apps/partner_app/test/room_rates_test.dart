@@ -38,6 +38,7 @@ class FakeRoomRatesApi implements RoomRatesApi {
   bool saveThenFail = false;
   final List<String> calls = [];
   RoomRate? sent;
+  RoomRate? sentExpected;
 
   @override
   Future<List<RoomTypeRate>> roomRates() async {
@@ -49,9 +50,14 @@ class FakeRoomRatesApi implements RoomRatesApi {
   }
 
   @override
-  Future<RoomTypeRate> updateRoomRate(String roomTypeId, RoomRate rate) async {
+  Future<RoomTypeRate> updateRoomRate(
+    String roomTypeId,
+    RoomRate rate, {
+    required RoomRate? expected,
+  }) async {
     calls.add('put $roomTypeId');
     sent = rate;
+    sentExpected = expected;
     RoomTypeRate save() {
       final t = rates.firstWhere((t) => t.roomTypeId == roomTypeId);
       final next = RoomTypeRate(
@@ -173,10 +179,12 @@ void main() {
     final list = await api.roomRates();
     expect(list.first.rate!.nightVnd, 350000);
     expect(list.last.rate, isNull);
-    final saved = await api.updateRoomRate('t2', _rate);
+    final saved = await api.updateRoomRate('t2', _rate, expected: null);
     expect(saved.rate!.dayVnd, 500000);
     expect(seen, ['GET /hotel/room-rates', 'PUT /hotel/room-rates/t2']);
-    expect(body, _rate.toJson());
+    expect(body, {..._rate.toJson(), 'expected': null});
+    await api.updateRoomRate('t2', _rate, expected: _rate);
+    expect(body, {..._rate.toJson(), 'expected': _rate.toJson()});
   });
 
   test('HTTP: DELETE giá của hạng, trả rate null', () async {
@@ -326,6 +334,28 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
+  testWidgets('giá đã bị người khác đổi thì báo và tải lại, không đè', (
+    tester,
+  ) async {
+    final fake = FakeRoomRatesApi()
+      ..failUpdate = const ApiException(
+        'Giá hạng phòng vừa được sửa từ nơi khác.',
+        statusCode: 409,
+        errorCode: 'price_changed',
+      );
+    await open(tester, canManage: true, fake: fake);
+    await tester.tap(key('edit-t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('rateSubmit'));
+    await tester.pumpAndSettle();
+    expect(fake.sentExpected, same(_rate));
+    expect(find.text('Chưa lưu được'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'list').length, 2);
+    expect(key('staleRates'), findsNothing);
+  });
+
   testWidgets('lỗi mạng (chưa rõ kết quả) thì tải lại để thấy giá thật', (
     tester,
   ) async {
@@ -473,8 +503,11 @@ class _BrokenListApi implements RoomRatesApi {
   }
 
   @override
-  Future<RoomTypeRate> updateRoomRate(String roomTypeId, RoomRate rate) =>
-      throw UnimplementedError();
+  Future<RoomTypeRate> updateRoomRate(
+    String roomTypeId,
+    RoomRate rate, {
+    required RoomRate? expected,
+  }) => throw UnimplementedError();
 
   @override
   Future<RoomTypeRate> deleteRoomRate(String roomTypeId) =>

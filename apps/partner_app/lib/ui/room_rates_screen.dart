@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
+import '../data/payments_api.dart' show priceChanged;
 import '../data/room_rates_api.dart';
 import 'format.dart';
 
@@ -104,7 +105,8 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     );
     if (rate == null) return;
     await _write(
-      () => widget.api.updateRoomRate(type.roomTypeId, rate),
+      () =>
+          widget.api.updateRoomRate(type.roomTypeId, rate, expected: type.rate),
       done: 'Đã lưu giá ${type.name}',
       verb: 'lưu',
     );
@@ -148,6 +150,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     if (!mounted || !_canEdit) return;
     String? failure;
     var outcomeUnknown = false;
+    var changedByOther = false;
     setState(() => _busy = true);
     try {
       final saved = await send();
@@ -165,6 +168,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     } on ApiException catch (e) {
       failure = e.message;
       outcomeUnknown = e.outcomeUnknown;
+      changedByOther = e.errorCode == priceChanged;
     } on TypeError {
       // Máy chủ đã nhận nhưng trả dữ liệu lạ: chưa chắc giá đang là gì.
       failure = _badData;
@@ -181,7 +185,10 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
       return;
     }
     if (!outcomeUnknown) {
+      // Giá đã bị người khác đổi: khoá sửa và tải lại để lần sau sửa trên giá mới.
+      if (changedByOther) setState(() => _stale = true);
       await _fail('Chưa $verb được', failure);
+      if (changedByOther && mounted) await _load();
       return;
     }
     // Chưa biết máy chủ đã ghi chưa: đánh dấu giá có thể cũ, tải lại.

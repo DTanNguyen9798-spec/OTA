@@ -43,13 +43,20 @@ const vnd = (label: string) => {
   return z.int(text).min(min, text).max(max, text);
 };
 
-/** Gửi đủ năm trường, thay cả dòng giá của hạng. */
-export const putRoomRateSchema = z.strictObject({
+const rateSchema = z.strictObject({
   hourFirstHours: hours,
   hourFirstVnd: vnd('Giá gói giờ đầu'),
   hourExtraVnd: vnd('Giá mỗi giờ thêm'),
   nightVnd: vnd('Giá qua đêm'),
   dayVnd: vnd('Giá theo ngày'),
+});
+
+/**
+ * Gửi đủ năm trường, thay cả dòng giá của hạng. `expected` = giá người sửa đang thấy
+ * (`null` = chưa có giá); giá đã đổi thì 409 `price_changed`. App cũ không gửi thì không so.
+ */
+export const putRoomRateSchema = rateSchema.extend({
+  expected: rateSchema.nullable().optional(),
 });
 export type PutRoomRate = z.infer<typeof putRoomRateSchema>;
 

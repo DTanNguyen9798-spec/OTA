@@ -61,12 +61,14 @@ Map<String, Object?> bookingJson({
   String status = 'confirmed',
   String stayStatus = 'reserved',
   String? nickname = 'Mây Trắng',
+  String? areaName = 'Quận 1',
 }) => {
   'id': 'booking-1',
   'code': '7K4M2P',
   'checkinCode': '482917',
   'hotelId': 'hotel-1',
   'hotelName': 'Khách sạn Mẫu',
+  'areaName': areaName,
   'roomTypeId': 'rt-1',
   'roomTypeName': 'Phòng đôi',
   'stayType': 'hour',
@@ -405,7 +407,7 @@ void main() {
       expect(server.last.url.path, '/public/holds/hold-1/confirm');
       expect(b.code, '7K4M2P');
       expect(b.status, BookingStatus.confirmed);
-      expect(b.areaName, isNull);
+      expect(b.areaName, 'Quận 1');
       expect(b.price, isNull);
       expect(b.window.type, StayType.hour);
       expect(b.window.start, DateTime.utc(2026, 12, 14, 20, 30));
@@ -491,6 +493,16 @@ void main() {
       bookingJson(),
     ]);
     expect(await repo.bookings(), hasLength(1));
+  });
+
+  test('khách sạn chưa gắn khu vực: đơn vẫn hiện, không có khu vực', () async {
+    server.reply = (_) async => json([
+      bookingJson(areaName: null),
+      bookingJson()..remove('areaName'),
+    ]);
+    final list = await repo.bookings();
+    expect(list, hasLength(2));
+    expect(list.map((b) => b.areaName), everyElement(isNull));
   });
 
   test(

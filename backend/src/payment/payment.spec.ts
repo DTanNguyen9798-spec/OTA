@@ -31,8 +31,9 @@ const actor: StaffUser = {
   sessionId: 'sess',
 };
 
-const bookingRow = (status = 'confirmed') => ({
+const bookingRow = (status = 'confirmed', wasConfirmed = true) => ({
   status,
+  wasConfirmed,
   listPriceVnd: 300_000,
   hotelDiscountVnd: null,
   channelDiscountVnd: null,
@@ -463,6 +464,26 @@ describe('PaymentService.record', () => {
       expect(sqlCalls(tx, 'INSERT INTO payments')).toHaveLength(0);
     },
   );
+
+  it('chỗ giữ bị bỏ (huỷ, chưa từng xác nhận): không ghi tiền, không ghi giá', async () => {
+    const tx = fakeTx({ booking: bookingRow('cancelled', false) });
+    const { service } = setup(tx);
+    const owner = { ...actor, role: 'owner' as const };
+    await expect(service.record(owner, BOOKING, input)).rejects.toMatchObject({
+      response: { errorCode: 'booking_not_payable' },
+    });
+    await expect(
+      service.setPrice(owner, BOOKING, {
+        listPriceVnd: 1,
+        hotelDiscountVnd: null,
+        channelDiscountVnd: null,
+      }),
+    ).rejects.toMatchObject({
+      response: { errorCode: 'booking_not_payable' },
+    });
+    expect(sqlCalls(tx, 'INSERT INTO payments')).toHaveLength(0);
+    expect(sqlCalls(tx, 'UPDATE bookings')).toHaveLength(0);
+  });
 
   it('booking đã huỷ vẫn ghi được tiền', async () => {
     const tx = fakeTx({

@@ -43,6 +43,7 @@ Future<void> showPayments(
   required bool canRecord,
   required bool canEditLockedPrice,
   required bool cancelled,
+  bool neverConfirmed = false,
 }) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
@@ -54,6 +55,7 @@ Future<void> showPayments(
         canRecord: canRecord,
         canEditLockedPrice: canEditLockedPrice,
         cancelled: cancelled,
+        neverConfirmed: neverConfirmed,
       ),
     ),
   ),
@@ -67,6 +69,7 @@ class PaymentsPanel extends StatefulWidget {
     required this.canRecord,
     required this.canEditLockedPrice,
     required this.cancelled,
+    this.neverConfirmed = false,
   });
 
   final PaymentsApi api;
@@ -78,6 +81,10 @@ class PaymentsPanel extends StatefulWidget {
 
   /// Đơn đã huỷ (một trong hai điều kiện khoá giá).
   final bool cancelled;
+
+  /// Chỗ giữ bị bỏ trước khi xác nhận: máy chủ không nhận giá hay khoản thu mới.
+  /// Khoản đã lỡ ghi vẫn hoàn hoặc sửa bớt được.
+  final bool neverConfirmed;
 
   @override
   State<PaymentsPanel> createState() => _PaymentsPanelState();
@@ -345,7 +352,19 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
               ),
             ),
           ],
-          if (widget.canRecord && data != null && _priceLocked)
+          if (widget.neverConfirmed)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Đơn bị bỏ trước khi xác nhận: không ghi giá hay khoản thu '
+                'mới. Kiểm tra xem khách có đơn khác.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          if (widget.canRecord &&
+              !widget.neverConfirmed &&
+              data != null &&
+              _priceLocked)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -359,7 +378,9 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
             spacing: 8,
             alignment: WrapAlignment.end,
             children: [
-              if (widget.canRecord && data != null) ...[
+              if (widget.canRecord &&
+                  !widget.neverConfirmed &&
+                  data != null) ...[
                 OutlinedButton(
                   key: const ValueKey('edit-price'),
                   onPressed: _canWrite && !_priceLocked ? _editPrice : null,

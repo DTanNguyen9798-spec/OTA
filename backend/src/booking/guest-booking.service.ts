@@ -27,6 +27,11 @@ import {
 import type { GuestHold } from './guest.schemas.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import {
+  readMaxUpcoming,
+  tooManyBookings,
+  UPCOMING_COUNT,
+} from './guest-booking-limit.js';
+import {
   NO_SHOW_COUNT,
   type NoShowLimit,
   readNoShowLimit,
@@ -134,6 +139,7 @@ async function guestErrors<T>(work: () => Promise<T>): Promise<T> {
 @Injectable()
 export class GuestBookingService {
   private readonly noShowLimit: NoShowLimit = readNoShowLimit(process.env);
+  private readonly maxUpcoming = readMaxUpcoming(process.env);
   /** Mặc định `off`: máy bị chặn nhận 403 như trước. Xem `guest-verification.ts`. */
   private readonly verifier = new GuestVerifier(
     readGuestVerification(process.env),
@@ -232,6 +238,16 @@ export class GuestBookingService {
           throw invalidWindow();
         }
         if (!eligible) throw hotelNotFound();
+        // Mỗi máy chỉ có một chỗ đang giữ nên chặn ở đây là đủ: xác nhận xong mới giữ tiếp được.
+        if (this.maxUpcoming > 0) {
+          const { rows: upcoming } = await tx.query<{ n: number }>(
+            UPCOMING_COUNT,
+            [device],
+          );
+          if (upcoming[0].n >= this.maxUpcoming) {
+            throw tooManyBookings(upcoming[0].n);
+          }
+        }
         let passed: PassedProof | undefined;
         if (this.noShowLimit.count > 0) {
           const { rows: noShows } = await tx.query<{ n: number }>(

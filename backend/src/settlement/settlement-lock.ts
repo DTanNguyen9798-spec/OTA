@@ -12,7 +12,11 @@ export type LocksQuery = z.infer<typeof locksQuerySchema>;
 
 /** Kỳ nào do điều khoản kênh quyết định: app chỉ gửi ngày đầu của kỳ đang hiện. */
 export const lockPeriodSchema = z.strictObject({
-  channelCode: z.string().min(1).max(64),
+  channelCode: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^\P{Cc}+$/u, 'Mã kênh chứa ký tự không hợp lệ'),
   from: z.iso.date(fromMessage).regex(/^20/, fromMessage),
 });
 export type LockPeriod = z.infer<typeof lockPeriodSchema>;

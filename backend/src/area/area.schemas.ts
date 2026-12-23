@@ -10,7 +10,8 @@ const name = z
     z
       .string()
       .min(1, 'Tên khu vực không được trống')
-      .max(100, 'Tên khu vực tối đa 100 ký tự'),
+      .max(100, 'Tên khu vực tối đa 100 ký tự')
+      .regex(/^\P{Cc}*$/u, 'Tên khu vực chứa ký tự không hợp lệ'),
   );
 
 export const AREA_SORT_ORDER_MAX = 10_000;

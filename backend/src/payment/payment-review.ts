@@ -117,7 +117,13 @@ const reviewItem = z
     paymentId: idSchema,
     receivedVnd: z.int('Thực nhận phải là số nguyên VND').min(0).max(MAX_VND),
     outcome: z.enum(REVIEW_OUTCOMES),
-    note: z.string().trim().max(500).optional(),
+    // Ghi chú được xuống dòng; ký tự điều khiển khác (vd. NUL) thì PostgreSQL không lưu được.
+    note: z
+      .string()
+      .trim()
+      .max(500)
+      .regex(/^[\P{Cc}\n\r\t]*$/u, 'Ghi chú chứa ký tự không hợp lệ')
+      .optional(),
   })
   .refine((r) => r.outcome !== 'not_received' || r.receivedVnd === 0, {
     message: 'Chưa thấy tiền thì thực nhận phải là 0',

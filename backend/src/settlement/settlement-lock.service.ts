@@ -30,7 +30,8 @@ WITH bounds AS (
     -- Zalo, Facebook chưa khai điều khoản: khách trả thẳng, không có công nợ để thiếu.
     s.channel_net_vnd IS NULL AND NOT (s.channel_code IN ('zalo', 'facebook')
       AND NOT EXISTS (SELECT 1 FROM channel_terms t
-        WHERE t.hotel_id = s.hotel_id AND t.channel_code = s.channel_code)) AS missing_terms
+        WHERE t.hotel_id = s.hotel_id AND t.channel_code = s.channel_code
+        AND t.effective_from <= s.settle_on)) AS missing_terms
   FROM booking_settlement s JOIN bookings b ON b.id = s.booking_id, bounds
   WHERE s.hotel_id = $1 AND b.confirmed_at IS NOT NULL
     AND s.settle_on BETWEEN first_day AND last_day

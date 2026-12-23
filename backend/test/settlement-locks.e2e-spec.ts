@@ -403,6 +403,19 @@ describe('khoá kỳ', () => {
     });
   });
 
+  it('điều khoản nhắn tin hiệu lực sau đó: đơn kỳ trước không thành thiếu điều khoản', async () => {
+    await stayed('2026-02-10', 'zalo');
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+       VALUES ($1, 'zalo', '2026-03-01', 'semi_monthly')`,
+      [hotelA],
+    );
+    expect((await periods('2026-02', 'zalo'))[0]).toMatchObject({
+      counted: 1,
+      missingTerms: 0,
+    });
+  });
+
   it('kỳ khoá chặn mọi cách sửa, kể cả đã xác nhận; mở khoá thì sửa được', async () => {
     const id = await stayed('2026-03-10');
     const late = await stayed('2026-03-20', 'g2j', { end: 'no_show' });

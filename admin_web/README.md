@@ -10,7 +10,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 - **Điều khoản kênh:** xem và thêm điều khoản theo kênh (hiệu lực từ ngày mai, không sửa hay xoá dòng cũ).
 - **Mở chặn:** mở chặn máy khách bị chặn giữ chỗ vì không đến (`POST /platform/guest-devices/unblock`, câu 62). Nhập mã khách sạn và mã một đơn khách đã đặt qua app, xác nhận; web hiện số lượt không đến đã xoá. Không đổi trạng thái đơn, không đổi tiền, không hiện mã máy hay thông tin khách.
 - **Khách sạn:** danh sách khách sạn và ô toạ độ, chép từ Google Maps (`GET /platform/hotels`, `PUT /platform/hotels/:hotelCode/location`). App Khách chỉ hiện khoảng cách khi khu vực có toạ độ tâm và khách sạn có toạ độ.
-- **Thư đến:** thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn (`GET /platform/inbound-emails`): lý do, giờ nhận, người gửi, mã thư để tìm thư gốc. Chỉ xem, chưa có nút đánh dấu đã xử lý.
+- **Thư đến:** thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn (`GET /platform/inbound-emails`): lý do, giờ nhận, người gửi, mã thư để tìm thư gốc. Lọc "Cần xem" / "Thư đã xử lý" (`?status=`); nút "Đã xử lý" có hỏi lại (`POST /platform/inbound-emails/:id/handled`), không hoàn tác được.
 
 Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.
 

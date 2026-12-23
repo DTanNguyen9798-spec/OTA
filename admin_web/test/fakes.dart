@@ -104,10 +104,31 @@ class FakeAdminApi implements AdminApi {
   final inboundList = <InboundEmail>[];
 
   @override
-  Future<List<InboundEmail>> inboundEmails() async {
-    calls.add('list inbound');
+  Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status) async {
+    calls.add('list inbound ${status.code}');
     await _maybeFail();
-    return [...inboundList];
+    final handled = status == InboundEmailStatus.handled;
+    return [
+      for (final email in inboundList)
+        if ((email.handledAt != null) == handled) email,
+    ];
+  }
+
+  @override
+  Future<void> handleInboundEmail(String id) async {
+    calls.add('handle inbound $id');
+    await _maybeFail(write: true);
+    final i = inboundList.indexWhere((e) => e.id == id);
+    final old = inboundList[i];
+    inboundList[i] = InboundEmail(
+      id: old.id,
+      receivedAt: old.receivedAt,
+      sender: old.sender,
+      messageId: old.messageId,
+      reason: old.reason,
+      handledAt: DateTime(2026, 12, 23, 9, 30),
+    );
+    _afterWrite();
   }
 
   @override

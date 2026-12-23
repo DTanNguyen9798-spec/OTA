@@ -192,6 +192,7 @@ class InboundEmail {
     required this.sender,
     required this.messageId,
     required this.reason,
+    this.handledAt,
   });
 
   factory InboundEmail.fromJson(Map<String, Object?> json) => InboundEmail(
@@ -200,6 +201,10 @@ class InboundEmail {
     sender: json['sender'] as String?,
     messageId: json['messageId'] as String,
     reason: json['reason'] as String,
+    handledAt: switch (json['handledAt']) {
+      final String value => DateTime.parse(value),
+      _ => null,
+    },
   );
 
   final String id;
@@ -211,6 +216,19 @@ class InboundEmail {
   /// Để tìm thư gốc trong hộp thư (Gmail: `rfc822msgid:<mã>`).
   final String messageId;
   final String reason;
+
+  /// `null` = chưa xử lý.
+  final DateTime? handledAt;
+}
+
+/// Trạng thái thư để lọc (backend `INBOUND_EMAIL_STATUSES`).
+enum InboundEmailStatus {
+  needsManual('needs_manual'),
+  handled('handled');
+
+  const InboundEmailStatus(this.code);
+
+  final String code;
 }
 
 /// Máy chủ trả tối đa chừng này thư (backend `INBOUND_EMAIL_LIMIT`).
@@ -348,8 +366,11 @@ abstract interface class AdminApi {
     required int? freeCancelMinutes,
   });
 
-  /// Thư đang chờ xem tay, cũ trước.
-  Future<List<InboundEmail>> inboundEmails();
+  /// Thư chờ xem tay: cũ trước. Thư đã xử lý: mới xử lý trước.
+  Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status);
+
+  /// Đánh dấu thư đã xử lý. Gửi lại cũng an toàn; không hoàn tác được.
+  Future<void> handleInboundEmail(String id);
 
   Future<HotelChannelRoomMap> channelRoomMap(String hotelCode);
 
@@ -514,11 +535,19 @@ class HttpAdminApi implements AdminApi {
   );
 
   @override
-  Future<List<InboundEmail>> inboundEmails() async => [
+  Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status) async => [
     for (final item
-        in await client.get('platform/inbound-emails') as List<Object?>)
+        in await client.get('platform/inbound-emails', {'status': status.code})
+            as List<Object?>)
       InboundEmail.fromJson(item as Map<String, Object?>),
   ];
+
+  @override
+  Future<void> handleInboundEmail(String id) async {
+    await client.post(
+      'platform/inbound-emails/${Uri.encodeComponent(id)}/handled',
+    );
+  }
 
   @override
   Future<HotelChannelRoomMap> channelRoomMap(String hotelCode) async =>

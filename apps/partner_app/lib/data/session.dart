@@ -227,10 +227,10 @@ class AuthController extends ChangeNotifier {
     try {
       final me = await api.get('auth/me');
       // Đã đăng xuất hay đổi phiên trong lúc chờ thì không vào lại.
-      if (api.token != token) return;
+      if (api.token != token || session != _session) return;
       _enter(_parse(() => Staff.fromJson(me as Map<String, Object?>)));
     } on ApiException catch (error) {
-      if (api.token != token) return;
+      if (api.token != token || session != _session) return;
       // 401 thì `onUnauthorized` đã đưa về màn đăng nhập. Sai dạng thì như
       // lỗi mạng: giữ phiên, cho thử lại hoặc tự đăng xuất.
       if (_status == AuthStatus.signedOut) return;
@@ -281,7 +281,14 @@ class AuthController extends ChangeNotifier {
       });
     } on ApiException catch (error) {
       // Đã đăng xuất rồi vào phiên khác trong lúc chờ: không đụng phiên mới.
-      if (session != _session && _status != AuthStatus.signedOut) rethrow;
+      if (session != _session && _status != AuthStatus.signedOut) {
+        // Đang đăng xuất dở (mới tăng một lần, ở đầu logout): giữ lại để màn
+        // đăng nhập còn nhắc. Đã xong hẳn hay đã vào phiên mới thì thôi.
+        if (error.outcomeUnknown && _session == session + 1) {
+          _passwordMaybeChanged = true;
+        }
+        rethrow;
+      }
       if (!error.outcomeUnknown) {
         // Lần trước có thể đã đổi (proxy 504 trước khi backend ghi xong) nên
         // mật khẩu cũ bị báo sai: hỏi lại, đã đổi thì vào luôn.
@@ -343,7 +350,7 @@ class AuthController extends ChangeNotifier {
         // Mất mạng vẫn phải thoát được; phiên trên máy chủ tự hết hạn.
       }
     }
-    await _signOut(null);
+    await _signOut(_passwordMaybeChanged ? passwordMaybeChangedNotice : null);
   }
 
   /// Đọc lại tài khoản (`auth/me`) để biết quyền duyệt vừa được cấp hay thu.

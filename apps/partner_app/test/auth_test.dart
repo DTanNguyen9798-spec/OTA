@@ -32,6 +32,9 @@ class Server {
 
   /// Giữ phản hồi đổi mật khẩu tới khi test hoàn tất.
   Completer<http.Response>? changeGate;
+
+  /// Giữ phản hồi `auth/me` tới khi test hoàn tất.
+  Completer<http.Response>? meGate;
   final paths = <String>[];
 
   late final client = ApiClient(
@@ -63,6 +66,7 @@ class Server {
       }
       if (revoked) return reply({'message': 'x'}, 401);
       if (path == '/auth/me') {
+        if (meGate != null) return meGate!.future;
         return reply(badShape ? {'displayName': 1} : staff);
       }
       if (path == '/auth/change-password' && changeGate != null) {
@@ -139,6 +143,47 @@ void main() {
     expect(controller.status, AuthStatus.signedOut);
   });
 
+  test('khôi phục xong trong lúc đang đăng xuất thì không vào app', () async {
+    server.meGate = Completer();
+    final controller = auth(saved());
+    final restoring = controller.restore();
+    await pumpEventQueue();
+    final hook = Completer<void>();
+    controller.beforeLogout = () => hook.future;
+    final leaving = controller.logout();
+    server.meGate!.complete(
+      http.Response('{"displayName":"Lan","mustChangePassword":false}', 200),
+    );
+    await restoring;
+    expect(controller.status, AuthStatus.starting);
+    hook.complete();
+    await leaving;
+    expect(controller.status, AuthStatus.signedOut);
+  });
+
+  test('đổi mật khẩu chưa rõ kết quả lúc đang đăng xuất: vẫn nhắc', () async {
+    server
+      ..temporary = true
+      ..changeGate = Completer();
+    final controller = auth();
+    await login(controller);
+    final change = controller.changePassword(
+      current: 'dung',
+      next: 'matkhaumoi',
+    );
+    final hook = Completer<void>();
+    controller.beforeLogout = () => hook.future;
+    final leaving = controller.logout();
+    // Yêu cầu đổi mật khẩu phải tới máy chủ giả rồi mới báo lỗi được.
+    await pumpEventQueue();
+    server.changeGate!.completeError(http.ClientException('x'));
+    await expectLater(change, throwsA(isA<ApiException>()));
+    hook.complete();
+    await leaving;
+    expect(controller.status, AuthStatus.signedOut);
+    expect(controller.notice, passwordMaybeChangedNotice);
+  });
+
   group('đăng xuất trong lúc chờ đổi mật khẩu', () {
     late AuthController controller;
     late Future<void> change;
@@ -177,6 +222,9 @@ void main() {
       await expectLater(change, throwsA(isA<ApiException>()));
       expect(controller.status, AuthStatus.passwordChange);
       expect(server.paths, isNot(contains('/auth/me')));
+      // Phiên mới đăng xuất cũng không bị nhắc nhầm.
+      await controller.logout();
+      expect(controller.notice, isNull);
     });
   });
 

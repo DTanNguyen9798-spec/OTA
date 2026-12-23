@@ -29,7 +29,7 @@ ReviewQueueItem _item(
   status: status,
   amountVnd: amount ?? expected,
   expectedVnd: expected,
-  recordedAt: DateTime(2026, 12, 16, 9),
+  recordedAt: DateTime.utc(2026, 12, 16, 9),
   outcome: null,
   receivedVnd: null,
   reviewedAt: null,
@@ -580,7 +580,7 @@ void main() {
       await auth.login(hotelCode: 'H', staffCode: 'S', password: 'p');
       final store = FrontDeskStore(
         FakeApi(),
-        clock: () => DateTime(2026, 12, 15),
+        clock: () => DateTime.utc(2026, 12, 15),
       );
       await store.refresh();
       tester.view

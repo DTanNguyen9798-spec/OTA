@@ -4,6 +4,7 @@ import '../data/api_client.dart';
 import '../data/stay_guest_api.dart';
 import 'format.dart';
 import 'stay_guests_dialog.dart';
+import '../data/hotel_time.dart';
 
 /// Ai còn thiếu khai lưu trú (docs/nghiep-vu-khach-san.md mục 5). App không gửi
 /// gì đi: quầy khai ở nơi khác rồi bấm "Đánh dấu đã khai". Danh sách không có dữ
@@ -15,7 +16,7 @@ class StayDeclarationScreen extends StatefulWidget {
     required this.api,
     required this.canViewPast,
     this.canDelete = false,
-    this.clock = DateTime.now,
+    this.clock = hotelNow,
   });
 
   final StayGuestApi api;

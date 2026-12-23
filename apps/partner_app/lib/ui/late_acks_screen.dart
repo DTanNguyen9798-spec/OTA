@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/hotel_settings_api.dart';
+import '../data/hotel_time.dart';
 
 /// Đơn nhận trễ theo lễ tân trong một tháng, để đánh giá KPI (chủ dự án chốt câu 53):
 /// chỉ mã đơn, mã nhân viên và thời gian. Chỉ đọc: số do máy chủ tính.
@@ -30,8 +31,8 @@ class _LateAcksScreenState extends State<LateAcksScreen> {
   @override
   void initState() {
     super.initState();
-    final now = widget.now ?? DateTime.now();
-    _month = DateTime(now.year, now.month);
+    final now = widget.now ?? hotelNow();
+    _month = DateTime.utc(now.year, now.month);
     _load();
   }
 
@@ -63,7 +64,8 @@ class _LateAcksScreenState extends State<LateAcksScreen> {
     });
   }
 
-  DateTime _shifted(int delta) => DateTime(_month.year, _month.month + delta);
+  DateTime _shifted(int delta) =>
+      DateTime.utc(_month.year, _month.month + delta);
 
   /// Máy chủ chỉ nhận năm 2000–2099.
   bool _canShift(int delta) {

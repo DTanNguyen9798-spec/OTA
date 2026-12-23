@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/settlements_api.dart';
 import 'format.dart';
+import '../data/hotel_time.dart';
 
 /// Báo cáo tổng theo kênh của một tháng (docs/nghiep-vu-khach-san.md, mục 3).
 /// Chỉ đọc: số do máy chủ tính, app không cộng hay sửa.
@@ -31,8 +32,8 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
   @override
   void initState() {
     super.initState();
-    final now = widget.now ?? DateTime.now();
-    _month = DateTime(now.year, now.month);
+    final now = widget.now ?? hotelNow();
+    _month = DateTime.utc(now.year, now.month);
     _load();
   }
 
@@ -52,7 +53,7 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
       report = await widget.api.channels(
         from: _iso(_month),
         // Ngày 0 của tháng sau = ngày cuối của tháng này.
-        to: _iso(DateTime(_month.year, _month.month + 1, 0)),
+        to: _iso(DateTime.utc(_month.year, _month.month + 1, 0)),
       );
     } on ApiException catch (e) {
       error = e.message;
@@ -66,7 +67,8 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
     });
   }
 
-  DateTime _shifted(int delta) => DateTime(_month.year, _month.month + delta);
+  DateTime _shifted(int delta) =>
+      DateTime.utc(_month.year, _month.month + delta);
 
   /// Máy chủ chỉ nhận năm 2000–2099.
   bool _canShift(int delta) {

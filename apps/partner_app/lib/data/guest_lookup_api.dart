@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Loại khớp máy chủ trả (backend `guest-lookup.schemas.ts`).
 const guestLookupKindLabels = {
@@ -34,7 +35,7 @@ class GuestLookupHit {
       guestNickname: json['guestNickname'] as String?,
       guestFullName: json['guestFullName'] as String?,
       guestAnonymous: json['guestAnonymous'] as bool,
-      lastStayAt: DateTime.parse(json['lastStayAt'] as String).toLocal(),
+      lastStayAt: parseHotelTime(json['lastStayAt'] as String),
       roomCode: json['roomCode'] as String?,
       matchedBy: matchedBy,
       stayGuestIds: [

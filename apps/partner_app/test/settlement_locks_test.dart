@@ -26,7 +26,7 @@ SettlementPeriod _period(
   open: open,
   needsReview: needsReview,
   missingTerms: missingTerms,
-  lockedAt: locked ? DateTime(2026, 12, 17) : null,
+  lockedAt: locked ? DateTime.utc(2026, 12, 17) : null,
   lockedBy: locked ? 'KT' : null,
 );
 

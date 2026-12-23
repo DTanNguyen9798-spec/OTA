@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Kết quả duyệt, khớp backend `REVIEW_OUTCOMES`.
 const reviewOutcomes = ['matched', 'mismatched', 'not_received', 'cancelled'];
@@ -63,12 +64,10 @@ class ReviewQueueItem {
       status: status,
       amountVnd: (json['amountVnd'] as num).toInt(),
       expectedVnd: (json['expectedVnd'] as num).toInt(),
-      recordedAt: DateTime.parse(json['recordedAt'] as String).toLocal(),
+      recordedAt: parseHotelTime(json['recordedAt'] as String),
       outcome: outcome,
       receivedVnd: (json['receivedVnd'] as num?)?.toInt(),
-      reviewedAt: reviewedAt == null
-          ? null
-          : DateTime.parse(reviewedAt).toLocal(),
+      reviewedAt: reviewedAt == null ? null : parseHotelTime(reviewedAt),
     );
   }
 

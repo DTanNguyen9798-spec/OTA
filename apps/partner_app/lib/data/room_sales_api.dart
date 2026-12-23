@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Phòng đang khoá tạm, app Khách không bán (backend `RoomLockView`).
 class RoomLock {
@@ -15,7 +16,7 @@ class RoomLock {
     return RoomLock(
       roomId: json['roomId'] as String,
       roomCode: json['roomCode'] as String,
-      lockedAt: at == null ? null : DateTime.parse(at).toLocal(),
+      lockedAt: at == null ? null : parseHotelTime(at),
       lockedByName: by?['displayName'] as String?,
     );
   }
@@ -36,8 +37,8 @@ class SaleCap {
 
   factory SaleCap.fromJson(Map<String, Object?> json) => SaleCap(
     rooms: json['rooms'] as int,
-    startsAt: DateTime.parse(json['startsAt'] as String).toLocal(),
-    endsAt: DateTime.parse(json['endsAt'] as String).toLocal(),
+    startsAt: parseHotelTime(json['startsAt'] as String),
+    endsAt: parseHotelTime(json['endsAt'] as String),
   );
 
   final int rooms;
@@ -78,7 +79,7 @@ class SaleCaps {
   const SaleCaps({required this.today, required this.types});
 
   factory SaleCaps.fromJson(Map<String, Object?> json) => SaleCaps(
-    today: DateTime.parse(json['today'] as String),
+    today: DateTime.parse('${json['today']}T00:00:00Z'),
     types: (json['types'] as List<Object?>)
         .cast<Map<String, Object?>>()
         .map(SaleCapType.fromJson)
@@ -140,8 +141,8 @@ class HttpRoomSalesApi implements RoomSalesApi {
     required int rooms,
   }) => client.post('sale-caps', {
     'roomTypeId': roomTypeId,
-    'startsAt': startsAt.toUtc().toIso8601String(),
-    'endsAt': endsAt.toUtc().toIso8601String(),
+    'startsAt': hotelInstant(startsAt),
+    'endsAt': hotelInstant(endsAt),
     'rooms': rooms,
   });
 }

@@ -1,6 +1,8 @@
 /// Bám theo dữ liệu `GET /rooms` và `GET /bookings` của backend.
 library;
 
+import 'hotel_time.dart';
+
 /// Hạng phòng do từng khách sạn khai, app không giả định trước.
 class RoomType {
   const RoomType(this.code);
@@ -73,7 +75,7 @@ class Room {
       : 0;
 }
 
-DateTime _time(Object? value) => DateTime.parse(value as String).toLocal();
+DateTime _time(Object? value) => parseHotelTime(value as String);
 DateTime? _optionalTime(Object? value) => value == null ? null : _time(value);
 
 /// Một phòng trong booking. Booking 3 phòng có 3 lượt.

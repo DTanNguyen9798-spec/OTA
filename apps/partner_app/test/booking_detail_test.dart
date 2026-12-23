@@ -8,7 +8,7 @@ import 'package:partner_app/ui/booking_detail.dart';
 import 'fake_api.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   late FakeApi api;
   DateTime at(int minutes) => now.add(Duration(minutes: minutes));
   Finder key(String value) => find.byKey(ValueKey(value));
@@ -474,7 +474,7 @@ void main() {
     await tap(tester, key('confirm'));
 
     expect(api.calls, [
-      'extend a1 ${DateTime(2026, 12, 12, 16, 30).toIso8601String()}',
+      'extend a1 ${DateTime.utc(2026, 12, 12, 16, 30).toIso8601String()}',
     ]);
   });
 
@@ -616,7 +616,7 @@ void main() {
 
       expect(api.calls, [
         'amend a1 Khách ở thêm đêm null '
-            '${DateTime(2026, 12, 13, 15, 30).toIso8601String()}',
+            '${DateTime.utc(2026, 12, 13, 15, 30).toIso8601String()}',
       ]);
       expect(key('amend-save'), findsNothing);
     });

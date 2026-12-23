@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Trường hồ sơ khai lưu trú, đúng thứ tự backend `STAY_GUEST_FIELDS`.
 const stayGuestFields = [
@@ -46,7 +47,7 @@ String _declarationStatus(Object? value) {
 }
 
 DateTime? _time(Object? value) =>
-    value == null ? null : DateTime.parse(value as String).toLocal();
+    value == null ? null : parseHotelTime(value as String);
 
 /// Một người đã nhập ở lượt ở. Không có dữ liệu khách, chỉ trường còn thiếu và
 /// trạng thái khai.

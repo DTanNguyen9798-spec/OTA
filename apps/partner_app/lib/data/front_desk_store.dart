@@ -7,6 +7,7 @@ import 'front_desk_api.dart';
 import 'models.dart';
 import 'payments_api.dart';
 import 'stay_guest_api.dart';
+import 'hotel_time.dart';
 
 enum RoomState { free, awaiting, occupied, overdue, inactive }
 
@@ -25,7 +26,7 @@ class FullDayAlert {
     required this.otherStays,
   });
 
-  /// Ngày lịch, 00:00 giờ máy.
+  /// Ngày lịch, 00:00 giờ khách sạn.
   final DateTime date;
   final RoomType type;
 
@@ -62,7 +63,7 @@ class FrontDeskException implements Exception {
 class FrontDeskStore extends ChangeNotifier {
   FrontDeskStore(
     this.api, {
-    this.clock = DateTime.now,
+    this.clock = hotelNow,
     this.stayGuests,
     this.payments,
     this.role,
@@ -287,7 +288,7 @@ class FrontDeskStore extends ChangeNotifier {
           stay.status == StayStatus.checkedIn);
 
   static DateTime _calendarDay(DateTime time) =>
-      DateTime(time.year, time.month, time.day);
+      DateTime.utc(time.year, time.month, time.day);
 
   /// Ngày lịch lượt theo ngày chiếm: từ ngày vào tới trước ngày ra (vào 14:00 hôm
   /// nay, ra 12:00 mai là một ngày). Ra cùng ngày vào thì tính ngày vào.
@@ -296,7 +297,7 @@ class FrontDeskStore extends ChangeNotifier {
     var day = _calendarDay(stay.startsAt);
     do {
       yield day;
-      day = DateTime(day.year, day.month, day.day + 1);
+      day = DateTime.utc(day.year, day.month, day.day + 1);
     } while (day.isBefore(last));
   }
 
@@ -523,7 +524,7 @@ class FrontDeskStore extends ChangeNotifier {
     final switchHour = type == StayType.night ? 12 : 6;
     var days = start.hour < switchHour ? 0 : 1;
     if (type == StayType.day) days += nights - 1;
-    return DateTime(start.year, start.month, start.day + days, 12);
+    return DateTime.utc(start.year, start.month, start.day + days, 12);
   }
 
   /// Số phòng còn bán được của từng hạng, máy chủ tính.

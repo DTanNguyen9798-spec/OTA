@@ -1,5 +1,6 @@
 import 'api_client.dart';
 import 'models.dart';
+import 'hotel_time.dart';
 
 /// Những gì quầy lễ tân cần từ máy chủ. Lỗi ném [ApiException].
 abstract interface class FrontDeskApi {
@@ -110,7 +111,7 @@ class HttpFrontDeskApi implements FrontDeskApi {
   static const _maxPages = 10;
 
   /// Máy chủ đòi giờ kèm múi giờ.
-  static String _instant(DateTime t) => t.toUtc().toIso8601String();
+  static String _instant(DateTime t) => hotelInstant(t);
 
   static String? _optionalInstant(DateTime? t) =>
       t == null ? null : _instant(t);

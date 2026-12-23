@@ -13,7 +13,7 @@ import 'package:partner_app/ui/theme.dart';
 import 'fake_api.dart';
 
 void main() {
-  final start = DateTime(2026, 12, 12, 15);
+  final start = DateTime.utc(2026, 12, 12, 15);
   late DateTime now;
   late FrontDeskStore store;
 

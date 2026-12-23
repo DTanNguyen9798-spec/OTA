@@ -652,7 +652,7 @@ void main() {
         for (var i = 60; i > 0; i--)
           AuditRecord(
             id: '$i',
-            at: DateTime(2026, 12, 15, 9, 5),
+            at: DateTime.utc(2026, 12, 15, 9, 5),
             action: i == 60 ? 'staff.password_reset' : 'thao_tac.moi',
             actorCode: i == 60 ? 'CHU' : null,
           ),
@@ -716,7 +716,7 @@ void main() {
     await auth.restore();
     final store = FrontDeskStore(
       FakeApi(),
-      clock: () => DateTime(2026, 12, 15),
+      clock: () => DateTime.utc(2026, 12, 15),
     );
     await store.refresh();
     await tester.pumpWidget(

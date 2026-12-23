@@ -133,7 +133,7 @@ Future<void> _open(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      home: SettlementScreen(api: api, now: DateTime(2026, 12, 17)),
+      home: SettlementScreen(api: api, now: DateTime.utc(2026, 12, 17)),
     ),
   );
   // Còn chờ máy chủ thì vòng xoay chạy mãi, không settle được.
@@ -355,7 +355,7 @@ void main() {
       await auth.login(hotelCode: 'H', staffCode: 'S', password: 'p');
       final store = FrontDeskStore(
         FakeApi(),
-        clock: () => DateTime(2026, 12, 15),
+        clock: () => DateTime.utc(2026, 12, 15),
       );
       await store.refresh();
       tester.view

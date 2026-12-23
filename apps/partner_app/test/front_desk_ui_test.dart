@@ -14,7 +14,7 @@ import 'package:partner_app/main.dart';
 import 'fake_api.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   late FakeApi api;
   late FrontDeskStore store;
   late AuthController auth;

@@ -682,7 +682,7 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
   /// Bộ chọn chỉ tới phút: chọn lại đúng giờ cũ thì giữ nguyên giờ cũ (kể cả giây),
   /// để không thành "đã đổi".
   static DateTime _keep(DateTime original, DateTime picked) {
-    final minute = DateTime(
+    final minute = DateTime.utc(
       original.year,
       original.month,
       original.day,
@@ -703,12 +703,12 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
       fieldHintText: 'ngày/tháng/năm',
       context: context,
       initialDate: value,
-      firstDate: DateTime(value.year - 1),
-      lastDate: DateTime(now.year + 2),
+      firstDate: DateTime.utc(value.year - 1),
+      lastDate: DateTime.utc(now.year + 2),
       currentDate: now,
     );
     if (picked == null || !mounted) return;
-    final next = DateTime(
+    final next = DateTime.utc(
       picked.year,
       picked.month,
       picked.day,
@@ -728,7 +728,7 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
       initialTime: TimeOfDay.fromDateTime(value),
     );
     if (picked == null || !mounted) return;
-    final next = DateTime(
+    final next = DateTime.utc(
       value.year,
       value.month,
       value.day,

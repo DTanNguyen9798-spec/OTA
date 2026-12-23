@@ -47,7 +47,7 @@ class _FakeApi implements PaymentsApi {
           method: 'cash',
           amountVnd: collected,
           correctsId: null,
-          createdAt: DateTime(2026, 12, 16),
+          createdAt: DateTime.utc(2026, 12, 16),
         ),
     ],
     collectedBookingVnd: collected,

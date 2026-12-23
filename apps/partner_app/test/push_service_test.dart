@@ -163,7 +163,7 @@ void main() {
       ..physicalSize = const Size(360, 740)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final now = DateTime(2026, 12, 12, 15);
+    final now = DateTime.utc(2026, 12, 12, 15);
     final store = FrontDeskStore(FakeApi(), clock: () => now);
     await store.refresh();
     final push = service();

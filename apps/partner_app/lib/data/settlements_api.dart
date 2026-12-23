@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Trạng thái đối soát của một đơn, khớp view `booking_settlement`.
 const settlementStates = ['open', 'counted', 'not_counted', 'needs_review'];
@@ -349,7 +350,7 @@ class SettlementPeriod {
       open: _int(json['open']),
       needsReview: _int(json['needsReview']),
       missingTerms: _int(json['missingTerms'] ?? 0),
-      lockedAt: lockedAt == null ? null : DateTime.parse(lockedAt).toLocal(),
+      lockedAt: lockedAt == null ? null : parseHotelTime(lockedAt),
       lockedBy: json['lockedBy'] as String?,
     );
   }

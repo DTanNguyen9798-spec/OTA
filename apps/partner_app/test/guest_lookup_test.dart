@@ -42,7 +42,7 @@ GuestLookupHit hit(
   guestNickname: nickname,
   guestFullName: fullName,
   guestAnonymous: anonymous,
-  lastStayAt: DateTime(2025, 3, 4, 21, 5),
+  lastStayAt: DateTime.utc(2025, 3, 4, 21, 5),
   roomCode: '102',
   matchedBy: const ['document'],
 );
@@ -148,7 +148,7 @@ void main() {
         guestNickname: 'Bin',
         guestFullName: null,
         guestAnonymous: anonymous,
-        lastStayAt: DateTime(2025, 3, 4, 21, 5),
+        lastStayAt: DateTime.utc(2025, 3, 4, 21, 5),
         roomCode: '102',
         matchedBy: const ['document'],
         stayGuestIds: ids,
@@ -308,7 +308,7 @@ void main() {
       await auth.restore();
       final store = FrontDeskStore(
         FakeApi(),
-        clock: () => DateTime(2026, 12, 15),
+        clock: () => DateTime.utc(2026, 12, 15),
       );
       await store.refresh();
       tester.view

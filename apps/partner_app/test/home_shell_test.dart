@@ -12,7 +12,7 @@ import 'package:partner_app/ui/room_board.dart';
 import 'fake_api.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   const phone = Size(360, 740);
   const tablet = Size(1180, 820);
 

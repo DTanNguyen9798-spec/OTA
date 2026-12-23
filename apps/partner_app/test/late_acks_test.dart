@@ -44,7 +44,7 @@ const _staff = [
 Future<void> _open(WidgetTester tester, _Fake api) async {
   await tester.pumpWidget(
     MaterialApp(
-      home: LateAcksScreen(api: api, now: DateTime(2026, 12, 20)),
+      home: LateAcksScreen(api: api, now: DateTime.utc(2026, 12, 20)),
     ),
   );
   await tester.pumpAndSettle();
@@ -104,7 +104,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: LateAcksScreen(api: api, now: DateTime(2026, 12, 20)),
+        home: LateAcksScreen(api: api, now: DateTime.utc(2026, 12, 20)),
       ),
     );
     await tester.tap(_key('prevMonth'));

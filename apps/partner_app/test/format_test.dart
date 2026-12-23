@@ -2,24 +2,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:partner_app/ui/format.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
 
   test('formatTime đệm số 0', () {
-    expect(formatTime(DateTime(2026, 1, 1, 7, 5)), '07:05');
-    expect(formatTime(DateTime(2026, 1, 1, 0, 0)), '00:00');
+    expect(formatTime(DateTime.utc(2026, 1, 1, 7, 5)), '07:05');
+    expect(formatTime(DateTime.utc(2026, 1, 1, 0, 0)), '00:00');
   });
 
   test('formatMoment: cùng ngày chỉ giờ, khác ngày kèm ngày/tháng', () {
-    expect(formatMoment(DateTime(2026, 12, 12, 9, 30), now), '09:30');
-    expect(formatMoment(DateTime(2026, 12, 13, 12), now), '12:00 13/12');
-    expect(formatMoment(DateTime(2026, 12, 3, 8), now), '08:00 03/12');
+    expect(formatMoment(DateTime.utc(2026, 12, 12, 9, 30), now), '09:30');
+    expect(formatMoment(DateTime.utc(2026, 12, 13, 12), now), '12:00 13/12');
+    expect(formatMoment(DateTime.utc(2026, 12, 3, 8), now), '08:00 03/12');
     // Cùng ngày/tháng nhưng khác năm vẫn phải kèm ngày.
-    expect(formatMoment(DateTime(2027, 12, 12, 8), now), '08:00 12/12');
+    expect(formatMoment(DateTime.utc(2027, 12, 12, 8), now), '08:00 12/12');
   });
 
   test('formatRange qua đêm ghi ngày ở đầu ra', () {
     expect(
-      formatRange(DateTime(2026, 12, 12, 22), DateTime(2026, 12, 13, 12), now),
+      formatRange(
+        DateTime.utc(2026, 12, 12, 22),
+        DateTime.utc(2026, 12, 13, 12),
+        now,
+      ),
       '22:00 – 12:00 13/12',
     );
   });

@@ -92,6 +92,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 29. Khách ở quá giờ: coi phòng còn bận, giữ thêm từng khối 30 phút tới khi quầy bấm trả.
   TREO: Cần xem lại (treo 22/12)
 - 68. Khoá kỳ đối soát: theo từng kênh, dài theo kỳ trong điều khoản kênh (chưa khai thì nửa tháng). Chủ, Kế toán khoá; chỉ Chủ mở khoá, phải ghi lý do. Còn đơn chưa kết thúc thì chưa khoá được. Đổi ở staff.policy.ts và session.dart.
+- Toạ độ khách sạn: chỉ quản trị toàn hệ thống nhập, ở web quản trị (giống toạ độ tâm khu vực); Chủ khách sạn chưa tự nhập được.
 - 11. "Admin" duyệt tiền = Chủ khách sạn, Chủ cấp quyền cho người khác được.
 - 12. Khách sạn chỉ thấy đủ thông tin khách khi cả hai nút ẩn danh đều tắt.
 - 13. Khu vực chưa phân cấp thành phố/quận, làm khi có thành phố thứ hai.
@@ -122,7 +123,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 - Làm theo khuyến nghị các câu 70, 71, 73, 75, 76, mỗi câu một PR. | backend/src | opus
-- Ô nhập toạ độ khách sạn để app Khách hiện khoảng cách (kiểm #202 trước). | admin_web, backend/src | sonnet
 - Màn xem KPI đơn nhận trễ theo lễ tân hằng tháng: TL 53 chỉ yêu cầu lưu (đã có trong booking_acks); muốn có màn xem thì làm lát riêng. | backend/src/alert | opus
 - App Khách: `defaultWindowFor` còn ném lỗi khi hôm nay hết giờ vào và hạn đặt trước là 1 ngày (hiện khó gặp vì màn chính dùng quy tắc chung 3 ngày). Cần chốt app hiện gì. | apps/customer_app/lib/domain/stay_window.dart | -
 - Đổi khoá Firebase nhầm project thì FCM trả SENDER_ID_MISMATCH và app xoá sạch token máy quầy. Sửa: chỉ xoá khi UNREGISTERED. Đang đúng theo docs/thiet-ke-nhan-don.md nên chưa đổi; làm khi đặt khoá Firebase. | backend/src/push/fcm.client.ts | sonnet

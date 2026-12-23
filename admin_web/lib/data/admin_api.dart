@@ -1,6 +1,6 @@
 import 'api_client.dart';
 
-/// Toạ độ tâm khu vực (WGS84). Cả hai null nghĩa là chưa có, hoặc xoá khi gửi.
+/// Toạ độ (WGS84) của tâm khu vực hoặc khách sạn. Cả hai null nghĩa là chưa có, hoặc xoá khi gửi.
 typedef AreaCenter = ({double? lat, double? lng});
 
 const AreaCenter noAreaCenter = (lat: null, lng: null);
@@ -28,6 +28,33 @@ class Area {
   final String name;
   final int sortOrder;
   final AreaCenter center;
+}
+
+/// Khách sạn và toạ độ (`GET /platform/hotels`), xếp theo tên.
+class HotelLocation {
+  const HotelLocation({
+    required this.code,
+    required this.name,
+    required this.areaName,
+    this.location = noAreaCenter,
+  });
+
+  factory HotelLocation.fromJson(Map<String, Object?> json) => HotelLocation(
+    code: json['code'] as String,
+    name: json['name'] as String,
+    areaName: json['areaName'] as String?,
+    location: (
+      lat: (json['lat'] as num?)?.toDouble(),
+      lng: (json['lng'] as num?)?.toDouble(),
+    ),
+  );
+
+  final String code;
+  final String name;
+
+  /// `null` = Chủ chưa gán khu vực, app Khách chưa hiện khách sạn này.
+  final String? areaName;
+  final AreaCenter location;
 }
 
 /// Thứ tự khu vực: số nguyên 0..10000 (backend `AREA_SORT_ORDER_MAX`).
@@ -189,6 +216,11 @@ abstract interface class AdminApi {
   /// `area_in_use`.
   Future<void> deleteArea(String id);
 
+  Future<List<HotelLocation>> hotels();
+
+  /// Đặt toạ độ khách sạn; [noAreaCenter] là xoá. Gửi lại cũng an toàn.
+  Future<HotelLocation> setHotelLocation(String hotelCode, AreaCenter location);
+
   Future<List<Channel>> channels();
   Future<Channel> createChannel({
     required String code,
@@ -280,6 +312,23 @@ class HttpAdminApi implements AdminApi {
   Future<void> deleteArea(String id) async {
     await client.delete('platform/areas/${Uri.encodeComponent(id)}');
   }
+
+  @override
+  Future<List<HotelLocation>> hotels() async => [
+    for (final item in await client.get('platform/hotels') as List<Object?>)
+      HotelLocation.fromJson(item as Map<String, Object?>),
+  ];
+
+  @override
+  Future<HotelLocation> setHotelLocation(
+    String hotelCode,
+    AreaCenter location,
+  ) async => HotelLocation.fromJson(
+    await client.put(
+      'platform/hotels/${Uri.encodeComponent(hotelCode)}/location',
+      {'lat': location.lat, 'lng': location.lng},
+    ) as Map<String, Object?>,
+  );
 
   @override
   Future<List<Channel>> channels() async => [

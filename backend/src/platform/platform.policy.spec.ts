@@ -39,6 +39,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống được đặt toạ độ khách sạn', () => {
+    expect(policy.manageHotelLocations(admin)).toBe(true);
+    expect(policy.manageHotelLocations(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.manageHotelLocations(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('chỉ quản trị hệ thống được thêm, sửa, bật/tắt kênh', () => {
     expect(policy.manageChannels(admin)).toBe(true);
     expect(policy.manageChannels(null)).toBe(false);

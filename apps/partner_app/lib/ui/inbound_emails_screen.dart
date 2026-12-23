@@ -165,7 +165,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 'Chỉ hiện ${items.length} thư '
-                '${_handled ? 'xử lý gần nhất' : 'cũ nhất'}, '
+                '${_handled ? 'xử lý gần nhất' : 'mới nhất'}, '
                 'còn thư khác chưa hiện.',
                 key: const ValueKey('emailsLimit'),
               ),
@@ -209,7 +209,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
             if (email.sender case final sender?) Text('Người gửi: $sender'),
             // Chép được để tìm thư gốc.
             SelectableText(
-              'Tìm trong Gmail: rfc822msgid:${email.messageId}',
+              'Tìm trong Gmail của khách sạn: rfc822msgid:${email.messageId}',
             ),
             if (email.handledAt case final at?)
               Text('Đã xử lý lúc ${formatMoment(at, now)}')

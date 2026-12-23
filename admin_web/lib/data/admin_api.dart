@@ -402,7 +402,7 @@ abstract interface class AdminApi {
     required int? freeCancelMinutes,
   });
 
-  /// Thư chờ xem tay: cũ trước. Thư đã xử lý: mới xử lý trước.
+  /// Thư chờ xem tay: mới trước. Thư đã xử lý: mới xử lý trước.
   Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status);
 
   /// Đánh dấu thư đã xử lý. Gửi lại cũng an toàn; không hoàn tác được.

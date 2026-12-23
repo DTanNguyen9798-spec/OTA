@@ -327,6 +327,17 @@ describe('hàng cần xem tay', () => {
     await get('CHUA', '/inbound-emails?status=la').expect(400);
   });
 
+  it('hàng chờ xếp thư mới trước, để thư rác cũ không đẩy đơn mới khỏi danh sách', async () => {
+    await pool.query(
+      `INSERT INTO inbound_emails (hotel_id, message_id, uid_validity, uid, received_at, reason)
+       VALUES ($1, '<cu@x>', 1, 1, now() - interval '1 day', 'not_parsed'),
+              ($1, '<moi@x>', 1, 2, now(), 'not_parsed')`,
+      [hotelB],
+    );
+    const items = await list('CHUB');
+    expect(items.map((e) => e.messageId)).toEqual(['<moi@x>', '<cu@x>']);
+  });
+
   it('database tự chặn dòng sai chủ', async () => {
     const insert = (hotelId: string | null, reason: string) =>
       pool.query(

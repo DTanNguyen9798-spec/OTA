@@ -152,7 +152,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
         if (emails != null && emails.length >= inboundEmailLimit)
           Text(
             'Chỉ hiện $inboundEmailLimit thư '
-            '${showHandled ? 'xử lý gần nhất' : 'cũ nhất'}, '
+            '${showHandled ? 'xử lý gần nhất' : 'mới nhất'}, '
             'có thể còn thư khác.',
           ),
         for (final email in emails ?? const <InboundEmail>[])

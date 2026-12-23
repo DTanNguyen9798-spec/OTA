@@ -56,7 +56,7 @@ const _badData = ApiException(
 /// Backend `GET /inbound-emails`, `POST /inbound-emails/:id/handled`. Chỉ Chủ
 /// hoặc người được cấp `approve_channel_bookings`; lỗi ném [ApiException].
 abstract interface class InboundEmailsApi {
-  /// [handled] `false` = đang cần xem tay (cũ trước); `true` = đã xử lý.
+  /// [handled] `false` = đang cần xem tay (mới trước); `true` = đã xử lý.
   Future<InboundEmailList> list({bool handled = false});
 
   /// Chỉ đóng thư, không tạo hay sửa đơn. Gọi lại không sao.

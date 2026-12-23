@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ImapFlow } from 'imapflow';
 import type { IntakeAccount } from './intake.config.js';
 import {
@@ -13,6 +14,8 @@ import {
 
 /** Đọc Gmail qua IMAP. Mỗi lượt mở một kết nối rồi đóng: một phút mới đọc một lần. */
 export class ImapMailboxReader implements MailboxReader {
+  private readonly logger = new Logger(ImapMailboxReader.name);
+
   constructor(private readonly account: IntakeAccount) {}
 
   async read(
@@ -66,6 +69,12 @@ export class ImapMailboxReader implements MailboxReader {
         }
       }
       signal.throwIfAborted();
+      // Thư bị xoá giữa SEARCH và FETCH thì bỏ qua được, nhưng phải để lại dấu. Chỉ ghi UID.
+      const got = new Set(messages.map((m) => m.uid));
+      const missing = uids.filter((uid) => !got.has(uid));
+      if (missing.length > 0) {
+        this.logger.warn(`IMAP FETCH khong tra ve UID: ${missing.join(', ')}`);
+      }
       return { uidValidity, lastUid: uids.at(-1) ?? from - 1, messages };
     } finally {
       signal.removeEventListener('abort', abort);

@@ -101,6 +101,9 @@ class Staff {
   bool get receivesBookings =>
       role == 'owner' || role == 'manager' || role == 'receptionist';
 
+  /// Kế toán không được xem phòng và đơn: màn chính chỉ có các mục của kế toán.
+  bool get isAccountant => role == 'accountant';
+
   /// Xem nhật ký thao tác: chỉ chủ (`viewAuditLog`).
   bool get canViewAuditLog => role == 'owner';
 

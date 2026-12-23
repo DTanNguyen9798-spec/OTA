@@ -1,3 +1,4 @@
+import AudioToolbox
 import Flutter
 import UIKit
 
@@ -12,5 +13,18 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    // Chuông đơn mới khi app đang mở (lib/alarm/alarm_device.dart).
+    let alarm = FlutterMethodChannel(
+      name: "vn.ota.partner_app/alarm",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    alarm.setMethodCallHandler { call, result in
+      guard call.method == "play" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      AudioServicesPlayAlertSound(SystemSoundID(1007))
+      result(nil)
+    }
   }
 }

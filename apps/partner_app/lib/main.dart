@@ -159,8 +159,11 @@ class _PartnerAppState extends State<PartnerApp> {
     final signedIn = widget.auth.status == AuthStatus.signedIn;
     if (signedIn && _desk == null) {
       _desk = widget.createDesk();
-      unawaited(_desk!.refresh());
-      _channel = widget.createChannel?.call(_desk!)?..start();
+      // Kế toán: máy chủ từ chối cả phòng, đơn và kênh báo đơn, gọi chỉ ra lỗi.
+      if (!(widget.auth.staff?.isAccountant ?? false)) {
+        unawaited(_desk!.refresh());
+        _channel = widget.createChannel?.call(_desk!)?..start();
+      }
       if (widget.auth.staff?.receivesBookings ?? false) {
         unawaited(widget.push?.register());
       }

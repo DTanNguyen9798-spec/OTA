@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -98,6 +100,25 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   /// Lần tải gần nhất hỏng: số liệu đang hiện có thể đã cũ, khoá ghi.
   bool _stale = true;
 
+  /// Đóng hộp là mất mã của lệnh đang treo, ghi lại sẽ thành khoản thứ hai: hỏi lại.
+  /// Đang gửi thì chờ xong (có giới hạn thời gian). Không chặn hẳn, để mất mạng lâu
+  /// lễ tân vẫn về được màn nhận đơn.
+  Future<void> _close() async {
+    if (_busy) return;
+    if (_pending != null) {
+      final ok = await confirmAction(
+        context,
+        title: 'Đóng khi chưa rõ đã ghi hay chưa?',
+        body:
+            'Lệnh vừa rồi có thể đã được ghi. Lần sau mở lại, kiểm tra danh sách '
+            'khoản thu trước khi ghi, nếu không sẽ ghi trùng.',
+        action: 'Đóng',
+      );
+      if (!ok) return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
   bool get _canWrite => !_busy && !_stale && _pending == null;
 
   /// Khớp backend `PaymentService.setPrice`: đơn đã huỷ hoặc đã có bất kỳ dòng
@@ -165,9 +186,20 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
         final ok = await _load();
         if (!mounted) return;
         setState(() => _error = paymentErrorText(e, reloaded: ok));
+      } else if (_pending != null) {
+        // Gửi lại lệnh treo mà bị từ chối: lần gửi đầu vẫn có thể đã ghi. Tải lại để
+        // thấy trước khi mở khoá ghi. Bị giới hạn tần suất thì lệnh còn treo.
+        final ok = await _load();
+        if (!mounted) return;
+        setState(() {
+          if (ok && e.statusCode != 429) _pending = null;
+          _error = ok
+              ? '${e.message}\nLần gửi trước có thể đã ghi: kiểm tra danh sách bên '
+                    'dưới trước khi ghi tiếp.'
+              : '${e.message}\nCHƯA tải lại được danh sách. Tải lại trước khi ghi.';
+        });
       } else {
         setState(() {
-          _pending = null;
           _busy = false;
           _error = e.message;
         });
@@ -251,7 +283,7 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   Widget build(BuildContext context) {
     final data = _data;
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
+    final panel = Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -350,13 +382,20 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
                   child: const Text('Tải lại'),
                 ),
               TextButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: _busy ? null : _close,
                 child: const Text('Đóng'),
               ),
             ],
           ),
         ],
       ),
+    );
+    return PopScope(
+      canPop: !_busy && _pending == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_close());
+      },
+      child: panel,
     );
   }
 }

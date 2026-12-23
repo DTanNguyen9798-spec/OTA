@@ -21,6 +21,14 @@ export class PlatformPolicy {
   }
 
   /**
+   * Xem danh sách khách sạn, đặt toạ độ khách sạn (theo mẫu toạ độ tâm khu vực, chưa hỏi chủ
+   * dự án). Nơi gọi phải ghi nhật ký hệ thống.
+   */
+  manageHotelLocations(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
+  /**
    * Thêm, đổi tên, bật/tắt kênh bán; không xoá, không đổi mã. Nơi gọi phải ghi nhật ký hệ thống.
    */
   manageChannels(user: PlatformAdmin | null) {

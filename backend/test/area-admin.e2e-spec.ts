@@ -634,3 +634,88 @@ describe('cấp và thu hồi quyền quản trị hệ thống', () => {
     ).rejects.toThrow(/chi duoc them/);
   });
 });
+
+describe('toạ độ khách sạn', () => {
+  const put = (who: string, code: string, body: object) =>
+    http().put(`/platform/hotels/${code}/location`).set(auth(who)).send(body);
+  const locationAudit = async () =>
+    (await platformAudit()).filter(
+      (r) => r.action === 'hotel.location_updated',
+    );
+
+  it('quản trị hệ thống xem, đặt, xoá; ghi nhật ký một lần', async () => {
+    const list = await http()
+      .get('/platform/hotels')
+      .set(auth('QTHT'))
+      .expect(200);
+    expect(list.body).toMatchObject([
+      { code: 'KSA', name: 'A', lat: null, lng: null },
+      { code: 'KSB', name: 'B', lat: null, lng: null },
+    ]);
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO areas (name, sort_order, center_lat, center_lng)
+       VALUES ('Khu thử toạ độ', 9, 10.7725, 106.6678) RETURNING id`,
+    );
+    await pool.query('UPDATE hotels SET area_id = $1 WHERE id = $2', [
+      rows[0].id,
+      hotelB,
+    ]);
+    const spot = { lat: 10.7825, lng: 106.6678 };
+    const saved = await put('QTHT', 'KSB', spot).expect(200);
+    expect(saved.body).toEqual({
+      code: 'KSB',
+      name: 'B',
+      areaName: 'Khu thử toạ độ',
+      ...spot,
+    });
+    // Gửi lại đúng số cũ thì không ghi thêm.
+    await put('QTHT', 'KSB', spot).expect(200);
+    expect(await locationAudit()).toEqual([
+      {
+        action: 'hotel.location_updated',
+        actor_id: ids.QTHT,
+        target_type: 'hotel',
+        target_id: hotelB,
+        details: {
+          latFrom: null,
+          latTo: spot.lat,
+          lngFrom: null,
+          lngTo: spot.lng,
+        },
+      },
+    ]);
+    const { rows: stored } = await pool.query(
+      'SELECT lat, lng FROM hotels ORDER BY code',
+    );
+    expect(stored).toEqual([{ lat: null, lng: null }, spot]);
+    const none = { lat: null, lng: null };
+    const cleared = await put('QTHT', 'KSB', none).expect(200);
+    expect(cleared.body).toMatchObject(none);
+    expect((await locationAudit()).map((r) => r.details)).toContainEqual({
+      latFrom: spot.lat,
+      latTo: null,
+      lngFrom: spot.lng,
+      lngTo: null,
+    });
+  });
+
+  it('nhân viên khách sạn, kể cả chủ: 401; sai cặp, ngoài khoảng: 400; không có: 404', async () => {
+    const spot = { lat: 10, lng: 106 };
+    await http().get('/platform/hotels').expect(401);
+    for (const who of ['CHU', 'QL', 'LT', 'KT']) {
+      await http().get('/platform/hotels').set(auth(who)).expect(401);
+      await put(who, 'KSA', spot).expect(401);
+    }
+    for (const body of [
+      { lat: 10 },
+      { lat: 10, lng: null },
+      { lat: 91, lng: 106 },
+      { lat: 10, lng: 181 },
+      { lat: '10', lng: 106 },
+      { ...spot, name: 'x' },
+    ]) {
+      await put('QTHT', 'KSA', body).expect(400);
+    }
+    await put('QTHT', 'KHONGCO', spot).expect(404);
+  });
+});

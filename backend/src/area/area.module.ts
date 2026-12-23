@@ -7,11 +7,18 @@ import {
   PlatformAreaController,
 } from './area.controller.js';
 import { AreaService } from './area.service.js';
+import { PlatformHotelLocationController } from './hotel-location.controller.js';
+import { HotelLocationService } from './hotel-location.service.js';
 
-/** Quản trị khu vực để khách chọn trên app Khách. */
+/** Quản trị khu vực và toạ độ khách sạn để khách chọn trên app Khách. */
 @Module({
   imports: [AuditModule, PlatformModule],
-  controllers: [AreaController, HotelAreaController, PlatformAreaController],
-  providers: [AreaService],
+  controllers: [
+    AreaController,
+    HotelAreaController,
+    PlatformAreaController,
+    PlatformHotelLocationController,
+  ],
+  providers: [AreaService, HotelLocationService],
 })
 export class AreaModule {}

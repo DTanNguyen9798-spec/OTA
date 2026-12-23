@@ -177,6 +177,34 @@ class FakeAdminApi implements AdminApi {
     _afterWrite();
   }
 
+  final hotelList = <HotelLocation>[];
+
+  @override
+  Future<List<HotelLocation>> hotels() async {
+    calls.add('list hotels');
+    await _maybeFail();
+    return [...hotelList];
+  }
+
+  @override
+  Future<HotelLocation> setHotelLocation(
+    String hotelCode,
+    AreaCenter location,
+  ) async {
+    calls.add('locate $hotelCode ${location.lat},${location.lng}');
+    await _maybeFail(write: true);
+    final i = hotelList.indexWhere((h) => h.code == hotelCode);
+    final hotel = HotelLocation(
+      code: hotelCode,
+      name: hotelList[i].name,
+      areaName: hotelList[i].areaName,
+      location: location,
+    );
+    hotelList[i] = hotel;
+    _afterWrite();
+    return hotel;
+  }
+
   @override
   Future<List<Channel>> channels() async {
     calls.add('list channels');

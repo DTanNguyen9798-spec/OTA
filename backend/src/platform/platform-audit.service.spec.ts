@@ -16,7 +16,13 @@ describe('PlatformAuditService', () => {
         actorId: 'p-1',
         action: 'area.updated',
         target: { type: 'area', id: 'a-1' },
-        details: { oldName: 'Quan 1', newName: 'Q1', sortOrder: 2, flag: true, none: null },
+        details: {
+          oldName: 'Quan 1',
+          newName: 'Q1',
+          sortOrder: 2,
+          flag: true,
+          none: null,
+        },
       });
       expect(txQuery).toHaveBeenCalledTimes(1);
       const [sql, params] = txQuery.mock.calls[0];

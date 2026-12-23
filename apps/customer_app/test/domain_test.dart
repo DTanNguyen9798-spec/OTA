@@ -230,6 +230,33 @@ void main() {
       expect(w.hours, 2);
     });
 
+    test('khách sạn chỉ cho 1 giờ thì mặc định 1 giờ', () {
+      const rules = BookingRules(maxHours: 1);
+      final now = DateTime.utc(2026, 12, 14, 20, 10);
+      final w = defaultWindowFor(StayType.hour, now, rules: rules);
+      expect(w.hours, 1);
+      expect(isBookableWindow(w, now, rules: rules), isTrue);
+    });
+
+    test(
+      'chỉ nhận trong ngày mà hết giờ vào: khung ngày mai, không đặt được',
+      () {
+        const rules = BookingRules(bookableDays: 1, dayLastStartHour: 20);
+        final now = DateTime.utc(2026, 12, 14, 23, 40);
+        final hour = defaultWindowFor(StayType.hour, now, rules: rules);
+        expect(hour.start, DateTime.utc(2026, 12, 15));
+        final day = defaultWindowFor(StayType.day, now, rules: rules);
+        expect(day.start, DateTime.utc(2026, 12, 15, 14));
+        expect(day.end, DateTime.utc(2026, 12, 16, 12));
+        for (final w in [hour, day]) {
+          expect(isBookableWindow(w, now, rules: rules), isFalse);
+        }
+        // Qua đêm vẫn vào được đêm nay.
+        final night = defaultWindowFor(StayType.night, now, rules: rules);
+        expect(isBookableWindow(night, now, rules: rules), isTrue);
+      },
+    );
+
     test('sau 23:30 thì sang 00:00 ngày mai', () {
       final w = defaultWindowFor(
         StayType.hour,

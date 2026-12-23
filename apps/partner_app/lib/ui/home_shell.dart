@@ -26,6 +26,7 @@ import 'guest_lookup_screen.dart';
 import 'hotel_settings_screen.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
+import 'pop_block.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
 import 'room_sales_screen.dart';
@@ -159,13 +160,23 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// Lễ tân bấm nút: đóng các màn đang mở. `popUntil` bỏ qua `PopScope`, nên
-  /// tự dừng ở màn đang chặn đóng (đang gửi dở); lúc đó nút vẫn còn.
+  /// tự dừng ở màn đang chặn đóng (đang gửi dở); lúc đó nút vẫn còn
+  /// và báo lý do.
   void _closeToBookings() {
     setState(() => _tab = _bookingsTab);
-    Navigator.of(context).popUntil(
-      (route) =>
-          route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop,
-    );
+    Route<Object?>? blocked;
+    Navigator.of(context).popUntil((route) {
+      if (route.isFirst) return true;
+      if (route.popDisposition != RoutePopDisposition.doNotPop) return false;
+      blocked = route;
+      return true;
+    });
+    if (blocked case final route?) {
+      // Bấm nhiều lần thì thay câu cũ, không xếp hàng.
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(popBlockReason(route))));
+    }
     if (_onTop) _hideOpenButton();
   }
 

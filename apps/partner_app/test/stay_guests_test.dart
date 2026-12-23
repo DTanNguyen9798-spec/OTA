@@ -12,6 +12,7 @@ import 'package:partner_app/data/stay_guest_api.dart';
 import 'package:partner_app/ui/audit_log_screen.dart';
 import 'package:partner_app/ui/booking_detail.dart';
 import 'package:partner_app/ui/stay_declaration_screen.dart';
+import 'package:partner_app/ui/stay_guests_dialog.dart';
 
 import 'fake_api.dart';
 
@@ -23,6 +24,9 @@ class FakeStayGuestApi implements StayGuestApi {
 
   /// Giữ lệnh tạo chưa xong cho tới khi test hoàn tất completer.
   Completer<void>? createGate;
+
+  /// Như [createGate], cho lệnh xoá và đánh dấu đã khai.
+  Completer<void>? writeGate;
 
   /// Máy chủ đã lưu nhưng client vẫn nhận lỗi (vd mất mạng khi chờ phản hồi).
   ApiException? createErrorAfterSave;
@@ -78,6 +82,7 @@ class FakeStayGuestApi implements StayGuestApi {
   @override
   Future<StayGuestSummary> declare(String id, {String? seen}) async {
     calls.add('declare $id');
+    if (writeGate case final gate?) await gate.future;
     _checkSeen(id, seen);
     declared.add(id);
     if (declareError case final error?) throw error;
@@ -87,6 +92,7 @@ class FakeStayGuestApi implements StayGuestApi {
   @override
   Future<void> delete(String id) async {
     calls.add('delete $id');
+    if (writeGate case final gate?) await gate.future;
     // Như máy chủ: hồ sơ đã khai thì từ chối.
     if (declared.contains(id)) {
       throw const ApiException(
@@ -743,6 +749,45 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
     });
+
+    for (final (name, button) in [
+      ('xoá', 'stay-guest-delete-g1'),
+      ('đánh dấu đã khai', 'stay-guest-declare-g1'),
+    ]) {
+      testWidgets('đang $name thì không đóng được, lỗi vẫn hiện', (
+        tester,
+      ) async {
+        final api = await open(
+          tester,
+          StayStatus.checkedIn,
+          guests: twoGuests()
+            ..deleteErrorAfterSave = const ApiException('Mất mạng.')
+            ..declareError = const ApiException('Mất mạng.'),
+          role: 'owner',
+        );
+        await tap(tester, key('stay-guests-a1'));
+        final gate = api.writeGate = Completer();
+        await tap(tester, key(button));
+        if (name == 'xoá') await tap(tester, key('confirm'));
+
+        expect(blocksPop(tester, StayGuestsPanel), isTrue);
+        final close = find.descendant(
+          of: find.byType(StayGuestsPanel),
+          matching: find.widgetWithIcon(IconButton, Icons.close),
+        );
+        expect(tester.widget<IconButton>(close).onPressed, isNull);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(StayGuestsPanel), findsOneWidget);
+
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Mất mạng.'), findsOneWidget);
+        await tap(tester, close);
+        expect(find.byType(StayGuestsPanel), findsNothing);
+      });
+    }
 
     testWidgets('hỏi lại; Quay lại thì không xoá, xác nhận thì xoá, tải lại', (
       tester,

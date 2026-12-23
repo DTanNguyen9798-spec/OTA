@@ -13,6 +13,7 @@ import 'package:partner_app/push/push_service.dart';
 import 'package:partner_app/ui/booking_list.dart';
 import 'package:partner_app/ui/home_shell.dart';
 import 'package:partner_app/ui/login_screen.dart';
+import 'package:partner_app/ui/pop_block.dart';
 import 'package:partner_app/ui/room_board.dart';
 
 import 'fake_api.dart';
@@ -422,6 +423,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BookingList), findsOneWidget);
       expect(find.byKey(newBookings), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('màn đang chặn đóng: giữ màn, báo lý do', (tester) async {
+      await open(tester);
+      String? reason;
+      late StateSetter set;
+      unawaited(
+        Navigator.of(tester.element(find.byType(HomeShell))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => StatefulBuilder(
+              builder: (context, setState) {
+                set = setState;
+                setPopBlockReason(context, reason);
+                return const PopScope(
+                  canPop: false,
+                  child: Scaffold(body: Text('màn bận')),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await notify(tester);
+      await tester.tap(find.byKey(newBookings));
+      await tester.pumpAndSettle();
+      expect(find.text('màn bận'), findsOneWidget);
+      expect(find.byKey(newBookings), findsOneWidget);
+      expect(find.text('Đang gửi, chờ xong rồi bấm lại'), findsOneWidget);
+
+      set(() => reason = 'Còn lượt treo');
+      await tester.pump();
+      await tester.tap(find.byKey(newBookings));
+      await tester.pumpAndSettle();
+      expect(find.text('Còn lượt treo'), findsOneWidget);
+      expect(find.text('Đang gửi, chờ xong rồi bấm lại'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

@@ -6,6 +6,7 @@ import '../data/front_desk_store.dart';
 import '../data/session.dart';
 import '../data/staff_api.dart';
 import 'desk_action.dart';
+import 'pop_block.dart';
 
 /// Quản lý tài khoản nhân viên. Chủ quản lý mọi vai trò, quản lý chỉ quản lý
 /// lễ tân; không tự sửa tài khoản mình ở đây. Máy chủ vẫn kiểm lại quyền.
@@ -307,11 +308,17 @@ class _StaffScreenState extends State<StaffScreen> {
   Future<void> _showPassword(String code, String password) => showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => PopScope(
-      // Chỉ đóng bằng "Đã ghi lại".
-      canPop: false,
-      child: _passwordDialog(context, code, password),
-    ),
+    builder: (context) {
+      setPopBlockReason(
+        context,
+        'Ghi lại mật khẩu tạm, bấm "Đã ghi lại" rồi bấm lại',
+      );
+      return PopScope(
+        // Chỉ đóng bằng "Đã ghi lại".
+        canPop: false,
+        child: _passwordDialog(context, code, password),
+      );
+    },
   );
 
   Widget _passwordDialog(BuildContext context, String code, String password) =>

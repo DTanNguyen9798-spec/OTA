@@ -195,7 +195,8 @@ class AuthController extends ChangeNotifier {
 
   Future<void>? _restoring;
 
-  /// Tăng mỗi lần đăng xuất: lần khôi phục cũ không được gán lại token.
+  /// Tăng mỗi lần đăng xuất: lần khôi phục hay đổi mật khẩu cũ không được đụng
+  /// vào phiên sau.
   int _session = 0;
 
   /// [quiet] là lần tự thử lại ở màn "Chưa vào được": không chuyển sang vòng
@@ -272,18 +273,21 @@ class AuthController extends ChangeNotifier {
     required String current,
     required String next,
   }) async {
+    final session = _session;
     try {
       await api.post('auth/change-password', {
         'currentPassword': current,
         'newPassword': next,
       });
     } on ApiException catch (error) {
+      // Đã đăng xuất rồi vào phiên khác trong lúc chờ: không đụng phiên mới.
+      if (session != _session && _status != AuthStatus.signedOut) rethrow;
       if (!error.outcomeUnknown) {
         // Lần trước có thể đã đổi (proxy 504 trước khi backend ghi xong) nên
         // mật khẩu cũ bị báo sai: hỏi lại, đã đổi thì vào luôn.
         if (_passwordMaybeChanged &&
             error.statusCode == 400 &&
-            await _passwordChanged()) {
+            await _passwordChanged(session)) {
           return;
         }
         rethrow;
@@ -292,7 +296,7 @@ class AuthController extends ChangeNotifier {
       // Máy chủ có thể đã đổi xong. Hỏi lại: đã đổi thì vào luôn. Không chắc
       // thì không coi là chưa đổi: bấm lại với mật khẩu cũ sẽ bị báo sai và
       // trừ lượt thử.
-      if (await _passwordChanged()) return;
+      if (await _passwordChanged(session)) return;
       if (_status == AuthStatus.signedOut) {
         _set(AuthStatus.signedOut, notice: passwordMaybeChangedNotice);
       }
@@ -303,11 +307,13 @@ class AuthController extends ChangeNotifier {
         gatewayAfterWrite: error.gatewayAfterWrite,
       );
     }
+    // Đã đăng xuất trong lúc chờ (staff, token đã xoá) thì không vào lại.
+    if (session != _session) return;
     _set(AuthStatus.signedIn);
   }
 
   /// `true` khi máy chủ xác nhận phiên này không còn phải đổi mật khẩu.
-  Future<bool> _passwordChanged() async {
+  Future<bool> _passwordChanged(int session) async {
     final Staff staff;
     try {
       final me = await api.get('auth/me');
@@ -316,9 +322,7 @@ class AuthController extends ChangeNotifier {
       return false;
     }
     // Đã đăng xuất trong lúc chờ thì không vào lại.
-    if (staff.mustChangePassword || _status == AuthStatus.signedOut) {
-      return false;
-    }
+    if (staff.mustChangePassword || session != _session) return false;
     _enter(staff);
     return true;
   }

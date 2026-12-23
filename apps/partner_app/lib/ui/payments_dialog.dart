@@ -6,6 +6,7 @@ import '../data/api_client.dart';
 import '../data/payments_api.dart';
 import 'desk_action.dart';
 import 'format.dart';
+import 'pop_block.dart';
 
 /// Vai trò được ghi giá và khoản thu (backend `StaffPolicy.recordPayments`).
 /// Kế toán chỉ xem.
@@ -400,6 +401,12 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
           ),
         ],
       ),
+    );
+    setPopBlockReason(
+      context,
+      _busy || _pending == null
+          ? null
+          : 'Còn lệnh chưa rõ kết quả: gửi lại hoặc bỏ lệnh rồi bấm lại',
     );
     return PopScope(
       canPop: !_busy && _pending == null,

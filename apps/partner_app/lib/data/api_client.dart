@@ -58,20 +58,27 @@ class ApiClient {
   void Function()? onPasswordChangeRequired;
 
   Future<Object?> get(String path, [Map<String, String>? query]) =>
-      _send('GET', path, query: query);
+      _send('GET', path, query: query).then((r) => r.body);
+
+  /// Như [get], kèm việc máy chủ báo danh sách bị cắt (header `X-Truncated`).
+  Future<({Object? body, bool truncated})> getList(
+    String path, [
+    Map<String, String>? query,
+  ]) => _send('GET', path, query: query);
 
   Future<Object?> post(String path, [Map<String, Object?>? body]) =>
-      _send('POST', path, body: body);
+      _send('POST', path, body: body).then((r) => r.body);
 
   Future<Object?> patch(String path, Map<String, Object?> body) =>
-      _send('PATCH', path, body: body);
+      _send('PATCH', path, body: body).then((r) => r.body);
 
   Future<Object?> put(String path, Map<String, Object?> body) =>
-      _send('PUT', path, body: body);
+      _send('PUT', path, body: body).then((r) => r.body);
 
-  Future<Object?> delete(String path) => _send('DELETE', path);
+  Future<Object?> delete(String path) =>
+      _send('DELETE', path).then((r) => r.body);
 
-  Future<Object?> _send(
+  Future<({Object? body, bool truncated})> _send(
     String method,
     String path, {
     Map<String, String>? query,
@@ -114,7 +121,10 @@ class ApiClient {
         errorCode: ApiException.invalidResponseCode,
       );
     }
-    if (status >= 200 && status < 300) return data;
+    if (status >= 200 && status < 300) {
+      // Gói http đưa tên header về chữ thường.
+      return (body: data, truncated: response.headers['x-truncated'] == 'true');
+    }
 
     final fields = data is Map<String, Object?> ? data : const {};
     final errorCode = fields['errorCode'] as String?;

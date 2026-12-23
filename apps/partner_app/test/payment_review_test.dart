@@ -11,6 +11,7 @@ import 'package:partner_app/data/payment_reviews_api.dart';
 import 'package:partner_app/data/session.dart';
 import 'package:partner_app/ui/home_shell.dart';
 import 'package:partner_app/ui/payment_review_screen.dart';
+import 'package:partner_app/ui/pop_block.dart';
 
 import 'fake_api.dart';
 
@@ -55,6 +56,7 @@ class _FakeReviews implements PaymentReviewsApi {
   _FakeReviews(this.items);
 
   List<ReviewQueueItem> items;
+  bool truncated = false;
   final queries = <String?>[];
   final requestIds = <String>[];
   final sent = <List<String>>[];
@@ -62,10 +64,10 @@ class _FakeReviews implements PaymentReviewsApi {
   ApiException? failQueue;
 
   @override
-  Future<List<ReviewQueueItem>> queue({String? status}) async {
+  Future<ReviewQueue> queue({String? status}) async {
     queries.add(status);
     if (failQueue case final e?) throw e;
-    return items;
+    return (items: items, truncated: truncated);
   }
 
   @override
@@ -166,12 +168,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(blocksPop(tester, PaymentReviewScreen), isTrue);
+    final route = ModalRoute.of(
+      tester.element(find.byType(PaymentReviewScreen)),
+    )!;
+    expect(popBlockReason(route), sendingBlockText);
 
     api.failApprove = const ApiException('Mất mạng');
     api.gate.complete();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
     expect(blocksPop(tester, PaymentReviewScreen), isTrue);
+    expect(popBlockReason(route), contains('gửi lại hoặc bỏ lượt'));
 
     // Nút quay lại: hỏi trước khi rời.
     await tester.binding.handlePopRoute();
@@ -253,7 +260,8 @@ void main() {
           }),
         ),
       );
-      final items = await api.queue(status: 'reviewed');
+      final (:items, :truncated) = await api.queue(status: 'reviewed');
+      expect(truncated, isFalse);
       expect(requests.single.url.path, '/payment-reviews');
       expect(requests.single.url.queryParameters, {'status': 'reviewed'});
       expect(items.single.expectedVnd, 400000);
@@ -300,6 +308,19 @@ void main() {
           },
         ],
       });
+    });
+
+    test('header X-Truncated: true thì báo danh sách bị cắt', () async {
+      final api = HttpPaymentReviewsApi(
+        ApiClient(
+          Uri.parse('https://api.example/'),
+          client: MockClient(
+            (_) async =>
+                http.Response('[]', 200, headers: {'x-truncated': 'true'}),
+          ),
+        ),
+      );
+      expect((await api.queue()).truncated, isTrue);
     });
 
     test('phản hồi sai dạng thành ApiException', () async {
@@ -558,7 +579,7 @@ void main() {
     expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
   });
 
-  testWidgets('danh sách đầy giới hạn thì báo có thể còn khoản khác', (
+  testWidgets('chỉ báo còn khoản khác khi máy chủ nói danh sách bị cắt', (
     tester,
   ) async {
     final api = _FakeReviews([_item('p1')]);
@@ -567,7 +588,15 @@ void main() {
     api.items = [for (var i = 0; i < 500; i++) _item('p$i')];
     await tester.tap(find.byKey(const ValueKey('reload')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('review-limit')), findsOneWidget);
+    // Đủ 500 nhưng không bị cắt.
+    expect(find.byKey(const ValueKey('review-limit')), findsNothing);
+
+    api
+      ..items = [_item('p1'), _item('p2')]
+      ..truncated = true;
+    await tester.tap(find.byKey(const ValueKey('reload')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chỉ hiện 2 khoản cũ nhất'), findsOneWidget);
   });
 
   testWidgets('duyệt xong ở lọc Đã duyệt thì xoá lựa chọn', (tester) async {

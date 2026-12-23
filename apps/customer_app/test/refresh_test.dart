@@ -80,6 +80,21 @@ void main() {
 
   final inStay = find.text('Đang ở');
 
+  testWidgets('hết giờ nhận trong hạn đặt trước: báo rõ, không hỏi máy chủ', (
+    tester,
+  ) async {
+    clock.now = DateTime.utc(2026, 12, 14, 23, 40);
+    repo.rules = const BookingRules(bookableDays: 1, dayLastStartHour: 20);
+    await pumpApp(tester, clock, repo);
+    repo.searched = null;
+    await tapText(tester, 'Theo ngày');
+    expect(tester.takeException(), isNull);
+    expect(repo.searched, isNull);
+    expect(find.textContaining('đã hết giờ nhận loại này'), findsOneWidget);
+    await tapText(tester, 'Qua đêm');
+    expect(repo.searched?.type, StayType.night);
+  });
+
   testWidgets('mở lại tab Đơn của tôi thì tải lại', (tester) async {
     await pumpApp(tester, clock, repo);
     await tapText(tester, 'Đơn của tôi');

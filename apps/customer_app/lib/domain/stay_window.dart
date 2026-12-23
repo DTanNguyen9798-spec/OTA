@@ -201,13 +201,19 @@ bool isBookableWindow(
   }
 }
 
-/// Khung giờ mặc định cho [type]: sớm nhất còn hợp lệ (theo giờ: 2 giờ).
+/// Khung giờ mặc định cho [type]: sớm nhất còn hợp lệ (theo giờ: 2 giờ, hoặc ít hơn nếu
+/// khách sạn chỉ cho ít hơn).
+///
+/// Hết khung hợp lệ (chỉ nhận đặt trong ngày mà hôm nay đã hết giờ vào) thì trả khung đầu
+/// tiên của ngày kế tiếp thay vì ném lỗi: app vẫn mở được, [isBookableWindow] trả `false`
+/// nên không đặt được, máy chủ cũng từ chối.
 StayWindow defaultWindowFor(
   StayType type,
   DateTime now, {
   BookingRules rules = const BookingRules(),
 }) {
   final today = dateOnly(now);
+  final hours = min(2, rules.maxHours);
   // Sau nửa đêm, đêm hôm qua vẫn còn đặt được.
   for (var i = type == StayType.hour ? 0 : -1; i < rules.bookableDays; i++) {
     final date = DateTime.utc(today.year, today.month, today.day + i);
@@ -215,7 +221,11 @@ StayWindow defaultWindowFor(
       case StayType.hour:
         final starts = hourlyStartMinutes(date, now);
         if (starts.isNotEmpty) {
-          return hourlyWindow(date: date, startMinute: starts.first, hours: 2);
+          return hourlyWindow(
+            date: date,
+            startMinute: starts.first,
+            hours: hours,
+          );
         }
       case StayType.night:
         final w = nightWindow(date, now: now);
@@ -225,7 +235,15 @@ StayWindow defaultWindowFor(
         if (isBookableWindow(w, now, rules: rules)) return w;
     }
   }
-  // Chỉ xảy ra khi bookableDays là 1 và hôm nay đã hết giờ vào (theo giờ sau
-  // 23:30, theo ngày sau dayLastStartHour).
-  throw StateError('Không có khung giờ hợp lệ');
+  // Theo giờ sau 23:30, theo ngày sau dayLastStartHour, với bookableDays là 1.
+  final next = DateTime.utc(
+    today.year,
+    today.month,
+    today.day + rules.bookableDays,
+  );
+  return switch (type) {
+    StayType.hour => hourlyWindow(date: next, startMinute: 0, hours: hours),
+    StayType.night => nightWindow(next),
+    StayType.day => dayWindow(next, rules: rules),
+  };
 }

@@ -89,7 +89,8 @@ export class GuestLookupService {
            FROM stay_guests g
            JOIN booking_rooms br ON br.id = g.booking_room_id AND br.hotel_id = g.hotel_id
            JOIN bookings gb ON gb.id = br.booking_id AND gb.hotel_id = g.hotel_id
-           WHERE g.hotel_id = $1 AND (
+           -- Hồ sơ nhập trước ở phòng chưa nhận hoặc không đến: khách này chưa từng ở.
+           WHERE g.hotel_id = $1 AND br.status IN ('checked_in', 'checked_out') AND (
              g.document_number = $2
              OR regexp_replace(regexp_replace(g.phone, '[^0-9]', '', 'g'),
                   '^84([0-9]{9})$', '0\\1') = $3)

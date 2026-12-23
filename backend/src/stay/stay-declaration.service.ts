@@ -27,6 +27,8 @@ export interface PendingGuest {
   missingFields: StayGuestField[];
   declarationStatus: Exclude<DeclarationStatus, 'declared'>;
   declaredAt: string | null;
+  /** Gửi lại khi bấm "Đã khai", để không khai nhầm bản vừa đổi. */
+  updatedAt: string;
 }
 
 /** Một lượt ở (phòng) còn người chưa khai, hoặc chưa nhập hồ sơ nào. */
@@ -99,7 +101,7 @@ export class StayDeclarationService {
        ),
        guests AS (
          SELECT c.head_id, g.id, ${MISSING} AS missing,
-           ${DECLARATION_STATUS} AS status, ${DECLARED_AT} AS declared_at,
+           ${DECLARATION_STATUS} AS status, ${DECLARED_AT} AS declared_at, g.updated_at,
            row_number() OVER (PARTITION BY c.head_id ORDER BY g.created_at, g.id)
              AS position
          FROM chain c
@@ -111,7 +113,8 @@ export class StayDeclarationService {
          COALESCE((
            SELECT json_agg(json_build_object(
              'id', x.id, 'position', x.position, 'missingFields', x.missing,
-             'declarationStatus', x.status, 'declaredAt', x.declared_at
+             'declarationStatus', x.status, 'declaredAt', x.declared_at,
+             'updatedAt', x.updated_at
            ) ORDER BY x.position)
            FROM guests x WHERE x.head_id = h.id AND x.status <> 'declared'
          ), '[]'::json) AS guests

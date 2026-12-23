@@ -57,6 +57,7 @@ class StayGuestSummary {
     required this.missingFields,
     this.declarationStatus = 'not_declared',
     this.declaredAt,
+    this.updatedAt,
   });
 
   factory StayGuestSummary.fromJson(Map<String, Object?> json) =>
@@ -67,6 +68,7 @@ class StayGuestSummary {
         ],
         declarationStatus: _declarationStatus(json['declarationStatus']),
         declaredAt: _time(json['declaredAt']),
+        updatedAt: json['updatedAt'] as String?,
       );
 
   final String id;
@@ -78,6 +80,9 @@ class StayGuestSummary {
   /// Lần khai cuối, `null` khi chưa khai.
   final DateTime? declaredAt;
 
+  /// Bản hồ sơ đang thấy, nguyên chuỗi máy chủ trả: gửi lại khi đánh dấu đã khai.
+  final String? updatedAt;
+
   bool get declared => declarationStatus == 'declared';
 }
 
@@ -88,6 +93,7 @@ class PendingGuest {
     required this.position,
     required this.missingFields,
     required this.declarationStatus,
+    this.updatedAt,
   });
 
   factory PendingGuest.fromJson(Map<String, Object?> json) {
@@ -100,6 +106,7 @@ class PendingGuest {
         for (final f in json['missingFields'] as List<Object?>) f as String,
       ],
       declarationStatus: status,
+      updatedAt: json['updatedAt'] as String?,
     );
   }
 
@@ -109,6 +116,9 @@ class PendingGuest {
   final int position;
   final List<String> missingFields;
   final String declarationStatus;
+
+  /// Như [StayGuestSummary.updatedAt]. Máy chủ bản cũ không trả.
+  final String? updatedAt;
 }
 
 /// Một phòng còn người chưa khai, hoặc chưa nhập hồ sơ nào ([guestCount] = 0).
@@ -162,7 +172,7 @@ class StayGuestList {
 
 /// Hồ sơ đầy đủ. Chỉ giữ trong hộp thoại đang mở, không lưu vào store hay ghi log.
 class StayGuest {
-  const StayGuest({required this.id, required this.profile});
+  const StayGuest({required this.id, required this.profile, this.updatedAt});
 
   /// Máy chủ luôn trả đủ mọi trường. Thiếu trường hay giá trị lạ thì coi là sai
   /// dạng: nếu điền `null` rồi lưu (ghi đè cả hồ sơ) sẽ xoá dữ liệu đang có.
@@ -178,11 +188,18 @@ class StayGuest {
       }
       read[f] = value;
     }
-    return StayGuest(id: json['id'] as String, profile: read);
+    return StayGuest(
+      id: json['id'] as String,
+      profile: read,
+      updatedAt: json['updatedAt'] as String?,
+    );
   }
 
   final String id;
   final Map<String, String?> profile;
+
+  /// Bản hồ sơ đang mở, gửi lại khi lưu để không ghi đè người khác vừa sửa.
+  final String? updatedAt;
 }
 
 /// Máy chủ trả 2xx nhưng JSON sai dạng (thiếu trường, sai kiểu). Với lệnh ghi
@@ -214,11 +231,18 @@ abstract interface class StayGuestApi {
 
   Future<StayGuest> create(String bookingRoomId, Map<String, String?> profile);
 
-  Future<StayGuest> update(String id, Map<String, String?> profile);
+  /// [seen]: `updatedAt` của bản đang mở. Hồ sơ đã bị người khác sửa thì máy chủ
+  /// trả `409 stay_guest_changed`, không ghi đè.
+  Future<StayGuest> update(
+    String id,
+    Map<String, String?> profile, {
+    String? seen,
+  });
 
-  /// Đánh dấu đã khai với hồ sơ hiện tại. Gọi lại khi hồ sơ chưa đổi thì máy
-  /// chủ không ghi thêm, nên gửi lại sau lỗi mạng là an toàn.
-  Future<StayGuestSummary> declare(String id);
+  /// Đánh dấu đã khai với bản hồ sơ [seen] (`409 stay_guest_changed` khi đã đổi).
+  /// Gọi lại khi hồ sơ chưa đổi thì máy chủ không ghi thêm, nên gửi lại sau lỗi
+  /// mạng là an toàn.
+  Future<StayGuestSummary> declare(String id, {String? seen});
 
   /// Xoá cứng hồ sơ nhập nhầm, chỉ chủ. Hồ sơ đã đánh dấu khai thì máy chủ trả
   /// `409 stay_guest_declared`.
@@ -264,15 +288,23 @@ class HttpStayGuestApi implements StayGuestApi {
   );
 
   @override
-  Future<StayGuest> update(String id, Map<String, String?> profile) async =>
-      _parse(
-        await client.put('stay-guests/${Uri.encodeComponent(id)}', profile),
-        StayGuest.fromJson,
-      );
+  Future<StayGuest> update(
+    String id,
+    Map<String, String?> profile, {
+    String? seen,
+  }) async => _parse(
+    await client.put('stay-guests/${Uri.encodeComponent(id)}', {
+      ...profile,
+      'expectedUpdatedAt': ?seen,
+    }),
+    StayGuest.fromJson,
+  );
 
   @override
-  Future<StayGuestSummary> declare(String id) async => _parse(
-    await client.post('stay-guests/${Uri.encodeComponent(id)}/declaration'),
+  Future<StayGuestSummary> declare(String id, {String? seen}) async => _parse(
+    await client.post('stay-guests/${Uri.encodeComponent(id)}/declaration', {
+      'expectedUpdatedAt': ?seen,
+    }),
     StayGuestSummary.fromJson,
   );
 

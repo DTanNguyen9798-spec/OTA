@@ -34,6 +34,20 @@ class FakeStayGuestApi implements StayGuestApi {
   final Set<String> outdated = {};
   ApiException? declareError;
 
+  /// Bản của từng hồ sơ (`updatedAt`). Lệch với bản máy gửi thì 409 như máy chủ.
+  final Map<String, int> versions = {};
+
+  String _version(String id) => 'v${versions[id] ?? 0}';
+
+  void _checkSeen(String id, String? seen) {
+    if (seen == _version(id)) return;
+    throw const ApiException(
+      'Hồ sơ vừa được người khác sửa. Mở lại hồ sơ để xem bản mới',
+      statusCode: 409,
+      errorCode: 'stay_guest_changed',
+    );
+  }
+
   /// Máy chủ đã xoá nhưng client vẫn nhận lỗi.
   ApiException? deleteErrorAfterSave;
 
@@ -51,6 +65,7 @@ class FakeStayGuestApi implements StayGuestApi {
         : declared.contains(id)
         ? 'declared'
         : 'not_declared',
+    updatedAt: _version(id),
   );
 
   @override
@@ -61,8 +76,9 @@ class FakeStayGuestApi implements StayGuestApi {
   }
 
   @override
-  Future<StayGuestSummary> declare(String id) async {
+  Future<StayGuestSummary> declare(String id, {String? seen}) async {
     calls.add('declare $id');
+    _checkSeen(id, seen);
     declared.add(id);
     if (declareError case final error?) throw error;
     return _summary(id);
@@ -99,7 +115,7 @@ class FakeStayGuestApi implements StayGuestApi {
   Future<StayGuest> view(String id) async {
     calls.add('view $id');
     if (viewError case final error?) throw error;
-    return StayGuest(id: id, profile: saved[id]!);
+    return StayGuest(id: id, profile: saved[id]!, updatedAt: _version(id));
   }
 
   @override
@@ -112,14 +128,20 @@ class FakeStayGuestApi implements StayGuestApi {
     final id = 'g${saved.length + 1}';
     saved[id] = profile;
     if (createErrorAfterSave case final error?) throw error;
-    return StayGuest(id: id, profile: profile);
+    return StayGuest(id: id, profile: profile, updatedAt: _version(id));
   }
 
   @override
-  Future<StayGuest> update(String id, Map<String, String?> profile) async {
+  Future<StayGuest> update(
+    String id,
+    Map<String, String?> profile, {
+    String? seen,
+  }) async {
     calls.add('update $id');
+    _checkSeen(id, seen);
     saved[id] = profile;
-    return StayGuest(id: id, profile: profile);
+    versions[id] = (versions[id] ?? 0) + 1;
+    return StayGuest(id: id, profile: profile, updatedAt: _version(id));
   }
 }
 
@@ -438,9 +460,11 @@ void main() {
 
     test('đọc danh sách còn thiếu; gửi đúng đường dẫn', () async {
       final queries = <String>[];
+      final bodies = <String>[];
       final (api, sent) = server((r) {
         queries.add(r.url.query);
         if (r.method == 'POST') {
+          bodies.add(r.body);
           return reply({
             'id': 'g1',
             'bookingRoomId': 'a1',
@@ -468,7 +492,8 @@ void main() {
       expect(result.truncated, isTrue);
       expect(result.stays.single.roomCode, '101');
       expect(result.stays.single.guestCount, 0);
-      final marked = await api.declare('g1');
+      final marked = await api.declare('g1', seen: 'v1');
+      expect(bodies, ['{"expectedUpdatedAt":"v1"}']);
       expect(marked.declared, isTrue);
       expect(marked.declaredAt, isNotNull);
       expect(sent, [
@@ -628,6 +653,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(sent.where((s) => s.startsWith('POST')), hasLength(1));
     });
+  });
+
+  testWidgets('người khác vừa sửa: lưu bị từ chối, dữ liệu của họ còn', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..saved['g1'] = {for (final f in stayGuestFields) f: null};
+    await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    await tap(tester, find.text('Xem'));
+    fake.saved['g1'] = {...fake.saved['g1']!, 'phone': '0901234567'};
+    fake.versions['g1'] = 1;
+    await tester.enterText(key('stay-guest-nationality'), 'VN');
+    await tap(tester, key('stay-guest-save'));
+    expect(find.textContaining('vừa được người khác sửa'), findsOneWidget);
+    expect(fake.saved['g1'], containsPair('phone', '0901234567'));
+    expect(fake.saved['g1'], containsPair('nationality', null));
+  });
+
+  testWidgets('xem rồi người khác sửa: phải mở lại mới đánh dấu đã khai được', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..saved['g1'] = {for (final f in stayGuestFields) f: null};
+    await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    await tap(tester, find.text('Xem'));
+    // Đóng form tải lại danh sách: danh sách đã là bản mới, người bấm thì chưa xem.
+    fake.versions['g1'] = 1;
+    await tap(tester, find.text('Huỷ'));
+    await tap(tester, key('stay-guest-declare-g1'));
+    expect(fake.declared, isEmpty);
+    expect(find.textContaining('vừa được người khác sửa'), findsOneWidget);
+
+    await tap(tester, find.text('Xem'));
+    await tap(tester, find.text('Huỷ'));
+    await tap(tester, key('stay-guest-declare-g1'));
+    expect(fake.declared, {'g1'});
   });
 
   testWidgets('đánh dấu đã khai: gọi máy chủ, tải lại, hết nút', (
@@ -906,6 +969,7 @@ void main() {
       position: 2,
       missingFields: ['phone'],
       declarationStatus: 'outdated',
+      updatedAt: 'v0',
     );
 
     Future<void> openScreen(

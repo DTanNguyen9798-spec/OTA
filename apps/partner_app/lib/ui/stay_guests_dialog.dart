@@ -56,6 +56,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   String? _error;
   bool _busy = false;
 
+  /// Bản hồ sơ đã mở xem hoặc vừa lưu ở đây. Người khác sửa sau đó thì danh sách tải
+  /// lại có bản mới, nhưng người bấm "Đã khai" mới chỉ thấy bản này.
+  final _seen = <String, String?>{};
+
   /// Lượt ở có lần xoá chưa rõ kết quả: máy chủ có thể đã xoá và các khách sau dồn
   /// số lên. Khoá Xoá mọi khách của lượt, trừ mã hồ sơ chủ đã bấm Xem kiểm tra
   /// (giá trị của map). Gắn với [StayGuestApi] để đóng mở lại hộp thoại vẫn khoá.
@@ -104,8 +108,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   }
 
   /// Đánh dấu đã khai. Máy chủ bỏ qua lần bấm trùng.
-  Future<void> _declare(StayGuestSummary guest) =>
-      _runThenLoad(() => widget.api.declare(guest.id));
+  Future<void> _declare(StayGuestSummary guest) => _runThenLoad(
+    () =>
+        widget.api.declare(guest.id, seen: _seen[guest.id] ?? guest.updatedAt),
+  );
 
   /// Hỏi lại rồi xoá. Hồ sơ đã khai thì máy chủ từ chối (409) kèm lý do. Chỉ gọi
   /// khách theo thứ tự: danh sách không có tên.
@@ -155,6 +161,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       setState(() => _busy = true);
       try {
         current = await widget.api.view(guest.id);
+        _seen[guest.id] = current.updatedAt;
       } on ApiException catch (error) {
         if (mounted) setState(() => _error = error.message);
         return;
@@ -170,9 +177,16 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       context: context,
       builder: (_) => StayGuestForm(
         initial: current?.profile,
-        save: (profile) => current == null
-            ? widget.api.create(widget.bookingRoomId, profile)
-            : widget.api.update(current.id, profile),
+        save: (profile) async {
+          final saved = current == null
+              ? await widget.api.create(widget.bookingRoomId, profile)
+              : await widget.api.update(
+                  current.id,
+                  profile,
+                  seen: current.updatedAt,
+                );
+          _seen[saved.id] = saved.updatedAt;
+        },
       ),
     );
     if (!mounted) return;
@@ -288,7 +302,7 @@ class StayGuestForm extends StatefulWidget {
   const StayGuestForm({super.key, required this.save, this.initial});
 
   final Map<String, String?>? initial;
-  final Future<Object?> Function(Map<String, String?> profile) save;
+  final Future<void> Function(Map<String, String?> profile) save;
 
   @override
   State<StayGuestForm> createState() => _StayGuestFormState();

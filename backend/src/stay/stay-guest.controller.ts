@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -16,6 +17,8 @@ import type { StaffUser } from '../staff/staff.types.js';
 import {
   type StayGuestInput,
   stayGuestProfileSchema,
+  type StayGuestUpdate,
+  stayGuestUpdateSchema,
 } from './stay-guest.schemas.js';
 import { StayGuestService } from './stay-guest.service.js';
 
@@ -48,6 +51,7 @@ export class StayGuestController {
 
   /** Xem đầy đủ một hồ sơ: mỗi lần gọi ghi `stay_guest.viewed`. */
   @Get('stay-guests/:id')
+  @Header('Cache-Control', 'no-store')
   view(
     @CurrentUser() user: StaffUser,
     @Param('id', { schema: idSchema }) id: string,
@@ -59,9 +63,10 @@ export class StayGuestController {
   replace(
     @CurrentUser() user: StaffUser,
     @Param('id', { schema: idSchema }) id: string,
-    @Body({ schema: stayGuestProfileSchema }) body: StayGuestInput,
+    @Body({ schema: stayGuestUpdateSchema }) body: StayGuestUpdate,
   ) {
-    return this.guests.replace(user, id, body);
+    const { expectedUpdatedAt, ...profile } = body;
+    return this.guests.replace(user, id, profile, expectedUpdatedAt);
   }
 
   /** Chủ xoá hồ sơ nhập nhầm: ghi `stay_guest.deleted`, trả 204. */

@@ -75,7 +75,7 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
     await _load();
   }
 
-  /// Máy chủ bỏ qua lần bấm trùng: lỗi nào cũng chỉ cần tải lại.
+  /// Máy chủ bỏ qua lần bấm trùng, từ chối khi hồ sơ vừa đổi: lỗi nào cũng chỉ cần tải lại.
   Future<void> _declare(PendingGuest guest) async {
     setState(() {
       _busy = true;
@@ -83,7 +83,7 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
     });
     String? failed;
     try {
-      await widget.api.declare(guest.id);
+      await widget.api.declare(guest.id, seen: guest.updatedAt);
     } on ApiException catch (error) {
       failed = error.message;
     }

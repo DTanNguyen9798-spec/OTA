@@ -35,8 +35,20 @@ const blankable = <T extends z.ZodType>(schema: T) =>
     )
     .optional();
 
+/**
+ * Ký tự điều khiển (vd NUL) bị PostgreSQL từ chối: báo 400 thay vì lỗi
+ * máy chủ. Tab, xuống dòng (dán từ Excel) thì đổi thành dấu cách.
+ */
 const text = (max: number) =>
-  blankable(z.string().trim().normalize('NFC').max(max));
+  blankable(
+    z
+      .string()
+      .overwrite((value) => value.replace(/[\t\r\n]+/g, ' '))
+      .trim()
+      .normalize('NFC')
+      .max(max)
+      .regex(/^\P{Cc}*$/u, 'Có ký tự không hợp lệ'),
+  );
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -52,7 +64,7 @@ const birthDate = z.string().refine((value) => {
   );
 }, 'Ngày sinh phải dạng YYYY-MM-DD, không ở tương lai');
 
-export const stayGuestProfileSchema = z.strictObject({
+const profileShape = {
   fullName: text(100),
   birthDate: blankable(birthDate),
   gender: blankable(z.enum(['male', 'female'])),
@@ -81,8 +93,29 @@ export const stayGuestProfileSchema = z.strictObject({
       .trim()
       .regex(/^\+?[0-9 .-]{6,20}$/, 'Số điện thoại không hợp lệ'),
   ),
-});
+};
+
+export const stayGuestProfileSchema = z.strictObject(profileShape);
 export type StayGuestInput = z.infer<typeof stayGuestProfileSchema>;
+
+/**
+ * `updatedAt` của bản hồ sơ người bấm đang thấy. Hồ sơ đã đổi từ lúc đó thì 409
+ * `stay_guest_changed`. Bỏ trống: app bản cũ, không kiểm.
+ */
+const expectedUpdatedAt = z.iso.datetime({ offset: true }).optional();
+
+export const stayGuestUpdateSchema = z.strictObject({
+  ...profileShape,
+  expectedUpdatedAt,
+});
+export type StayGuestUpdate = z.infer<typeof stayGuestUpdateSchema>;
+
+/** App bản cũ bấm "Đã khai" không gửi body. */
+export const stayGuestDeclareSchema = z.preprocess(
+  (value) => value ?? {},
+  z.strictObject({ expectedUpdatedAt }),
+);
+export type StayGuestDeclare = z.infer<typeof stayGuestDeclareSchema>;
 
 /** Hồ sơ đã chuẩn hoá: đủ mọi trường, chuỗi rỗng thành null. */
 export type StayGuestProfile = Record<StayGuestField, string | null>;

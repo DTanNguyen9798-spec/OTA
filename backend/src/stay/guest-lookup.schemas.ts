@@ -11,7 +11,8 @@ export const guestLookupSchema = z.strictObject({
     .trim()
     .normalize('NFC')
     .min(2, 'Gõ ít nhất 2 ký tự')
-    .max(50, 'Tối đa 50 ký tự'),
+    .max(50, 'Tối đa 50 ký tự')
+    .regex(/^\P{Cc}+$/u, 'Có ký tự không hợp lệ'),
 });
 export type GuestLookupInput = z.infer<typeof guestLookupSchema>;
 

@@ -100,7 +100,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Rà lỗi phần backend chưa rà lại sau khi ghép: khai lưu trú, tra khách cũ, ẩn danh, outbox và thông báo. | backend/src/stay-guest, privacy, notification | opus
+- Bước lập tin báo lại (`escalation.worker.ts` `planDue`) lấy 20 đơn cũ nhất, đơn lập lỗi không lùi giờ: 20 đơn lỗi cố định thì mọi khách sạn thôi được lập tin. Lùi giờ như bước gửi. Làm trước khi cắm SMS/Zalo thật. | backend/src/notification | opus
 
 ## Bị chặn (không làm)
 - Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.

@@ -280,9 +280,10 @@ describe('StayGuestService.list', () => {
 });
 
 describe('StayGuestService.create', () => {
-  /** Lần lượt: trạng thái lượt ở, (khách cũ: kênh, hai nút), thêm hồ sơ. */
+  /** Lần lượt: khoá đơn, trạng thái lượt ở, (khách cũ: kênh, hai nút), thêm hồ sơ. */
   function setupCreate(current: boolean, flags = VISIBLE) {
-    const query = vi.fn().mockResolvedValueOnce({
+    const query = vi.fn().mockResolvedValueOnce({ rows: [{}] });
+    query.mockResolvedValueOnce({
       rows: [{ status: current ? 'checked_in' : 'checked_out', current }],
     });
     if (!current) {
@@ -314,7 +315,7 @@ describe('StayGuestService.create', () => {
     await expect(service.create(actor, 'br1', input)).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(4);
     expect(record).not.toHaveBeenCalled();
   });
 
@@ -327,7 +328,7 @@ describe('StayGuestService.create', () => {
   it('khach dang o: them duoc, khong doc cai dat an danh', async () => {
     const { service, query } = setupCreate(true);
     expect((await service.create(actor, 'br1', input)).id).toBe('g1');
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -727,6 +728,7 @@ describe('StayGuestService.replace khi an danh (cau 63, 64)', () => {
 describe('StayGuestService.create khi an danh (cau 63, 64)', () => {
   it('khach cu: 404 nhu khong co luot, khong INSERT, khong ghi nhat ky', async () => {
     const { service, query, record } = setupWrite([
+      [{}],
       [{ status: 'checked_out', current: false }],
       [{ channelCode: 'walk_in' }],
       [{ hotelAnonymous: true, guestAppAnonymous: true }],
@@ -745,6 +747,7 @@ describe('StayGuestService.create khi an danh (cau 63, 64)', () => {
 
   it('khach dang o: an danh bat van them duoc', async () => {
     const { service, record } = setupWrite([
+      [{}],
       [{ status: 'checked_in', current: true }],
       [guestRow('not_declared')],
     ]);

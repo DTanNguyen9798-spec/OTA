@@ -138,7 +138,13 @@ export class StayGuestService {
   async list(actor: StaffUser, bookingRoomId: string): Promise<StayGuestList> {
     return this.db.transaction(async (tx) => {
       const state = await this.stayState(rowsOf(tx), actor, bookingRoomId);
-      await this.assertPastVisible(tx, actor, bookingRoomId, state, STAY_NOT_FOUND);
+      await this.assertPastVisible(
+        tx,
+        actor,
+        bookingRoomId,
+        state,
+        STAY_NOT_FOUND,
+      );
       await this.authorizeStay(actor, state);
       // Hồ sơ nhập ở lượt trước khi chuyển phòng vẫn hiện ở lượt mới.
       const { rows: guests } = await tx.query<StayGuestSummary>(
@@ -164,6 +170,14 @@ export class StayGuestService {
   ): Promise<StayGuestView> {
     const profile = normalizeProfile(input);
     return this.db.transaction(async (tx) => {
+      // Huỷ đơn và chốt không đến cũng khoá dòng đơn: chờ xong rồi mới đọc trạng thái, để
+      // giấy tờ không lọt vào lượt vừa đóng.
+      await tx.query(
+        `SELECT 1 FROM bookings WHERE hotel_id = $2 AND id =
+           (SELECT booking_id FROM booking_rooms WHERE id = $1 AND hotel_id = $2)
+         FOR SHARE`,
+        [bookingRoomId, actor.hotelId],
+      );
       const state = await this.stayState(rowsOf(tx), actor, bookingRoomId);
       if (state.status === 'cancelled' || state.status === 'no_show') {
         throw new ConflictException({
@@ -173,7 +187,13 @@ export class StayGuestService {
         });
       }
       // Khách cũ đang ẩn danh: không thêm hồ sơ, 404 như `list`.
-      await this.assertPastVisible(tx, actor, bookingRoomId, state, STAY_NOT_FOUND);
+      await this.assertPastVisible(
+        tx,
+        actor,
+        bookingRoomId,
+        state,
+        STAY_NOT_FOUND,
+      );
       await this.authorizeStay(actor, state);
       const columns = STAY_GUEST_FIELDS.map((f) => COLUMNS[f]).join(', ');
       const values = STAY_GUEST_FIELDS.map((_, i) => `$${i + 5}`).join(', ');
@@ -202,12 +222,13 @@ export class StayGuestService {
 
   /**
    * Thay cả hồ sơ. Gửi lại đúng hồ sơ đang có thì không ghi gì. Khách cũ mà đơn đang ẩn
-   * danh: 404 như `view`.
+   * danh: 404 như `view`. `expectedUpdatedAt`: xem `assertUnchanged`.
    */
   async replace(
     actor: StaffUser,
     id: string,
     input: StayGuestInput,
+    expectedUpdatedAt?: string,
   ): Promise<StayGuestView> {
     const profile = normalizeProfile(input);
     return this.db.transaction(async (tx) => {
@@ -215,7 +236,9 @@ export class StayGuestService {
       await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
       await this.authorizeStay(actor, state);
       const changed = STAY_GUEST_FIELDS.filter((f) => row[f] !== profile[f]);
+      // Trước khi so bản: gửi lại vì mất phản hồi thì hồ sơ đã đúng, không báo lỗi.
       if (changed.length === 0) return viewOf(row);
+      assertUnchanged(row, expectedUpdatedAt);
       const sets = STAY_GUEST_FIELDS.map(
         (f, i) => `${COLUMNS[f]} = $${i + 3}`,
       ).join(', ');
@@ -263,8 +286,13 @@ export class StayGuestService {
    * hồ sơ chưa đổi thì không ghi gì (bấm hai lần không thành hai lần khai). Không gửi đi
    * đâu, không bắt đủ trường (tài liệu không nêu điều kiện). Trả bản tóm tắt, không có
    * dữ liệu khách; nhật ký chỉ có số trường còn thiếu. Khách cũ mà đơn đang ẩn danh: 404.
+   * `expectedUpdatedAt`: không ghi nhận đã khai cho bản hồ sơ người bấm chưa thấy.
    */
-  async declare(actor: StaffUser, id: string): Promise<StayGuestSummary> {
+  async declare(
+    actor: StaffUser,
+    id: string,
+    expectedUpdatedAt?: string,
+  ): Promise<StayGuestSummary> {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, true);
       await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
@@ -284,6 +312,7 @@ export class StayGuestService {
         );
       }
       await this.authorizeStay(actor, state);
+      assertUnchanged(row, expectedUpdatedAt);
       if (row.declarationStatus === 'declared') return summaryOf(row);
       await tx.query(
         `INSERT INTO stay_declarations
@@ -477,6 +506,22 @@ export class StayGuestService {
       );
     }
   }
+}
+
+/**
+ * Hồ sơ đã được người khác sửa từ lúc người gọi đọc (`updatedAt`): 409, không ghi đè. Bỏ
+ * trống (app bản cũ) thì không kiểm. Gọi sau khi đã khoá dòng hồ sơ.
+ */
+function assertUnchanged(row: StayGuestSummary, expected?: string) {
+  if (!expected) return;
+  // Database giữ micro giây, API trả mili giây: cho lệch 1 ms do làm tròn.
+  const gap = new Date(expected).getTime() - row.updatedAt.getTime();
+  if (Math.abs(gap) <= 1) return;
+  throw new ConflictException({
+    statusCode: 409,
+    message: 'Hồ sơ vừa được người khác sửa. Mở lại hồ sơ để xem bản mới',
+    errorCode: 'stay_guest_changed',
+  });
 }
 
 type Query = (sql: string, params: unknown[]) => Promise<StayState[]>;

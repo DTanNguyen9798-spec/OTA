@@ -1,4 +1,12 @@
-import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { StaffPolicy } from '../staff/staff.policy.js';
@@ -9,6 +17,10 @@ import {
   pendingDeclarationSchema,
 } from './stay-declaration.schemas.js';
 import { StayDeclarationService } from './stay-declaration.service.js';
+import {
+  type StayGuestDeclare,
+  stayGuestDeclareSchema,
+} from './stay-guest.schemas.js';
 import { StayGuestService } from './stay-guest.service.js';
 
 /**
@@ -32,13 +44,14 @@ export class StayDeclarationController {
     return this.declarations.pending(user, query);
   }
 
-  /** Đánh dấu đã khai với hồ sơ hiện tại. Gọi lại khi chưa đổi gì thì không ghi thêm. */
+  /** Đánh dấu đã khai với bản hồ sơ người bấm đang thấy. Gọi lại khi chưa đổi gì thì không ghi thêm. */
   @Post('stay-guests/:id/declaration')
   @HttpCode(200)
   declare(
     @CurrentUser() user: StaffUser,
     @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: stayGuestDeclareSchema }) body: StayGuestDeclare,
   ) {
-    return this.guests.declare(user, id);
+    return this.guests.declare(user, id, body.expectedUpdatedAt);
   }
 }

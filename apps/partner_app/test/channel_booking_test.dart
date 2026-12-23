@@ -75,6 +75,10 @@ void main() {
     await store.refresh();
     await tester.pumpWidget(
       MaterialApp(
+        // Như main.dart.
+        locale: const Locale('vi'),
+        supportedLocales: const [Locale('vi')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -503,11 +507,7 @@ void main() {
         ('owner', 'direct', false),
         ('owner', 'walk_in', false),
       ]) {
-        final s = FrontDeskStore(
-          FakeApi(),
-          clock: () => now,
-          role: () => role,
-        );
+        final s = FrontDeskStore(FakeApi(), clock: () => now, role: () => role);
         expect(
           s.canMarkNonRefundableChannel(channel),
           can,
@@ -532,7 +532,9 @@ void main() {
       await tap(tester, key('save'));
       expect(writes().last, 'non-refundable h1 true');
       expect(
-        find.textContaining('chưa đánh dấu được không hoàn tiền: Chủ khách sạn'),
+        find.textContaining(
+          'chưa đánh dấu được không hoàn tiền: Chủ khách sạn',
+        ),
         findsOneWidget,
       );
     });
@@ -547,37 +549,45 @@ void main() {
       await tap(tester, key('channel-g2j'));
       expect(key('nonRefundable'), findsNothing);
       await tap(tester, key('save'));
-      expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);
-    });
-
-    testWidgets('chủ: chưa chọn kênh thì chưa hiện ô; không tích thì không gửi', (
-      tester,
-    ) async {
-      await open(tester, role: 'owner');
-      expect(key('nonRefundable'), findsNothing);
-      await fill(tester, channel: 'g2j');
-      expect(key('nonRefundable'), findsOneWidget);
-      await tap(tester, key('save'));
-      expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);
-      expect(find.text('Đã lưu đơn MA-h1'), findsOneWidget);
-    });
-
-    testWidgets('quản lý tích ô: xác nhận xong mới đánh dấu, báo trong tin lưu', (
-      tester,
-    ) async {
-      await open(tester, role: 'manager');
-      await fill(tester, channel: 'g2j');
-      await tap(tester, key('nonRefundable'));
-      await tap(tester, key('save'));
       expect(writes(), [
         'hold g2j rt-std hour $window null',
         'confirm h1 null',
-        'non-refundable h1 true',
       ]);
-      expect(find.byType(ChannelBookingDialog), findsNothing);
-      expect(find.text('Đã lưu đơn MA-h1, không hoàn tiền'), findsOneWidget);
-      expect(store.booking('h1')!.nonRefundable, isTrue);
     });
+
+    testWidgets(
+      'chủ: chưa chọn kênh thì chưa hiện ô; không tích thì không gửi',
+      (tester) async {
+        await open(tester, role: 'owner');
+        expect(key('nonRefundable'), findsNothing);
+        await fill(tester, channel: 'g2j');
+        expect(key('nonRefundable'), findsOneWidget);
+        await tap(tester, key('save'));
+        expect(writes(), [
+          'hold g2j rt-std hour $window null',
+          'confirm h1 null',
+        ]);
+        expect(find.text('Đã lưu đơn MA-h1'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'quản lý tích ô: xác nhận xong mới đánh dấu, báo trong tin lưu',
+      (tester) async {
+        await open(tester, role: 'manager');
+        await fill(tester, channel: 'g2j');
+        await tap(tester, key('nonRefundable'));
+        await tap(tester, key('save'));
+        expect(writes(), [
+          'hold g2j rt-std hour $window null',
+          'confirm h1 null',
+          'non-refundable h1 true',
+        ]);
+        expect(find.byType(ChannelBookingDialog), findsNothing);
+        expect(find.text('Đã lưu đơn MA-h1, không hoàn tiền'), findsOneWidget);
+        expect(store.booking('h1')!.nonRefundable, isTrue);
+      },
+    );
 
     testWidgets(
       'xác nhận bị từ chối: chưa đánh dấu; bấm lại thì xác nhận rồi đánh dấu',
@@ -588,7 +598,10 @@ void main() {
         api.confirmFailure = conflict;
         await tap(tester, key('save'));
         await tap(tester, find.text('Đã hiểu'));
-        expect(writes(), ['hold g2j rt-std hour $window null', 'confirm h1 null']);
+        expect(writes(), [
+          'hold g2j rt-std hour $window null',
+          'confirm h1 null',
+        ]);
 
         api.confirmFailure = null;
         await tap(tester, key('save'));
@@ -771,5 +784,25 @@ void main() {
     await tester.tap(key('channelBooking'));
     await tester.pumpAndSettle();
     expect(find.byType(ChannelBookingDialog), findsOneWidget);
+  });
+
+  testWidgets('gõ tay ngày: gợi ý và cách đọc đều là ngày trước tháng', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, key('pickDate'));
+    await tap(tester, find.byTooltip('Chuyển sang chế độ nhập'));
+    final field = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'ngày/tháng/năm',
+    );
+    expect(field, findsOneWidget);
+    final next = current.add(const Duration(days: 1));
+    await tester.enterText(field, '${next.day}/${next.month}/${next.year}');
+    await tap(tester, find.text('OK'));
+    String two(int n) => n.toString().padLeft(2, '0');
+    expect(
+      find.text('${two(next.day)}/${two(next.month)}/${next.year}'),
+      findsOneWidget,
+    );
   });
 }

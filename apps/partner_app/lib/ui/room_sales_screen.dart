@@ -111,6 +111,8 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
     final now = widget.desk.now;
     final first = DateTime(now.year, now.month, now.day);
     final date = await showDatePicker(
+      // Bản dịch có sẵn gợi ý mm/dd/yyyy trong khi ô gõ tay đọc ngày trước.
+      fieldHintText: 'ngày/tháng/năm',
       context: context,
       initialDate: initial.isBefore(first) ? first : initial,
       firstDate: first,

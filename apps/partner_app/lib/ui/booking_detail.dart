@@ -699,6 +699,8 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
   ) async {
     final now = widget.store.now;
     final picked = await showDatePicker(
+      // Bản dịch có sẵn gợi ý mm/dd/yyyy trong khi ô gõ tay đọc ngày trước.
+      fieldHintText: 'ngày/tháng/năm',
       context: context,
       initialDate: value,
       firstDate: DateTime(value.year - 1),

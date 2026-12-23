@@ -229,6 +229,8 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     final now = _store.now;
     final today = DateTime(now.year, now.month, now.day);
     final picked = await showDatePicker(
+      // Bản dịch có sẵn gợi ý mm/dd/yyyy trong khi ô gõ tay đọc ngày trước.
+      fieldHintText: 'ngày/tháng/năm',
       context: context,
       initialDate: _start.isBefore(today)
           ? today

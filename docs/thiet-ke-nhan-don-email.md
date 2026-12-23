@@ -42,7 +42,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 | `inbound_emails` | `id`, `hotel_id` (null nếu chưa nhận ra), `message_id` **duy nhất**, `received_at`, `sender`, `channel_code`, `kind` (`new`/`cancel`/`change`/`unknown`), `status` (`booked`/`needs_manual`/`ignored`/`duplicate`), `reason`, `booking_id`, `raw_expires_at` |
 | `inbound_email_raw` | Nội dung thư gốc, **tách bảng riêng**, chỉ quyền Chủ đọc, **tự xoá sau 30 ngày** (chờ chủ dự án chốt số ngày). Thư có tên thật và số điện thoại khách. |
 | `channel_room_map` | (khách sạn, kênh, tên hạng phòng trong email) → `room_type_id`. Admin khai. Tên chưa khai thì thư vào "cần xem tay". |
-| `channel_senders` | (kênh, địa chỉ người gửi, tên miền DKIM) |
+| `channel_senders` | (kênh, địa chỉ người gửi, tên miền DKIM, đang bật). Duy nhất theo (kênh, địa chỉ); không xoá, chỉ tắt. Đã có bảng, API `/platform/channel-senders` (quyền `manageChannels`) và màn khai; **chưa dùng để lọc thư** |
 | `bookings.intake_email_id` | Đơn tạo từ email nào |
 | `bookings.intake_reviewed_at`, `intake_reviewed_by` | Null = **chờ duyệt** |
 

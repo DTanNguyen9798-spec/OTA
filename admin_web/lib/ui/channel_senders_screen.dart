@@ -1,0 +1,400 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/admin_api.dart';
+import '../data/api_client.dart';
+
+const _unknownOutcome =
+    'Không rõ thay đổi vừa gửi đã lưu chưa. Đã tải lại danh sách: '
+    'xem lại rồi mới làm lại.';
+
+const _unknownOutcomeNotReloaded =
+    'Không rõ thay đổi vừa gửi đã lưu chưa và chưa tải lại được danh sách. '
+    'Bấm Tải lại, xem lại rồi mới làm lại.';
+
+/// Địa chỉ email mà kênh dùng để gửi booking. Thêm, đổi tên miền DKIM, bật/tắt;
+/// không xoá. Máy chủ chưa dùng danh sách này để lọc thư.
+class ChannelSendersScreen extends StatefulWidget {
+  const ChannelSendersScreen({super.key, required this.api});
+
+  final AdminApi api;
+
+  @override
+  State<ChannelSendersScreen> createState() => _ChannelSendersScreenState();
+}
+
+class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
+  List<ChannelSender>? _senders;
+  List<Channel> _channels = const [];
+  bool _loading = false;
+
+  /// Đang bật/tắt một dòng: khoá các nút để không gửi hai lần.
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final senders = await widget.api.channelSenders();
+      final channels = await widget.api.channels();
+      if (mounted) {
+        setState(() {
+          _senders = senders;
+          _channels = channels;
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted) {
+        setState(
+          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Tải lại sau khi ghi, rồi báo [error] hoặc việc chưa rõ kết quả.
+  Future<void> _reload({bool unknown = false, String? error}) async {
+    await _load();
+    if (!mounted || (!unknown && error == null)) return;
+    setState(() {
+      final loadError = _error;
+      final message = !unknown
+          ? error!
+          : loadError == null
+          ? _unknownOutcome
+          : _unknownOutcomeNotReloaded;
+      _error = loadError == null ? message : '$message\n$loadError';
+    });
+  }
+
+  /// [current] `null` là khai dòng mới, có giá trị là đổi tên miền DKIM.
+  Future<void> _edit([ChannelSender? current]) async {
+    final result = await showDialog<_DialogResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _SenderDialog(
+        api: widget.api,
+        // Kênh app Khách và tại quầy không gửi email.
+        channels: [
+          for (final channel in _channels)
+            if (!channel.system) channel,
+        ],
+        current: current,
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _reload(unknown: result == _DialogResult.unknown);
+  }
+
+  Future<void> _setActive(ChannelSender sender, bool active) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      var unknown = false;
+      String? failure;
+      try {
+        await widget.api.updateChannelSender(sender.id, isActive: active);
+      } on ApiException catch (error) {
+        unknown = error.outcomeUnknown;
+        failure = error.message;
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(exception: error, stack: stack),
+        );
+        unknown = true;
+      }
+      if (mounted) await _reload(unknown: unknown, error: failure);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final senders = _senders;
+    final theme = Theme.of(context);
+    final locked = _loading || _busy;
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('addSender'),
+        onPressed: senders == null || locked ? null : () => _edit(),
+        icon: const Icon(Icons.add),
+        label: const Text('Thêm địa chỉ'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Người gửi của kênh',
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Tải lại',
+                onPressed: locked ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Địa chỉ email mà kênh dùng để gửi booking, chung cho mọi khách '
+            'sạn. Hiện mới lưu danh sách, chưa dùng để lọc thư: mọi thư vẫn '
+            'vào "cần xem tay".',
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                _error!,
+                key: const ValueKey('sendersError'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          const SizedBox(height: 16),
+          if (senders == null && _loading)
+            const Center(child: CircularProgressIndicator())
+          else if (senders != null && senders.isEmpty)
+            const Text('Chưa khai địa chỉ nào.')
+          else if (senders != null)
+            Card(
+              child: Column(
+                children: [
+                  for (final sender in senders)
+                    ListTile(
+                      key: ValueKey('sender-${sender.id}'),
+                      title: Text(sender.address),
+                      subtitle: Text(
+                        [
+                          sender.channelName,
+                          'DKIM ${sender.dkimDomain}',
+                          if (!sender.isActive) 'đang tắt',
+                        ].join(' · '),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Tooltip(
+                            message: sender.isActive
+                                ? 'Tắt địa chỉ'
+                                : 'Bật địa chỉ',
+                            child: Switch(
+                              key: ValueKey('senderActive-${sender.id}'),
+                              value: sender.isActive,
+                              onChanged: locked
+                                  ? null
+                                  : (value) => _setActive(sender, value),
+                            ),
+                          ),
+                          IconButton(
+                            key: ValueKey('editSender-${sender.id}'),
+                            tooltip: 'Đổi tên miền DKIM',
+                            onPressed: locked ? null : () => _edit(sender),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _DialogResult {
+  /// Máy chủ đã ghi.
+  saved,
+
+  /// Mất mạng hoặc phản hồi lạ: không biết đã ghi chưa, phải tải lại.
+  unknown,
+}
+
+class _SenderDialog extends StatefulWidget {
+  const _SenderDialog({
+    required this.api,
+    required this.channels,
+    required this.current,
+  });
+
+  final AdminApi api;
+  final List<Channel> channels;
+  final ChannelSender? current;
+
+  @override
+  State<_SenderDialog> createState() => _SenderDialogState();
+}
+
+class _SenderDialogState extends State<_SenderDialog> {
+  final _address = TextEditingController();
+  late final _domain = TextEditingController(text: widget.current?.dkimDomain);
+  String? _channel;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _domain.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final current = widget.current;
+    final channel = _channel;
+    // Máy chủ cũng cắt khoảng trắng, đưa về chữ thường và kiểm định dạng đầy đủ.
+    final address = _address.text.trim().toLowerCase();
+    final domain = _domain.text.trim().toLowerCase();
+    final error = current == null && channel == null
+        ? 'Chọn kênh.'
+        : current == null && !address.contains('@')
+        ? 'Nhập địa chỉ email người gửi.'
+        : domain.isEmpty
+        ? 'Nhập tên miền DKIM.'
+        : null;
+    setState(() => _error = error);
+    if (error != null) return;
+
+    setState(() => _busy = true);
+    try {
+      if (current == null) {
+        await widget.api.createChannelSender(
+          channelCode: channel!,
+          address: address,
+          dkimDomain: domain,
+        );
+      } else {
+        await widget.api.updateChannelSender(current.id, dkimDomain: domain);
+      }
+      if (mounted) Navigator.pop(context, _DialogResult.saved);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.outcomeUnknown) {
+        return Navigator.pop(context, _DialogResult.unknown);
+      }
+      setState(() {
+        _busy = false;
+        _error = error.message;
+      });
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted) Navigator.pop(context, _DialogResult.unknown);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = widget.current;
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: Text(current == null ? 'Thêm địa chỉ' : 'Đổi tên miền DKIM'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (current != null)
+                  Text('${current.address} (${current.channelName})')
+                else ...[
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('senderChannel'),
+                    initialValue: _channel,
+                    decoration: const InputDecoration(labelText: 'Kênh'),
+                    items: [
+                      for (final channel in widget.channels)
+                        DropdownMenuItem(
+                          value: channel.code,
+                          child: Text(
+                            channel.isActive
+                                ? channel.name
+                                : '${channel.name} (đang tắt)',
+                          ),
+                        ),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() => _channel = value),
+                  ),
+                  TextField(
+                    key: const ValueKey('senderAddress'),
+                    controller: _address,
+                    enabled: !_busy,
+                    maxLength: senderAddressMax,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Địa chỉ email người gửi',
+                      helperText:
+                          'Không đổi được sau khi khai. Khai sai thì tắt và '
+                          'khai dòng mới.',
+                      helperMaxLines: 2,
+                    ),
+                  ),
+                ],
+                TextField(
+                  key: const ValueKey('senderDomain'),
+                  controller: _domain,
+                  enabled: !_busy,
+                  maxLength: dkimDomainMax,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên miền DKIM',
+                    helperText:
+                        'Trong Gmail: mở thư của kênh, "Hiển thị thư gốc", '
+                        'dòng DKIM.',
+                    helperMaxLines: 2,
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    key: const ValueKey('senderError'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            key: const ValueKey('saveSender'),
+            onPressed: _busy ? null : _save,
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+  }
+}

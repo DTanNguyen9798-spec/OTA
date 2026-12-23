@@ -4,6 +4,7 @@ import '../data/admin_api.dart';
 import '../data/session.dart';
 import 'areas_screen.dart';
 import 'channel_room_map_screen.dart';
+import 'channel_senders_screen.dart';
 import 'channel_terms_screen.dart';
 import 'channels_screen.dart';
 import 'hotels_screen.dart';
@@ -12,8 +13,8 @@ import 'settings_screen.dart';
 import 'unblock_screen.dart';
 
 /// Khung sau khi đăng nhập: menu trái (Cài đặt, Khu vực, Kênh, Điều khoản kênh,
-/// Mở chặn, Khách sạn, Hạng phòng kênh, Thư đến), tên người quản trị và nút
-/// đăng xuất.
+/// Mở chặn, Khách sạn, Hạng phòng kênh, Thư đến, Người gửi kênh), tên người
+/// quản trị và nút đăng xuất.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.auth, required this.api});
 
@@ -54,6 +55,8 @@ class _HomeShellState extends State<HomeShell> {
           NavigationRail(
             selectedIndex: _index,
             labelType: NavigationRailLabelType.all,
+            // Nhiều mục hơn chiều cao cửa sổ thấp.
+            scrollable: true,
             onDestinationSelected: (i) => setState(() => _index = i),
             destinations: const [
               NavigationRailDestination(
@@ -96,6 +99,11 @@ class _HomeShellState extends State<HomeShell> {
                 selectedIcon: Icon(Icons.mail),
                 label: Text('Thư đến'),
               ),
+              NavigationRailDestination(
+                icon: Icon(Icons.alternate_email_outlined),
+                selectedIcon: Icon(Icons.alternate_email),
+                label: Text('Người gửi kênh'),
+              ),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -108,7 +116,8 @@ class _HomeShellState extends State<HomeShell> {
               4 => UnblockScreen(api: widget.api),
               5 => HotelsScreen(api: widget.api),
               6 => ChannelRoomMapScreen(api: widget.api),
-              _ => InboundEmailsScreen(api: widget.api),
+              7 => InboundEmailsScreen(api: widget.api),
+              _ => ChannelSendersScreen(api: widget.api),
             },
           ),
         ],

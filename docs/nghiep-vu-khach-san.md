@@ -318,7 +318,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí. Hạn huỷ: chủ dự án chốt 14/12/2026 giữ như hiện tại (huỷ tới hết giờ trả phòng khi chưa nhận phòng). Lượt đã bị quầy chốt **không đến** cũng chặn khách huỷ (`409` `not_cancellable`). Hệ quả: khách không đến mà quầy **chưa chốt** không đến thì vẫn tự huỷ được tới hết giờ trả phòng, và nếu đơn có cọc thì được đánh dấu **hoàn đủ** (`guest_cancelled`). Chủ dự án muốn khác thì phải chốt.
 - **Mã check-in** 6 chữ số, cấp cho đơn từ app **lúc xác nhận** (giữ chỗ chưa có mã); quầy thấy ở `checkinCode` trong `GET /bookings`. Duy nhất trong các đơn `confirmed` của khách sạn: đơn huỷ vẫn hiện mã cũ nhưng mã có thể cấp lại, nên tìm theo mã phải bỏ qua đơn đã huỷ. Đơn đã trả phòng hoặc không đến vẫn giữ mã. Thử 20 lượt không ra mã trống thì trả `503` (`checkin_code_unavailable`), chỗ vẫn giữ, gọi lại được.
 - Đơn khách đang giữ chỗ trên app thì chỉ khách xác nhận được: quầy gọi `POST /bookings/:id/confirm` nhận `409` (chủ dự án chốt 14/12/2026). Quầy vẫn huỷ được.
-- **Tìm phòng** (chỉ đọc, không cần `x-device-key`; `backend/src/booking/guest-catalog.*`):
+- **Tìm phòng** (chỉ đọc, `x-device-key` không bắt buộc; `backend/src/booking/guest-catalog.*`):
   - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
   - `GET /public/rules` → mức quy tắc nhận khách mặc định `{ maxHours, bookableDays, dayLastStartHour }`, để app hiện ô chọn giờ trước lần tìm đầu (khách sạn có thể đặt mức riêng, xem `rules` ở `/public/hotels`).
   - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
@@ -333,6 +333,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Khung giờ kiểm như lúc giữ chỗ, theo múi giờ khách sạn; sai thì `400` (`invalid_window`). Với danh sách: chỉ báo lỗi khi khung giờ sai với mọi khách sạn trong khu vực.
   - **Khách sạn nhận đặt** = đã gán khu vực (`hotels.area_id`, NULL là chưa lên app), đã có mã khách sạn, có ít nhất một phòng đang hoạt động và một nhân viên đang làm có quyền nhận đơn (chủ, quản lý, lễ tân). Hạng không còn phòng hoạt động nào thì không hiện.
   - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
+  - `hotels`, `offers` nhận thêm `x-device-key` (không bắt buộc, sai dạng thì bỏ qua, không lưu, không log): máy đang giữ đúng hạng, loại ở và khung giờ đang xem thì chỗ đó được tính lại là còn phòng, vì giữ lại sẽ nhận đúng chỗ cũ. Chỗ giữ ở khung giờ khác thì không cộng.
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).

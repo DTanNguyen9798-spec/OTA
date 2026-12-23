@@ -13,7 +13,8 @@ App Khách: tìm và đặt phòng theo giờ. Có `API_BASE_URL` thì gọi bac
 ## Nối backend
 API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
 - **Khách không có tài khoản.** Đơn gắn với mã ẩn danh theo máy (`device_key.dart`, 32 byte ngẫu nhiên trong
-  Keystore/Keychain, gửi ở header `x-device-key`). Đổi máy hoặc xoá app là mất "Đơn của tôi"; app nói rõ điều này
+  Keystore/Keychain, gửi ở header `x-device-key`; tìm phòng cũng gửi để phòng máy này đang giữ không hiện là hết,
+  kho mã máy lỗi thì tìm không kèm mã). Đổi máy hoặc xoá app là mất "Đơn của tôi"; app nói rõ điều này
   ở màn "Đơn của tôi" và ngay sau khi đặt. Chưa có cách khôi phục.
 - Không log gì. Mã máy chỉ nằm trong header, biệt danh chỉ nằm trong thân lời gọi xác nhận; lỗi ném ra không kèm hai thứ này.
 - Hạng phòng là `RoomType` (`roomTypeId` + tên do khách sạn đặt). `stayType` là `hour`/`night`/`day`.

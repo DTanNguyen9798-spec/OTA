@@ -201,8 +201,8 @@ bool isBookableWindow(
   }
 }
 
-/// Khung giờ mặc định cho [type]: sớm nhất còn hợp lệ (theo giờ: 2 giờ, hoặc ít hơn nếu
-/// khách sạn chỉ cho ít hơn).
+/// Khung giờ mặc định cho [type]: sớm nhất còn hợp lệ (theo giờ: [hours] giờ, hoặc ít hơn
+/// nếu khách sạn chỉ cho ít hơn).
 ///
 /// Hết khung hợp lệ (chỉ nhận đặt trong ngày mà hôm nay đã hết giờ vào) thì trả khung đầu
 /// tiên của ngày kế tiếp thay vì ném lỗi: app vẫn mở được, [isBookableWindow] trả `false`
@@ -211,9 +211,10 @@ StayWindow defaultWindowFor(
   StayType type,
   DateTime now, {
   BookingRules rules = const BookingRules(),
+  int hours = 2,
 }) {
   final today = dateOnly(now);
-  final hours = min(2, rules.maxHours);
+  hours = min(hours, rules.maxHours);
   // Sau nửa đêm, đêm hôm qua vẫn còn đặt được.
   for (var i = type == StayType.hour ? 0 : -1; i < rules.bookableDays; i++) {
     final date = DateTime.utc(today.year, today.month, today.day + i);
@@ -246,4 +247,28 @@ StayWindow defaultWindowFor(
     StayType.night => nightWindow(next),
     StayType.day => dayWindow(next, rules: rules),
   };
+}
+
+/// [w] nếu còn đặt được; không thì dời giờ vào sang bước kế tiếp còn hợp lệ, giữ loại ở và
+/// số giờ (số giờ chỉ giảm khi vượt mức của [rules]).
+///
+/// Hết khung hợp lệ thì như [defaultWindowFor]: trả khung chưa đặt được.
+StayWindow refreshWindow(
+  StayWindow w,
+  DateTime now, {
+  BookingRules rules = const BookingRules(),
+}) {
+  if (isBookableWindow(w, now, rules: rules)) return w;
+  if (w.type != StayType.hour) {
+    return defaultWindowFor(w.type, now, rules: rules);
+  }
+  final hours = max(minHours, min(w.hours, rules.maxHours));
+  // Giờ vào vẫn được, chỉ số giờ vượt mức: giữ giờ vào.
+  final shorter = StayWindow(
+    type: w.type,
+    start: w.start,
+    end: w.start.add(Duration(hours: hours)),
+  );
+  if (isBookableWindow(shorter, now, rules: rules)) return shorter;
+  return defaultWindowFor(w.type, now, rules: rules, hours: hours);
 }

@@ -345,4 +345,50 @@ void main() {
       }
     });
   });
+
+  group('refreshWindow', () {
+    final day = DateTime.utc(2026, 12, 14);
+    StayWindow hour(int minute, int hours, [DateTime? date]) =>
+        hourlyWindow(date: date ?? day, startMinute: minute, hours: hours);
+
+    test('còn đặt được thì giữ nguyên', () {
+      final w = hour(1230, 5);
+      expect(refreshWindow(w, DateTime.utc(2026, 12, 14, 20, 30)), w);
+    });
+
+    test('theo giờ: dời sang bước kế tiếp, giữ số giờ, qua được nửa đêm', () {
+      final w = hour(1230, 5);
+      expect(
+        refreshWindow(w, DateTime.utc(2026, 12, 14, 20, 31)),
+        hour(1260, 5),
+      );
+      expect(
+        refreshWindow(w, DateTime.utc(2026, 12, 14, 23, 45)),
+        hour(0, 5, DateTime.utc(2026, 12, 15)),
+      );
+    });
+
+    test('số giờ vượt mức thì chỉ giảm số giờ, giữ giờ vào', () {
+      expect(
+        refreshWindow(
+          hour(1320, 6),
+          DateTime.utc(2026, 12, 14, 20),
+          rules: const BookingRules(maxHours: 4),
+        ),
+        hour(1320, 4),
+      );
+    });
+
+    test('qua đêm, theo ngày: giữ loại ở và ngày, chỉ dời giờ vào', () {
+      final now = DateTime.utc(2026, 12, 14, 22, 10);
+      final night = refreshWindow(nightWindow(day), now);
+      expect(night.type, StayType.night);
+      expect(night.start, DateTime.utc(2026, 12, 14, 22, 30));
+      expect(night.end, nightWindow(day).end);
+      final full = refreshWindow(dayWindow(day), now);
+      expect(full.type, StayType.day);
+      expect(full.start, DateTime.utc(2026, 12, 14, 22, 30));
+      expect(full.end, dayWindow(day).end);
+    });
+  });
 }

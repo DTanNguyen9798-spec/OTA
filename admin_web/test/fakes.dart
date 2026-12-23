@@ -366,4 +366,106 @@ class FakeAdminApi implements AdminApi {
     _afterWrite();
     return _withCurrent(rows, row);
   }
+
+  /// Mã khách sạn → ánh xạ. Mã không có thì 404 như máy chủ.
+  final roomMaps = <String, HotelChannelRoomMap>{};
+
+  HotelChannelRoomMap _roomMap(String hotelCode) {
+    final data = roomMaps[hotelCode];
+    if (data == null) {
+      throw const ApiException('Không tìm thấy khách sạn', statusCode: 404);
+    }
+    return data;
+  }
+
+  ChannelRoomMap _mapRow(
+    HotelChannelRoomMap data, {
+    required String id,
+    required String channelCode,
+    required String externalName,
+    required String roomTypeCode,
+  }) => ChannelRoomMap(
+    id: id,
+    channelCode: channelCode,
+    channelName: channelList.firstWhere((c) => c.code == channelCode).name,
+    externalName: externalName,
+    roomTypeCode: roomTypeCode,
+    roomTypeName: data.roomTypes.firstWhere((t) => t.code == roomTypeCode).name,
+  );
+
+  @override
+  Future<HotelChannelRoomMap> channelRoomMap(String hotelCode) async {
+    calls.add('list maps $hotelCode');
+    await _maybeFail();
+    final data = _roomMap(hotelCode);
+    return HotelChannelRoomMap(
+      hotelCode: data.hotelCode,
+      hotelName: data.hotelName,
+      roomTypes: data.roomTypes,
+      maps: [...data.maps],
+    );
+  }
+
+  @override
+  Future<ChannelRoomMap> createChannelRoomMap(
+    String hotelCode, {
+    required String channelCode,
+    required String externalName,
+    required String roomTypeCode,
+  }) async {
+    calls.add('create map $hotelCode $channelCode $externalName $roomTypeCode');
+    await _maybeFail(write: true);
+    final data = _roomMap(hotelCode);
+    if (data.maps.any(
+      (m) =>
+          m.channelCode == channelCode &&
+          m.externalName.toLowerCase() == externalName.toLowerCase(),
+    )) {
+      throw const ApiException(
+        'Tên hạng phòng này của kênh đã khai, hãy sửa dòng đang có',
+        statusCode: 409,
+        errorCode: 'room_name_taken',
+      );
+    }
+    final row = _mapRow(
+      data,
+      id: 'm${data.maps.length + 1}',
+      channelCode: channelCode,
+      externalName: externalName,
+      roomTypeCode: roomTypeCode,
+    );
+    data.maps.add(row);
+    _afterWrite();
+    return row;
+  }
+
+  @override
+  Future<ChannelRoomMap> updateChannelRoomMap(
+    String hotelCode,
+    String id, {
+    required String roomTypeCode,
+  }) async {
+    calls.add('update map $hotelCode $id $roomTypeCode');
+    await _maybeFail(write: true);
+    final data = _roomMap(hotelCode);
+    final i = data.maps.indexWhere((m) => m.id == id);
+    final row = _mapRow(
+      data,
+      id: id,
+      channelCode: data.maps[i].channelCode,
+      externalName: data.maps[i].externalName,
+      roomTypeCode: roomTypeCode,
+    );
+    data.maps[i] = row;
+    _afterWrite();
+    return row;
+  }
+
+  @override
+  Future<void> deleteChannelRoomMap(String hotelCode, String id) async {
+    calls.add('delete map $hotelCode $id');
+    await _maybeFail(write: true);
+    _roomMap(hotelCode).maps.removeWhere((m) => m.id == id);
+    _afterWrite();
+  }
 }

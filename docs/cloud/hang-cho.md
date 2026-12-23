@@ -99,7 +99,8 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Đổi khoá Firebase nhầm project thì FCM trả SENDER_ID_MISMATCH và app xoá sạch token máy quầy. Sửa: chỉ xoá khi UNREGISTERED. Đang đúng theo docs/thiet-ke-nhan-don.md nên chưa đổi; làm khi đặt khoá Firebase. | backend/src/push/fcm.client.ts | sonnet
+- Rà chéo code tiền, phân quyền và đặt phòng đã merge đêm 22/12 (#219 tới #226): các phần sửa cùng chỗ có hợp nhau không. | backend/src/booking, payment, settlement, staff | opus
+- Thử trọn luồng ba app bằng bản web dựng tạm sau loạt PR này (đặt, nhận, huỷ, thu tiền, đối soát, khoá kỳ, toạ độ). | apps, admin_web | opus
 
 
 ## Bị chặn (không làm)

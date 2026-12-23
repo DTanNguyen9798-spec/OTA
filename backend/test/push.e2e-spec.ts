@@ -273,6 +273,15 @@ describe('báo đơn mới', () => {
     sender.results.set(token('tam'), { outcome: 'failed', code: '503' });
     expect(await notifier.notify(await order(a))).toBe(1);
     expect(await devices()).toEqual([token('tam'), token('tot')]);
+    // Máy chủ đặt nhầm khoá của dự án Firebase khác: không được xoá sạch máy quầy.
+    for (const name of ['tam', 'tot']) {
+      sender.results.set(token(name), {
+        outcome: 'failed',
+        code: '403_SENDER_ID_MISMATCH',
+      });
+    }
+    expect(await notifier.notify(await order(a))).toBe(0);
+    expect(await devices()).toEqual([token('tam'), token('tot')]);
   });
 
   it('đăng xuất thì máy thôi nhận và token bị dọn', async () => {

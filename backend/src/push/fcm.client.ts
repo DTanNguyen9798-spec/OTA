@@ -14,7 +14,7 @@ export interface PushMessage {
 
 export type PushResult =
   | { outcome: 'sent' }
-  /** Token không còn dùng được (gỡ app, đổi máy, sai dự án): xoá khỏi database. */
+  /** Token không còn dùng được (gỡ app, đổi máy): xoá khỏi database. */
   | { outcome: 'invalid_token'; code: string }
   | { outcome: 'failed'; code: string };
 
@@ -184,11 +184,11 @@ async function fcmErrorCode(response: Response): Promise<FcmErrorCode> {
 /**
  * Chỉ xoá token khi FCM nói rõ token hỏng. `INVALID_ARGUMENT` còn có thể do nội dung tin, nên
  * phải kèm lời báo về token, kẻo một lỗi ở máy chủ xoá sạch token của mọi máy.
+ * `SENDER_ID_MISMATCH` cũng không xoá: thường do máy chủ đặt nhầm khoá của dự án Firebase
+ * khác, đặt lại đúng khoá là gửi được tiếp. Token cũ thật thì bị dọn khi phiên hết hạn.
  */
 function isInvalidToken(status: number, code: FcmErrorCode): boolean {
-  if (code.name === 'UNREGISTERED' || code.name === 'SENDER_ID_MISMATCH') {
-    return true;
-  }
+  if (code.name === 'UNREGISTERED') return true;
   return status === 400 && code.name === 'INVALID_ARGUMENT' && code.aboutToken;
 }
 

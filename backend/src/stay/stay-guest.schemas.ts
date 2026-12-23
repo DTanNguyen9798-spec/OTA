@@ -35,11 +35,15 @@ const blankable = <T extends z.ZodType>(schema: T) =>
     )
     .optional();
 
-/** Ký tự điều khiển (vd NUL) bị PostgreSQL từ chối: báo 400 thay vì lỗi máy chủ. */
+/**
+ * Ký tự điều khiển (vd NUL) bị PostgreSQL từ chối: báo 400 thay vì lỗi
+ * máy chủ. Tab, xuống dòng (dán từ Excel) thì đổi thành dấu cách.
+ */
 const text = (max: number) =>
   blankable(
     z
       .string()
+      .overwrite((value) => value.replace(/[\t\r\n]+/g, ' '))
       .trim()
       .normalize('NFC')
       .max(max)

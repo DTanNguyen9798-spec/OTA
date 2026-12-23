@@ -422,6 +422,14 @@ describe('hai nguoi cung sua mot ho so', () => {
         [field]: 'A\u0000B',
       }).expect(400);
     }
+    // Dán từ Excel có tab, xuống dòng: vẫn lưu, thành dấu cách.
+    const pasted = await addGuest(a.tokens.LT, stayId, {
+      ...PROFILE,
+      address: '12 Đường Thử\r\nQuận\t1',
+    }).expect(201);
+    expect((pasted.body as GuestBody).profile?.address).toBe(
+      '12 Đường Thử Quận 1',
+    );
   });
 });
 

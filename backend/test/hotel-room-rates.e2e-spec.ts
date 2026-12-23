@@ -380,4 +380,34 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
     expect(res2.body).toMatchObject({ rate: RATE });
     expect(res2.body).not.toHaveProperty('rate.expected');
   });
+
+  it('người sau chờ khoá xong phải thấy giá người trước vừa ghi: 409', async () => {
+    const other = await pool.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query(
+        'SELECT 1 FROM room_types WHERE id = $1 FOR NO KEY UPDATE',
+        [deluxe],
+      );
+      await other.query(
+        'UPDATE room_type_rates SET night_vnd = 350000 WHERE room_type_id = $1',
+        [deluxe],
+      );
+      const pending = as('QL')
+        .put(deluxe, { ...RATE, hourFirstVnd: 160_000, expected: RATE })
+        .then((res) => res);
+      await vi.waitFor(async () => {
+        const { rows } = await pool.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        expect(rows).toHaveLength(1);
+      });
+      await other.query('COMMIT');
+      expect((await pending).status).toBe(409);
+    } finally {
+      other.release();
+    }
+    expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 350_000 });
+  });
 });

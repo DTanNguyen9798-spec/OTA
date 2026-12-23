@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { RoomRate } from '../booking/room-rate.js';
@@ -19,6 +20,28 @@ const roomTypeMissing = () =>
 
 const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} AS rate
   FROM room_types rt LEFT JOIN room_type_rates rr ON rr.room_type_id = rt.id`;
+
+/**
+ * Khoá dòng hạng phòng rồi mới đọc giá bằng câu riêng. Gộp một câu thì ở READ COMMITTED,
+ * chờ khoá xong vẫn thấy giá cũ (snapshot lấy trước khi chờ), nên người sau đè người trước.
+ */
+async function lockAndRead(
+  tx: pg.PoolClient,
+  hotelId: string,
+  roomTypeId: string,
+): Promise<RoomTypeRate> {
+  const params = [roomTypeId, hotelId];
+  const { rowCount } = await tx.query(
+    `SELECT 1 FROM room_types WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,
+    params,
+  );
+  if (!rowCount) throw roomTypeMissing();
+  const { rows } = await tx.query<RoomTypeRate>(
+    `${SELECT} WHERE rt.id = $1 AND rt.hotel_id = $2`,
+    params,
+  );
+  return rows[0];
+}
 
 /**
  * Bảng giá thường theo hạng phòng của khách sạn người đăng nhập. Không nhận `hotelId` từ
@@ -48,16 +71,11 @@ export class RoomRatesService {
     input: PutRoomRate,
   ): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {
-      // Khoá dòng hạng phòng để hai người sửa cùng lúc không ghi lẫn nhật ký.
-      const { rows: before } = await tx.query<RoomTypeRate>(
-        `${SELECT} WHERE rt.id = $1 AND rt.hotel_id = $2 FOR NO KEY UPDATE OF rt`,
-        [roomTypeId, actor.hotelId],
-      );
-      if (before.length === 0) throw roomTypeMissing();
-      const old = before[0].rate;
+      const before = await lockAndRead(tx, actor.hotelId, roomTypeId);
+      const old = before.rate;
       const changed = RATE_KEYS.filter((k) => old?.[k] !== input[k]);
       // Giống giá muốn lưu thì coi như xong, để gửi lại sau lỗi mạng không bị 409.
-      if (changed.length === 0) return before[0];
+      if (changed.length === 0) return before;
       const { expected, ...next } = input;
       if (
         expected !== undefined &&
@@ -106,7 +124,7 @@ export class RoomRatesService {
         details,
       });
       const rate: RoomRate = next;
-      return { ...before[0], rate };
+      return { ...before, rate };
     });
   }
 
@@ -116,14 +134,9 @@ export class RoomRatesService {
    */
   remove(actor: StaffUser, roomTypeId: string): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {
-      // Khoá dòng hạng phòng như put() để không ghi lẫn nhật ký khi sửa và xoá cùng lúc.
-      const { rows: before } = await tx.query<RoomTypeRate>(
-        `${SELECT} WHERE rt.id = $1 AND rt.hotel_id = $2 FOR NO KEY UPDATE OF rt`,
-        [roomTypeId, actor.hotelId],
-      );
-      if (before.length === 0) throw roomTypeMissing();
-      const old = before[0].rate;
-      if (old === null) return before[0];
+      const before = await lockAndRead(tx, actor.hotelId, roomTypeId);
+      const old = before.rate;
+      if (old === null) return before;
 
       await tx.query(
         `DELETE FROM room_type_rates WHERE room_type_id = $1 AND hotel_id = $2`,
@@ -141,7 +154,7 @@ export class RoomRatesService {
         target: { type: 'room_type', id: roomTypeId },
         details,
       });
-      return { ...before[0], rate: null };
+      return { ...before, rate: null };
     });
   }
 }

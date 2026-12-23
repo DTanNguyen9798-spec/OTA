@@ -183,6 +183,39 @@ class HotelChannelTerms {
   final List<ChannelTerms> terms;
 }
 
+/// Thư kênh cần xem tay mà máy chủ không nhận ra khách sạn
+/// (`GET /platform/inbound-emails`). API không trả tiêu đề hay nội dung thư.
+class InboundEmail {
+  const InboundEmail({
+    required this.id,
+    required this.receivedAt,
+    required this.sender,
+    required this.messageId,
+    required this.reason,
+  });
+
+  factory InboundEmail.fromJson(Map<String, Object?> json) => InboundEmail(
+    id: json['id'] as String,
+    receivedAt: DateTime.parse(json['receivedAt'] as String),
+    sender: json['sender'] as String?,
+    messageId: json['messageId'] as String,
+    reason: json['reason'] as String,
+  );
+
+  final String id;
+  final DateTime receivedAt;
+
+  /// Địa chỉ người gửi: dữ liệu cá nhân, không ghi log.
+  final String? sender;
+
+  /// Để tìm thư gốc trong hộp thư (Gmail: `rfc822msgid:<mã>`).
+  final String messageId;
+  final String reason;
+}
+
+/// Máy chủ trả tối đa chừng này thư (backend `INBOUND_EMAIL_LIMIT`).
+const inboundEmailLimit = 200;
+
 /// API quản trị hệ thống mà web dùng. Quyền thật do máy chủ kiểm.
 abstract interface class AdminApi {
   /// Nút "Ẩn danh thông tin khách trong app Khách" (`platform_settings`).
@@ -244,6 +277,9 @@ abstract interface class AdminApi {
     required String? settlementCycle,
     required int? freeCancelMinutes,
   });
+
+  /// Thư đang chờ xem tay, cũ trước.
+  Future<List<InboundEmail>> inboundEmails();
 }
 
 class HttpAdminApi implements AdminApi {
@@ -387,6 +423,13 @@ class HttpAdminApi implements AdminApi {
       'freeCancelMinutes': freeCancelMinutes,
     }) as Map<String, Object?>,
   );
+
+  @override
+  Future<List<InboundEmail>> inboundEmails() async => [
+    for (final item
+        in await client.get('platform/inbound-emails') as List<Object?>)
+      InboundEmail.fromJson(item as Map<String, Object?>),
+  ];
 
   static String _termsPath(String hotelCode) =>
       'platform/hotels/${Uri.encodeComponent(hotelCode)}/channel-terms';

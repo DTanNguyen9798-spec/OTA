@@ -101,6 +101,15 @@ class FakeAdminApi implements AdminApi {
     return noShows;
   }
 
+  final inboundList = <InboundEmail>[];
+
+  @override
+  Future<List<InboundEmail>> inboundEmails() async {
+    calls.add('list inbound');
+    await _maybeFail();
+    return [...inboundList];
+  }
+
   @override
   Future<List<Area>> areas() async {
     calls.add('list areas');

@@ -6,11 +6,12 @@ import 'areas_screen.dart';
 import 'channel_terms_screen.dart';
 import 'channels_screen.dart';
 import 'hotels_screen.dart';
+import 'inbound_emails_screen.dart';
 import 'settings_screen.dart';
 import 'unblock_screen.dart';
 
 /// Khung sau khi đăng nhập: menu trái (Cài đặt, Khu vực, Kênh, Điều khoản kênh,
-/// Mở chặn, Khách sạn), tên người quản trị và nút đăng xuất.
+/// Mở chặn, Khách sạn, Thư đến), tên người quản trị và nút đăng xuất.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.auth, required this.api});
 
@@ -83,6 +84,11 @@ class _HomeShellState extends State<HomeShell> {
                 selectedIcon: Icon(Icons.hotel),
                 label: Text('Khách sạn'),
               ),
+              NavigationRailDestination(
+                icon: Icon(Icons.mail_outlined),
+                selectedIcon: Icon(Icons.mail),
+                label: Text('Thư đến'),
+              ),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -93,7 +99,8 @@ class _HomeShellState extends State<HomeShell> {
               2 => ChannelsScreen(api: widget.api),
               3 => ChannelTermsScreen(api: widget.api),
               4 => UnblockScreen(api: widget.api),
-              _ => HotelsScreen(api: widget.api),
+              5 => HotelsScreen(api: widget.api),
+              _ => InboundEmailsScreen(api: widget.api),
             },
           ),
         ],

@@ -1,0 +1,82 @@
+import 'dart:convert';
+
+import 'package:admin_web/data/admin_api.dart';
+import 'package:admin_web/data/api_client.dart';
+import 'package:admin_web/ui/inbound_emails_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes.dart';
+
+Future<void> pump(WidgetTester tester, AdminApi api) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(body: InboundEmailsScreen(api: api)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('gọi đúng đường dẫn và đọc đúng trường', () async {
+    late Uri url;
+    final api = HttpAdminApi(
+      ApiClient(
+        Uri.parse('http://x/api/'),
+        client: MockClient((request) async {
+          url = request.url;
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'e1',
+                'receivedAt': '2026-12-23T01:02:00.000Z',
+                'sender': null,
+                'messageId': '<m1@example.test>',
+                'status': 'needs_manual',
+                'reason': 'no_hotel_code',
+                'handledAt': null,
+              },
+            ]),
+            200,
+          );
+        }),
+      ),
+    );
+    final email = (await api.inboundEmails()).single;
+    expect(url.path, '/api/platform/inbound-emails');
+    expect(email.sender, isNull);
+    expect(email.receivedAt, DateTime.utc(2026, 12, 23, 1, 2));
+    expect(email.reason, 'no_hotel_code');
+  });
+
+  testWidgets('hiện danh sách và lý do', (tester) async {
+    final api = FakeAdminApi()
+      ..inboundList.add(
+        InboundEmail(
+          id: 'e1',
+          receivedAt: DateTime(2026, 12, 23, 8, 5),
+          sender: 'kenh@example.test',
+          messageId: '<m1@example.test>',
+          reason: 'unknown_hotel_code',
+        ),
+      );
+    await pump(tester, api);
+    expect(find.text('Mã khách sạn không tồn tại'), findsOneWidget);
+    expect(
+      find.textContaining('23/12/2026 08:05', findRichText: true),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('lỗi thì báo, tải lại được', (tester) async {
+    final api = FakeAdminApi()..failNext = const ApiException('Hỏng mạng');
+    await pump(tester, api);
+    expect(find.text('Hỏng mạng'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('reloadInbound')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hỏng mạng'), findsNothing);
+    expect(find.text('Không có thư nào cần xem.'), findsOneWidget);
+  });
+}

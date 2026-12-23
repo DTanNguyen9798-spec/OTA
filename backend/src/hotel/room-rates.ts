@@ -60,6 +60,18 @@ export const putRoomRateSchema = rateSchema.extend({
 });
 export type PutRoomRate = z.infer<typeof putRoomRateSchema>;
 
+/**
+ * Query của lệnh xoá: `expected` = năm số người xoá đang thấy, theo thứ tự `RATE_KEYS`,
+ * cách nhau dấu phẩy. App cũ không gửi thì không so.
+ */
+export const deleteRoomRateSchema = z.strictObject({
+  expected: z
+    .string()
+    .regex(/^\d{1,10}(,\d{1,10}){4}$/, 'expected không đúng dạng')
+    .optional(),
+});
+export type DeleteRoomRate = z.infer<typeof deleteRoomRateSchema>;
+
 /** Đọc giá của hạng từ `room_type_rates` bí danh `rr`, NULL khi chưa có dòng. */
 export const RATE_SELECT = `CASE WHEN rr.room_type_id IS NULL THEN NULL ELSE json_build_object(
   'hourFirstHours', rr.hour_first_hours, 'hourFirstVnd', rr.hour_first_vnd,

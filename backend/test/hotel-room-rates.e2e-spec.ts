@@ -39,9 +39,9 @@ const as = (who: string) => ({
       .put(`/hotel/room-rates/${roomTypeId}`)
       .set('Authorization', `Bearer ${tokens[who]}`)
       .send(body as object),
-  remove: (roomTypeId: string) =>
+  remove: (roomTypeId: string, query = '') =>
     http()
-      .delete(`/hotel/room-rates/${roomTypeId}`)
+      .delete(`/hotel/room-rates/${roomTypeId}${query}`)
       .set('Authorization', `Bearer ${tokens[who]}`),
 });
 const auditOf = async (hotelId: string) =>
@@ -411,5 +411,19 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
       other.release();
     }
     expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 350_000 });
+  });
+
+  it('xoá với giá đã cũ thì 409, đúng giá đang có thì xoá', async () => {
+    await as('CHU').put(deluxe, RATE).expect(200);
+    const res = await as('QL')
+      .remove(deluxe, '?expected=2,150000,50000,299000,450000')
+      .expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'price_changed' });
+    expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 300_000 });
+    await as('QL').remove(deluxe, '?expected=abc').expect(400);
+    await as('QL')
+      .remove(deluxe, '?expected=2,150000,50000,300000,450000')
+      .expect(200);
+    expect(await rateRow(deluxe)).toBeUndefined();
   });
 });

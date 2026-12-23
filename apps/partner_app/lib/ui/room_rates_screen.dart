@@ -135,7 +135,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     );
     if (ok != true) return;
     await _write(
-      () => widget.api.deleteRoomRate(type.roomTypeId),
+      () => widget.api.deleteRoomRate(type.roomTypeId, expected: type.rate!),
       done: 'Đã xoá giá ${type.name}',
       verb: 'xoá',
     );

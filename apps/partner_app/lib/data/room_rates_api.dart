@@ -83,8 +83,12 @@ abstract interface class RoomRatesApi {
     required RoomRate? expected,
   });
 
-  /// Đưa hạng về "chưa có giá"; trả hạng với `rate` là `null`.
-  Future<RoomTypeRate> deleteRoomRate(String roomTypeId);
+  /// Đưa hạng về "chưa có giá"; trả hạng với `rate` là `null`. [expected] là giá
+  /// người xoá đang thấy; giá đã đổi thì máy chủ trả 409 `price_changed`.
+  Future<RoomTypeRate> deleteRoomRate(
+    String roomTypeId, {
+    required RoomRate expected,
+  });
 }
 
 class HttpRoomRatesApi implements RoomRatesApi {
@@ -112,10 +116,22 @@ class HttpRoomRatesApi implements RoomRatesApi {
   );
 
   @override
-  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async =>
-      RoomTypeRate.fromJson(
-        await client.delete(
-          'hotel/room-rates/${Uri.encodeComponent(roomTypeId)}',
-        ) as Map<String, Object?>,
-      );
+  Future<RoomTypeRate> deleteRoomRate(
+    String roomTypeId, {
+    required RoomRate expected,
+  }) async {
+    // Thứ tự năm số giống `RATE_KEYS` của backend.
+    final seen = [
+      expected.hourFirstHours,
+      expected.hourFirstVnd,
+      expected.hourExtraVnd,
+      expected.nightVnd,
+      expected.dayVnd,
+    ].join(',');
+    return RoomTypeRate.fromJson(
+      await client.delete(
+        'hotel/room-rates/${Uri.encodeComponent(roomTypeId)}?expected=$seen',
+      ) as Map<String, Object?>,
+    );
+  }
 }

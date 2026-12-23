@@ -18,6 +18,14 @@ import {
 const roomTypeMissing = () =>
   new NotFoundException('Không tìm thấy hạng phòng');
 
+const priceChanged = () =>
+  new ConflictException({
+    statusCode: 409,
+    message:
+      'Giá hạng phòng vừa được sửa từ nơi khác. Xem giá mới rồi nhập lại',
+    errorCode: 'price_changed',
+  });
+
 const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} AS rate
   FROM room_types rt LEFT JOIN room_type_rates rr ON rr.room_type_id = rt.id`;
 
@@ -83,12 +91,7 @@ export class RoomRatesService {
           ? expected !== old
           : RATE_KEYS.some((k) => old[k] !== expected[k]))
       ) {
-        throw new ConflictException({
-          statusCode: 409,
-          message:
-            'Giá hạng phòng vừa được sửa từ nơi khác. Xem giá mới rồi nhập lại',
-          errorCode: 'price_changed',
-        });
+        throw priceChanged();
       }
 
       await tx.query(
@@ -132,11 +135,21 @@ export class RoomRatesService {
    * Xoá giá của một hạng, đưa hạng về "chưa có giá". Hạng vốn chưa có giá thì không đổi,
    * không ghi nhật ký. Đơn đã có và chỗ đang giữ không đổi vì giá đã chụp vào `bookings.quoted_price_vnd` lúc giữ chỗ.
    */
-  remove(actor: StaffUser, roomTypeId: string): Promise<RoomTypeRate> {
+  remove(
+    actor: StaffUser,
+    roomTypeId: string,
+    expected?: string,
+  ): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {
       const before = await lockAndRead(tx, actor.hotelId, roomTypeId);
       const old = before.rate;
       if (old === null) return before;
+      if (
+        expected !== undefined &&
+        expected !== RATE_KEYS.map((k) => old[k]).join(',')
+      ) {
+        throw priceChanged();
+      }
 
       await tx.query(
         `DELETE FROM room_type_rates WHERE room_type_id = $1 AND hotel_id = $2`,

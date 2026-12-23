@@ -113,6 +113,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 81. Thư kênh: hàng "Cần xem tay" xếp thư mới trước (trước là cũ trước) để thư rác cũ không đẩy đơn mới khỏi giới hạn 200. Đổi ở `inbound-email.service.ts`.
 - 82. App Đối tác: màn chính nhắc "N thư kênh cần xem tay" cho người có quyền duyệt đơn kênh, không kêu chuông. Đổi ở `home_shell.dart`.
 - 83. Phiên đã lưu vẫn hết hạn theo giờ máy (máy lệch quá 12 giờ sẽ phải đăng nhập lại mỗi lần mở app). Giữ như thiết kế và test hiện có; muốn để máy chủ quyết thì đổi ở `session.dart` của app Lễ tân và web quản trị.
+- 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Đổi ở `room-rates.service.ts`.
 
 ## Sẵn sàng
 

@@ -46,7 +46,7 @@ flutter test
 | `lib/config.dart` | Đọc `API_BASE_URL` |
 | `lib/data/api_client.dart` | HTTP + JSON, gắn token, 401 thì về màn đăng nhập |
 | `lib/data/session.dart` | Đăng nhập bằng token, lưu phiên, đăng xuất |
-| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, hạng phòng kênh, mở chặn máy khách, thư đến, người gửi kênh |
+| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, hạng phòng kênh, mở chặn máy khách, thư đến, người gửi kênh, toạ độ khách sạn |
 | `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh, Hạng phòng kênh, Mở chặn, Khách sạn, Thư đến, Người gửi kênh |
 | `web/flutter_bootstrap.js` | Lấy CanvasKit từ máy chủ của web, không qua Google |
 

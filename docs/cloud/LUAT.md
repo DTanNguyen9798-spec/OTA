@@ -70,3 +70,11 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - Lúc bắt đầu một việc: `dang-lam`. Merge hoặc bỏ việc đó: `xong`. Trước khi kết thúc phiên: `dung`, kèm lý do.
 - `<ten-phien>` giữ nguyên cả phiên, ngắn, không dấu (vd. `dem-2312`). `<việc>` một câu tiếng Việt, **không** ghi tên, số điện thoại khách, khoá hay mật khẩu.
 - Script lỗi thì bỏ qua, làm việc tiếp. Không tạo PR cho nhánh `claude/trang-thai`, không xoá nó.
+
+## 8. Tạm dừng từ app theo dõi (chủ dự án chốt 23/12/2026)
+Đây là ngoại lệ của mục 1: đang tạm dừng thì dừng là đúng.
+- Trước mỗi việc mới, và trước mỗi lần merge hoặc push lên `main`, chạy:
+  `git fetch -q origin && git ls-tree --name-only origin/main docs/cloud/tam-dung`
+- Lệnh in ra `docs/cloud/tam-dung` nghĩa là chủ dự án đang tạm dừng: không bắt đầu việc mới, không merge. Commit và push phần đang dở lên nhánh riêng, báo chủ dự án đã dừng ở đâu, rồi kết thúc phiên. Phiên mới mở mà thấy cờ thì kết thúc ngay.
+- Không tự tạo, sửa hay xoá file `tam-dung`, và không chép bản cũ của nó trở lại. Chỉ chủ dự án bấm trong app.
+- Trước khi kết thúc, ghi trạng thái: `bash docs/cloud/trang-thai.sh <ten-phien> dung "tam dung theo yeu cau"`.

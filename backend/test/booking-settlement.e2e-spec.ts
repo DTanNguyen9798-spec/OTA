@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import pg from 'pg';
 import { BookingModule } from '../src/booking/booking.module.js';
@@ -421,33 +421,17 @@ describe('tên khách', () => {
       ...guest,
     });
 
-  it('ưu tiên biệt danh, không có thì lấy họ tên', async () => {
-    const both = await hold({
-      guestNickname: 'gau.truc',
-      guestFullName: 'Nguyễn Văn Mẫu',
-    });
-    const nameOnly = await hold({
-      guestNickname: ' ',
-      guestFullName: 'Nguyễn Văn Mẫu',
-    });
-    expect(await bookings.getGuestName(HOTEL, both.bookingId)).toBe('gau.truc');
-    expect(await bookings.getGuestName(HOTEL, nameOnly.bookingId)).toBe(
-      'Nguyễn Văn Mẫu',
-    );
-    await expect(
-      bookings.getGuestName(OTHER_HOTEL, both.bookingId),
-    ).rejects.toThrow(NotFoundException);
-  });
-
   it('họ tên lưu chữ thường, sửa thẳng trong database được', async () => {
     const { bookingId } = await hold({ guestFullName: ' Nguyen Van Mau ' });
     await pool.query(
       `UPDATE bookings SET guest_full_name = 'Nguyễn Văn Mẫu' WHERE id = $1`,
       [bookingId],
     );
-    expect(await bookings.getGuestName(HOTEL, bookingId)).toBe(
-      'Nguyễn Văn Mẫu',
+    const { rows } = await pool.query(
+      'SELECT guest_full_name FROM bookings WHERE id = $1',
+      [bookingId],
     );
+    expect(rows[0].guest_full_name).toBe('Nguyễn Văn Mẫu');
     await expect(
       pool.query(
         `UPDATE bookings SET guest_full_name = 'Mau 0900000000' WHERE id = $1`,

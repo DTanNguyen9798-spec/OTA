@@ -696,20 +696,6 @@ export class BookingService {
     );
   }
 
-  /** Có biệt danh thì lấy biệt danh, không thì họ tên. Không đưa vào log hay thông báo. */
-  async getGuestName(
-    hotelId: string,
-    bookingId: string,
-  ): Promise<string | null> {
-    const [row] = await this.db.query<{ name: string | null }>(
-      `SELECT COALESCE(NULLIF(btrim(guest_nickname), ''), guest_full_name) AS name
-       FROM bookings WHERE id = $1 AND hotel_id = $2`,
-      [bookingId, hotelId],
-    );
-    if (!row) throw new NotFoundException('Không tìm thấy booking');
-    return row.name;
-  }
-
   /** Nhả các giữ chỗ quá 10 phút. Trả về số booking đã nhả. */
   async releaseExpiredHolds(hotelId: string): Promise<number> {
     return this.db.transaction(async (tx) => {

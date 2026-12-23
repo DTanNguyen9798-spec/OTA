@@ -264,6 +264,17 @@ void main() {
       );
     });
 
+    test('too_many_bookings: hiện nguyên câu của máy chủ', () async {
+      await expectHoldError(
+        error(409, 'too_many_bookings', 'Bạn đang có 3 đơn chưa nhận phòng.'),
+        isA<BookingException>().having(
+          (e) => e.message,
+          'message',
+          'Bạn đang có 3 đơn chưa nhận phòng.',
+        ),
+      );
+    });
+
     test('verification_required kèm OTP', () async {
       await expectHoldError(
         json({

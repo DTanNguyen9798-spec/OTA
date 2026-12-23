@@ -138,6 +138,7 @@ beforeAll(async () => {
   // Đặt rõ ngưỡng chặn không đến, không dựa vào mặc định (đọc lúc tạo app).
   process.env.GUEST_NO_SHOW_LIMIT = '2';
   process.env.GUEST_NO_SHOW_DAYS = '90';
+  process.env.GUEST_MAX_UPCOMING_BOOKINGS = '3';
   // Cọc/OTP tắt: máy bị chặn nhận 403 như cũ dù gửi header xác thực.
   process.env.GUEST_VERIFICATION_MODE = 'off';
   const { AppModule } = await import('../src/app.module.js');
@@ -155,6 +156,7 @@ afterAll(async () => {
   await database?.drop();
   delete process.env.GUEST_NO_SHOW_LIMIT;
   delete process.env.GUEST_NO_SHOW_DAYS;
+  delete process.env.GUEST_MAX_UPCOMING_BOOKINGS;
   delete process.env.GUEST_VERIFICATION_MODE;
 });
 
@@ -756,6 +758,94 @@ describe('khách sạn không nhận đặt trên app', () => {
     expect(await statuses()).toEqual(['expired', 'confirmed']);
     await cancel(other, otherId).expect(200);
     expect(await statuses()).toEqual(['expired', 'cancelled']);
+  });
+});
+
+describe('giới hạn đơn chưa nhận phòng của một máy (câu 75)', () => {
+  /** Đơn đã xác nhận của `device`, đặt bằng máy khác rồi đổi mã. */
+  const booked = async (device: string) => {
+    const helper = newDevice();
+    const id = await hold(helper);
+    await confirm(helper, id).expect(200);
+    await pool.query(
+      `UPDATE bookings SET device_hash = $2 WHERE id = $1`,
+      [id, createHash('sha256').update(device).digest()],
+    );
+    return id;
+  };
+  /** Dời sang ngày riêng để không hết phòng ở khung giờ đang thử. */
+  const shift = (id: string, days: number) =>
+    pool.query(
+      `UPDATE booking_rooms SET starts_at = starts_at + make_interval(days => $2),
+         ends_at = ends_at + make_interval(days => $2) WHERE booking_id = $1`,
+      [id, days],
+    );
+
+  it('đủ 3 đơn thì không giữ thêm; chỗ đang giữ vẫn nhận lại và xác nhận được; huỷ bớt thì đặt tiếp', async () => {
+    const device = newDevice();
+    const ids: string[] = [];
+    for (const day of [1, 2]) {
+      const id = await booked(device);
+      await shift(id, day);
+      ids.push(id);
+    }
+    const third = await hold(device);
+    expect(await hold(device)).toBe(third);
+    await confirm(device, third).expect(200);
+
+    const before = await statuses();
+    const refused = await holdCall(device, {
+      roomTypeId: hotel.deluxe,
+    }).expect(409);
+    expect(code(refused)).toBe('too_many_bookings');
+    expect(await statuses()).toEqual(before);
+    // Máy khác không bị ảnh hưởng.
+    await hold(newDevice(), { roomTypeId: hotel.deluxe }).then((id) =>
+      expire(id),
+    );
+
+    await cancel(device, ids[0]).expect(200);
+    await hold(device, { roomTypeId: hotel.deluxe });
+  });
+
+  it('đơn đã nhận phòng, không đến hoặc đã qua giờ ra thì không tính', async () => {
+    const device = newDevice();
+    for (const [day, sql] of [
+      [1, `status = 'no_show'`],
+      [2, `starts_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'`],
+      [3, null],
+      [4, null],
+    ] as const) {
+      const id = await booked(device);
+      await shift(id, day);
+      if (sql) {
+        await pool.query(
+          `UPDATE booking_rooms SET ${sql} WHERE booking_id = $1`,
+          [id],
+        );
+      }
+    }
+    await hold(device);
+  });
+
+  it('gửi nhiều yêu cầu cùng lúc cũng không vượt', async () => {
+    const device = newDevice();
+    for (const day of [1, 2]) await shift(await booked(device), day);
+    const id = await hold(device);
+    const [, next] = await Promise.all([
+      confirm(device, id),
+      holdCall(device, { roomTypeId: hotel.deluxe }),
+    ]);
+    const { rows: n } = await pool.query(
+      `SELECT count(*)::int AS n FROM bookings
+       WHERE device_hash = $1 AND status IN ('held', 'confirmed')`,
+      [createHash('sha256').update(device).digest()],
+    );
+    expect(n).toEqual([{ n: 3 }]);
+    // Giữ trước thì được chỗ mới (chỗ cũ bị nhả), xác nhận trước thì đã đủ 3 đơn.
+    expect(next.status === 201 ? null : code(next)).toBe(
+      next.status === 201 ? null : 'too_many_bookings',
+    );
   });
 });
 

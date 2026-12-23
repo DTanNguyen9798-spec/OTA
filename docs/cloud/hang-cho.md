@@ -99,7 +99,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 - App Khách: `defaultWindowFor` còn ném lỗi khi hôm nay hết giờ vào và hạn đặt trước là 1 ngày (hiện khó gặp vì màn chính dùng quy tắc chung 3 ngày). Cần chốt app hiện gì. | apps/customer_app/lib/domain/stay_window.dart | -
-- Đổi khoá Firebase nhầm project thì FCM trả SENDER_ID_MISMATCH và app xoá sạch token máy quầy. Sửa: chỉ xoá khi UNREGISTERED. Đang đúng theo docs/thiet-ke-nhan-don.md nên chưa đổi; làm khi đặt khoá Firebase. | backend/src/push/fcm.client.ts | sonnet
 
 
 ## Bị chặn (không làm)

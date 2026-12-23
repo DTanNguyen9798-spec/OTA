@@ -224,7 +224,7 @@ Số PR trong bảng là thứ tự của thiết kế; số GitHub ghi trong ng
 - FCM là việc riêng, nên xong **trước PR 5**: thiếu FCM thì SMS phải gánh thay và tốn tiền. **Đã làm** (nhánh `tu-dong/fcm-bao-don`), chờ chủ dự án tạo Firebase project (docs/huong-dan-firebase.md):
   - Bảng `device_tokens` gắn token với **phiên đăng nhập**; `PUT /device-tokens/current` `{ token, platform }` và `DELETE /device-tokens/current`, quyền `operateBookings`, trả `204`.
   - Gửi qua FCM HTTP v1 (tự ký JWT, không thêm thư viện) ngay sau WebSocket, chỉ cho `booking.confirmed` có `booking_acks.status = 'waiting'` và mới hơn 10 phút. Không chờ, lỗi thì bỏ qua (không làm outbox gửi lại). Tin chỉ có `type = booking.new` và `bookingId`.
-  - Token FCM báo hỏng (`UNREGISTERED`, `SENDER_ID_MISMATCH`) thì xoá; token của phiên đã thu hồi hoặc hết hạn bị dọn mỗi lần gửi.
+  - Token FCM báo hỏng (`UNREGISTERED`) thì xoá; `SENDER_ID_MISMATCH` thì giữ, vì thường do máy chủ đặt nhầm khoá của dự án Firebase khác; token của phiên đã thu hồi hoặc hết hạn bị dọn mỗi lần gửi.
   - Thiếu `FCM_SERVICE_ACCOUNT_FILE` (máy chủ) hoặc `google-services.json` (app) thì tắt êm.
   - Code: `backend/src/push/`, `apps/partner_app/lib/push/`. Test: `backend/test/push.e2e-spec.ts`, `src/push/fcm.client.spec.ts`, `apps/partner_app/test/push_service_test.dart`.
 

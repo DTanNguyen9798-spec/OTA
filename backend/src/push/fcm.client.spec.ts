@@ -107,18 +107,12 @@ describe('FcmClient', () => {
     ).toBe('Bearer truy-cap-1');
   });
 
-  it('token het han hoac sai du an thi bao invalid_token', async () => {
+  it('token het han hoac sai dang thi bao invalid_token', async () => {
     const { http } = fakeHttp(
       json(404, {
         error: {
           status: 'NOT_FOUND',
           details: [{ errorCode: 'UNREGISTERED' }],
-        },
-      }),
-      json(403, {
-        error: {
-          status: 'PERMISSION_DENIED',
-          details: [{ errorCode: 'SENDER_ID_MISMATCH' }],
         },
       }),
       json(400, {
@@ -130,12 +124,27 @@ describe('FcmClient', () => {
       }),
     );
     const client = new FcmClient(credentials, http);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       expect(
         (await client.send({ token: TOKEN, bookingId: BOOKING }, signal()))
           .outcome,
       ).toBe('invalid_token');
     }
+  });
+
+  it('dat nham khoa du an khac (SENDER_ID_MISMATCH) thi khong xoa token', async () => {
+    const { http } = fakeHttp(
+      json(403, {
+        error: {
+          status: 'PERMISSION_DENIED',
+          details: [{ errorCode: 'SENDER_ID_MISMATCH' }],
+        },
+      }),
+    );
+    const client = new FcmClient(credentials, http);
+    expect(
+      await client.send({ token: TOKEN, bookingId: BOOKING }, signal()),
+    ).toEqual({ outcome: 'failed', code: '403_SENDER_ID_MISMATCH' });
   });
 
   it('loi khac (quota, may chu, mang, noi dung sai) thi khong xoa token', async () => {

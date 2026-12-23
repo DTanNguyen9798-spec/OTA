@@ -812,9 +812,24 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   Widget _ackStatsSection() {
     final stats = _ackStats;
     final error = _ackStatsError;
-    final title = Text(
-      'Nhận đơn $ackStatsDays ngày qua',
-      style: Theme.of(context).textTheme.titleMedium,
+    final title = Row(
+      spacing: 8,
+      children: [
+        Flexible(
+          child: Text(
+            'Nhận đơn $ackStatsDays ngày qua',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        const Tooltip(
+          message:
+              'Chỉ Chủ và Quản lý xem số đo này. '
+              'Đơn huỷ không tính.',
+          triggerMode: TooltipTriggerMode.tap,
+          showDuration: Duration(seconds: 6),
+          child: Icon(Icons.info_outline, size: 20),
+        ),
+      ],
     );
     if (stats == null) {
       return Column(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,17 @@ Future<void> _confirm(WidgetTester tester) async {
   // Nút "Đã xử lý" trong hộp xác nhận (trên chip lọc và nút của thư).
   await tester.tap(find.text('Đã xử lý').last);
   await tester.pumpAndSettle();
+}
+
+/// Giữ mọi lượt tải tới khi test cho về.
+class _SlowEmails extends _FakeEmails {
+  final pending = <Completer<InboundEmailList>>[];
+
+  @override
+  Future<InboundEmailList> list({bool handled = false}) {
+    pending.add(Completer());
+    return pending.last.future;
+  }
 }
 
 void main() {
@@ -229,6 +241,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+  });
+
+  testWidgets('lượt đếm cũ về muộn không ghi đè lượt mới', (tester) async {
+    final api = _SlowEmails();
+    await openShell(tester, api);
+    await tester.pump(refreshEvery);
+    expect(api.pending, hasLength(2));
+
+    api.pending[1].complete((items: <InboundEmail>[], truncated: false));
+    await tester.pump();
+    api.pending[0].complete((items: [_email('e1')], truncated: false));
+    await tester.pump();
     expect(notice, findsNothing);
   });
 

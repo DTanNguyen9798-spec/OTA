@@ -79,6 +79,8 @@ describe('GuestLookupService', () => {
       guestAnonymous: true,
     });
     expect(result.results[0]).not.toHaveProperty('stayGuestName');
+    // Không trả mã hồ sơ lưu trú để mở xem khách cũ.
+    expect(result.results[0].stayGuestIds).toEqual([]);
     expect(JSON.stringify(record.mock.calls)).not.toContain('0901234567');
   });
 
@@ -92,5 +94,7 @@ describe('GuestLookupService', () => {
       null,
       'Nguyễn Văn Khách',
     ]);
+    // Chặn hồ sơ khách cũ chỉ theo nút của khách sạn.
+    expect(results.map((r) => r.stayGuestIds)).toEqual([['g1'], ['g2']]);
   });
 });

@@ -751,6 +751,10 @@ void main() {
       auditActionLabels['payment.review_reopened'],
       'Chờ duyệt lại chuyển khoản',
     );
+    expect(
+      auditActionLabels['inbound_email.handled'],
+      'Đã xử lý thư đến',
+    );
   });
 
   Future<void> openShell(WidgetTester tester, String role) async {

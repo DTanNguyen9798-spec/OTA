@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,9 @@ class Server {
 
   /// Trả 200 có token và hạn đúng nhưng thiếu staff.
   bool missingStaff = false;
+
+  /// Giữ phản hồi đổi mật khẩu tới khi test hoàn tất.
+  Completer<http.Response>? changeGate;
   final paths = <String>[];
 
   late final client = ApiClient(
@@ -60,6 +64,9 @@ class Server {
       if (revoked) return reply({'message': 'x'}, 401);
       if (path == '/auth/me') {
         return reply(badShape ? {'displayName': 1} : staff);
+      }
+      if (path == '/auth/change-password' && changeGate != null) {
+        return changeGate!.future;
       }
       return http.Response('', 204);
     }),
@@ -109,6 +116,47 @@ void main() {
 
     await controller.changePassword(current: 'dung', next: 'matkhaumoi');
     expect(controller.status, AuthStatus.signedIn);
+  });
+
+  group('đăng xuất trong lúc chờ đổi mật khẩu', () {
+    late AuthController controller;
+    late Future<void> change;
+
+    setUp(() async {
+      server
+        ..temporary = true
+        ..changeGate = Completer();
+      controller = auth();
+      await login(controller);
+      change = controller.changePassword(current: 'dung', next: 'matkhaumoi');
+      await controller.logout();
+    });
+
+    test('đổi xong thì vẫn ở màn đăng nhập', () async {
+      server.changeGate!.complete(http.Response('', 204));
+      await change;
+      expect(controller.status, AuthStatus.signedOut);
+      expect(controller.staff, isNull);
+      expect(server.client.token, isNull);
+    });
+
+    test('đã vào phiên khác thì không đụng phiên đó', () async {
+      await login(controller);
+      expect(controller.status, AuthStatus.passwordChange);
+      server.changeGate!.complete(http.Response('', 204));
+      await change;
+      expect(controller.status, AuthStatus.passwordChange);
+    });
+
+    test('lỗi muộn cũng không đụng phiên khác', () async {
+      await login(controller);
+      server
+        ..temporary = false
+        ..changeGate!.completeError(http.ClientException('x'));
+      await expectLater(change, throwsA(isA<ApiException>()));
+      expect(controller.status, AuthStatus.passwordChange);
+      expect(server.paths, isNot(contains('/auth/me')));
+    });
   });
 
   test('mở lại app: phiên còn hạn thì vào thẳng', () async {

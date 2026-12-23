@@ -56,6 +56,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   String? _error;
   bool _busy = false;
 
+  /// Đang xoá hoặc đánh dấu đã khai, kể cả lúc tải lại sau đó: không cho đóng,
+  /// để lỗi (nếu có) còn chỗ hiện.
+  bool _sending = false;
+
   /// Bản hồ sơ đã mở xem hoặc vừa lưu ở đây. Người khác sửa sau đó thì danh sách tải
   /// lại có bản mới, nhưng người bấm "Đã khai" mới chỉ thấy bản này.
   final _seen = <String, String?>{};
@@ -138,20 +142,25 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   Future<void> _runThenLoad(Future<void> Function() action) async {
     setState(() {
       _busy = true;
+      _sending = true;
       _error = null;
     });
-    String? failed;
     try {
-      await action();
-    } on ApiException catch (error) {
-      failed = error.message;
+      String? failed;
+      try {
+        await action();
+      } on ApiException catch (error) {
+        failed = error.message;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      if (!mounted) return;
+      await _load();
+      if (failed != null && mounted) {
+        setState(() => _error = _error == null ? failed : '$failed\n$_error');
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-    if (!mounted) return;
-    await _load();
-    if (failed != null && mounted) {
-      setState(() => _error = _error == null ? failed : '$failed\n$_error');
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -196,7 +205,10 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_sending, child: _panel(context));
+
+  Widget _panel(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final list = _list;
     final canEdit = list != null;
@@ -217,7 +229,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
               ),
               IconButton(
                 tooltip: 'Đóng',
-                onPressed: () => Navigator.pop(context),
+                onPressed: _sending ? null : () => Navigator.pop(context),
                 icon: const Icon(Icons.close),
               ),
             ],

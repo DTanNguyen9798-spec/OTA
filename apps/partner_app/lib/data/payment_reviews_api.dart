@@ -23,9 +23,6 @@ const reviewStatusLabels = {
 /// Tối đa số khoản trong một lần duyệt (backend `approvePaymentsSchema`).
 const maxReviewBatch = 200;
 
-/// Tối đa số khoản máy chủ trả trong một danh sách (backend `REVIEW_QUEUE_LIMIT`).
-const reviewQueueLimit = 500;
-
 /// Mã lỗi 409 khi khoản đã được duyệt hoặc sửa tiền từ nơi khác.
 const reviewChanged = 'review_changed';
 
@@ -100,6 +97,9 @@ class ReviewQueueItem {
   final DateTime? reviewedAt;
 }
 
+/// Danh sách khoản; [truncated] khi máy chủ còn khoản khác chưa trả.
+typedef ReviewQueue = ({List<ReviewQueueItem> items, bool truncated});
+
 /// Một dòng gửi đi khi duyệt.
 class ReviewDecision {
   const ReviewDecision({
@@ -151,7 +151,7 @@ T _parse<T>(T Function() read) {
 /// hoặc người được cấp `approve_payments`; lỗi ném [ApiException].
 abstract interface class PaymentReviewsApi {
   /// [status] `null` = chờ duyệt và chờ duyệt lại.
-  Future<List<ReviewQueueItem>> queue({String? status});
+  Future<ReviewQueue> queue({String? status});
 
   /// Duyệt hàng loạt, tất cả hoặc không gì. Gửi lại cùng [requestId] và cùng
   /// nội dung thì máy chủ trả kết quả cũ, không ghi trùng.
@@ -167,16 +167,19 @@ class HttpPaymentReviewsApi implements PaymentReviewsApi {
   final ApiClient client;
 
   @override
-  Future<List<ReviewQueueItem>> queue({String? status}) async {
-    final body = await client.get(
+  Future<ReviewQueue> queue({String? status}) async {
+    final (:body, :truncated) = await client.getList(
       'payment-reviews',
       status == null ? null : {'status': status},
     );
     return _parse(
-      () => [
-        for (final item in body as List<Object?>)
-          ReviewQueueItem.fromJson(item as Map<String, Object?>),
-      ],
+      () => (
+        items: [
+          for (final item in body as List<Object?>)
+            ReviewQueueItem.fromJson(item as Map<String, Object?>),
+        ],
+        truncated: truncated,
+      ),
     );
   }
 

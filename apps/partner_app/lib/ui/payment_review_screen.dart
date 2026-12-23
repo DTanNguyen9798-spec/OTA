@@ -8,6 +8,7 @@ import '../data/payments_api.dart';
 import 'desk_action.dart' show confirmAction;
 import 'format.dart';
 import 'payments_dialog.dart' show parseVnd;
+import 'pop_block.dart';
 import '../data/hotel_time.dart';
 
 /// Lời nhắn khi lệnh duyệt không rõ kết quả, theo việc tải lại có được không.
@@ -54,6 +55,9 @@ class PaymentReviewScreen extends StatefulWidget {
 
 class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   List<ReviewQueueItem>? _items;
+
+  /// Máy chủ báo [_items] bị cắt, còn khoản khác.
+  bool _truncated = false;
   final _drafts = <String, _Draft>{};
   String? _error;
   String? _notice;
@@ -101,10 +105,11 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   Future<bool> _load() async {
     setState(() => _busy = true);
     try {
-      final items = await widget.api.queue(status: _filter);
+      final (:items, :truncated) = await widget.api.queue(status: _filter);
       if (!mounted) return false;
       setState(() {
         _items = items;
+        _truncated = truncated;
         _stale = false;
         // Khoản không còn trong hàng chờ thì bỏ nhập liệu của nó.
         final ids = {for (final i in items) i.paymentId};
@@ -340,13 +345,21 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_sending && _pending == null,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) unawaited(_leave());
-    },
-    child: _screen(context),
-  );
+  Widget build(BuildContext context) {
+    setPopBlockReason(
+      context,
+      _sending || _pending == null
+          ? null
+          : 'Còn lượt duyệt chưa rõ kết quả: gửi lại hoặc bỏ lượt rồi bấm lại',
+    );
+    return PopScope(
+      canPop: !_sending && _pending == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: _screen(context),
+    );
+  }
 
   Widget _screen(BuildContext context) {
     final items = _items;
@@ -395,13 +408,13 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(notice, key: const ValueKey('review-notice')),
             ),
-          if (items != null && items.length >= reviewQueueLimit)
+          if (items != null && _truncated)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
-                'Chỉ hiện $reviewQueueLimit khoản '
+                'Chỉ hiện ${items.length} khoản '
                 '${_filter == 'reviewed' ? 'duyệt gần nhất' : 'cũ nhất'}, '
-                'có thể còn khoản khác.',
+                'còn khoản khác chưa hiện.',
                 key: const ValueKey('review-limit'),
               ),
             ),

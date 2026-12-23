@@ -6,6 +6,7 @@ import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'desk_action.dart';
 import 'format.dart';
+import 'pop_block.dart';
 
 /// Nhập tay đơn khách đặt qua kênh (Zalo, điện thoại, G2J, EZ...).
 ///
@@ -425,6 +426,12 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     final held = _held;
     final locked = held != null || _sending;
 
+    setPopBlockReason(
+      context,
+      _sending || held == null
+          ? null
+          : 'Đang giữ chỗ đơn ${held.code}: lưu đơn hoặc bỏ đơn rồi bấm lại',
+    );
     return PopScope(
       canPop: held == null && !_sending,
       child: AlertDialog(

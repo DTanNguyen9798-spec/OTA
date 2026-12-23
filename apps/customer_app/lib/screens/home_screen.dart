@@ -70,10 +70,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final area = _area;
     if (area == null) return;
     _freshenWindow();
+    if (!_bookable) {
+      // Hết giờ nhận trong hạn đặt trước: máy chủ sẽ từ chối, khỏi hỏi.
+      _listings = Future.value(const []);
+      return;
+    }
     _listings = AppScope.of(
       context,
     ).repository.searchHotels(areaId: area.id, window: _window)..ignore();
   }
+
+  bool get _bookable =>
+      isBookableWindow(_window, AppScope.of(context).clock(), rules: _rules);
 
   /// App mở lâu thì giờ vào đã chọn trôi qua, máy chủ từ chối: lấy khung sớm
   /// nhất cùng loại ở.
@@ -263,13 +271,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
                 final list = snap.data ?? const <HotelListing>[];
                 if (list.isEmpty) {
-                  return const SizedBox(
-                    height: 220,
-                    child: EmptyState(
-                      icon: Icons.search_off,
-                      message:
-                          'Chưa có khách sạn nhận khung giờ này trong khu vực.',
-                    ),
+                  return EmptyState(
+                    icon: Icons.search_off,
+                    message: _bookable
+                        ? 'Chưa có khách sạn nhận khung giờ này trong khu vực.'
+                        : 'Hôm nay đã hết giờ nhận loại này. Hãy chọn loại ở khác.',
                   );
                 }
                 return Column(

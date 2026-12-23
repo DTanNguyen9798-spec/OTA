@@ -381,6 +381,7 @@ Booking _booking(Object? raw) {
     code: _str(b, 'code'),
     checkinCode: _str(b, 'checkinCode'),
     hotelName: _str(b, 'hotelName'),
+    areaName: b['areaName'] as String?,
     roomType: RoomType(
       id: _str(b, 'roomTypeId'),
       name: _str(b, 'roomTypeName'),

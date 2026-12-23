@@ -484,6 +484,40 @@ describe('EscalationWorker.sendDue (buoc B, gui)', () => {
     expect(accepted.params).toEqual([MESSAGE, 1, 'x'.repeat(200), null]);
   });
 
+  it.each([
+    ['0901234567', '[sdt]'],
+    ['sms-84901234567-17', 'sms-[sdt]-17'],
+    ['+84 901 234 567', '[sdt]'],
+    ['to_0901-234-567', 'to_[sdt]'],
+    ['+84901234567-17', '[sdt]-17'],
+    ['sms:0901:234:567', 'sms:[sdt]'],
+    ['sms/0901/234/567/9', 'sms/[sdt]/9'],
+    ['0084901234567', '[sdt]'],
+    ['0084 901.234.567', '[sdt]'],
+    ['0901234567-84912345678', '[sdt]-[sdt]'],
+    // So vat qua vi tri 200: khong lot phan dau.
+    [`${'x'.repeat(194)}:0901234567`, `${'x'.repeat(194)}:[sdt]`],
+    [`${'x'.repeat(196)}:0901234567`, `${'x'.repeat(196)}:[sd`],
+    // Qua dai: cat tho truoc khi che.
+    [`0901234567${'-'.repeat(5000)}`, `[sdt]${'-'.repeat(195)}`],
+    // Ma tin that: khong doi.
+    ['1234567890', '1234567890'],
+    ['12345678901', '12345678901'],
+    ['+12025550123', '+12025550123'],
+    ['7201234567890123456', '7201234567890123456'],
+    [
+      '3f2b8c1e-9d47-4a60-8e15-b7c2d9f0a613',
+      '3f2b8c1e-9d47-4a60-8e15-b7c2d9f0a613',
+    ],
+  ])('che so dien thoai trong providerMessageId: %s', async (id, saved) => {
+    const { worker, find } = setup(due, {
+      send: async () => ({ outcome: 'accepted', providerMessageId: id }),
+    });
+    await worker.sendDue();
+    const [accepted] = find("SET status = 'accepted'");
+    expect(accepted.params).toEqual([MESSAGE, 1, saved, null]);
+  });
+
   it('tu choi tam thoi, con luot: ve pending, lui gio thu lai', async () => {
     const { worker, find, config } = setup(
       { ...due, attempts: 1 },

@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
-/// Thư của kênh mà máy chủ không nhận ra khách sạn. Chỉ xem; chỉ hiện đúng
-/// những gì API trả.
+/// Thư của kênh mà máy chủ không nhận ra khách sạn: xem và đánh dấu đã xử lý.
+/// Chỉ hiện đúng những gì API trả.
 class InboundEmailsScreen extends StatefulWidget {
   const InboundEmailsScreen({super.key, required this.api});
 
@@ -16,6 +16,7 @@ class InboundEmailsScreen extends StatefulWidget {
 
 class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
   List<InboundEmail>? _emails;
+  InboundEmailStatus _status = InboundEmailStatus.needsManual;
   bool _loading = false;
   String? _error;
 
@@ -25,14 +26,14 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     _load();
   }
 
-  /// Nút tải lại khoá lúc đang tải nên không có hai lần tải chồng nhau.
+  /// Các nút khoá lúc đang tải nên không có hai lần tải chồng nhau.
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final emails = await widget.api.inboundEmails();
+      final emails = await widget.api.inboundEmails(_status);
       if (mounted) setState(() => _emails = emails);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -46,6 +47,22 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _filter(InboundEmailStatus status) async {
+    // Bỏ danh sách cũ: tải lỗi thì không hiện nhầm thư của bộ lọc trước.
+    _status = status;
+    _emails = null;
+    await _load();
+  }
+
+  Future<void> _handle(InboundEmail email) async {
+    final handled = await showDialog<bool>(
+      context: context,
+      builder: (context) => HandleInboundDialog(api: widget.api, email: email),
+    );
+    // null: bấm ra ngoài hoặc Esc, có thể sau một lần gửi không rõ kết quả.
+    if (handled != false && mounted) await _load();
   }
 
   static String _reason(String reason) => switch (reason) {
@@ -68,6 +85,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final emails = _emails;
+    final showHandled = _status == InboundEmailStatus.handled;
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -86,8 +104,29 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn, cũ '
-          'trước. Tìm thư gốc trong hộp thư Gmail bằng rfc822msgid:<mã thư>.',
+          'Thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn. '
+          'Tìm thư gốc trong hộp thư Gmail bằng rfc822msgid:<mã thư>.',
+        ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<InboundEmailStatus>(
+            key: const ValueKey('inboundFilter'),
+            segments: const [
+              ButtonSegment(
+                value: InboundEmailStatus.needsManual,
+                label: Text('Cần xem'),
+              ),
+              ButtonSegment(
+                value: InboundEmailStatus.handled,
+                label: Text('Thư đã xử lý'),
+              ),
+            ],
+            selected: {_status},
+            onSelectionChanged: _loading
+                ? null
+                : (selection) => _filter(selection.single),
+          ),
         ),
         const SizedBox(height: 16),
         if (_loading) const LinearProgressIndicator(),
@@ -98,10 +137,16 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
             style: TextStyle(color: theme.colorScheme.error),
           ),
         if (emails != null && emails.isEmpty)
-          const Text('Không có thư nào cần xem.'),
+          Text(
+            showHandled
+                ? 'Chưa có thư nào đã xử lý.'
+                : 'Không có thư nào cần xem.',
+          ),
         if (emails != null && emails.length >= inboundEmailLimit)
-          const Text(
-            'Chỉ hiện $inboundEmailLimit thư cũ nhất, có thể còn thư khác.',
+          Text(
+            'Chỉ hiện $inboundEmailLimit thư '
+            '${showHandled ? 'xử lý gần nhất' : 'cũ nhất'}, '
+            'có thể còn thư khác.',
           ),
         for (final email in emails ?? const <InboundEmail>[])
           Card(
@@ -111,11 +156,112 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
               subtitle: SelectableText(
                 'Nhận lúc ${_time(email.receivedAt)}\n'
                 'Người gửi: ${email.sender ?? 'không rõ'}\n'
-                'Mã thư: ${email.messageId}',
+                'Mã thư: ${email.messageId}'
+                '${email.handledAt == null ? '' : '\nXử lý lúc ${_time(email.handledAt!)}'}',
               ),
+              trailing: showHandled
+                  ? null
+                  : TextButton(
+                      key: ValueKey('handle-${email.id}'),
+                      onPressed: _loading ? null : () => _handle(email),
+                      child: const Text('Đã xử lý'),
+                    ),
             ),
           ),
       ],
     );
   }
+}
+
+/// Hỏi lại trước khi đánh dấu: máy chủ không có đường hoàn tác.
+class HandleInboundDialog extends StatefulWidget {
+  const HandleInboundDialog({
+    super.key,
+    required this.api,
+    required this.email,
+  });
+
+  final AdminApi api;
+  final InboundEmail email;
+
+  @override
+  State<HandleInboundDialog> createState() => _HandleInboundDialogState();
+}
+
+class _HandleInboundDialogState extends State<HandleInboundDialog> {
+  bool _busy = false;
+  String? _error;
+
+  /// Đã có lần gửi không rõ kết quả: đóng hộp thoại là tải lại danh sách.
+  bool _unknown = false;
+
+  Future<void> _handle() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.api.handleInboundEmail(widget.email.id);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _unknown = _unknown || error.outcomeUnknown;
+        _error = error.outcomeUnknown
+            ? '${error.message}\nĐóng hộp thoại để xem đã đánh dấu chưa.'
+            : error.message;
+      });
+    } catch (_) {
+      // Không chuyển lỗi gốc ra log: phản hồi có địa chỉ người gửi.
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _unknown = true;
+        _error =
+            'Có lỗi không mong đợi.\nĐóng hộp thoại để xem đã đánh dấu chưa.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
+    canPop: !_busy,
+    child: AlertDialog(
+      title: const Text('Đánh dấu đã xử lý'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Thư ${widget.email.messageId} đã được xử lý xong? Thư sẽ rời '
+              'danh sách cần xem và không hoàn tác được.',
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                key: const ValueKey('handleInboundError'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, _unknown),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirmHandleInbound'),
+          onPressed: _busy ? null : _handle,
+          child: const Text('Đã xử lý'),
+        ),
+      ],
+    ),
+  );
 }

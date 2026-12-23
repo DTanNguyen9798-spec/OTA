@@ -271,7 +271,8 @@ void main() {
         client: MockClient((request) async {
           url = request.url;
           return http.Response(
-            '{"stuck":true,"lastReadAt":"2026-12-23T01:02:00.000Z"}',
+            '{"stuck":true,"lastReadAt":"2026-12-23T01:02:00.000Z",'
+            '"misconfigured":false}',
             200,
           );
         }),
@@ -280,6 +281,7 @@ void main() {
     expect(await api.mailboxStatus(), (
       stuck: true,
       lastReadAt: DateTime.utc(2026, 12, 23, 1, 2),
+      misconfigured: false,
     ));
     expect(url.path, '/api/platform/inbound-emails/mailbox');
   });
@@ -290,19 +292,44 @@ void main() {
     final banner = find.byKey(const ValueKey('mailboxStuck'));
     final reload = find.byKey(const ValueKey('reloadInbound'));
     final api = oneEmail()
-      ..mailbox = (stuck: true, lastReadAt: DateTime(2026, 12, 23, 8, 5));
+      ..mailbox = (
+        stuck: true,
+        lastReadAt: DateTime(2026, 12, 23, 8, 5),
+        misconfigured: false,
+      );
     await pump(tester, api);
     expect(banner, findsOneWidget);
     expect(find.textContaining('gần nhất: 23/12/2026 08:05'), findsOneWidget);
     expect(card, findsOneWidget);
 
-    api.mailbox = (stuck: true, lastReadAt: null);
+    api.mailbox = (stuck: true, lastReadAt: null, misconfigured: false);
     await tester.tap(reload);
     await tester.pumpAndSettle();
     expect(find.textContaining('Chưa đọc được lần nào'), findsOneWidget);
 
-    api.mailbox = (stuck: false, lastReadAt: DateTime(2026, 12, 23, 9));
+    api.mailbox = (
+      stuck: false,
+      lastReadAt: DateTime(2026, 12, 23, 9),
+      misconfigured: false,
+    );
     await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+  });
+
+  testWidgets('cấu hình hộp thư sai thì cảnh báo, sửa xong thì hết', (
+    tester,
+  ) async {
+    final banner = find.byKey(const ValueKey('mailboxMisconfigured'));
+    final api = oneEmail()
+      ..mailbox = (stuck: false, lastReadAt: null, misconfigured: true);
+    await pump(tester, api);
+    expect(banner, findsOneWidget);
+    expect(find.byKey(const ValueKey('mailboxStuck')), findsNothing);
+    expect(card, findsOneWidget);
+
+    api.mailbox = (stuck: false, lastReadAt: null, misconfigured: false);
+    await tester.tap(find.byKey(const ValueKey('reloadInbound')));
     await tester.pumpAndSettle();
     expect(banner, findsNothing);
   });

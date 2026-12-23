@@ -8,6 +8,7 @@ import {
 import { InboundEmailService } from './inbound-email.service.js';
 import {
   INTAKE_ACCOUNT,
+  INTAKE_MISCONFIGURED,
   type IntakeAccount,
   readIntakeAccount,
 } from './intake.config.js';
@@ -24,6 +25,10 @@ import { MailboxStatusService } from './mailbox-status.service.js';
       // Cấu hình sai thì IntakeWorkerModule đã báo log.
       provide: INTAKE_ACCOUNT,
       useFactory: (): IntakeAccount | null => readIntakeAccount().account,
+    },
+    {
+      provide: INTAKE_MISCONFIGURED,
+      useFactory: (): boolean => readIntakeAccount().problem !== undefined,
     },
   ],
 })

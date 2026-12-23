@@ -97,6 +97,8 @@ beforeAll(async () => {
   database = await createTestDatabase();
   pool = database.pool;
   process.env.DATABASE_URL = database.url;
+  delete process.env.INTAKE_IMAP_USER;
+  delete process.env.INTAKE_IMAP_PASSWORD;
   const hasher = new PasswordHasher({ logN: 10 });
   const hash = await hasher.hash(PASSWORD);
   const hotel = async (code: string) =>
@@ -315,29 +317,74 @@ describe('tình trạng đọc hộp thư', () => {
     expect(await status()).toEqual({
       stuck: true,
       lastReadAt: expect.any(String),
+      misconfigured: false,
     });
     // Không có thư mới, mốc UID đứng yên.
     expect(await poll(box)).toEqual({ saved: 0 });
     expect(await status()).toEqual({
       stuck: false,
       lastReadAt: expect.any(String),
+      misconfigured: false,
     });
   });
 
   it('chưa đọc được lần nào: tính từ lần thử đầu', async () => {
-    expect(await status()).toEqual({ stuck: false, lastReadAt: null });
+    expect(await status()).toEqual({
+      stuck: false,
+      lastReadAt: null,
+      misconfigured: false,
+    });
     await expect(intake.poll(MAILBOX, broken)).rejects.toThrow('mat mang');
-    expect(await status()).toEqual({ stuck: false, lastReadAt: null });
+    expect(await status()).toEqual({
+      stuck: false,
+      lastReadAt: null,
+      misconfigured: false,
+    });
     await age(11);
-    expect(await status()).toEqual({ stuck: true, lastReadAt: null });
+    expect(await status()).toEqual({
+      stuck: true,
+      lastReadAt: null,
+      misconfigured: false,
+    });
   });
 
   it('không tính hộp thư cũ đã thôi dùng; chỉ quản trị hệ thống xem được', async () => {
     await intake.poll('hop.cu@gmail.com', new FakeMailbox());
     await age(60);
-    expect(await status()).toEqual({ stuck: false, lastReadAt: null });
+    expect(await status()).toEqual({
+      stuck: false,
+      lastReadAt: null,
+      misconfigured: false,
+    });
     await http().get(`${PLATFORM}/mailbox`).set(auth('CHUA')).expect(401);
     await http().get(`${PLATFORM}/mailbox`).expect(401);
+  });
+
+  it('cấu hình điền dở: chỉ báo cờ, không kèm giá trị', async () => {
+    process.env.INTAKE_IMAP_USER = MAILBOX;
+    const { AppModule } = await import('../src/app.module.js');
+    let halfApp: INestApplication<App> | undefined;
+    try {
+      halfApp = (
+        await Test.createTestingModule({ imports: [AppModule] })
+          .overrideGuard(ThrottlerGuard)
+          .useValue({ canActivate: () => true })
+          .compile()
+      ).createNestApplication<INestApplication<App>>();
+      await halfApp.init();
+      const { body } = await request(halfApp.getHttpServer())
+        .get(`${PLATFORM}/mailbox`)
+        .set(auth('QTHT'))
+        .expect(200);
+      expect(body).toEqual({
+        stuck: false,
+        lastReadAt: null,
+        misconfigured: true,
+      });
+    } finally {
+      delete process.env.INTAKE_IMAP_USER;
+      await halfApp?.close();
+    }
   });
 });
 

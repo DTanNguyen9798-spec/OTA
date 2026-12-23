@@ -232,8 +232,13 @@ enum InboundEmailStatus {
 }
 
 /// Máy chủ có đang đọc được hộp thư kênh không (backend `MailboxStatus`).
-/// `lastReadAt` null = chưa đọc được lần nào.
-typedef MailboxStatus = ({bool stuck, DateTime? lastReadAt});
+/// `lastReadAt` null = chưa đọc được lần nào. `misconfigured`: cấu hình hộp thư
+/// trên máy chủ điền dở hoặc sai nên không đọc.
+typedef MailboxStatus = ({
+  bool stuck,
+  DateTime? lastReadAt,
+  bool misconfigured,
+});
 
 /// Máy chủ trả tối đa chừng này thư (backend `INBOUND_EMAIL_LIMIT`).
 const inboundEmailLimit = 200;
@@ -609,6 +614,7 @@ class HttpAdminApi implements AdminApi {
     ) as Map<String, Object?>;
     return (
       stuck: json['stuck'] as bool,
+      misconfigured: json['misconfigured'] as bool? ?? false,
       lastReadAt: switch (json['lastReadAt']) {
         final String value => DateTime.parse(value),
         _ => null,

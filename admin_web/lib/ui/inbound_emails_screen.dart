@@ -141,7 +141,24 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
           'Thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn. '
           'Tìm thư gốc trong hộp thư Gmail bằng rfc822msgid:<mã thư>.',
         ),
-        if (_mailbox case (stuck: true, :final lastReadAt)) ...[
+        if (_mailbox?.misconfigured ?? false) ...[
+          const SizedBox(height: 16),
+          Card(
+            key: const ValueKey('mailboxMisconfigured'),
+            color: theme.colorScheme.errorContainer,
+            child: ListTile(
+              textColor: theme.colorScheme.onErrorContainer,
+              iconColor: theme.colorScheme.onErrorContainer,
+              leading: const Icon(Icons.warning_amber),
+              title: const Text('Cấu hình hộp thư kênh bị thiếu hoặc sai'),
+              subtitle: const Text(
+                'Máy chủ đang không đọc thư của kênh: hãy mở thẳng hộp thư để '
+                'xem, và báo người vận hành kiểm tra cấu hình và log máy chủ.',
+              ),
+            ),
+          ),
+        ],
+        if (_mailbox case MailboxStatus(stuck: true, :final lastReadAt)) ...[
           const SizedBox(height: 16),
           Card(
             key: const ValueKey('mailboxStuck'),

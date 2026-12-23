@@ -117,8 +117,8 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
 
 ## Sẵn sàng
-- Che số điện thoại trong mã tin nhắn: regex chỉ khớp 9 chữ số sau đầu số, sót số bàn (làm trước khi cắm nhà cung cấp thật) | backend/src/notification/escalation.worker.ts | Opus
-- Đọc thư: cấu hình hộp thư khai thiếu hoặc sai thì web quản trị không báo gì (chỉ log); trả thêm cờ, không kèm giá trị | backend/src/intake, admin_web | Sonnet
+- Che số điện thoại trong mã tin: thêm dấu phẩy, `|`, `+`, gạch ngang dài vào tập dấu ngăn (đối chiếu dạng mã tin khi có nhà cung cấp thật) | backend/src/notification/escalation.worker.ts | Opus
+- e2e thư đến: override cả `INTAKE_MISCONFIGURED` để không phụ thuộc env máy chạy, thêm ca cấu hình dở ra `true` từ env | backend/test/inbound-email.e2e-spec.ts | Sonnet
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

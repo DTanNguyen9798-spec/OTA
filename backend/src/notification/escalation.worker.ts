@@ -636,20 +636,22 @@ function cleanCode(code: string): string {
 }
 
 /**
- * Mã tin của nhà cung cấp có thể nhắc lại số nhận tin: che số Việt Nam (+84, 84, 0084 hoặc
- * 0, rồi đúng 9 chữ số, có thể có dấu ngăn). Dãy số khác thì giữ để còn đối soát.
+ * Số Việt Nam: đầu +84, 84, 0084 (có thể thừa số 0 như "+84 (0)28") hoặc 0, rồi 10 chữ số
+ * bắt đầu bằng 2 (máy bàn) hoặc 9 chữ số (di động); giữa các chữ số có thể có dấu ngăn, ngoặc.
+ * Thử máy bàn trước để không sót chữ số cuối đứng sau dấu ngăn; thà che thừa còn hơn lọt.
+ */
+const VN_PHONE =
+  /(?<![0-9])(?:(?:\+84|0084|84)(?:[\s.:/_()-]{0,3}0)?|0)(?:[\s.:/_()-]{0,3}2(?:[\s.:/_()-]{0,3}[0-9]){9}|(?:[\s.:/_()-]{0,3}[0-9]){9})(?![0-9])/g;
+
+/**
+ * Mã tin của nhà cung cấp có thể nhắc lại số nhận tin: che số Việt Nam (xem VN_PHONE).
+ * Dãy số khác thì giữ để còn đối soát.
  * Cắt thô trước để regex không chạy trên chuỗi quá dài; 2000 đủ rộng để số bị cắt dở ở đó
  * không lọt vào 200 ký tự được lưu. Che trước khi cắt 200, để số ở chỗ cắt không lọt một phần.
  */
 function cleanMessageId(id: string | undefined): string | null {
   if (id === undefined) return null;
-  return id
-    .slice(0, 2000)
-    .replace(
-      /(?<![0-9])(?:\+84|0084|84|0)(?:[\s.:/_-]{0,2}[0-9]){9}(?![0-9])/g,
-      '[sdt]',
-    )
-    .slice(0, 200);
+  return id.slice(0, 2000).replace(VN_PHONE, '[sdt]').slice(0, 200);
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

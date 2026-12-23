@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../../domain/exceptions.dart';
 import 'device_key.dart';
@@ -16,12 +17,16 @@ class ApiClient {
     required this.baseUrl,
     http.Client? client,
     this.deviceKey,
+    this.onServerTime,
     this.timeout = const Duration(seconds: 10),
   }) : _http = client ?? http.Client();
 
   final Uri baseUrl;
   final Duration timeout;
   final DeviceKey? deviceKey;
+
+  /// Nhận giờ máy chủ (header `Date`) của mỗi phản hồi JSON, để chỉnh đồng hồ.
+  final void Function(DateTime instant)? onServerTime;
 
   /// Header riêng, không dùng `Authorization` để khỏi lẫn với phiên nhân viên.
   static const deviceKeyHeader = 'x-device-key';
@@ -123,6 +128,8 @@ class ApiClient {
       body = null;
       jsonOk = false;
     }
+    // Trang HTML có thể của Wi-Fi/proxy chen giữa: không tin giờ của nó.
+    if (jsonOk) _reportServerTime(response.headers);
     if (status >= 200 && status < 300) {
       if (!jsonOk) throw ServerException(status);
       return body;
@@ -148,6 +155,20 @@ class ApiClient {
       errorCode is String ? errorCode : null,
       body is Map ? body['verification'] : null,
     );
+  }
+
+  void _reportServerTime(Map<String, String> headers) {
+    final date = headers['date'];
+    if (onServerTime == null || date == null) return;
+    final DateTime sent;
+    try {
+      sent = parseHttpDate(date);
+    } on FormatException {
+      return;
+    }
+    // Phản hồi lấy từ cache mang `Date` cũ: cộng thêm tuổi của nó.
+    final age = int.tryParse(headers['age'] ?? '') ?? 0;
+    onServerTime!(sent.add(Duration(seconds: age)));
   }
 
   void close() => _http.close();

@@ -25,6 +25,13 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Huỷ đơn kênh đã xác nhận: app hỏi **Khách huỷ** hay **Khách sạn huỷ**. Chọn đúng, vì khách sạn huỷ thì kênh không còn nợ tiền đơn đó. Chọn nhầm thì bấm **Sửa bên huỷ** ở chi tiết đơn.
 - Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): Chủ, Quản lý và Lễ tân đánh dấu được, nhưng chỉ với kênh Chủ đang bật.
 
+## 2a. Cần xem tay (thư từ kênh)
+Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được cấp quyền duyệt đơn kênh thấy và dùng được.
+- Danh sách thư kênh chưa tạo được đơn, kèm lý do và giờ nhận. Lọc **Cần xem** / **Đã xử lý**. Nếu báo "còn thư khác chưa hiện" thì xử lý bớt rồi tải lại.
+- Tìm thư gốc: mỗi thư có dòng "Tìm trong Gmail: rfc822msgid:...". Chép dòng đó, dán vào ô tìm của Gmail hộp thư chung. Đối chiếu với tên người gửi trên thư.
+- Nhập đơn: bấm nút **Nhập đơn kênh** (dấu +) trên thanh đầu, form mở trống. Điền tay theo mục 2 ở trên.
+- Bấm **Đã xử lý** rồi xác nhận: thư rời khỏi hàng. Việc này không tạo hay sửa đơn, nên nhập đơn trước nếu cần.
+
 ## 3. Check-in bằng mã
 - Đơn từ app Khách có **mã check-in 6 chữ số** (khác mã đơn 6 ký tự). Khách đọc mã, lễ tân tìm đơn theo mã.
 - Đơn đã huỷ vẫn hiện mã cũ, nên **bỏ qua đơn đã huỷ** khi tìm.

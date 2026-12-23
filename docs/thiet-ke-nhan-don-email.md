@@ -1,6 +1,6 @@
 # Thiết kế: nhận booking từ kênh qua email (đợt 1: G2J)
 
-Trạng thái: **đề xuất**, chưa làm code. Chủ dự án chốt ngày 19/12/2026:
+Trạng thái: **đang làm**. Lát 2 (đọc hộp thư, API "Cần xem tay") đã có trong `backend/src/intake/`; các phần khác theo mục 9 còn chờ. Chủ dự án chốt ngày 19/12/2026:
 - Email về một **hộp Gmail riêng** của hệ thống, khách sạn tự chuyển tiếp email của kênh vào đó.
 - Email đơn mới về thì hệ thống **giữ phòng ngay**, đơn vào bảng kê ở trạng thái **chờ admin duyệt**.
 - Làm **G2J trước**. ezCloud (Agoda, Trip…) làm ở đợt sau.

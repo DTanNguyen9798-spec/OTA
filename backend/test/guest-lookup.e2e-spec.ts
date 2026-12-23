@@ -64,11 +64,7 @@ const lookup = (token: string, query: unknown) =>
   call(token, 'post', '/guest-lookup', { query });
 
 /** Đơn Zalo (hoặc `channelCode`), nhận phòng 102, nhập hồ sơ, rồi trả phòng (`checkOut`): khách cũ. */
-async function pastGuest(
-  hotel: Hotel,
-  channelCode = 'zalo',
-  checkOut = true,
-) {
+async function pastGuest(hotel: Hotel, channelCode = 'zalo', checkOut = true) {
   const held = await call(hotel.tokens.LT, 'post', '/bookings', {
     channelCode,
     guestNickname: 'Gau Truc',
@@ -140,7 +136,11 @@ async function confirmedStays(
      WHERE br.booking_id = $1 ORDER BY br.id`,
     [bookingId],
   );
-  return { bookingId, bookingCode: rows[0].code, stayIds: rows.map((r) => r.id) };
+  return {
+    bookingId,
+    bookingCode: rows[0].code,
+    stayIds: rows.map((r) => r.id),
+  };
 }
 
 /** Nhận phòng `roomCode` cho lượt ở và nhập một hồ sơ; trả id hồ sơ. */
@@ -264,9 +264,10 @@ describe('tra khach cu', () => {
 
   it('an danh tat, khach cu: khop giay to, dien thoai, tra id ho so', async () => {
     const past = await pastGuest(a);
-    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
-      a.id,
-    ]);
+    await pool.query(
+      'UPDATE hotels SET guest_anonymous = false WHERE id = $1',
+      [a.id],
+    );
     for (const query of ['079090001234', '0901234567']) {
       const response = await lookup(a.tokens.CHU, query).expect(200);
       expect((response.body as Result).results[0]).toMatchObject({
@@ -308,9 +309,10 @@ describe('tra khach cu', () => {
 
   it('an danh tat: khop dung giay to, dien thoai, biet danh', async () => {
     const past = await pastGuest(a);
-    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
-      a.id,
-    ]);
+    await pool.query(
+      'UPDATE hotels SET guest_anonymous = false WHERE id = $1',
+      [a.id],
+    );
     for (const [query, kind] of [
       ['0790 9000 1234', 'document'],
       ['+84 901 234 567', 'phone'],
@@ -386,9 +388,11 @@ describe('tra khach cu', () => {
       fullName: 'Trần Thị Ở',
       documentNumber: '079090005678',
     });
-    await call(a.tokens.LT, 'post', `/booking-rooms/${stayIds[0]}/check-out`).expect(
-      200,
-    );
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayIds[0]}/check-out`,
+    ).expect(200);
 
     // Giấy tờ của phòng đã trả: không ra.
     const left = await lookup(a.tokens.CHU, '079090001234').expect(200);
@@ -537,9 +541,11 @@ describe('tra khach cu', () => {
        WHERE id = $1`,
       [stayIds[0]],
     );
-    await call(a.tokens.LT, 'post', `/booking-rooms/${stayIds[1]}/check-out`).expect(
-      200,
-    );
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayIds[1]}/check-out`,
+    ).expect(200);
     const response = await lookup(a.tokens.CHU, '079090001234').expect(200);
     expect(response.body).toEqual({
       results: [
@@ -563,9 +569,10 @@ describe('tra khach cu', () => {
 
   it('khach san tat an danh: thay ho ten (don Zalo chi theo nut khach san)', async () => {
     await pastGuest(a);
-    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
-      a.id,
-    ]);
+    await pool.query(
+      'UPDATE hotels SET guest_anonymous = false WHERE id = $1',
+      [a.id],
+    );
     const response = await lookup(a.tokens.CHU, '079090001234').expect(200);
     expect((response.body as Result).results[0]).toMatchObject({
       guestFullName: PROFILE.fullName,
@@ -586,9 +593,10 @@ describe('tra khach cu', () => {
       documentNumber: '079090005678',
       phone: '0911111111',
     });
-    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
-      a.id,
-    ]);
+    await pool.query(
+      'UPDATE hotels SET guest_anonymous = false WHERE id = $1',
+      [a.id],
+    );
 
     // Khách đã trả phòng: giấy tờ, điện thoại không khớp.
     for (const query of ['079090001234', '0901234567']) {
@@ -625,7 +633,9 @@ describe('tra khach cu', () => {
     }
 
     // Đối chứng: tắt nút app Khách thì khách cũ khớp lại, đủ họ tên và hồ sơ.
-    await pool.query('UPDATE platform_settings SET guest_app_anonymous = false');
+    await pool.query(
+      'UPDATE platform_settings SET guest_app_anonymous = false',
+    );
     const shown = await lookup(a.tokens.CHU, '079090001234').expect(200);
     expect(shown.body).toEqual({
       results: [
@@ -643,9 +653,10 @@ describe('tra khach cu', () => {
 
   it('nut an danh app Khach bat khong che don kenh khac', async () => {
     const past = await pastGuest(a);
-    await pool.query('UPDATE hotels SET guest_anonymous = false WHERE id = $1', [
-      a.id,
-    ]);
+    await pool.query(
+      'UPDATE hotels SET guest_anonymous = false WHERE id = $1',
+      [a.id],
+    );
     const response = await lookup(a.tokens.CHU, '079090001234').expect(200);
     expect(response.body).toEqual({
       results: [
@@ -666,6 +677,36 @@ describe('tra khach cu', () => {
       expect(JSON.stringify(response.body)).not.toContain('yyyyy');
     }
     expect(await lookupAudit()).toEqual([]);
+  });
+});
+
+describe('phong chua nhan', () => {
+  it('don hai phong, ho so nhap o phong chua nhan: khong khop giay to, khong tra phong kia', async () => {
+    const { stayIds } = await confirmedStays(a, 2);
+    const waiting = {
+      ...PROFILE,
+      documentNumber: '079000111222',
+      phone: '0900111222',
+    };
+    await checkInWithGuest(a, stayIds[0], '102', PROFILE);
+    await call(
+      a.tokens.LT,
+      'post',
+      `/booking-rooms/${stayIds[1]}/guests`,
+      waiting,
+    ).expect(201);
+    for (const query of [waiting.documentNumber, waiting.phone]) {
+      const response = await lookup(a.tokens.CHU, query).expect(200);
+      expect(response.body).toEqual({ results: [], truncated: false });
+    }
+    const other = await lookup(a.tokens.CHU, PROFILE.documentNumber).expect(
+      200,
+    );
+    expect(other.body).toMatchObject({ results: [{ roomCode: '102' }] });
+  });
+
+  it('ky tu dieu khien thi 400', async () => {
+    await lookup(a.tokens.CHU, 'a\u0000b').expect(400);
   });
 });
 

@@ -29,6 +29,7 @@ const stay = (i: number): PendingStay => ({
       missingFields: [],
       declarationStatus: 'outdated',
       declaredAt: '1970-01-01T00:00:00Z',
+      updatedAt: '1970-01-01T00:00:00Z',
     },
   ],
 });
@@ -144,7 +145,7 @@ describe('StayDeclarationService.pending', () => {
     ]) {
       expect(select).not.toContain(column);
     }
-    expect(sql).not.toMatch(/INSERT|UPDATE|DELETE/i);
+    expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE)\b/i);
     expect(query).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ stays: [stay(1)], truncated: false });
   });

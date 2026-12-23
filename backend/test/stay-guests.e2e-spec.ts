@@ -41,6 +41,7 @@ interface GuestBody {
   missingFields: string[];
   declarationStatus?: string;
   declaredAt?: string | null;
+  updatedAt?: string;
   profile?: Record<string, string | null>;
 }
 interface PendingBody {
@@ -48,7 +49,12 @@ interface PendingBody {
     bookingRoomId: string;
     roomCode: string;
     guestCount: number;
-    guests: { id: string; position: number; declarationStatus: string }[];
+    guests: {
+      id: string;
+      position: number;
+      declarationStatus: string;
+      updatedAt: string;
+    }[];
   }[];
   truncated: boolean;
 }
@@ -300,6 +306,122 @@ describe('nhap ho so', () => {
       'stay_guest.updated',
     ]);
     expect(entries[1].details).toEqual({ fields: 'address,phone' });
+  });
+});
+
+describe('hai nguoi cung sua mot ho so', () => {
+  const put = (id: string, body: object) =>
+    call(a.tokens.LT, 'put', `/stay-guests/${id}`, body);
+
+  it('luu tren ban cu thi 409, khong mat du lieu nguoi truoc; gui lai y nguyen thi 200', async () => {
+    const { stayId } = await checkedIn(a);
+    const { documentNumber, ...partial } = PROFILE;
+    const seen = (await addGuest(a.tokens.LT, stayId, partial).expect(201))
+      .body as GuestBody;
+    const expectedUpdatedAt = seen.updatedAt;
+
+    const first = { ...partial, documentNumber, expectedUpdatedAt };
+    const saved = (await put(seen.id, first).expect(200)).body as GuestBody;
+    const stale = await put(seen.id, {
+      ...partial,
+      phone: '0909999999',
+      expectedUpdatedAt,
+    }).expect(409);
+    expect(stale.body).toMatchObject({ errorCode: 'stay_guest_changed' });
+    // Mất phản hồi rồi gửi lại đúng bản đã lưu: không coi là đổi.
+    await put(seen.id, first).expect(200);
+
+    const { rows } = await pool.query<{
+      document_number: string;
+      phone: string;
+    }>('SELECT document_number, phone FROM stay_guests WHERE id = $1', [
+      seen.id,
+    ]);
+    expect(rows[0]).toEqual({
+      document_number: documentNumber,
+      phone: PROFILE.phone,
+    });
+    // Mở lại bản mới thì lưu được.
+    await put(seen.id, {
+      ...PROFILE,
+      phone: '0909999999',
+      expectedUpdatedAt: saved.updatedAt,
+    }).expect(200);
+    await put(seen.id, { ...PROFILE, expectedUpdatedAt: 'hom qua' }).expect(
+      400,
+    );
+  });
+
+  it('bam da khai tren ban cu thi 409, khong ghi lan khai; danh sach moi thi khai duoc', async () => {
+    const { stayId } = await checkedIn(a);
+    const seen = (await addGuest(a.tokens.LT, stayId).expect(201))
+      .body as GuestBody;
+    await put(seen.id, { ...PROFILE, documentNumber: '079090009999' }).expect(
+      200,
+    );
+    const declare = (expectedUpdatedAt?: string) =>
+      call(a.tokens.LT, 'post', `/stay-guests/${seen.id}/declaration`, {
+        expectedUpdatedAt,
+      });
+    const stale = await declare(seen.updatedAt).expect(409);
+    expect(stale.body).toMatchObject({ errorCode: 'stay_guest_changed' });
+    const { rows } = await pool.query(
+      'SELECT 1 FROM stay_declarations WHERE stay_guest_id = $1',
+      [seen.id],
+    );
+    expect(rows).toEqual([]);
+
+    const list = (await pending(a.tokens.LT).expect(200)).body as PendingBody;
+    const guest = list.stays
+      .flatMap((s) => s.guests)
+      .find((g) => g.id === seen.id);
+    const done = await declare(guest?.updatedAt).expect(200);
+    expect(done.body).toMatchObject({ declarationStatus: 'declared' });
+  });
+
+  it('nhap ho so dung luc don dang huy: cho huy xong roi bao 409', async () => {
+    const { bookingId, stayId } = await booked(a);
+    const blocker = await pool.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        `UPDATE bookings SET status = 'cancelled' WHERE id = $1`,
+        [bookingId],
+      );
+      const adding = addGuest(a.tokens.LT, stayId).then((r) => r);
+      let waiting = 0;
+      for (let i = 0; i < 100 && waiting < 1; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        const { rows } = await pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        waiting = rows[0].n;
+      }
+      await blocker.query('COMMIT');
+      const response = await adding;
+      expect(waiting).toBe(1);
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ errorCode: 'stay_not_open' });
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    const { rows } = await pool.query(
+      'SELECT 1 FROM stay_guests WHERE booking_room_id = $1',
+      [stayId],
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('ky tu dieu khien thi 400, khong thanh loi may chu', async () => {
+    const { stayId } = await checkedIn(a);
+    for (const field of ['fullName', 'address']) {
+      await addGuest(a.tokens.LT, stayId, {
+        ...PROFILE,
+        [field]: 'A\u0000B',
+      }).expect(400);
+    }
   });
 });
 

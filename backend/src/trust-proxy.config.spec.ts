@@ -1,7 +1,7 @@
 import { Controller, Get, Module, UseGuards } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { Throttle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { THROTTLER_OPTIONS } from './staff/throttler.options.js';
 import request from 'supertest';
 import {
@@ -181,6 +181,38 @@ describe('giới hạn tần suất theo dải địa chỉ (cấu hình thật 
     controllers: [IpController],
   })
   class NetworkTestModule {}
+
+  it('route đặt @Throttle riêng vẫn đếm theo dải', async () => {
+    @Controller()
+    class OwnLimitController {
+      @Get('own')
+      @Throttle({ default: { ttl: 60_000, limit: 1 } })
+      @UseGuards(ThrottlerGuard)
+      ok() {
+        return { ok: true };
+      }
+    }
+    const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
+      controllers: [OwnLimitController],
+    }).compile();
+    const app = moduleRef.createNestApplication<NestExpressApplication>();
+    applyTrustProxy(app, env('loopback'));
+    await app.init();
+    try {
+      const server = app.getHttpServer();
+      await request(server)
+        .get('/own')
+        .set('X-Forwarded-For', '2001:db8:1:2::1')
+        .expect(200);
+      await request(server)
+        .get('/own')
+        .set('X-Forwarded-For', '2001:db8:1:2::2')
+        .expect(429);
+    } finally {
+      await app.close();
+    }
+  });
 
   it.each([
     ['IPv6 cùng /64 chung hạn mức', '2001:db8:1:2::1', '2001:db8:1:2::2', 429],

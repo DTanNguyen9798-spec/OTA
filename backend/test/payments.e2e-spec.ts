@@ -411,6 +411,32 @@ describe('Khoá sửa giá', () => {
   });
 });
 
+describe('Chỗ giữ bị bỏ', () => {
+  it('chưa từng xác nhận thì không nhận giá hay khoản thu', async () => {
+    const id = await booking(hotelA, 'held');
+    await pool.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [
+      id,
+    ]);
+    const refused = ({ body }: { body: { errorCode?: string } }) =>
+      expect(body.errorCode).toBe('booking_not_payable');
+    await setPrice('CHU', id, {
+      listPriceVnd: 100_000,
+      hotelDiscountVnd: null,
+      channelDiscountVnd: null,
+    })
+      .expect(409)
+      .expect(refused);
+    await pay('CHU', id, {
+      requestId: randomUUID(),
+      kind: 'booking',
+      method: 'cash',
+      amountVnd: 100_000,
+    })
+      .expect(409)
+      .expect(refused);
+  });
+});
+
 describe('Đồng thời', () => {
   it('hai lần hoàn cùng lúc không vượt số đã thu', async () => {
     const id = await booking(hotelA);

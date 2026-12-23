@@ -50,8 +50,16 @@ const PAYMENT_COLUMNS = `
   id, kind, method, amount_vnd::float8 AS "amountVnd", corrects_id AS "correctsId",
   request_id AS "requestId", created_at AS "createdAt"`;
 
-/** Trạng thái booking cho phép ghi tiền: giữ chỗ chưa xác nhận và giữ chỗ hết hạn thì không. */
+/**
+ * Trạng thái booking cho phép ghi tiền: giữ chỗ chưa xác nhận và giữ chỗ hết hạn thì không.
+ * Chỗ giữ bị bỏ cũng thành `cancelled`, nên còn phải xem đơn đã từng xác nhận (`canTakeMoney`):
+ * tiền ghi vào đơn chưa từng xác nhận không nằm trong báo cáo đối soát nào.
+ */
 const PAYABLE = new Set(['confirmed', 'cancelled']);
+
+type LockedBooking = BookingPrice & { status: string; wasConfirmed: boolean };
+const canTakeMoney = (b: LockedBooking) =>
+  PAYABLE.has(b.status) && b.wasConfirmed;
 
 /**
  * Quầy ghi giá thật và khoản khách sạn thu (tiền mặt, chuyển khoản, thu thêm). Bảng
@@ -101,7 +109,7 @@ export class PaymentService {
   ): Promise<BookingPrice> {
     return this.write(async (tx) => {
       const before = await this.lockBooking(tx, bookingId, actor);
-      if (!PAYABLE.has(before.status)) throw notPayable();
+      if (!canTakeMoney(before)) throw notPayable();
       // Kiểm dưới khoá booking: ghi thu cũng khoá dòng này trước, nên không đua được.
       if (!this.policy.editLockedPrice(actor)) {
         const { rows: paid } = await tx.query(
@@ -180,7 +188,7 @@ export class PaymentService {
         if (!same) throw requestReused();
         return strip(existing);
       }
-      if (!PAYABLE.has(booking.status)) throw notPayable();
+      if (!canTakeMoney(booking)) throw notPayable();
       const endedPeriod = checkSettlementPeriod(
         await readSettlementPeriod(tx, bookingId),
         input.confirmEndedPeriod,
@@ -307,9 +315,10 @@ export class PaymentService {
     tx: pg.PoolClient,
     bookingId: string,
     actor: StaffUser,
-  ): Promise<BookingPrice & { status: string }> {
-    const { rows } = await tx.query<BookingPrice & { status: string }>(
-      `SELECT status, ${PRICE_COLUMNS} FROM bookings
+  ): Promise<LockedBooking> {
+    const { rows } = await tx.query<LockedBooking>(
+      `SELECT status, confirmed_at IS NOT NULL AS "wasConfirmed", ${PRICE_COLUMNS}
+       FROM bookings
        WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,
       [bookingId, actor.hotelId],
     );
@@ -372,8 +381,9 @@ const samePrice = (a: PriceInput, b: PriceInput): boolean =>
 
 const priceOf = ({
   status: _status,
+  wasConfirmed: _wasConfirmed,
   ...price
-}: BookingPrice & { status: string }): BookingPrice => price;
+}: LockedBooking): BookingPrice => price;
 
 const strip = ({
   bookingId: _bookingId,

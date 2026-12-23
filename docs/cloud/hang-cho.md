@@ -100,6 +100,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 - 77. App Khách gửi mã máy khi tìm phòng để máy đang giữ phòng cuối vẫn thấy phòng đó (chỉ băm để tra, không lưu, không log). Đổi ở `guest-catalog.controller.ts`.
 - 78. App Lễ tân: bấm thông báo đơn mới khi ở màn khác thì hiện nút "Xem đơn mới", không tự đóng màn. Đổi ở `home_shell.dart`.
+- 79. Đơn bị bỏ trước khi xác nhận (giữ chỗ rồi huỷ) không ghi được giá hay khoản thu nữa, vì tiền ghi vào đó không nằm trong báo cáo đối soát nào; khoản lỡ ghi vẫn hoàn/sửa được. Đổi ở `payment.service.ts`.
 
 ## Sẵn sàng
 

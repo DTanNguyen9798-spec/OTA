@@ -126,6 +126,7 @@ Future<void> _pump(
   bool canRecord, {
   bool canEditLocked = false,
   bool cancelled = false,
+  bool neverConfirmed = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -136,6 +137,7 @@ Future<void> _pump(
           canRecord: canRecord,
           canEditLockedPrice: canEditLocked,
           cancelled: cancelled,
+          neverConfirmed: neverConfirmed,
         ),
       ),
     ),
@@ -202,6 +204,20 @@ void main() {
     await _pump(tester, _FakeApi(), true, cancelled: true);
     expect(_editPrice(tester), isNull);
     expect(find.text(priceLockedText), findsOneWidget);
+  });
+
+  testWidgets('đơn bị bỏ trước khi xác nhận: không có nút ghi', (tester) async {
+    await _pump(
+      tester,
+      _FakeApi(),
+      true,
+      canEditLocked: true,
+      cancelled: true,
+      neverConfirmed: true,
+    );
+    expect(find.byKey(const ValueKey('edit-price')), findsNothing);
+    expect(find.text('Ghi khoản thu'), findsNothing);
+    expect(find.textContaining('bỏ trước khi xác nhận'), findsOneWidget);
   });
 
   testWidgets('lễ tân: ghi khoản đầu tiên xong thì nút sửa giá khoá', (

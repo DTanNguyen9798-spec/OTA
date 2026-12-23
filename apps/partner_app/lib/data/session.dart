@@ -124,6 +124,11 @@ class Staff {
   /// (`StaffPolicy.approvePayments`).
   bool get canApprovePayments =>
       role == 'owner' || permissions.contains('approve_payments');
+
+  /// Xem và xử lý thư của kênh cần xem tay: Chủ luôn có, người khác khi được cấp
+  /// (`StaffPolicy.approveChannelBookings`).
+  bool get canApproveChannelBookings =>
+      role == 'owner' || permissions.contains('approve_channel_bookings');
 }
 
 enum AuthStatus {

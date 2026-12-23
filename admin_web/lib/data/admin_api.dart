@@ -216,6 +216,76 @@ class InboundEmail {
 /// Máy chủ trả tối đa chừng này thư (backend `INBOUND_EMAIL_LIMIT`).
 const inboundEmailLimit = 200;
 
+/// Backend `EXTERNAL_ROOM_NAME_MAX`.
+const externalRoomNameMax = 200;
+
+/// Hạng phòng của khách sạn, để chọn khi khai ánh xạ.
+typedef RoomTypeRef = ({String code, String name});
+
+/// Một tên hạng phòng của kênh đã ánh xạ sang hạng phòng khách sạn.
+class ChannelRoomMap {
+  const ChannelRoomMap({
+    required this.id,
+    required this.channelCode,
+    required this.channelName,
+    required this.externalName,
+    required this.roomTypeCode,
+    required this.roomTypeName,
+  });
+
+  factory ChannelRoomMap.fromJson(Map<String, Object?> json) => ChannelRoomMap(
+    id: json['id'] as String,
+    channelCode: json['channelCode'] as String,
+    channelName: json['channelName'] as String,
+    externalName: json['externalName'] as String,
+    roomTypeCode: json['roomTypeCode'] as String,
+    roomTypeName: json['roomTypeName'] as String,
+  );
+
+  final String id;
+  final String channelCode;
+  final String channelName;
+
+  /// Tên hạng phòng trong email của kênh.
+  final String externalName;
+  final String roomTypeCode;
+  final String roomTypeName;
+}
+
+/// `GET /platform/hotels/:hotelCode/channel-room-map`.
+class HotelChannelRoomMap {
+  const HotelChannelRoomMap({
+    required this.hotelCode,
+    required this.hotelName,
+    required this.roomTypes,
+    required this.maps,
+  });
+
+  factory HotelChannelRoomMap.fromJson(Map<String, Object?> json) =>
+      HotelChannelRoomMap(
+        hotelCode: json['hotelCode'] as String,
+        hotelName: json['hotelName'] as String,
+        roomTypes: [
+          for (final item in json['roomTypes'] as List<Object?>)
+            (
+              code: (item as Map<String, Object?>)['code'] as String,
+              name: item['name'] as String,
+            ),
+        ],
+        maps: [
+          for (final item in json['maps'] as List<Object?>)
+            ChannelRoomMap.fromJson(item as Map<String, Object?>),
+        ],
+      );
+
+  final String hotelCode;
+  final String hotelName;
+  final List<RoomTypeRef> roomTypes;
+
+  /// Theo kênh, rồi tên.
+  final List<ChannelRoomMap> maps;
+}
+
 /// API quản trị hệ thống mà web dùng. Quyền thật do máy chủ kiểm.
 abstract interface class AdminApi {
   /// Nút "Ẩn danh thông tin khách trong app Khách" (`platform_settings`).
@@ -280,6 +350,25 @@ abstract interface class AdminApi {
 
   /// Thư đang chờ xem tay, cũ trước.
   Future<List<InboundEmail>> inboundEmails();
+
+  Future<HotelChannelRoomMap> channelRoomMap(String hotelCode);
+
+  /// Tên đã khai cho kênh đó: 409 `room_name_taken`.
+  Future<ChannelRoomMap> createChannelRoomMap(
+    String hotelCode, {
+    required String channelCode,
+    required String externalName,
+    required String roomTypeCode,
+  });
+
+  /// Chỉ đổi được hạng phòng. Sai tên hoặc kênh thì xoá rồi khai lại.
+  Future<ChannelRoomMap> updateChannelRoomMap(
+    String hotelCode,
+    String id, {
+    required String roomTypeCode,
+  });
+
+  Future<void> deleteChannelRoomMap(String hotelCode, String id);
 }
 
 class HttpAdminApi implements AdminApi {
@@ -430,6 +519,48 @@ class HttpAdminApi implements AdminApi {
         in await client.get('platform/inbound-emails') as List<Object?>)
       InboundEmail.fromJson(item as Map<String, Object?>),
   ];
+
+  @override
+  Future<HotelChannelRoomMap> channelRoomMap(String hotelCode) async =>
+      HotelChannelRoomMap.fromJson(
+        await client.get(_roomMapPath(hotelCode)) as Map<String, Object?>,
+      );
+
+  @override
+  Future<ChannelRoomMap> createChannelRoomMap(
+    String hotelCode, {
+    required String channelCode,
+    required String externalName,
+    required String roomTypeCode,
+  }) async => ChannelRoomMap.fromJson(
+    await client.post(_roomMapPath(hotelCode), {
+      'channelCode': channelCode,
+      'externalName': externalName,
+      'roomTypeCode': roomTypeCode,
+    }) as Map<String, Object?>,
+  );
+
+  @override
+  Future<ChannelRoomMap> updateChannelRoomMap(
+    String hotelCode,
+    String id, {
+    required String roomTypeCode,
+  }) async => ChannelRoomMap.fromJson(
+    await client.patch(
+      '${_roomMapPath(hotelCode)}/${Uri.encodeComponent(id)}',
+      {'roomTypeCode': roomTypeCode},
+    ) as Map<String, Object?>,
+  );
+
+  @override
+  Future<void> deleteChannelRoomMap(String hotelCode, String id) async {
+    await client.delete(
+      '${_roomMapPath(hotelCode)}/${Uri.encodeComponent(id)}',
+    );
+  }
+
+  static String _roomMapPath(String hotelCode) =>
+      'platform/hotels/${Uri.encodeComponent(hotelCode)}/channel-room-map';
 
   static String _termsPath(String hotelCode) =>
       'platform/hotels/${Uri.encodeComponent(hotelCode)}/channel-terms';

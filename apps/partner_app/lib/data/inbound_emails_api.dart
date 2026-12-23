@@ -1,0 +1,96 @@
+import 'api_client.dart';
+import 'hotel_time.dart';
+
+/// Vì sao thư phải xem tay, khớp backend `InboundEmailReason`.
+const inboundEmailReasonLabels = {
+  'not_parsed': 'Chưa tự đọc được nội dung thư',
+  'no_hotel_code': 'Thư không có mã khách sạn',
+  'unknown_hotel_code': 'Mã khách sạn trong thư không đúng',
+  'ambiguous_hotel_code': 'Thư có nhiều mã khách sạn',
+};
+
+/// Thư của kênh cần lễ tân xem tay. [sender] là dữ liệu cá nhân: không ghi log.
+class InboundEmail {
+  const InboundEmail({
+    required this.id,
+    required this.receivedAt,
+    required this.sender,
+    required this.messageId,
+    required this.reason,
+    required this.handledAt,
+  });
+
+  factory InboundEmail.fromJson(Map<String, Object?> json) {
+    final handledAt = json['handledAt'] as String?;
+    return InboundEmail(
+      id: json['id'] as String,
+      receivedAt: parseHotelTime(json['receivedAt'] as String),
+      sender: json['sender'] as String?,
+      messageId: json['messageId'] as String,
+      reason: json['reason'] as String,
+      handledAt: handledAt == null ? null : parseHotelTime(handledAt),
+    );
+  }
+
+  final String id;
+  final DateTime receivedAt;
+  final String? sender;
+
+  /// Để tìm thư gốc trong hộp thư (Gmail: `rfc822msgid:<mã>`).
+  final String messageId;
+
+  /// Khoá của [inboundEmailReasonLabels]; máy chủ thêm lý do mới vẫn hiện được.
+  final String reason;
+  final DateTime? handledAt;
+}
+
+/// Danh sách thư; [truncated] khi máy chủ còn thư khác chưa trả.
+typedef InboundEmailList = ({List<InboundEmail> items, bool truncated});
+
+const _badData = ApiException(
+  'Dữ liệu từ máy chủ không đúng. Thử lại sau.',
+  statusCode: 200,
+  errorCode: ApiException.invalidResponseCode,
+);
+
+/// Backend `GET /inbound-emails`, `POST /inbound-emails/:id/handled`. Chỉ Chủ
+/// hoặc người được cấp `approve_channel_bookings`; lỗi ném [ApiException].
+abstract interface class InboundEmailsApi {
+  /// [handled] `false` = đang cần xem tay (cũ trước); `true` = đã xử lý.
+  Future<InboundEmailList> list({bool handled = false});
+
+  /// Chỉ đóng thư, không tạo hay sửa đơn. Gọi lại không sao.
+  Future<void> markHandled(String id);
+}
+
+class HttpInboundEmailsApi implements InboundEmailsApi {
+  HttpInboundEmailsApi(this.client);
+
+  final ApiClient client;
+
+  @override
+  Future<InboundEmailList> list({bool handled = false}) async {
+    final (:body, :truncated) = await client.getList(
+      'inbound-emails',
+      handled ? {'status': 'handled'} : null,
+    );
+    try {
+      return (
+        items: [
+          for (final item in body as List<Object?>)
+            InboundEmail.fromJson(item as Map<String, Object?>),
+        ],
+        truncated: truncated,
+      );
+    } on TypeError {
+      throw _badData;
+    } on FormatException {
+      throw _badData;
+    }
+  }
+
+  @override
+  Future<void> markHandled(String id) async {
+    await client.post('inbound-emails/$id/handled');
+  }
+}

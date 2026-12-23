@@ -6,6 +6,7 @@ import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
 import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
+import '../data/inbound_emails_api.dart';
 import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
 import '../data/room_sales_api.dart';
@@ -24,6 +25,7 @@ import 'format.dart';
 import 'full_day_banner.dart';
 import 'guest_lookup_screen.dart';
 import 'hotel_settings_screen.dart';
+import 'inbound_emails_screen.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
 import 'pop_block.dart';
@@ -55,6 +57,7 @@ class HomeShell extends StatefulWidget {
     this.paymentReviewsApi,
     this.settlementsApi,
     this.guestLookupApi,
+    this.inboundEmailsApi,
     this.push,
   });
 
@@ -83,6 +86,9 @@ class HomeShell extends StatefulWidget {
   /// Như [settingsApi], cho màn tra khách cũ.
   final GuestLookupApi? guestLookupApi;
 
+  /// Như [settingsApi], cho màn thư kênh cần xem tay.
+  final InboundEmailsApi? inboundEmailsApi;
+
   /// Bấm thông báo đơn mới thì mở tab đơn.
   final PushService? push;
 
@@ -95,6 +101,7 @@ class _HomeShellState extends State<HomeShell> {
   late final Timer _ticker;
   int _pendingSeconds = 0;
   int _lastPending = 0;
+  final _notices = ScrollController();
   int _ticks = 0;
   late final AppLifecycleListener _lifecycle;
 
@@ -229,6 +236,8 @@ class _HomeShellState extends State<HomeShell> {
       // Có thêm đơn thì kêu ngay, không chờ hết nhịp.
       final pending = widget.store.newBookings.length;
       if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
+      // Đang cuộn xem thông báo mà có đơn mới: về đầu để thấy nút "Nhận đơn".
+      if (pending > _lastPending && _notices.hasClients) _notices.jumpTo(0);
       _lastPending = pending;
       if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
       if (++_ticks % refreshEvery.inSeconds == 0) {
@@ -247,6 +256,7 @@ class _HomeShellState extends State<HomeShell> {
     widget.push?.removeListener(_onPush);
     _hideOpenButton();
     _ticker.cancel();
+    _notices.dispose();
     _lifecycle.dispose();
     _sales.dispose();
     super.dispose();
@@ -331,7 +341,18 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openSettlements(Staff me) => Navigator.of(context).push(
+  void _openInboundEmails(Staff me) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => InboundEmailsScreen(
+        api: widget.inboundEmailsApi ?? HttpInboundEmailsApi(widget.auth.api),
+        onEnterBooking: me.receivesBookings
+            ? (context) => showChannelBookingDialog(context, widget.store)
+            : null,
+      ),
+    ),
+  );
+
+  void _openSettlements(Staff me) =>Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SettlementScreen(
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
@@ -487,6 +508,13 @@ class _HomeShellState extends State<HomeShell> {
         Icons.fact_check_outlined,
         _openPaymentReviews,
       ),
+    if (me != null && me.canApproveChannelBookings)
+      (
+        'inboundEmails',
+        'Cần xem tay',
+        Icons.mark_email_unread_outlined,
+        () => _openInboundEmails(me),
+      ),
     if (me != null && me.canViewSettlements)
       (
         'settlements',
@@ -539,92 +567,112 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([store, _sales]),
-        builder: (context, _) => Column(
-          children: [
-            if (!alarmReady)
-              const ListTile(
-                leading: Icon(Icons.notifications_off),
-                title: Text('Chuông đang tắt. Chạm vào màn hình để bật.'),
-              ),
-            if (store.backupAlertsPaused)
-              const ListTile(
-                key: ValueKey('backupAlertsPaused'),
-                leading: Icon(Icons.sms_failed_outlined),
-                title: Text(
-                  'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
-                ),
-                subtitle: Text(
-                  'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
-                ),
-              ),
-            if (store.busy) const LinearProgressIndicator(),
-            if (store.loadedAt != null && store.loadError != null)
-              ListTile(
-                leading: const Icon(Icons.cloud_off),
-                title: Text(
-                  'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
-                ),
-                subtitle: Text(store.loadError!),
-                trailing: TextButton(
-                  onPressed: store.refresh,
-                  child: const Text('Thử lại'),
-                ),
-              ),
-            NewBookingBanner(store: store),
-            EndingSoonBanner(store: store),
-            FullDayBanner(store: store),
-            ..._salesNotices(),
-            Expanded(
-              child: Row(
-                children: [
-                  if (wide)
-                    NavigationRail(
-                      selectedIndex: _tab,
-                      onDestinationSelected: _select,
-                      labelType: NavigationRailLabelType.all,
-                      destinations: const [
-                        NavigationRailDestination(
-                          icon: Icon(Icons.grid_view),
-                          label: Text('Phòng'),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, box) => Column(
+            children: [
+              // Thông báo nhiều (mất mạng, đơn mới, sắp hết giờ...) thì cuộn trong
+              // nửa trên, không đẩy sơ đồ phòng ra khỏi màn hình điện thoại.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+                child: SingleChildScrollView(
+                  key: const ValueKey('notices'),
+                  controller: _notices,
+                  child: Column(
+                    children: [
+                      // Đứng đầu để nút "Nhận đơn" không bị cuộn khuất.
+                      NewBookingBanner(store: store),
+                      if (!alarmReady)
+                        const ListTile(
+                          leading: Icon(Icons.notifications_off),
+                          title: Text(
+                            'Chuông đang tắt. Chạm vào màn hình để bật.',
+                          ),
                         ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.receipt_long),
-                          label: Text('Đơn'),
+                      if (store.backupAlertsPaused)
+                        const ListTile(
+                          key: ValueKey('backupAlertsPaused'),
+                          leading: Icon(Icons.sms_failed_outlined),
+                          title: Text(
+                            'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
+                          ),
+                          subtitle: Text(
+                            'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
+                          ),
                         ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.view_timeline_outlined),
-                          label: Text('Theo giờ'),
+                      if (store.loadedAt != null && store.loadError != null)
+                        ListTile(
+                          leading: const Icon(Icons.cloud_off),
+                          title: Text(
+                            'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
+                          ),
+                          subtitle: Text(store.loadError!),
+                          trailing: TextButton(
+                            onPressed: store.refresh,
+                            child: const Text('Thử lại'),
+                          ),
                         ),
-                      ],
-                    ),
-                  Expanded(
-                    // Giữ nguyên ô tìm và bộ lọc khi đổi tab.
-                    child: _content(
-                      store,
-                      child: IndexedStack(
-                        index: _tab,
-                        children: [
-                          RoomBoard(store: store),
-                          BookingList(store: store),
-                          // Chỉ dựng khi đang xem: mở tab là cuộn tới giờ hiện tại.
-                          _tab == _timelineTab
-                              ? RoomTimeline(
-                                  store: store,
-                                  lockedRoomCodes: {
-                                    for (final lock
-                                        in _sales.locks ?? const <RoomLock>[])
-                                      lock.roomCode,
-                                  },
-                                )
-                              : const SizedBox.shrink(),
+                      EndingSoonBanner(store: store),
+                      FullDayBanner(store: store),
+                      ..._salesNotices(),
+                    ],
+                  ),
+                ),
+              ),
+              if (store.busy) const LinearProgressIndicator(),
+              Expanded(
+                child: Row(
+                  children: [
+                    if (wide)
+                      NavigationRail(
+                        // Điện thoại xoay ngang: không đủ cao cho cả ba mục.
+                        scrollable: true,
+                        selectedIndex: _tab,
+                        onDestinationSelected: _select,
+                        labelType: NavigationRailLabelType.all,
+                        destinations: const [
+                          NavigationRailDestination(
+                            icon: Icon(Icons.grid_view),
+                            label: Text('Phòng'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(Icons.receipt_long),
+                            label: Text('Đơn'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(Icons.view_timeline_outlined),
+                            label: Text('Theo giờ'),
+                          ),
                         ],
                       ),
+                    Expanded(
+                      // Giữ nguyên ô tìm và bộ lọc khi đổi tab.
+                      child: _content(
+                        store,
+                        child: IndexedStack(
+                          index: _tab,
+                          children: [
+                            RoomBoard(store: store),
+                            BookingList(store: store),
+                            // Chỉ dựng khi đang xem: mở tab là cuộn tới giờ hiện tại.
+                            _tab == _timelineTab
+                                ? RoomTimeline(
+                                    store: store,
+                                    lockedRoomCodes: {
+                                      for (final lock
+                                          in _sales.locks ?? const <RoomLock>[])
+                                        lock.roomCode,
+                                    },
+                                  )
+                                : const SizedBox.shrink(),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: wide

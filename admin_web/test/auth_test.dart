@@ -227,7 +227,8 @@ void main() {
           await release.future;
           return http.Response('', 204);
         }
-        if (revoked && request.headers['authorization'] == 'Bearer $goodToken') {
+        if (revoked &&
+            request.headers['authorization'] == 'Bearer $goodToken') {
           return http.Response('', 401);
         }
         return http.Response(
@@ -271,4 +272,52 @@ void main() {
     expect(a.status, AuthStatus.signedOut);
     expect(a.api.token, isNull);
   });
+
+  test(
+    'đăng xuất rồi thử lại ngay: /me về sau khi đã thoát thì không vào',
+    () async {
+      final logoutReply = Completer<void>();
+      final meReply = Completer<void>();
+      var offline = true;
+      final api = ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient((request) async {
+          if (offline) throw http.ClientException('x');
+          if (request.url.path == '/platform/logout') {
+            await logoutReply.future;
+            return http.Response('', 204);
+          }
+          await meReply.future;
+          return http.Response(
+            jsonEncode({
+              'code': 'QTHT',
+              'displayName': 'QT',
+              'expiresAt': now.add(const Duration(hours: 12)).toIso8601String(),
+            }),
+            200,
+          );
+        }),
+      );
+      final controller = AuthController(
+        api: api,
+        storage: MemoryStorage(saved(goodToken)),
+        clock: () => now,
+      );
+      await controller.restore();
+      expect(controller.status, AuthStatus.unreachable);
+      offline = false;
+
+      final loggingOut = controller.logout();
+      final retrying = controller.restore();
+      await pumpEventQueue();
+      logoutReply.complete();
+      await loggingOut;
+      meReply.complete();
+      await retrying;
+
+      expect(controller.status, AuthStatus.signedOut);
+      expect(controller.admin, isNull);
+      expect(api.token, isNull);
+    },
+  );
 }

@@ -21,8 +21,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   /// Lần tải sau cùng: danh sách cũ về muộn không đè danh sách mới.
   int _loadSequence = 0;
 
-  /// Mã kênh đang chờ máy chủ bật/tắt.
-  String? _toggling;
+  /// Số thứ tự lượt bật/tắt đang chờ máy chủ; lượt cũ xong muộn không mở khoá
+  /// lượt mới.
+  int? _toggling;
+  int _toggleSequence = 0;
   String? _error;
 
   @override
@@ -93,8 +95,9 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       );
       if (ok != true || !mounted) return;
     }
+    final sequence = ++_toggleSequence;
     setState(() {
-      _toggling = channel.code;
+      _toggling = sequence;
       _error = null;
     });
     try {
@@ -131,7 +134,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         );
       }
     } finally {
-      if (mounted && _toggling == channel.code) setState(() => _toggling = null);
+      if (mounted && _toggling == sequence) setState(() => _toggling = null);
     }
   }
 

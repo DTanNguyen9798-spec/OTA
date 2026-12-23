@@ -100,16 +100,15 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Rà chéo code tiền, phân quyền và đặt phòng đã merge đêm 22/12 (#219 tới #226): các phần sửa cùng chỗ có hợp nhau không. | backend/src/booking, payment, settlement, staff | opus
-- Thử trọn luồng ba app bằng bản web dựng tạm sau loạt PR này (đặt, nhận, huỷ, thu tiền, đối soát, khoá kỳ, toạ độ). | apps, admin_web | opus
-
+- App Lễ tân hiện giờ theo múi giờ của máy: máy tính bảng đặt sai múi giờ thì quầy thấy sai giờ vào, giờ ra (app Khách đã dùng giờ khách sạn). | apps/partner_app/lib | opus
+- Rà lỗi phần backend chưa rà lại sau khi ghép: khai lưu trú, tra khách cũ, ẩn danh, outbox và thông báo. | backend/src/stay-guest, privacy, notification | opus
 
 ## Bị chặn (không làm)
 - Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 9; KYNP là nguồn gì: câu 5.
-- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: tách bước kiểm và tiêu bằng chứng, không gọi mạng khi đang khoá, giới hạn lần thử theo máy.
+- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy.
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường

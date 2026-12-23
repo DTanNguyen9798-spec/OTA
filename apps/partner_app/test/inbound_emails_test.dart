@@ -5,9 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/inbound_emails_api.dart';
 import 'package:partner_app/data/session.dart';
+import 'package:partner_app/ui/home_shell.dart';
 import 'package:partner_app/ui/inbound_emails_screen.dart';
+
+import 'fake_api.dart';
 
 InboundEmail _email(String id) => InboundEmail(
   id: id,
@@ -24,9 +28,12 @@ class _FakeEmails implements InboundEmailsApi {
   final marked = <String>[];
   ApiException? failMark;
 
+  ApiException? failList;
+
   @override
   Future<InboundEmailList> list({bool handled = false}) async {
     queries.add(handled);
+    if (failList case final e?) throw e;
     return (items: handled ? <InboundEmail>[] : items, truncated: false);
   }
 
@@ -75,7 +82,9 @@ void main() {
       ApiClient(
         Uri.parse('http://test/'),
         client: MockClient((request) async {
-          calls.add('${request.method} ${request.url.path}?${request.url.query}');
+          calls.add(
+            '${request.method} ${request.url.path}?${request.url.query}',
+          );
           final row = {
             'id': 'e1',
             'receivedAt': '2026-12-23T02:00:00.000Z',
@@ -140,5 +149,94 @@ void main() {
 
     expect(api.queries, [false, true]);
     expect(find.text('Chưa có thư nào đã xử lý.'), findsOneWidget);
+  });
+
+  Future<void> openShell(
+    WidgetTester tester,
+    _FakeEmails api, {
+    String role = 'owner',
+  }) async {
+    final auth = AuthController(
+      api: ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'token': 't',
+              'expiresAt': '2999-01-01T00:00:00Z',
+              'staff': {
+                'id': 's',
+                'displayName': 'NV',
+                'mustChangePassword': false,
+                'role': role,
+                'permissions': <String>[],
+              },
+            }),
+            200,
+          ),
+        ),
+      ),
+      storage: MemoryStorage(),
+    );
+    await auth.login(hotelCode: 'H', staffCode: 'S', password: 'p');
+    final store = FrontDeskStore(
+      FakeApi(),
+      clock: () => DateTime.utc(2026, 12, 23),
+    );
+    await store.refresh();
+    tester.view
+      ..physicalSize = const Size(1600, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          store: store,
+          auth: auth,
+          ring: () {},
+          inboundEmailsApi: api,
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  final notice = find.byKey(const ValueKey('waitingEmails'));
+
+  testWidgets('màn chính nhắc số thư chờ, đóng hết thì bỏ nhắc', (
+    tester,
+  ) async {
+    final api = _FakeEmails()..items = [];
+    await openShell(tester, api);
+    expect(notice, findsNothing);
+
+    // Thư về giữa ca: nhịp tự tải lại thấy được.
+    api.items = [_email('e1'), _email('e2')];
+    await tester.pump(refreshEvery);
+    await tester.pump();
+    expect(find.text('2 thư kênh cần xem tay'), findsOneWidget);
+
+    // Mạng lỗi thì giữ số cũ.
+    api.failList = const ApiException('Mất mạng');
+    await tester.pump(refreshEvery);
+    await tester.pump();
+    expect(notice, findsOneWidget);
+
+    api
+      ..failList = null
+      ..items = [];
+    await tester.tap(notice);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+  });
+
+  testWidgets('không có quyền thì không tải thư', (tester) async {
+    final api = _FakeEmails();
+    await openShell(tester, api, role: 'receptionist');
+    await tester.pump(refreshEvery);
+    expect(api.queries, isEmpty);
+    expect(notice, findsNothing);
   });
 }

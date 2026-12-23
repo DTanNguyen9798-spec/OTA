@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
+import '../data/api_client.dart';
 import '../data/front_desk_store.dart';
 import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
@@ -122,7 +123,35 @@ class _HomeShellState extends State<HomeShell> {
 
   bool get _isAccountant => widget.auth.staff?.isAccountant ?? false;
 
+  InboundEmailsApi get _inboundEmailsApi =>
+      widget.inboundEmailsApi ?? HttpInboundEmailsApi(widget.auth.api);
+
+  bool get _handlesEmails =>
+      widget.auth.staff?.canApproveChannelBookings ?? false;
+
+  /// Số thư kênh chờ xem tay, `null` khi không có thư. Chỉ giữ con số, không
+  /// giữ người gửi.
+  String? _waitingEmails;
+
+  /// Tải lỗi thì giữ số cũ: lỗi mạng đã báo ở chỗ khác.
+  Future<void> _countEmails() async {
+    if (!_handlesEmails) return;
+    try {
+      final (:items, :truncated) = await _inboundEmailsApi.list();
+      if (!mounted) return;
+      setState(
+        () => _waitingEmails = items.isEmpty
+            ? null
+            : '${items.length}${truncated ? '+' : ''}',
+      );
+    } on ApiException catch (e) {
+      // Vừa bị thu quyền: bỏ lời nhắc.
+      if (e.statusCode == 403 && mounted) setState(() => _waitingEmails = null);
+    }
+  }
+
   void _refreshAll() {
+    unawaited(_countEmails());
     if (_isAccountant) return;
     unawaited(widget.store.refresh());
     _loadSales();
@@ -203,7 +232,11 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  void _onAuth() => setState(() {});
+  void _onAuth() {
+    setState(() {});
+    // Quyền vừa được cấp (phản hồi đăng nhập không kèm) thì đếm ngay.
+    if (_waitingEmails == null) unawaited(_countEmails());
+  }
 
   /// Quyền duyệt cấp riêng không có trong phản hồi đăng nhập, và Chủ có thể
   /// cấp/thu giữa ca: hỏi lại máy chủ. Chủ luôn có quyền nên không cần hỏi.
@@ -219,6 +252,7 @@ class _HomeShellState extends State<HomeShell> {
     widget.auth.addListener(_onAuth);
     _refreshPermissions();
     _loadSales();
+    unawaited(_countEmails());
     widget.push?.addListener(_onPush);
     // Mở app bằng thông báo khi chưa đăng nhập: vào được thì mở tab đơn luôn.
     if (widget.push?.takeOpenBookings() ?? false) _tab = _bookingsTab;
@@ -341,18 +375,38 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openInboundEmails(Staff me) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => InboundEmailsScreen(
-        api: widget.inboundEmailsApi ?? HttpInboundEmailsApi(widget.auth.api),
-        onEnterBooking: me.receivesBookings
-            ? (context) => showChannelBookingDialog(context, widget.store)
-            : null,
+  Future<void> _openInboundEmails(Staff me) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InboundEmailsScreen(
+          api: _inboundEmailsApi,
+          onEnterBooking: me.receivesBookings
+              ? (context) => showChannelBookingDialog(context, widget.store)
+              : null,
+        ),
       ),
-    ),
-  );
+    );
+    // Vừa đóng thư xong thì số giảm ngay.
+    if (mounted) await _countEmails();
+  }
 
-  void _openSettlements(Staff me) =>Navigator.of(context).push(
+  /// Thư kênh nằm im là đơn có thể bị bỏ lỡ: nhắc tới khi đóng hết thư.
+  List<Widget> _emailNotices(Staff? me) {
+    final count = _waitingEmails;
+    if (count == null || me == null || !_handlesEmails) return const [];
+    return [
+      ListTile(
+        key: const ValueKey('waitingEmails'),
+        dense: true,
+        leading: const Badge(child: Icon(Icons.mark_email_unread_outlined)),
+        title: Text('$count thư kênh cần xem tay'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _openInboundEmails(me),
+      ),
+    ];
+  }
+
+  void _openSettlements(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SettlementScreen(
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
@@ -539,6 +593,7 @@ class _HomeShellState extends State<HomeShell> {
     body: ListView(
       key: const ValueKey('accountantHome'),
       children: [
+        ..._emailNotices(me),
         for (final (key, label, icon, open) in _moreActions(store, me))
           ListTile(
             key: ValueKey(key),
@@ -614,6 +669,7 @@ class _HomeShellState extends State<HomeShell> {
                       EndingSoonBanner(store: store),
                       FullDayBanner(store: store),
                       ..._salesNotices(),
+                      ..._emailNotices(me),
                     ],
                   ),
                 ),

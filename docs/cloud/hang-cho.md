@@ -112,7 +112,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 80. App Lễ tân bù giờ theo máy chủ khi đồng hồ máy quầy lệch từ 1 phút, như app Khách; thêm gói `http_parser` (app Khách đã dùng). Đổi ở `apps/partner_app/lib/data/hotel_time.dart`.
 
 ## Sẵn sàng
-- App Đối tác: hiện số thư đang chờ trên mục "Cần xem tay" (tải khi mở app và định kỳ), để đơn kênh không nằm im | apps/partner_app/lib/ui/home_shell.dart, data/inbound_emails_api.dart | Sonnet
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

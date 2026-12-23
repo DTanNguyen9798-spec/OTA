@@ -44,6 +44,14 @@ export class PlatformPolicy {
   }
 
   /**
+   * Khai tên hạng phòng trong email của kênh ứng với hạng phòng nào của khách sạn
+   * (docs/thiet-ke-nhan-don-email.md mục 4). Nơi gọi phải ghi nhật ký hệ thống.
+   */
+  manageChannelRoomMap(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
+  /**
    * Nút ẩn danh của quản trị app Khách (chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
    */
   manageGuestAppPrivacy(user: PlatformAdmin | null) {

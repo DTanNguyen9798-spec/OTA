@@ -63,3 +63,10 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - "Sẵn sàng" còn dưới 4 việc thì nạp thêm từ `docs/`, README, `CLAUDE.md` so với code. Chỉ lấy việc có căn cứ: tính năng đã thiết kế, lỗi, nợ kỹ thuật, thiếu test. Ý tưởng mới thì ghi lại, không tự làm.
 - Mỗi việc một dòng: mô tả | file đụng | model.
 - Câu cho chủ dự án viết bằng tiếng Việt đời thường: câu hỏi đầy đủ, hiện giờ ra sao, các lựa chọn, khuyến nghị, dòng `TL:`.
+
+## 7. Báo đang làm gì (chủ dự án yêu cầu 23/12/2026)
+- App theo dõi trên máy chủ dự án đọc nhánh `claude/trang-thai`. Phiên chính (không phải agent phụ) chạy:
+  `bash docs/cloud/trang-thai.sh <ten-phien> <dang-lam|xong|dung> "<việc>"`
+- Lúc bắt đầu một việc: `dang-lam`. Merge hoặc bỏ việc đó: `xong`. Trước khi kết thúc phiên: `dung`, kèm lý do.
+- `<ten-phien>` giữ nguyên cả phiên, ngắn, không dấu (vd. `dem-2312`). `<việc>` một câu tiếng Việt, **không** ghi tên, số điện thoại khách, khoá hay mật khẩu.
+- Script lỗi thì bỏ qua, làm việc tiếp. Không tạo PR cho nhánh `claude/trang-thai`, không xoá nó.

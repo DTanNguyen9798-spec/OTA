@@ -110,6 +110,8 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Hạng không còn phòng hoạt động mà còn lượt Full Day: vẫn báo như hiện giờ (PR #172).
   TL: Vẫn báo, không ẩn (23/12, chủ dự án chốt trong chat)
 - 80. App Lễ tân bù giờ theo máy chủ khi đồng hồ máy quầy lệch từ 1 phút, như app Khách; thêm gói `http_parser` (app Khách đã dùng). Đổi ở `apps/partner_app/lib/data/hotel_time.dart`.
+- 81. Thư kênh: hàng "Cần xem tay" xếp thư mới trước (trước là cũ trước) để thư rác cũ không đẩy đơn mới khỏi giới hạn 200. Đổi ở `inbound-email.service.ts`.
+- 82. App Đối tác: màn chính nhắc "N thư kênh cần xem tay" cho người có quyền duyệt đơn kênh, không kêu chuông. Đổi ở `home_shell.dart`.
 
 ## Sẵn sàng
 
@@ -122,6 +124,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường
+- Nhánh `ban-giao/20261223-1700-*`: đã đối chiếu hết ngày 23/12, phần còn thiếu đã vào PR 283. Không làm lại.
 - Cloud (23/12): lint, test backend, e2e (Docker hoặc PostgreSQL cài sẵn), lint/test 3 app Flutter, build web `partner_app` và `admin_web` đều chạy được. Build APK chưa được (thiếu Android SDK, `dl.google.com` bị chặn), không có KVM để giả lập: bỏ qua. `customer_app` chưa cấu hình nền web.
 - Sau ngày 23/12: cập nhật backend trước app Đối tác (PR 247, app mới gửi trường backend cũ từ chối); chạy `npm run db:migrate` (PR 250).
 - Phiên cloud 22/12 lúc 22:00 UTC: xong PR 213-216, dừng vì luật cũ (6 agent phụ mỗi lượt, chờ bạn quyết câu 67-76); luật mới đã bỏ hai lý do này. Khi cập nhật máy thật: đưa backend lên trước app Khách (PR 213).

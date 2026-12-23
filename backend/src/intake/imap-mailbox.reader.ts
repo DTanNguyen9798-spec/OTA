@@ -94,17 +94,25 @@ export class ImapMailboxReader implements MailboxReader {
         return { uidValidity, lastUid: from - 1, messages: [] };
       }
 
-      const { got, end } = await this.fetch(client, uids, signal, aborted);
+      const fetched = await this.fetch(client, uids, signal, aborted);
+      const { got } = fetched;
+      let { end, error } = fetched;
       const missing = uids.filter((uid) => !got.has(uid));
       let stuck: number | undefined = missing[0];
       if (end === 'done' && missing.length > 0) {
         // Thư bị xoá giữa SEARCH và FETCH thì bỏ qua được. Nhưng FETCH có thể đứt giữa chừng
         // mà không ném lỗi: hỏi lại máy chủ, thư còn đó thì không dời mốc qua nó.
-        const still = new Set(await search(missing.join(',')));
-        stuck = missing.find((uid) => still.has(uid));
-        const gone = missing.filter((uid) => !still.has(uid));
-        if (gone.length > 0) {
-          this.logger.warn(`IMAP FETCH khong tra ve UID: ${gone.join(', ')}`);
+        try {
+          const still = new Set(await search(missing.join(',')));
+          stuck = missing.find((uid) => still.has(uid));
+          const gone = missing.filter((uid) => !still.has(uid));
+          if (gone.length > 0) {
+            this.logger.warn(`IMAP FETCH khong tra ve UID: ${gone.join(', ')}`);
+          }
+        } catch (cause) {
+          // Không hỏi được thì coi như mọi thư thiếu vẫn còn, `stuck` giữ thư thiếu đầu tiên.
+          end = signal.aborted ? 'aborted' : 'failed';
+          error = cause;
         }
       }
       // Chỉ giữ phần liền mạch trước thư kẹt: mốc là một số, không ghi được lỗ hổng.
@@ -119,6 +127,17 @@ export class ImapMailboxReader implements MailboxReader {
       if (end === 'aborted') {
         // Hết hạn chung có thể do mạng chậm, không đổ cho thư nào.
         if (done.length === 0) throw signal.reason;
+        return batch;
+      }
+      if (end === 'failed') {
+        // Mất kết nối không tính là lỗi của thư, nên không bao giờ tự bỏ qua thư. Nhưng có thư
+        // lần nào cũng làm đứt kết nối: giữ phần đã nhận, ghi UID để người vận hành tìm ra.
+        if (done.length === 0) {
+          this.logger.warn(`IMAP loi khi dang doc UID ${stuck}`);
+          throw error;
+        }
+        this.suspect = { uidValidity, uid: stuck, failures: 0 };
+        this.logger.warn(`IMAP loi o UID ${stuck}, luot sau doc rieng`);
         return batch;
       }
       const alone = uids.length === 1;
@@ -143,8 +162,8 @@ export class ImapMailboxReader implements MailboxReader {
   }
 
   /**
-   * Lấy header, trả về những thư đã nhận kể cả khi FETCH đứng giữa chừng. Lỗi kết nối vẫn
-   * ném ra: không phải lỗi của một thư.
+   * Lấy header, trả về những thư đã nhận kể cả khi FETCH đứng hoặc lỗi giữa chừng (`failed`,
+   * kèm `error`): để người gọi giữ phần đã nhận.
    */
   private async fetch(
     client: ImapFlow,
@@ -153,7 +172,8 @@ export class ImapMailboxReader implements MailboxReader {
     aborted: Promise<never>,
   ): Promise<{
     got: Map<number, MailboxMessage>;
-    end: 'done' | 'stalled' | 'aborted';
+    end: 'done' | 'stalled' | 'aborted' | 'failed';
+    error?: unknown;
   }> {
     const got = new Map<number, MailboxMessage>();
     // Không dùng `for await`: thoát giữa chừng nó gọi `return()`, mà `return()` của
@@ -183,7 +203,7 @@ export class ImapMailboxReader implements MailboxReader {
         }
       } catch (error) {
         if (signal.aborted) return { got, end: 'aborted' };
-        throw error;
+        return { got, end: 'failed', error };
       } finally {
         clearTimeout(timer);
       }

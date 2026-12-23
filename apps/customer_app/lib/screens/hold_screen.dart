@@ -15,9 +15,13 @@ import 'booking_detail_screen.dart';
 
 /// Màn 4: giữ chỗ 10 phút, nhập biệt danh, xác nhận.
 class HoldScreen extends StatefulWidget {
-  const HoldScreen({super.key, required this.hold});
+  const HoldScreen({super.key, required this.hold, this.onMaybeBooked});
 
   final Hold hold;
+
+  /// `true` từ lúc gửi xác nhận: chỗ này đã hoặc có thể đã thành đơn, màn mở nó không
+  /// được trả phòng. `false` khi máy chủ trả lời chắc chắn là chưa.
+  final void Function(bool maybeBooked)? onMaybeBooked;
 
   @override
   State<HoldScreen> createState() => _HoldScreenState();
@@ -34,6 +38,10 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   /// Lần xác nhận trước không có phản hồi rõ (mất mạng, lỗi máy chủ): đơn có
   /// thể đã thành.
   bool _unsure = false;
+  static const _unsureText =
+      'Lần xác nhận trước chưa có phản hồi nên đơn có thể đã thành. Hãy xem '
+      '"Đơn của tôi" trước khi đặt lại.';
+
   late AppServices _services;
   bool _started = false;
 
@@ -82,11 +90,37 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _nickname.dispose();
-    if (!_finished && !_expired && !_submitting) {
-      // Rời màn hình mà chưa xác nhận thì trả phòng lại.
-      _services.repository.releaseHold(widget.hold.id).ignore();
-    }
     super.dispose();
+  }
+
+  /// Sang "Đơn của tôi", bỏ mọi màn đang mở.
+  void _openBookings() {
+    _services.tabIndex.value = 1;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  /// Bấm quay lại. Đang gửi thì chờ có kết quả. Chưa rõ kết quả thì đơn có thể đã
+  /// thành: đặt lại từ đầu sẽ ra đơn thứ hai, nên chỉ cho thử lại hoặc xem đơn.
+  Future<void> _onBack() async {
+    if (_submitting) return;
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Đơn có thể đã thành'),
+        content: const Text(_unsureText),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xem đơn của tôi'),
+          ),
+        ],
+      ),
+    );
+    if (open == true && mounted) _openBookings();
   }
 
   Future<void> _confirm() async {
@@ -94,6 +128,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     if (!_formKey.currentState!.validate()) return;
     HapticFeedback.lightImpact();
     setState(() => _submitting = true);
+    widget.onMaybeBooked?.call(true);
     try {
       final booking = await _services.repository.confirmHold(
         holdId: widget.hold.id,
@@ -112,6 +147,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
         ),
       );
     } on HoldExpiredException {
+      widget.onMaybeBooked?.call(false);
       if (!mounted) return;
       setState(() {
         _unsure = false;
@@ -119,19 +155,20 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
         _markExpired();
       });
     } on InvalidNicknameException catch (e) {
+      widget.onMaybeBooked?.call(_unsure);
       if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _unsure = false;
-      });
+      setState(() => _submitting = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
+      // Đã một lần chưa rõ thì lần sau bị từ chối (vd. 429) cũng chưa hết chưa rõ.
+      final unsure = _unsure || outcomeUnknown(e);
+      widget.onMaybeBooked?.call(unsure);
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _unsure = outcomeUnknown(e);
+        _unsure = unsure;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -156,7 +193,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     final total = hold.expiresAt.difference(hold.createdAt);
     final urgent = remaining < const Duration(minutes: 1);
 
-    return Scaffold(
+    final screen = Scaffold(
       appBar: AppBar(title: const Text('Giữ chỗ')),
       bottomNavigationBar: _expired
           ? null
@@ -177,10 +214,22 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
           if (_expired)
             _ExpiredCard(
               unsure: _unsure,
-              onRetry: () => Navigator.of(context).pop(),
+              onRetry: _unsure
+                  ? _openBookings
+                  : () => Navigator.of(context).pop(),
             )
           else
             _CountdownCard(remaining: remaining, total: total, urgent: urgent),
+          if (_unsure && !_expired)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(
+                'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
+                'trùng.',
+                key: const Key('confirm-unsure'),
+                style: TextStyle(color: c.error, fontWeight: FontWeight.w600),
+              ),
+            ),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -248,6 +297,13 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
           ],
         ],
       ),
+    );
+    return PopScope(
+      canPop: !_submitting && !_unsure,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_onBack());
+      },
+      child: screen,
     );
   }
 }
@@ -374,15 +430,17 @@ class _ExpiredCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               unsure
-                  ? 'Lần xác nhận trước chưa có phản hồi nên đơn có thể đã '
-                        'thành. Hãy xem "Đơn của tôi" trước khi đặt lại.'
+                  ? _HoldScreenState._unsureText
                   : 'Phòng đã được trả lại, đơn chưa được xác nhận. '
                         'Bạn có thể chọn lại khung giờ hoặc hạng phòng.',
               textAlign: TextAlign.center,
               style: TextStyle(color: c.onErrorContainer),
             ),
             const SizedBox(height: 14),
-            FilledButton(onPressed: onRetry, child: const Text('Chọn lại')),
+            FilledButton(
+              onPressed: onRetry,
+              child: Text(unsure ? 'Xem đơn của tôi' : 'Chọn lại'),
+            ),
           ],
         ),
       ),

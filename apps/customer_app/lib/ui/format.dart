@@ -64,6 +64,7 @@ String formatCountdown(Duration d) {
 String groupCode(String code) =>
     code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
 
-/// "Quận 1 · cách 0,6 km"; chưa có khoảng cách thì chỉ tên khu vực.
+/// "Quận 1 · cách trung tâm 0,6 km": tính từ tâm khu vực, không phải từ chỗ khách
+/// (app không dùng vị trí). Chưa có khoảng cách thì chỉ tên khu vực.
 String formatPlace(String areaName, double? km) =>
-    km == null ? areaName : '$areaName · cách ${formatDistance(km)}';
+    km == null ? areaName : '$areaName · cách trung tâm ${formatDistance(km)}';

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:customer_app/data/fake_booking_repository.dart';
 import 'package:customer_app/domain/exceptions.dart';
 import 'package:customer_app/domain/models.dart';
@@ -19,6 +21,8 @@ class FailingRepository extends FakeBookingRepository {
   BookingException? holdError;
   BookingException? confirmError;
   final released = <String>[];
+  final log = <String>[];
+  Completer<void>? releaseGate;
 
   @override
   Future<Hold> createHold({
@@ -31,6 +35,15 @@ class FailingRepository extends FakeBookingRepository {
   }
 
   @override
+  Future<List<RoomOffer>> offers({
+    required String hotelId,
+    required StayWindow window,
+  }) {
+    log.add('offers');
+    return super.offers(hotelId: hotelId, window: window);
+  }
+
+  @override
   Future<Booking> confirmHold({
     required String holdId,
     required String nickname,
@@ -40,8 +53,10 @@ class FailingRepository extends FakeBookingRepository {
   }
 
   @override
-  Future<void> releaseHold(String holdId) {
+  Future<void> releaseHold(String holdId) async {
     released.add(holdId);
+    log.add('release');
+    await releaseGate?.future;
     return super.releaseHold(holdId);
   }
 }
@@ -134,6 +149,44 @@ void main() {
     expect(find.text('Chi tiết đơn'), findsOneWidget);
     expect(await repo.bookings(), hasLength(1));
     expect(repo.released, isEmpty);
+  });
+
+  testWidgets('trả phòng xong mới tải lại: phòng cuối không hiện hết phòng', (
+    tester,
+  ) async {
+    await openHotel(tester);
+    await tapText(tester, 'Giữ chỗ 10 phút');
+    repo.releaseGate = Completer<void>();
+    repo.log.clear();
+
+    await goBack(tester);
+    expect(repo.log, ['release']);
+    repo.releaseGate!.complete();
+    await settle(tester);
+    expect(repo.log, ['release', 'offers']);
+  });
+
+  testWidgets('chưa rõ đơn đã thành: Back hỏi lại, mở được Đơn của tôi, '
+      'không trả phòng', (tester) async {
+    await openHotel(tester);
+    await tapText(tester, 'Giữ chỗ 10 phút');
+    repo.confirmError = const NetworkException();
+    await confirm(tester);
+    // Bấm lại bị chặn giữa đường: vẫn chưa biết lần đầu đã thành đơn chưa.
+    repo.confirmError = const ServerException(429);
+    await tapText(tester, 'Xác nhận đặt phòng');
+
+    await goBack(tester);
+    expect(find.text('Đơn có thể đã thành'), findsOneWidget);
+    await tapText(tester, 'Ở lại');
+    expect(find.text('Giữ chỗ'), findsOneWidget);
+
+    await goBack(tester);
+    await tapText(tester, 'Xem đơn của tôi');
+    expect(find.text('Giữ chỗ'), findsNothing);
+    expect(find.text('Đơn của tôi'), findsWidgets);
+    expect(repo.released, isEmpty);
+    expectNoOverflow(tester);
   });
 
   for (final (name, error, unsure) in [

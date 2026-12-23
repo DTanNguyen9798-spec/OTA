@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,7 +26,8 @@ class BookingDetailScreen extends StatefulWidget {
   State<BookingDetailScreen> createState() => _BookingDetailScreenState();
 }
 
-class _BookingDetailScreenState extends State<BookingDetailScreen> {
+class _BookingDetailScreenState extends State<BookingDetailScreen>
+    with WidgetsBindingObserver {
   late Booking _booking = widget.booking;
   bool _cancelling = false;
 
@@ -33,6 +36,43 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   /// Lệnh huỷ không có câu trả lời chắc chắn và tải lại cũng lỗi.
   bool _cancelUnknown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Mở lại app: quầy có thể đã huỷ, nhận hay chuyển phòng.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || _cancelling || _gone) return;
+    unawaited(_refreshOnResume());
+  }
+
+  Future<void> _refreshOnResume() async {
+    final shown = _booking;
+    try {
+      final list = await AppScope.of(context).repository.bookings();
+      final latest = list.where((b) => b.id == shown.id).firstOrNull;
+      // Khách vừa bấm huỷ trong lúc chờ: kết quả của lệnh huỷ mới hơn.
+      if (!mounted || latest == null || _cancelling || _booking != shown) {
+        return;
+      }
+      setState(() {
+        _booking = latest;
+        _cancelUnknown = false;
+      });
+    } on BookingException {
+      // Không tải được thì giữ thông tin đang có.
+    }
+  }
 
   Future<void> _cancel() async {
     final ok = await showDialog<bool>(
@@ -290,7 +330,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   const SizedBox(height: 6),
                   SamplePrice(
                     price: b.price,
-                    suffix: '/ ${formatUnit(b.window)}',
+                    // Quầy gia hạn thì khung giờ đổi mà giá chụp lúc đặt không đổi.
+                    suffix: 'lúc đặt',
                     large: true,
                   ),
                 ],

@@ -116,7 +116,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Xoá giá cũng so giá đang thấy. Đổi ở `room-rates.service.ts`.
 
 ## Sẵn sàng
-- Thêm e2e: chuyển/đổi phòng ra khỏi phòng dùng chung block khi hạng đang thiếu do khách quá giờ thì bị chặn (PR 291) | backend/test/booking-overstay.e2e-spec.ts | Sonnet
+- Đọc thư: một UID FETCH mãi không trả thì cả lô đứng; sau N lần thì đưa thư đó vào "cần xem tay" rồi đi tiếp | backend/src/intake | Opus
 - Xác minh `imapflow` đứt giữa chừng khi FETCH thì ném lỗi, không coi thư thiếu UID là đã xoá rồi dời mốc | backend/src/intake/imap-mailbox.reader.ts | Opus
 
 ## Bị chặn (không làm)

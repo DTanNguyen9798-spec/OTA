@@ -114,7 +114,11 @@ class FakeAdminApi implements AdminApi {
     ];
   }
 
-  MailboxStatus mailbox = (stuck: false, lastReadAt: null);
+  MailboxStatus mailbox = (
+    stuck: false,
+    lastReadAt: null,
+    misconfigured: false,
+  );
 
   @override
   Future<MailboxStatus> mailboxStatus() async => mailbox;

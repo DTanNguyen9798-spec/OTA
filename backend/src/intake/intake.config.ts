@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 export const INTAKE_ACCOUNT = Symbol('IntakeAccount');
+/** boolean: `INTAKE_IMAP_*` điền dở hoặc sai (khác với để trống). */
+export const INTAKE_MISCONFIGURED = Symbol('IntakeMisconfigured');
 
 export interface IntakeAccount {
   /** Địa chỉ hộp thư hệ thống, không có dấu cộng. Cũng là gốc của địa chỉ `+MÃ`. */

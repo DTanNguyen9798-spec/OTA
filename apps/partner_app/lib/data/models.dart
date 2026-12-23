@@ -40,6 +40,9 @@ enum StayStatus {
   final String wire;
 }
 
+/// Bên huỷ đơn. Khách sạn huỷ thì kênh không còn nợ tiền đơn không hoàn tiền.
+enum CancelledBy { guest, hotel }
+
 enum BookingStatus { held, confirmed, cancelled, expired }
 
 class Room {
@@ -145,6 +148,7 @@ class Booking {
     this.quotedPriceVnd,
     this.nonRefundable = false,
     this.confirmedAt,
+    this.cancelledBy,
   });
 
   factory Booking.fromJson(Map<String, Object?> json) {
@@ -172,6 +176,7 @@ class Booking {
       quotedPriceVnd: (json['quotedPriceVnd'] as num?)?.toInt(),
       nonRefundable: json['nonRefundable'] as bool? ?? false,
       confirmedAt: _optionalTime(json['confirmedAt']),
+      cancelledBy: CancelledBy.values.asNameMap()[json['cancelledBy']],
       stays: [
         for (final s in stays)
           if (!movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
@@ -217,6 +222,9 @@ class Booking {
   /// Lúc xác nhận. `null`: chưa từng xác nhận (kể cả đơn huỷ khi còn giữ chỗ), hoặc
   /// máy chủ không gửi.
   final DateTime? confirmedAt;
+
+  /// Bên huỷ đơn. `null`: chưa huỷ, hoặc chưa biết (đơn huỷ trước khi app hỏi).
+  final CancelledBy? cancelledBy;
 
   /// Có biệt danh thì lấy biệt danh, không thì họ tên (nếu được thấy).
   String get guestLabel =>

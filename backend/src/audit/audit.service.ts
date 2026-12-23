@@ -41,6 +41,7 @@ export type AuditAction =
   | 'booking.amended'
   | 'booking.external_code_added'
   | 'booking.non_refundable_updated'
+  | 'booking.cancelled_by_updated'
   | 'booking.price_updated'
   | 'payment.recorded'
   | 'payment.corrected'

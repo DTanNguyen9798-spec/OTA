@@ -87,6 +87,25 @@ export const nonRefundableSchema = z.strictObject({
 });
 export type NonRefundable = z.infer<typeof nonRefundableSchema>;
 
+/** Bên huỷ đơn (câu 70): khách sạn huỷ thì kênh không còn nợ tiền đơn không hoàn tiền. */
+const cancelledBySchema = z.enum(['guest', 'hotel']);
+
+/** Không gửi `cancelledBy` (app bản cũ) thì ghi là chưa biết và không hỏi kỳ đã qua. */
+export const cancelSchema = z
+  .strictObject({
+    cancelledBy: cancelledBySchema.optional(),
+    confirmEndedPeriod: confirmEndedPeriodSchema,
+  })
+  .prefault({});
+export type Cancel = z.infer<typeof cancelSchema>;
+
+/** Sửa bên huỷ của đơn đã huỷ. */
+export const updateCancelledBySchema = z.strictObject({
+  cancelledBy: cancelledBySchema,
+  confirmEndedPeriod: confirmEndedPeriodSchema,
+});
+export type UpdateCancelledBy = z.infer<typeof updateCancelledBySchema>;
+
 export const assignRoomSchema = z.strictObject({ roomId: idSchema });
 export type AssignRoom = z.infer<typeof assignRoomSchema>;
 

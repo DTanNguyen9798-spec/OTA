@@ -10,6 +10,7 @@ import type { BookingList } from './booking.schemas.js';
 import {
   BookingService,
   type BookingStatus,
+  type CancelledBy,
   type StayStatus,
   type StayType,
 } from './booking.service.js';
@@ -75,6 +76,8 @@ interface BookingInfo extends GuestFields {
   nonRefundable: boolean;
   /** Lúc xác nhận. null: chưa từng xác nhận (kể cả đơn huỷ khi còn giữ chỗ). */
   confirmedAt: Date | null;
+  /** Bên huỷ đơn. null: chưa huỷ, hoặc chưa biết (câu 70). */
+  cancelledBy: CancelledBy | null;
   status: BookingStatus;
   holdExpiresAt: Date | null;
   createdAt: Date;
@@ -130,7 +133,8 @@ const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channel
   c.name AS "channelName", b.external_code AS "externalCode",
   b.guest_nickname AS "guestNickname", b.guest_full_name AS "guestFullName",
   b.checkin_code AS "checkinCode", b.quoted_price_vnd AS "quotedPriceVnd",
-  b.non_refundable AS "nonRefundable", b.confirmed_at AS "confirmedAt", b.status,
+  b.non_refundable AS "nonRefundable", b.confirmed_at AS "confirmedAt",
+  b.cancelled_by AS "cancelledBy", b.status,
   b.hold_expires_at AS "holdExpiresAt", b.created_at AS "createdAt",
   k.status AS "ackStatus", k.waiting_since AS "ackWaitingSince",
   k.acknowledged_at AS "ackAt", ks.id AS "ackStaffId", ks.display_name AS "ackStaffName"`;

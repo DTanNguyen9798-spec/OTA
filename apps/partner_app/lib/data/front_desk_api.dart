@@ -59,7 +59,20 @@ abstract interface class FrontDeskApi {
     bool nonRefundable, {
     bool confirmEndedPeriod = false,
   });
-  Future<void> cancel(String bookingId);
+
+  /// Huỷ đơn. [by] `null` là không hỏi bên huỷ, máy chủ ghi là chưa biết.
+  Future<void> cancel(
+    String bookingId, {
+    CancelledBy? by,
+    bool confirmEndedPeriod = false,
+  });
+
+  /// Sửa bên huỷ của đơn đã huỷ. [confirmEndedPeriod] như [setNonRefundable].
+  Future<void> setCancelledBy(
+    String bookingId,
+    CancelledBy by, {
+    bool confirmEndedPeriod = false,
+  });
 
   /// Bỏ giữ chỗ: máy chủ chỉ huỷ đơn còn đang giữ. Trả về trạng thái sau đó.
   Future<BookingStatus> releaseHold(String bookingId);
@@ -223,8 +236,29 @@ class HttpFrontDeskApi implements FrontDeskApi {
   });
 
   @override
-  Future<void> cancel(String bookingId) =>
-      client.post('bookings/$bookingId/cancel');
+  Future<void> cancel(
+    String bookingId, {
+    CancelledBy? by,
+    bool confirmEndedPeriod = false,
+  }) => client.post(
+    'bookings/$bookingId/cancel',
+    by == null
+        ? null
+        : {
+            'cancelledBy': by.name,
+            if (confirmEndedPeriod) 'confirmEndedPeriod': true,
+          },
+  );
+
+  @override
+  Future<void> setCancelledBy(
+    String bookingId,
+    CancelledBy by, {
+    bool confirmEndedPeriod = false,
+  }) => client.put('bookings/$bookingId/cancelled-by', {
+    'cancelledBy': by.name,
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
+  });
 
   @override
   Future<BookingStatus> releaseHold(String bookingId) async {

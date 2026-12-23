@@ -16,9 +16,10 @@ String formatIsoDate(String iso) {
 /// (view `booking_settlement`). Không đổi số, chỉ giải thích.
 String settlementReason(G2jLine line) => switch (line.state) {
   'open' => 'Chưa trả phòng hoặc chưa kết thúc',
-  'not_counted' => 'Huỷ đúng hạn: không tính',
+  'not_counted' => 'Huỷ đúng hạn hoặc khách sạn huỷ: không tính',
   'needs_review' when line.bookingStatus == 'cancelled' =>
-    'Cần xem: huỷ trễ, chưa có quy tắc (câu 14 mục 10)',
+    'Cần xem: huỷ trễ chưa có quy tắc (câu 14 mục 10), hoặc khách sạn huỷ mà '
+        'còn giữ tiền khách',
   'needs_review' when line.commissionBaseVnd == null =>
     'Cần xem: thiếu giá thật',
   'needs_review' =>
@@ -209,17 +210,10 @@ class _SettlementScreenState extends State<SettlementScreen> {
 
   Widget _header(String text, {Key? key}) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Text(
-      text,
-      key: key,
-      style: Theme.of(context).textTheme.titleSmall,
-    ),
+    child: Text(text, key: key, style: Theme.of(context).textTheme.titleSmall),
   );
 
-  String _code(G2jLine l) => [
-    l.bookingCode,
-    ?l.externalCode,
-  ].join(' · ');
+  String _code(G2jLine l) => [l.bookingCode, ?l.externalCode].join(' · ');
 
   Widget _countedTile(G2jLine l) => ListTile(
     key: ValueKey('line-${l.bookingId}'),
@@ -293,8 +287,14 @@ class _SettlementScreenState extends State<SettlementScreen> {
   }
 
   List<Widget> _lines(G2jReport r) {
-    final counted = [for (final l in r.lines) if (l.inTotals) l];
-    final others = [for (final l in r.lines) if (!l.inTotals) l];
+    final counted = [
+      for (final l in r.lines)
+        if (l.inTotals) l,
+    ];
+    final others = [
+      for (final l in r.lines)
+        if (!l.inTotals) l,
+    ];
     if (r.lines.isEmpty) {
       return [
         const ListTile(title: Text('Không có đơn G2J nào trong kỳ này.')),

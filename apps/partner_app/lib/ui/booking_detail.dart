@@ -57,7 +57,11 @@ class _BookingDetail extends StatelessWidget {
     final statusText = switch (booking.status) {
       BookingStatus.held => 'Đang giữ chỗ, chờ xác nhận',
       BookingStatus.confirmed => null,
-      BookingStatus.cancelled => 'Đã huỷ',
+      BookingStatus.cancelled => switch (booking.cancelledBy) {
+        CancelledBy.guest => 'Đã huỷ (khách huỷ)',
+        CancelledBy.hotel => 'Đã huỷ (khách sạn huỷ)',
+        null => 'Đã huỷ',
+      },
       BookingStatus.expired => 'Hết hạn giữ chỗ',
     };
     return SingleChildScrollView(
@@ -146,6 +150,16 @@ class _BookingDetail extends StatelessWidget {
                         : 'Đánh dấu không hoàn tiền',
                   ),
                 ),
+              if (store.canSetCancelledBy(booking))
+                OutlinedButton(
+                  key: const ValueKey('edit-cancelled-by'),
+                  onPressed: store.busy
+                      ? null
+                      : () => _editCancelledBy(context, booking),
+                  child: Text(
+                    booking.cancelledBy == null ? 'Ghi bên huỷ' : 'Sửa bên huỷ',
+                  ),
+                ),
               if (store.canCancel(booking))
                 TextButton(
                   onPressed: store.busy
@@ -212,9 +226,35 @@ class _BookingDetail extends StatelessWidget {
       action: mark ? 'Đánh dấu' : 'Bỏ đánh dấu',
     );
     if (!ok || !context.mounted) return;
+    await _runEndedPeriod(
+      context,
+      (confirm) =>
+          store.setNonRefundable(booking, mark, confirmEndedPeriod: confirm),
+    );
+  }
+
+  Future<void> _editCancelledBy(BuildContext context, Booking booking) async {
+    final by = await _askCancelledBy(
+      context,
+      title: 'Ai huỷ đơn ${booking.code}?',
+      body: _cancelledByHint,
+    );
+    if (by == null || by == booking.cancelledBy || !context.mounted) return;
+    await _runEndedPeriod(
+      context,
+      (confirm) =>
+          store.setCancelledBy(booking, by, confirmEndedPeriod: confirm),
+    );
+  }
+
+  /// Chạy [action]; đơn thuộc kỳ đối soát đã qua thì hỏi lại rồi gửi kèm xác nhận.
+  Future<void> _runEndedPeriod(
+    BuildContext context,
+    Future<void> Function(bool confirmEndedPeriod) action,
+  ) async {
     final navigator = Navigator.of(context);
     try {
-      await store.setNonRefundable(booking, mark);
+      await action(false);
     } on FrontDeskException catch (error) {
       if (error.errorCode != settlementPeriodEnded) {
         return showDeskError(navigator, error.message);
@@ -225,14 +265,30 @@ class _BookingDetail extends StatelessWidget {
         error.message,
       );
       if (!proceed || !navigator.mounted) return;
-      await runDeskAction(
-        navigator.context,
-        () => store.setNonRefundable(booking, mark, confirmEndedPeriod: true),
-      );
+      await runDeskAction(navigator.context, () => action(true));
     }
   }
 
+  static const _cancelledByHint =
+      'Khách sạn huỷ thì kênh không còn nợ tiền đơn này, kể cả đơn không hoàn '
+      'tiền (còn giữ tiền khách thì cần xem lại). Có ghi nhật ký.';
+
   Future<void> _cancel(BuildContext context, Booking booking) async {
+    if (store.asksCancelledBy(booking)) {
+      final by = await _askCancelledBy(
+        context,
+        title: 'Huỷ đơn ${booking.code}: ai huỷ?',
+        body:
+            'Mọi phòng của đơn được nhả ra. Không hoàn lại được.\n\n'
+            '$_cancelledByHint',
+      );
+      if (by == null || !context.mounted) return;
+      await _runEndedPeriod(
+        context,
+        (confirm) => store.cancel(booking, by: by, confirmEndedPeriod: confirm),
+      );
+      return;
+    }
     final ok = await confirmAction(
       context,
       title: 'Huỷ đơn ${booking.code}?',
@@ -243,6 +299,35 @@ class _BookingDetail extends StatelessWidget {
     await runDeskAction(context, () => store.cancel(booking));
   }
 }
+
+/// Hỏi bên huỷ đơn; `null` nếu quay lại.
+Future<CancelledBy?> _askCancelledBy(
+  BuildContext context, {
+  required String title,
+  required String body,
+}) => showDialog<CancelledBy>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(title),
+    content: Text(body),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Quay lại'),
+      ),
+      FilledButton.tonal(
+        key: const ValueKey('cancelled-by-hotel'),
+        onPressed: () => Navigator.pop(context, CancelledBy.hotel),
+        child: const Text('Khách sạn huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('cancelled-by-guest'),
+        onPressed: () => Navigator.pop(context, CancelledBy.guest),
+        child: const Text('Khách huỷ'),
+      ),
+    ],
+  ),
+);
 
 /// Đơn đã xác nhận mà quên nhập mã của kênh: nhập bổ sung. Lưu rồi thì không sửa được.
 class _AddExternalCode extends StatefulWidget {

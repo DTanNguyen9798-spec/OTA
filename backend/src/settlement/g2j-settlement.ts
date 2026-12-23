@@ -83,7 +83,7 @@ export interface G2jSettlementPending {
   needsReview: number;
   /** Còn đang ở (chưa trả phòng) hoặc chưa kết thúc. */
   open: number;
-  /** Huỷ đúng hạn: không tính. */
+  /** Huỷ đúng hạn, hoặc khách sạn huỷ và không giữ tiền: không tính. */
   notCounted: number;
   /** Tiền thu thêm của các đơn đã vào tổng: chưa tính hoa hồng, chờ câu 13 mục 10. */
   extraNotCommissionedVnd: number;
@@ -182,7 +182,7 @@ export function reportNotes(
   }
   if (pending.needsReview > 0) {
     notes.push(
-      'Đơn "cần xem" không vào tổng: thiếu giá, thiếu điều khoản, không đến hoặc huỷ trễ của đơn thường (câu 14 mục 10).',
+      'Đơn "cần xem" không vào tổng: thiếu giá, thiếu điều khoản, không đến hoặc huỷ trễ của đơn thường (câu 14 mục 10), hoặc khách sạn huỷ mà còn giữ tiền khách.',
     );
   }
   if (pending.open > 0) {

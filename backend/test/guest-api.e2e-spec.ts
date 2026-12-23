@@ -660,6 +660,11 @@ describe('quầy nhận đơn của khách', () => {
     const id = await hold(device);
     await confirm(device, id).expect(200);
     await cancel(device, id).expect(200);
+    const { rows: by } = await pool.query<{ by: string }>(
+      'SELECT cancelled_by AS by FROM bookings WHERE id = $1',
+      [id],
+    );
+    expect(by[0].by).toBe('guest');
     expect(await desk(`/bookings/${id}`)).toMatchObject({
       status: 'cancelled',
       ack: { status: 'closed' },
@@ -879,7 +884,10 @@ describe('chặn máy hay không đến', () => {
 
   describe('quản trị hệ thống mở tay (xoá nợ)', () => {
     let adminToken: string;
-    const unblock = (payload: object, token: string | undefined = adminToken) => {
+    const unblock = (
+      payload: object,
+      token: string | undefined = adminToken,
+    ) => {
       const call = request(app.getHttpServer())
         .post('/platform/guest-devices/unblock')
         .set('x-forwarded-for', newIp());
@@ -903,9 +911,8 @@ describe('chặn máy hay không đến', () => {
       ).rows;
 
     beforeAll(async () => {
-      const { PlatformAdminService } = await import(
-        '../src/platform/platform-admin.service.js'
-      );
+      const { PlatformAdminService } =
+        await import('../src/platform/platform-admin.service.js');
       adminToken = (
         await app
           .get(PlatformAdminService)
@@ -999,7 +1006,9 @@ describe('chặn máy hay không đến', () => {
         )
       ).rows;
       expect(
-        code(await unblock({ hotelCode: 'KSA', bookingCode: zalo }).expect(409)),
+        code(
+          await unblock({ hotelCode: 'KSA', bookingCode: zalo }).expect(409),
+        ),
       ).toBe('not_guest_app_booking');
       expect(await audit()).toEqual(before);
     });
@@ -1009,7 +1018,9 @@ describe('chặn máy hay không đến', () => {
       await unblock({ hotelCode: 'KSA', bookingCode: 'ABC234', x: 1 }).expect(
         400,
       );
-      await unblock({ hotelCode: 'KSA', bookingCode: 'ABC234' }, '').expect(401);
+      await unblock({ hotelCode: 'KSA', bookingCode: 'ABC234' }, '').expect(
+        401,
+      );
       await unblock(
         { hotelCode: 'KSA', bookingCode: 'ABC234' },
         'token-khong-ton-tai',

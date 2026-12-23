@@ -118,6 +118,27 @@ void main() {
     expect(controller.status, AuthStatus.signedIn);
   });
 
+  test('đổi xong trong lúc đang đăng xuất thì không vào lại', () async {
+    server
+      ..temporary = true
+      ..changeGate = Completer();
+    final controller = auth();
+    await login(controller);
+    final change = controller.changePassword(
+      current: 'dung',
+      next: 'matkhaumoi',
+    );
+    final hook = Completer<void>();
+    controller.beforeLogout = () => hook.future;
+    final leaving = controller.logout();
+    server.changeGate!.complete(http.Response('', 204));
+    await change;
+    expect(controller.status, AuthStatus.passwordChange);
+    hook.complete();
+    await leaving;
+    expect(controller.status, AuthStatus.signedOut);
+  });
+
   group('đăng xuất trong lúc chờ đổi mật khẩu', () {
     late AuthController controller;
     late Future<void> change;

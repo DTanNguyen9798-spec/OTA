@@ -37,6 +37,9 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
   PendingDeclarations? _data;
   String? _error;
   bool _busy = false;
+
+  /// Đang gửi "đã khai" (khác [_busy]: lúc tải vẫn thoát được).
+  bool _sending = false;
   bool _past = false;
 
   @override
@@ -79,6 +82,7 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
   Future<void> _declare(PendingGuest guest) async {
     setState(() {
       _busy = true;
+      _sending = true;
       _error = null;
     });
     String? failed;
@@ -86,6 +90,8 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
       await widget.api.declare(guest.id, seen: guest.updatedAt);
     } on ApiException catch (error) {
       failed = error.message;
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
     if (!mounted) return;
     await _load();
@@ -106,7 +112,13 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    // Đang ghi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
+    canPop: !_sending,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final data = _data;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(

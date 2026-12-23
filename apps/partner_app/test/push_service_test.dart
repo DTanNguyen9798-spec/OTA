@@ -29,8 +29,16 @@ class FakePlatform implements PushPlatform {
     return true;
   }
 
+  int prompts = 0;
+
   @override
-  Future<bool> requestPermission() async => allowed;
+  Future<bool> requestPermission() async {
+    prompts++;
+    return allowed;
+  }
+
+  @override
+  Future<bool> hasPermission() async => allowed;
 
   @override
   Future<String?> getToken() async => token;

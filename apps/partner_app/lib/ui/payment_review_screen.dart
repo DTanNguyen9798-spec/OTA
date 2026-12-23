@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -56,6 +58,9 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   String? _error;
   String? _notice;
   bool _busy = false;
+
+  /// Đang gửi lượt duyệt: không cho đóng màn.
+  bool _sending = false;
 
   /// Đang mở hộp xác nhận: chặn bấm Duyệt lần hai (mỗi lần là một mã mới,
   /// máy chủ sẽ ghi hai lượt duyệt).
@@ -174,6 +179,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     final count = paymentIds.length;
     setState(() {
       _busy = true;
+      _sending = true;
       _error = null;
       _notice = null;
     });
@@ -208,6 +214,8 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
         });
       }
       return;
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
     if (!mounted) return;
     setState(() {
@@ -316,8 +324,31 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
     );
   }
 
+  /// Rời màn khi còn lượt treo thì mất mã gửi lại: hỏi trước.
+  Future<void> _leave() async {
+    if (_sending || _pending == null) return;
+    final navigator = Navigator.of(context);
+    final ok = await confirmAction(
+      context,
+      title: 'Rời màn duyệt?',
+      body:
+          'Lượt duyệt vừa rồi chưa rõ kết quả. Rời màn thì không gửi lại được '
+          'lượt đó, hãy kiểm tra lại hàng chờ sau.',
+      action: 'Rời màn',
+    );
+    if (ok && mounted) navigator.pop();
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_sending && _pending == null,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) unawaited(_leave());
+    },
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final items = _items;
     final scheme = Theme.of(context).colorScheme;
     final selected = items == null

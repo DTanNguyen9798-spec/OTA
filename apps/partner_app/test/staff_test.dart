@@ -165,6 +165,16 @@ class FakeStaffApi implements StaffApi {
   }
 }
 
+class _SlowReset extends FakeStaffApi {
+  final gate = Completer<void>();
+
+  @override
+  Future<String> resetPassword(String id) async {
+    await gate.future;
+    return super.resetPassword(id);
+  }
+}
+
 const owner = Staff(
   displayName: 'Chủ',
   mustChangePassword: false,
@@ -350,6 +360,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('tamthoi12345'), findsNothing);
     expect(find.text('LT2 · Hoa'), findsOneWidget);
+  });
+
+  testWidgets('đang gửi thì chặn đóng màn; hộp mật khẩu tạm cũng chặn', (
+    tester,
+  ) async {
+    final api = await open(tester, api: _SlowReset());
+    await menu(tester, 'm1', 'Đặt lại mật khẩu');
+    await tester.tap(key('confirm'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(blocksPop(tester, StaffScreen), isTrue);
+
+    (api as _SlowReset).gate.complete();
+    await tester.pumpAndSettle();
+    final dialog = tester.element(key('passwordDone'));
+    expect(ModalRoute.of(dialog)!.popDisposition, RoutePopDisposition.doNotPop);
+    await tester.tap(key('passwordDone'));
+    await tester.pumpAndSettle();
+    expect(key('passwordDone'), findsNothing);
+    expect(blocksPop(tester, StaffScreen), isFalse);
   });
 
   testWidgets('mã sai dạng thì không bấm Thêm được', (tester) async {

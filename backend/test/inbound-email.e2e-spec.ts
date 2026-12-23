@@ -6,6 +6,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DatabaseService } from '../src/database/database.service.js';
+import { INTAKE_ACCOUNT } from '../src/intake/intake.config.js';
 import { IntakeService } from '../src/intake/intake.service.js';
 import type {
   MailboxCursor,
@@ -122,6 +123,9 @@ beforeAll(async () => {
     await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PasswordHasher)
       .useValue(hasher)
+      // AppModule không có vòng đọc thư: chỉ để API biết hộp nào đang dùng.
+      .overrideProvider(INTAKE_ACCOUNT)
+      .useValue({ user: MAILBOX, password: 'khong-dung' })
       .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile()
@@ -279,6 +283,61 @@ describe('đọc hộp thư', () => {
     await expect(poll(box)).rejects.toThrow('mat mang');
     box.beforeReturn = undefined;
     expect(await poll(box)).toEqual({ saved: 1 });
+  });
+});
+
+describe('tình trạng đọc hộp thư', () => {
+  const status = async () =>
+    (
+      await http()
+        .get(`${PLATFORM}/mailbox`)
+        .set(auth('QTHT'))
+        .expect(200)
+        .expect('Cache-Control', 'no-store')
+    ).body as { stuck: boolean; lastReadAt: string | null };
+  const age = (minutes: number) =>
+    pool.query(
+      'UPDATE inbound_mailboxes SET updated_at = now() - make_interval(mins => $1)',
+      [minutes],
+    );
+  const broken: MailboxReader = {
+    read: () => Promise.reject(new Error('mat mang')),
+  };
+
+  it('đọc lỗi liên tục quá 10 phút thì báo; hộp trống đọc được là hết báo', async () => {
+    const box = new FakeMailbox();
+    await poll(box);
+    await age(9);
+    expect((await status()).stuck).toBe(false);
+    await age(11);
+    await due();
+    await expect(intake.poll(MAILBOX, broken)).rejects.toThrow('mat mang');
+    expect(await status()).toEqual({
+      stuck: true,
+      lastReadAt: expect.any(String),
+    });
+    // Không có thư mới, mốc UID đứng yên.
+    expect(await poll(box)).toEqual({ saved: 0 });
+    expect(await status()).toEqual({
+      stuck: false,
+      lastReadAt: expect.any(String),
+    });
+  });
+
+  it('chưa đọc được lần nào: tính từ lần thử đầu', async () => {
+    expect(await status()).toEqual({ stuck: false, lastReadAt: null });
+    await expect(intake.poll(MAILBOX, broken)).rejects.toThrow('mat mang');
+    expect(await status()).toEqual({ stuck: false, lastReadAt: null });
+    await age(11);
+    expect(await status()).toEqual({ stuck: true, lastReadAt: null });
+  });
+
+  it('không tính hộp thư cũ đã thôi dùng; chỉ quản trị hệ thống xem được', async () => {
+    await intake.poll('hop.cu@gmail.com', new FakeMailbox());
+    await age(60);
+    expect(await status()).toEqual({ stuck: false, lastReadAt: null });
+    await http().get(`${PLATFORM}/mailbox`).set(auth('CHUA')).expect(401);
+    await http().get(`${PLATFORM}/mailbox`).expect(401);
   });
 });
 

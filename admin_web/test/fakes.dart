@@ -114,6 +114,11 @@ class FakeAdminApi implements AdminApi {
     ];
   }
 
+  MailboxStatus mailbox = (stuck: false, lastReadAt: null);
+
+  @override
+  Future<MailboxStatus> mailboxStatus() async => mailbox;
+
   @override
   Future<void> handleInboundEmail(String id) async {
     calls.add('handle inbound $id');

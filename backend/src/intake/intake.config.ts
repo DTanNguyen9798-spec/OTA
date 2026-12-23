@@ -1,9 +1,16 @@
+import { createHash } from 'node:crypto';
+
 export const INTAKE_ACCOUNT = Symbol('IntakeAccount');
 
 export interface IntakeAccount {
   /** Địa chỉ hộp thư hệ thống, không có dấu cộng. Cũng là gốc của địa chỉ `+MÃ`. */
   user: string;
   password: string;
+}
+
+/** `inbound_mailboxes.account_key`: không lưu địa chỉ hộp thư. */
+export function mailboxKey(user: string): string {
+  return createHash('sha256').update(`${user}\nINBOX`).digest('hex');
 }
 
 /**

@@ -401,8 +401,7 @@ describe('EscalationWorker.sendDue (buoc B, gui)', () => {
 
   it('listener het han muc nem loi: khong lam hong vong gui', async () => {
     const { worker, send, find } = setup({ ...due, used: 20 });
-    const listener = vi.fn((hotelId: string) => {
-      void hotelId;
+    const listener = vi.fn<(hotelId: string) => void>(() => {
       throw new Error(PHONE);
     });
     worker.onDailyLimit(listener);

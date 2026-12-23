@@ -101,11 +101,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 77. App Khách gửi mã máy khi tìm phòng để máy đang giữ phòng cuối vẫn thấy phòng đó (chỉ băm để tra, không lưu, không log). Đổi ở `guest-catalog.controller.ts`.
 - 78. App Lễ tân: bấm thông báo đơn mới khi ở màn khác thì hiện nút "Xem đơn mới", không tự đóng màn. Đổi ở `home_shell.dart`.
 - 79. Đơn bị bỏ trước khi xác nhận (giữ chỗ rồi huỷ) không ghi được giá hay khoản thu nữa, vì tiền ghi vào đó không nằm trong báo cáo đối soát nào; khoản lỡ ghi vẫn hoàn/sửa được. Đổi ở `payment.service.ts`.
+- Hạng không còn phòng hoạt động mà còn lượt Full Day: vẫn báo như hiện giờ (PR #172).
+  TL: Vẫn báo, không ẩn (23/12, chủ dự án chốt trong chat)
 
 ## Sẵn sàng
 
 ## Bị chặn (không làm)
-- Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 9; KYNP là nguồn gì: câu 5.

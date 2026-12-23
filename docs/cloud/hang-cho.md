@@ -114,9 +114,15 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 82. App Đối tác: màn chính nhắc "N thư kênh cần xem tay" cho người có quyền duyệt đơn kênh, không kêu chuông. Đổi ở `home_shell.dart`.
 - 83. Phiên đã lưu vẫn hết hạn theo giờ máy (máy lệch quá 12 giờ sẽ phải đăng nhập lại mỗi lần mở app). Giữ như thiết kế và test hiện có; muốn để máy chủ quyết thì đổi ở `session.dart` của app Lễ tân và web quản trị.
 - 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Xoá giá cũng so giá đang thấy. Đổi ở `room-rates.service.ts`.
+- 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
 
 ## Sẵn sàng
-- Đọc thư: một UID FETCH mãi không trả thì cả lô đứng; sau N lần thì đưa thư đó vào "cần xem tay" rồi đi tiếp | backend/src/intake | Opus
+- App Lễ tân: nút "Chuyển phòng" hiện cả khi khách quá giờ nhưng máy chủ luôn từ chối (409); đổi thành hướng dẫn gia hạn hoặc sửa giờ | apps/partner_app booking_detail.dart, front_desk_store.dart | Sonnet
+- Thêm e2e cho việc `moveGuest` từ chối khách quá giờ | backend/test | Sonnet
+- Tra khách cũ: SĐT lưu dạng `0084...` không tìm ra khi gõ `0...` | backend/src/stay/guest-lookup.* | Opus
+- Đọc thư: thư làm đứt kết nối lúc FETCH vẫn chặn hàng (giữ phần đã nhận, đọc riêng thư kế; không tự bỏ qua) | backend/src/intake | Opus
+- Web quản trị: dòng thư "không đọc được" nên ghi "Bỏ qua lúc" và ẩn mã thư (mã băm không tìm được trong Gmail) | admin_web inbound_emails_screen.dart | Sonnet
+- docs/nghiep-vu-khach-san.md: bảng dữ liệu liệt kê bảng chưa có (guests, booking_guests, shifts, invoice_events, expenses) và ghi "bản chụp" trong khi chỉ lưu hash | docs | Sonnet
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

@@ -434,7 +434,7 @@ export class GuestBookingService {
     const rows = await this.db.query<
       Omit<GuestBookingView, 'priceVnd'> & { priceVnd: string | null }
     >(
-      // Quầy chuyển phòng thì có nhiều lượt: lấy lượt mới nhất, giờ vào lấy lượt đầu.
+      // Quầy chuyển phòng thì có nhiều lượt: lấy lượt chưa chuyển đi, giờ vào lấy lượt gốc.
       `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
          h.id AS "hotelId", h.name AS "hotelName", a.name AS "areaName",
          rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
@@ -444,9 +444,14 @@ export class GuestBookingService {
        JOIN hotels h ON h.id = b.hotel_id
        LEFT JOIN areas a ON a.id = h.area_id
        CROSS JOIN LATERAL (
-         SELECT br.*, min(br.starts_at) OVER () AS first_start
+         -- Lượt hiện tại là lượt chưa chuyển đi đâu. Không chọn theo giờ vào: nhận sớm rồi
+         -- chuyển phòng trước giờ hẹn thì lượt mới bắt đầu trước lượt cũ (đã trả phòng).
+         SELECT br.*,
+           min(br.starts_at) FILTER (WHERE br.moved_from_id IS NULL) OVER () AS first_start
          FROM booking_rooms br WHERE br.booking_id = b.id
-         ORDER BY br.starts_at DESC LIMIT 1
+         ORDER BY EXISTS (SELECT 1 FROM booking_rooms nx WHERE nx.moved_from_id = br.id),
+           br.starts_at DESC
+         LIMIT 1
        ) s
        JOIN room_types rt ON rt.id = s.room_type_id
        WHERE b.device_hash = $1 AND b.confirmed_at IS NOT NULL

@@ -47,7 +47,7 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - `git fetch` và xem PR mới trước mỗi việc: có thể có phiên khác cùng làm. Đã có trên `main` thì xoá khỏi hàng chờ.
 - Mỗi việc một nhánh, một PR. Không xếp chồng lên nhánh chưa merge quá 2 tầng. Commit và push sau mỗi bước, để phiên bị ngắt thì phiên sau làm tiếp được.
 - Thứ tự: test đỏ trên `main`, câu vừa có `TL:`, PR hoặc nhánh dở, "Sẵn sàng".
-- Tối đa 3 agent phụ cùng lúc, không giới hạn tổng số. Chỉ chạy song song các việc không đụng cùng file; migration mỗi lúc một việc. Agent phụ đọc, sửa, review; git và `gh` do phiên chính chạy.
+- Chạy càng nhiều agent phụ song song càng tốt (tối đa 8 cùng lúc), không giới hạn tổng số. Chỉ chạy song song các việc không đụng cùng file; migration mỗi lúc một việc. Agent phụ đọc, sửa, review; git và `gh` do phiên chính chạy.
 - Lúc sửa chỉ chạy test liên quan, trước khi merge mới chạy toàn bộ. Test dùng chung database hoặc cổng thì chạy lần lượt. Không chạy lại một test quá 3 lần để "tái hiện" lỗi.
 - E2e trên cloud không cần Docker: dùng PostgreSQL 16 + PostGIS cài sẵn, dựng một cụm tạm, chạy `infra/db-init/01-extensions.sql`, đặt `DATABASE_URL` rồi `npm run test:e2e`. Thiếu PostGIS thì `apt-get install postgresql-16-postgis-3`.
 
@@ -78,3 +78,9 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - Lệnh in ra `docs/cloud/tam-dung` nghĩa là chủ dự án đang tạm dừng: không bắt đầu việc mới, không merge. Commit và push phần đang dở lên nhánh riêng, báo chủ dự án đã dừng ở đâu, rồi kết thúc phiên. Phiên mới mở mà thấy cờ thì kết thúc ngay.
 - Không tự tạo, sửa hay xoá file `tam-dung`, và không chép bản cũ của nó trở lại. Chỉ chủ dự án bấm trong app.
 - Trước khi kết thúc, ghi trạng thái: `bash docs/cloud/trang-thai.sh <ten-phien> dung "tam dung theo yeu cau"`.
+
+## 9. Ca hằng ngày 17:00 đến sáng (chủ dự án chốt 23/12/2026)
+- Lịch cloud chạy 2 tiếng một lần, từ 17:00 đến sáng hôm sau (giờ Việt Nam).
+- Trước hàng chờ, làm nốt việc máy bàn giao: nhánh `ban-giao/*` (đọc commit "Ban giao" để biết còn dở gì). Xong và đã vào PR thì không làm lại.
+- Được tự quyết theo luật này; ghi vào "Đã tự chọn" của hàng chờ để chủ dự án review sáng hôm sau. Mục 2 (việc không tự làm) và mục 8 (tạm dừng) vẫn giữ nguyên.
+- Code đụng tiền (tính tiền, hoàn tiền, đối soát, số dư) được tự sửa và tự merge (chủ dự án chốt 23/12/2026): review bằng agent Opus trước khi merge và ghi vào "Đã tự chọn" để chủ dự án review. Giao dịch tiền thật và khoá thanh toán thật vẫn theo mục 2.

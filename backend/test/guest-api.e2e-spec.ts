@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { BookingService } from '../src/booking/booking.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const NICKNAME = 'Gau Truc';
@@ -28,6 +29,9 @@ interface Order {
   status: string;
   nickname: string;
   priceVnd: number | null;
+  startsAt: string;
+  endsAt: string;
+  stayStatus: string;
 }
 
 let database: TestDatabase;
@@ -422,6 +426,31 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
     expect(await statuses()).toEqual(['held']);
   });
 
+  it('nhận sớm rồi chuyển phòng trước giờ hẹn: khách vẫn thấy đang ở, giờ vào như lúc đặt', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    await confirm(device, id).expect(200);
+    const [before] = await orders(device);
+    const { rows: stay } = await pool.query<{ id: string }>(
+      `UPDATE booking_rooms SET room_id = $2, status = 'checked_in', checked_in_at = now()
+       WHERE booking_id = $1 RETURNING id`,
+      [id, hotel.rooms[0]],
+    );
+    const [{ staffId }] = await rows<{ staffId: string }>(
+      `SELECT id AS "staffId" FROM staff WHERE code = 'CHU'`,
+    );
+    await app
+      .get(BookingService)
+      .moveGuest({ hotelId: hotel.id, staffId }, stay[0].id, hotel.rooms[1]);
+
+    const [after] = await orders(device);
+    expect(after).toMatchObject({
+      stayStatus: 'checked_in',
+      startsAt: before.startsAt,
+      endsAt: before.endsAt,
+    });
+  });
+
   it('đã nhận phòng hoặc đã qua giờ ra thì không huỷ được', async () => {
     const checkedIn = newDevice();
     const first = await hold(checkedIn);
@@ -767,10 +796,10 @@ describe('giới hạn đơn chưa nhận phòng của một máy (câu 75)', ()
     const helper = newDevice();
     const id = await hold(helper);
     await confirm(helper, id).expect(200);
-    await pool.query(
-      `UPDATE bookings SET device_hash = $2 WHERE id = $1`,
-      [id, createHash('sha256').update(device).digest()],
-    );
+    await pool.query(`UPDATE bookings SET device_hash = $2 WHERE id = $1`, [
+      id,
+      createHash('sha256').update(device).digest(),
+    ]);
     return id;
   };
   /** Dời sang ngày riêng để không hết phòng ở khung giờ đang thử. */
@@ -812,7 +841,10 @@ describe('giới hạn đơn chưa nhận phòng của một máy (câu 75)', ()
     const device = newDevice();
     for (const [day, sql] of [
       [1, `status = 'no_show'`],
-      [2, `starts_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'`],
+      [
+        2,
+        `starts_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'`,
+      ],
       [3, null],
       [4, null],
     ] as const) {

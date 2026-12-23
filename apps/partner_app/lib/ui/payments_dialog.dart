@@ -301,8 +301,8 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    final scheme = Theme.of(context).colorScheme;
-    final panel = Padding(
+    // Cả hộp cuộn được: màn thấp vẫn tới được nút "Gửi lại" khi mất mạng.
+    final panel = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -313,11 +313,6 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           if (_busy) const LinearProgressIndicator(),
-          if (_error case final error?)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(error, style: TextStyle(color: scheme.error)),
-            ),
           if (data != null) ...[
             Text('Giá thật: ${_money(data.price.listPriceVnd)}'),
             Text('Khách sạn giảm: ${_money(data.price.hotelDiscountVnd)}'),
@@ -328,29 +323,22 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
             Text('Đã thu thêm: ${formatVnd(data.collectedExtraVnd)}'),
             const Divider(),
             if (data.payments.isEmpty) const Text('Chưa có khoản thu.'),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final p in data.payments)
-                    ListTile(
-                      dense: true,
-                      title: Text(
-                        '${p.amountVnd < 0 ? 'Hoàn/sửa bớt' : paymentKindLabels[p.kind]}'
-                        ' · ${paymentMethodLabels[p.method]}',
-                      ),
-                      subtitle: Text(formatVnd(p.amountVnd)),
-                      trailing: widget.canRecord && p.amountVnd > 0
-                          ? TextButton(
-                              key: ValueKey('correct-${p.id}'),
-                              onPressed: _canWrite ? () => _correct(p) : null,
-                              child: const Text('Hoàn/sửa'),
-                            )
-                          : null,
-                    ),
-                ],
+            for (final p in data.payments)
+              ListTile(
+                dense: true,
+                title: Text(
+                  '${p.amountVnd < 0 ? 'Hoàn/sửa bớt' : paymentKindLabels[p.kind]}'
+                  ' · ${paymentMethodLabels[p.method]}',
+                ),
+                subtitle: Text(formatVnd(p.amountVnd)),
+                trailing: widget.canRecord && p.amountVnd > 0
+                    ? TextButton(
+                        key: ValueKey('correct-${p.id}'),
+                        onPressed: _canWrite ? () => _correct(p) : null,
+                        child: const Text('Hoàn/sửa'),
+                      )
+                    : null,
               ),
-            ),
           ],
           if (widget.neverConfirmed)
             Padding(
@@ -373,6 +361,8 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          // Ngay trên hàng nút: lễ tân đang ở cuối hộp vẫn thấy trước khi bấm tiếp.
+          if (_error case final error?) _ErrorLine(error),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -439,6 +429,43 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   }
 }
 
+/// Câu lỗi của hộp, tự cuộn tới khi vừa hiện: ở màn thấp nó nằm ngoài phần đang xem.
+class _ErrorLine extends StatefulWidget {
+  const _ErrorLine(this.message);
+
+  final String message;
+
+  @override
+  State<_ErrorLine> createState() => _ErrorLineState();
+}
+
+class _ErrorLineState extends State<_ErrorLine> {
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_ErrorLine old) {
+    super.didUpdateWidget(old);
+    if (old.message != widget.message) _reveal();
+  }
+
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) Scrollable.ensureVisible(context);
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(
+      widget.message,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+}
+
 /// Đọc số VND gõ tay: chữ số liền, hoặc ngăn nghìn bằng dấu chấm/cách đúng 3
 /// số ("500.000", "1 500 000"). Dấu phẩy, số lẻ ("1,5") là sai: trả `-1`.
 /// Trống = `null`.
@@ -502,6 +529,8 @@ class _PriceFormState extends State<_PriceForm> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    // Bàn phím mở trên điện thoại thì cuộn, không tràn.
+    scrollable: true,
     title: const Text('Ghi giá thật'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -592,6 +621,8 @@ class _AmountFormState extends State<_AmountForm> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    // Bàn phím mở trên điện thoại thì cuộn, không tràn.
+    scrollable: true,
     title: Text(widget.title),
     content: Column(
       mainAxisSize: MainAxisSize.min,

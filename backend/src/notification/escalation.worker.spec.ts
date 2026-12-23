@@ -505,6 +505,8 @@ describe('EscalationWorker.sendDue (buoc B, gui)', () => {
     ['0901−234−567', '[sdt]'],
     ['+84|901,234–567', '[sdt]'],
     ['0901234567,0912345678', '[sdt],[sdt]'],
+    // Day so truoc dau phay khong duoc ghep vao so.
+    ['08:05:10,0901-234-567', '08:05:10,[sdt]'],
     // May ban: 02x + 8 so, hoac +84/84/0084 roi 2x + 8 so.
     ['02838221234', '[sdt]'],
     ['sms-02438221234-17', 'sms-[sdt]-17'],

@@ -18,7 +18,7 @@ Cần 2 file, **cả hai đều không được commit lên git** (đã chặn t
 ## Bước 2. Thêm app Android, tải `google-services.json`
 
 1. Trong project, bấm biểu tượng **Android** (Add app).
-2. **Android package name**: `vn.ota.partner_app` (phải đúng y hệt). Tên hiển thị tuỳ ý. Bỏ qua SHA-1.
+2. **Android package name**: `vn.omegav.letan` (phải đúng y hệt). Tên hiển thị tuỳ ý. Bỏ qua SHA-1.
 3. Bấm **Register app**, rồi **Download google-services.json**.
 4. Chép file vào `apps/partner_app/android/app/google-services.json`.
 5. Các bước "Add Firebase SDK" còn lại trên trang: **bỏ qua**, code đã làm sẵn.

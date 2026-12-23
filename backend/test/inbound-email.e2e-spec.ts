@@ -1,0 +1,353 @@
+import { INestApplication } from '@nestjs/common';
+import { PasswordHasher } from '@nestjs/authentication';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import pg from 'pg';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { DatabaseService } from '../src/database/database.service.js';
+import { IntakeService } from '../src/intake/intake.service.js';
+import type {
+  MailboxCursor,
+  MailboxReader,
+} from '../src/intake/mailbox-reader.js';
+import { PlatformAdminService } from '../src/platform/platform-admin.service.js';
+import { createTestDatabase, TestDatabase } from './support/test-database.js';
+
+const PASSWORD = 'mat-khau-dung-1';
+const MAILBOX = 'he.thong@gmail.com';
+const RECEIVED = new Date('2026-12-23T01:00:00Z');
+
+interface Email {
+  id: string;
+  sender: string | null;
+  messageId: string;
+  status: string;
+  reason: string;
+  handledAt: string | null;
+}
+
+let database: TestDatabase;
+let pool: pg.Pool;
+let app: INestApplication<App>;
+let intake: IntakeService;
+let hotelA: string;
+let hotelB: string;
+const tokens: Partial<Record<string, string>> = {};
+
+const http = () => request(app.getHttpServer());
+const auth = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
+
+const mail = (to: string, id: string) =>
+  [
+    `Delivered-To: ${to}`,
+    `Message-ID: ${id}`,
+    'From: Kenh <kenh@example.com>',
+    '',
+    '',
+  ].join('\r\n');
+
+/** Hộp thư giả: `mails[i]` có UID i + 1. */
+class FakeMailbox implements MailboxReader {
+  uidValidity = 1;
+  mails: string[] = [];
+  cursors: MailboxCursor[] = [];
+  beforeReturn?: () => Promise<unknown>;
+
+  async read(cursor: MailboxCursor, limit: number) {
+    this.cursors.push(cursor);
+    const after = cursor.uidValidity === this.uidValidity ? cursor.lastUid : 0;
+    const messages = this.mails
+      .map((text, i) => ({
+        uid: i + 1,
+        receivedAt: RECEIVED,
+        headers: Buffer.from(text),
+      }))
+      .filter((m) => m.uid > after)
+      .slice(0, limit);
+    await this.beforeReturn?.();
+    return {
+      uidValidity: this.uidValidity,
+      lastUid: messages.at(-1)?.uid ?? after,
+      messages,
+    };
+  }
+}
+
+const due = () =>
+  pool.query(
+    "UPDATE inbound_mailboxes SET next_poll_at = now() - interval '1s'",
+  );
+const poll = async (mailbox: FakeMailbox) => {
+  await due();
+  return intake.poll(MAILBOX, mailbox);
+};
+const list = async (who: string, url = '/inbound-emails', status?: string) =>
+  (
+    await http()
+      .get(url)
+      .query(status ? { status } : {})
+      .set(auth(who))
+      .expect(200)
+  ).body as Email[];
+const PLATFORM = '/platform/inbound-emails';
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  pool = database.pool;
+  process.env.DATABASE_URL = database.url;
+  const hasher = new PasswordHasher({ logN: 10 });
+  const hash = await hasher.hash(PASSWORD);
+  const hotel = async (code: string) =>
+    (
+      await pool.query<{ id: string }>(
+        'INSERT INTO hotels (name, code) VALUES ($1, $1) RETURNING id',
+        [code],
+      )
+    ).rows[0].id;
+  hotelA = await hotel('KSA');
+  hotelB = await hotel('KSB');
+  const staff = (hotelId: string, code: string, role: string) =>
+    pool.query(
+      `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
+       VALUES ($1, $2, $2, $3, $4, false)`,
+      [hotelId, code, role, hash],
+    );
+  await staff(hotelA, 'CHUA', 'owner');
+  await staff(hotelA, 'LETAN', 'receptionist');
+  await staff(hotelB, 'CHUB', 'owner');
+
+  const { AppModule } = await import('../src/app.module.js');
+  app = (
+    await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PasswordHasher)
+      .useValue(hasher)
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile()
+  ).createNestApplication<INestApplication<App>>();
+  await app.init();
+  intake = new IntakeService(app.get(DatabaseService));
+
+  for (const [hotelCode, staffCode] of [
+    ['KSA', 'CHUA'],
+    ['KSA', 'LETAN'],
+    ['KSB', 'CHUB'],
+  ]) {
+    const login = await http()
+      .post('/auth/login')
+      .send({ hotelCode, staffCode, password: PASSWORD })
+      .expect(200);
+    tokens[staffCode] = (login.body as { token: string }).token;
+  }
+  tokens.QTHT = (
+    await app
+      .get(PlatformAdminService)
+      .grant({ code: 'QTHT', displayName: 'Quản trị' })
+  ).token;
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await database?.drop();
+});
+
+beforeEach(async () => {
+  await pool.query('TRUNCATE inbound_emails, inbound_mailboxes');
+});
+
+describe('đọc hộp thư', () => {
+  it('chia thư theo mã khách sạn, thư không khớp về quản trị hệ thống; không tạo đơn', async () => {
+    const box = new FakeMailbox();
+    box.mails = [
+      mail('he.thong+KSA@gmail.com', '<a@x>'),
+      mail('he.thong+KSB@gmail.com', '<b@x>'),
+      mail('he.thong+KHONGCO@gmail.com', '<c@x>'),
+      mail('he.thong@gmail.com', '<d@x>'),
+    ];
+    expect(await poll(box)).toEqual({ saved: 4 });
+
+    expect(await list('CHUA')).toEqual([
+      {
+        id: expect.any(String),
+        receivedAt: RECEIVED.toISOString(),
+        sender: 'kenh@example.com',
+        messageId: '<a@x>',
+        status: 'needs_manual',
+        reason: 'not_parsed',
+        handledAt: null,
+      },
+    ]);
+    expect((await list('CHUB')).map((e) => e.messageId)).toEqual(['<b@x>']);
+    const unmatched = await list('QTHT', PLATFORM);
+    expect(
+      Object.fromEntries(unmatched.map((e) => [e.messageId, e.reason])),
+    ).toEqual({ '<c@x>': 'unknown_hotel_code', '<d@x>': 'no_hotel_code' });
+    const { rows } = await pool.query('SELECT 1 FROM bookings');
+    expect(rows).toEqual([]);
+  });
+
+  it('nhớ UID đã đọc; UIDVALIDITY đổi thì đọc lại mà không ghi trùng', async () => {
+    const box = new FakeMailbox();
+    box.mails = [mail('he.thong+KSA@gmail.com', '<a@x>')];
+    expect(await poll(box)).toEqual({ saved: 1 });
+    box.mails.push(
+      mail('he.thong+KSA@gmail.com', '<a@x>'),
+      mail('he.thong+KSA@gmail.com', '<b@x>'),
+    );
+    expect(await poll(box)).toEqual({ saved: 1 });
+    box.uidValidity = 2;
+    expect(await poll(box)).toEqual({ saved: 0 });
+    expect(box.cursors).toEqual([
+      { uidValidity: null, lastUid: 0 },
+      { uidValidity: 1, lastUid: 1 },
+      { uidValidity: 1, lastUid: 3 },
+    ]);
+    expect((await list('CHUA')).length).toBe(2);
+  });
+
+  it('cùng một thư gửi cho hai khách sạn thì cả hai đều thấy', async () => {
+    const box = new FakeMailbox();
+    box.mails = ['KSA', 'KSB', 'KSA'].map((code) =>
+      mail(`he.thong+${code}@gmail.com`, '<chung@x>'),
+    );
+    expect(await poll(box)).toEqual({ saved: 2 });
+    expect((await list('CHUA')).length).toBe(1);
+    expect((await list('CHUB')).length).toBe(1);
+  });
+
+  it('nhiều máy chủ cùng lúc thì chỉ một máy đọc; chưa tới giờ thì không đọc', async () => {
+    const box = new FakeMailbox();
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => intake.poll(MAILBOX, box)),
+    );
+    expect(results.filter((r) => r !== null)).toEqual([{ saved: 0 }]);
+    expect(await intake.poll(MAILBOX, box)).toBeNull();
+    expect(box.cursors.length).toBe(1);
+  });
+
+  it('lượt bị treo về sau lượt khác thì không kéo lùi mốc, không ghi trùng', async () => {
+    const box = new FakeMailbox();
+    box.mails = [mail('he.thong+KSA@gmail.com', '<a@x>')];
+    box.beforeReturn = async () => {
+      box.beforeReturn = undefined;
+      box.mails.push(mail('he.thong+KSA@gmail.com', '<b@x>'));
+      expect(await poll(box)).toEqual({ saved: 2 });
+    };
+    expect(await poll(box)).toEqual({ saved: 0 });
+    const { rows } = await pool.query(
+      'SELECT last_uid::int AS uid FROM inbound_mailboxes',
+    );
+    expect(rows).toEqual([{ uid: 2 }]);
+  });
+
+  it('đọc lỗi thì giữ mốc cũ, lượt sau đọc lại', async () => {
+    const box = new FakeMailbox();
+    box.mails = [mail('he.thong+KSA@gmail.com', '<a@x>')];
+    box.beforeReturn = () => Promise.reject(new Error('mat mang'));
+    await expect(poll(box)).rejects.toThrow('mat mang');
+    box.beforeReturn = undefined;
+    expect(await poll(box)).toEqual({ saved: 1 });
+  });
+});
+
+describe('hàng cần xem tay', () => {
+  const seed = async () => {
+    const box = new FakeMailbox();
+    box.mails = [
+      mail('he.thong+KSA@gmail.com', '<a@x>'),
+      mail('he.thong@gmail.com', '<d@x>'),
+    ];
+    await poll(box);
+    return {
+      own: (await list('CHUA'))[0],
+      unmatched: (await list('QTHT', PLATFORM))[0],
+    };
+  };
+  const auditOf = async (
+    table: 'audit_log' | 'platform_audit_log',
+    id: string,
+  ) =>
+    (
+      await pool.query<{ details: object }>(
+        `SELECT details FROM ${table}
+         WHERE action = 'inbound_email.handled' AND target_id = $1`,
+        [id],
+      )
+    ).rows;
+
+  it('đánh dấu đã xử lý: rời hàng chờ, bấm hai lần chỉ một dòng nhật ký', async () => {
+    const { own, unmatched } = await seed();
+    for (const [who, url, email, table] of [
+      ['CHUA', '/inbound-emails', own, 'audit_log'],
+      ['QTHT', PLATFORM, unmatched, 'platform_audit_log'],
+    ] as const) {
+      const handle = async () =>
+        (
+          await http()
+            .post(`${url}/${email.id}/handled`)
+            .set(auth(who))
+            .expect(200)
+        ).body as Email;
+      const [first, second] = await Promise.all([handle(), handle()]);
+      expect(first).toMatchObject({ id: email.id, status: 'handled' });
+      expect(second).toEqual(first);
+      expect(await list(who, url)).toEqual([]);
+      expect(await list(who, url, 'handled')).toEqual([first]);
+      // Nhật ký không có địa chỉ người gửi.
+      expect(await auditOf(table, email.id)).toEqual([
+        { details: { reason: email.reason } },
+      ]);
+    }
+  });
+
+  it('không đụng được thư của khách sạn khác hoặc thư không khớp', async () => {
+    const { own, unmatched } = await seed();
+    const attempt = (who: string, url: string, id: string) =>
+      http().post(`${url}/${id}/handled`).set(auth(who));
+    await attempt('CHUB', '/inbound-emails', own.id).expect(404);
+    await attempt('CHUA', '/inbound-emails', unmatched.id).expect(404);
+    await attempt('QTHT', PLATFORM, own.id).expect(404);
+    await attempt('CHUA', '/inbound-emails', 'sai').expect(400);
+    expect((await list('CHUA')).length).toBe(1);
+    expect((await list('QTHT', PLATFORM)).length).toBe(1);
+  });
+
+  it('lễ tân chỉ được khi Chủ cấp quyền; sai loại tài khoản thì 401', async () => {
+    const { own } = await seed();
+    const get = (who: string, url: string) => http().get(url).set(auth(who));
+    await get('LETAN', '/inbound-emails').expect(403);
+    await http()
+      .post(`/inbound-emails/${own.id}/handled`)
+      .set(auth('LETAN'))
+      .expect(403);
+    await get('CHUA', PLATFORM).expect(401);
+    await get('QTHT', '/inbound-emails').expect(401);
+    await http().get('/inbound-emails').expect(401);
+    await get('CHUA', '/inbound-emails?status=la').expect(400);
+  });
+
+  it('database tự chặn dòng sai chủ', async () => {
+    const insert = (hotelId: string | null, reason: string) =>
+      pool.query(
+        `INSERT INTO inbound_emails (hotel_id, message_id, uid_validity, uid, received_at, reason)
+         VALUES ($1, '<z@x>', 1, 1, now(), $2)`,
+        [hotelId, reason],
+      );
+    await expect(insert(null, 'not_parsed')).rejects.toMatchObject({
+      constraint: 'inbound_emails_reason_hotel',
+    });
+    await insert(null, 'no_hotel_code');
+    await expect(insert(null, 'no_hotel_code')).rejects.toMatchObject({
+      constraint: 'inbound_emails_message_key',
+    });
+    await insert(hotelB, 'not_parsed');
+    await expect(
+      pool.query(
+        `UPDATE inbound_emails SET status = 'handled', handled_at = now()
+         WHERE hotel_id = $1`,
+        [hotelB],
+      ),
+    ).rejects.toMatchObject({ constraint: 'inbound_emails_handled' });
+  });
+});

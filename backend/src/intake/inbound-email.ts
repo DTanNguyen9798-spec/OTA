@@ -1,0 +1,33 @@
+import { z } from 'zod';
+
+export const INBOUND_EMAIL_STATUSES = ['needs_manual', 'handled'] as const;
+export type InboundEmailStatus = (typeof INBOUND_EMAIL_STATUSES)[number];
+
+/** Vì sao thư phải xem tay. Ba lý do sau là không nhận ra khách sạn. */
+export type InboundEmailReason =
+  | 'not_parsed'
+  | 'no_hotel_code'
+  | 'unknown_hotel_code'
+  | 'ambiguous_hotel_code';
+
+export const INBOUND_EMAIL_LIMIT = 200;
+
+/** Bỏ trống là hàng "Cần xem tay". */
+export const inboundEmailQuerySchema = z.strictObject({
+  status: z
+    .enum(INBOUND_EMAIL_STATUSES, 'Trạng thái thư không hợp lệ')
+    .default('needs_manual'),
+});
+export type InboundEmailQuery = z.infer<typeof inboundEmailQuerySchema>;
+
+export interface InboundEmailView {
+  id: string;
+  receivedAt: Date;
+  /** Địa chỉ người gửi: dữ liệu cá nhân, không ghi log. */
+  sender: string | null;
+  /** Để tìm thư gốc trong hộp thư (Gmail: `rfc822msgid:<mã>`). */
+  messageId: string;
+  status: InboundEmailStatus;
+  reason: InboundEmailReason;
+  handledAt: Date | null;
+}

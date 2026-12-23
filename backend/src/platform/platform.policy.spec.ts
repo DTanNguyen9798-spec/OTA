@@ -79,6 +79,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống được xử lý thư không nhận ra khách sạn', () => {
+    expect(policy.manageUnmatchedEmails(admin)).toBe(true);
+    expect(policy.manageUnmatchedEmails(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.manageUnmatchedEmails(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('chỉ quản trị hệ thống được mở tay máy khách bị chặn vì không đến', () => {
     expect(policy.resetGuestNoShows(admin)).toBe(true);
     expect(policy.resetGuestNoShows(null)).toBe(false);

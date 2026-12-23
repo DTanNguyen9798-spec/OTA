@@ -113,8 +113,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 - App Lễ tân: hộp Thêm/Sửa nhân viên chưa cuộn được, có thể tràn khi mở bàn phím (chưa kiểm chứng) | `apps/partner_app/lib/ui/staff_screen.dart` | Sonnet
-- Web quản trị, màn không kết nối: bấm Đăng xuất rồi Thử lại ngay có thể vào lại phiên với token rỗng | `admin_web/lib/data/session.dart` | Sonnet, review Opus
-- Web quản trị: hai lượt bật/tắt cùng một kênh, lượt cũ xong muộn mở khoá sớm (dùng số thứ tự lượt) | `admin_web/lib/ui/channels_screen.dart` | Sonnet
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

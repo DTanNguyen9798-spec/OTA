@@ -360,4 +360,30 @@ void main() {
     api.write!.complete();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('lượt cũ cùng kênh xong muộn không mở khoá lượt đang chạy', (
+    tester,
+  ) async {
+    final api = _SlowReload()..channelList.add(g2j);
+    await pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+    await tester.pumpAndSettle();
+    // Lần tải sau khi tắt còn treo; đổi tên tạo một lần tải mới hơn.
+    await tester.tap(find.byTooltip('Đổi tên'));
+    await tester.pumpAndSettle();
+    await fill(tester, name: 'G2J mới');
+    api.write = Completer<void>();
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pump();
+
+    api.reload.complete();
+    await tester.pump();
+
+    expect(switchOf(tester, 'g2j').onChanged, isNull);
+    api.write!.complete();
+    await tester.pumpAndSettle();
+    expect(switchOf(tester, 'g2j').onChanged, isNotNull);
+  });
 }

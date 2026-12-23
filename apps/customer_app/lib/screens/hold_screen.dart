@@ -125,7 +125,15 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
 
   Future<void> _confirm() async {
     if (_expired || _submitting) return;
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      // Ô biệt danh có thể đang ở ngoài màn hình: cuộn tới để khách thấy lời nhắc.
+      // Đợi lời nhắc được vẽ xong rồi cuộn tới đáy ô, nơi lời nhắc nằm.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final form = _formKey.currentContext;
+        if (form != null) Scrollable.ensureVisible(form, alignment: 1);
+      });
+      return;
+    }
     HapticFeedback.lightImpact();
     setState(() => _submitting = true);
     widget.onMaybeBooked?.call(true);
@@ -208,94 +216,103 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-      body: ListView(
+      // Không dùng ListView: nó huỷ ô biệt danh khi nằm xa ngoài màn hình, mà nút
+      // xác nhận vẫn bấm được.
+      body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          if (_expired)
-            _ExpiredCard(
-              unsure: _unsure,
-              onRetry: _unsure
-                  ? _openBookings
-                  : () => Navigator.of(context).pop(),
-            )
-          else
-            _CountdownCard(remaining: remaining, total: total, urgent: urgent),
-          if (_unsure && !_expired)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(
-                'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
-                'trùng.',
-                key: const Key('confirm-unsure'),
-                style: TextStyle(color: c.error, fontWeight: FontWeight.w600),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_expired)
+              _ExpiredCard(
+                unsure: _unsure,
+                onRetry: _unsure
+                    ? _openBookings
+                    : () => Navigator.of(context).pop(),
+              )
+            else
+              _CountdownCard(
+                remaining: remaining,
+                total: total,
+                urgent: urgent,
               ),
-            ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    hold.hotelName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+            if (_unsure && !_expired)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
+                  'trùng.',
+                  key: const Key('confirm-unsure'),
+                  style: TextStyle(color: c.error, fontWeight: FontWeight.w600),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hold.hotelName,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  InfoRow('Khu vực', hold.areaName),
-                  InfoRow('Hạng phòng', hold.roomType.name),
-                  InfoRow('Khung giờ', formatWindow(hold.window, now)),
-                  const SizedBox(height: 6),
-                  SamplePrice(
-                    price: hold.price,
-                    suffix: '/ ${formatUnit(hold.window)}',
-                    large: true,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (!_expired) ...[
-            const SizedBox(height: 20),
-            Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
-                    'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
-                    'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
-                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('nickname'),
-                    controller: _nickname,
-                    inputFormatters: const [NicknameLengthFormatter()],
-                    textInputAction: TextInputAction.done,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    validator: validateNickname,
-                    onFieldSubmitted: (_) => _confirm(),
-                    decoration: const InputDecoration(
-                      hintText: 'Ví dụ: Mây Trắng',
+                    const SizedBox(height: 8),
+                    InfoRow('Khu vực', hold.areaName),
+                    InfoRow('Hạng phòng', hold.roomType.name),
+                    InfoRow('Khung giờ', formatWindow(hold.window, now)),
+                    const SizedBox(height: 6),
+                    SamplePrice(
+                      price: hold.price,
+                      suffix: '/ ${formatUnit(hold.window)}',
+                      large: true,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Chưa chốt: thanh toán và đặt cọc. Bản này chưa thu tiền.',
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
-            ),
+            if (!_expired) ...[
+              const SizedBox(height: 20),
+              Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
+                      'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
+                      'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
+                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      key: const Key('nickname'),
+                      controller: _nickname,
+                      inputFormatters: const [NicknameLengthFormatter()],
+                      textInputAction: TextInputAction.done,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: validateNickname,
+                      onFieldSubmitted: (_) => _confirm(),
+                      decoration: const InputDecoration(
+                        hintText: 'Ví dụ: Mây Trắng',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Chưa chốt: thanh toán và đặt cọc. Bản này chưa thu tiền.',
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
     return PopScope(

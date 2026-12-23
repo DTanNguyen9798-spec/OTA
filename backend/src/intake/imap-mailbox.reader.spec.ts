@@ -97,7 +97,8 @@ describe('ImapMailboxReader', () => {
     const warn = vi
       .spyOn(Logger.prototype, 'warn')
       .mockImplementation(() => {});
-    client.search.mockResolvedValue([11, 12]);
+    // SEARCH lần hai: thư 11 đã bị xoá.
+    client.search.mockResolvedValueOnce([11, 12]).mockResolvedValueOnce([]);
     client.fetch.mockReturnValue([
       { uid: 12, internalDate, headers: Buffer.from('To: a') },
     ]);
@@ -109,6 +110,24 @@ describe('ImapMailboxReader', () => {
     expect(batch.lastUid).toBe(12);
     expect(warn).toHaveBeenCalledWith('IMAP FETCH khong tra ve UID: 11');
     warn.mockRestore();
+  });
+
+  it('FETCH trả thiếu mà thư vẫn còn trên máy chủ thì báo lỗi, không dời mốc', async () => {
+    client.fetch.mockReturnValue([]);
+    const read = () =>
+      reader.read({ uidValidity: 7, lastUid: 10 }, 5, signal());
+    client.search.mockResolvedValueOnce([11]).mockResolvedValueOnce([11]);
+    await expect(read()).rejects.toMatchObject({
+      name: 'MailboxMessageError',
+      uid: 11,
+    });
+    expect(client.search).toHaveBeenLastCalledWith(
+      { uid: '11' },
+      { uid: true },
+    );
+    // Hỏi lại mà bị từ chối thì cũng không coi là đã xoá.
+    client.search.mockResolvedValueOnce([11]).mockResolvedValueOnce(false);
+    await expect(read()).rejects.toThrow('IMAP SEARCH loi');
   });
 
   it('quá hạn thì đóng kết nối', async () => {

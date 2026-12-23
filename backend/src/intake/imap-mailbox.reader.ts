@@ -83,6 +83,17 @@ export class ImapMailboxReader implements MailboxReader {
       const got = new Set(messages.map((m) => m.uid));
       const missing = uids.filter((uid) => !got.has(uid));
       if (missing.length > 0) {
+        // FETCH có thể đứt giữa chừng mà không ném lỗi: hỏi lại máy chủ, thư còn đó thì
+        // không dời mốc.
+        const still = await client.search(
+          { uid: missing.join(',') },
+          { uid: true },
+        );
+        if (!still) throw new Error('IMAP SEARCH loi');
+        const lost = still.find((uid) => missing.includes(uid));
+        if (lost !== undefined) {
+          throw new MailboxMessageError('IMAP FETCH thieu thu', lost);
+        }
         this.logger.warn(`IMAP FETCH khong tra ve UID: ${missing.join(', ')}`);
       }
       return { uidValidity, lastUid: uids.at(-1) ?? from - 1, messages };

@@ -74,8 +74,14 @@ const roomRateLimits = (
 abstract interface class RoomRatesApi {
   Future<List<RoomTypeRate>> roomRates();
 
-  /// Thêm mới hoặc thay cả dòng giá của hạng; trả hạng kèm giá mới.
-  Future<RoomTypeRate> updateRoomRate(String roomTypeId, RoomRate rate);
+  /// Thêm mới hoặc thay cả dòng giá của hạng; trả hạng kèm giá mới. [expected] là
+  /// giá người sửa đang thấy (`null` = chưa có giá); giá đã đổi thì máy chủ trả 409
+  /// `price_changed`.
+  Future<RoomTypeRate> updateRoomRate(
+    String roomTypeId,
+    RoomRate rate, {
+    required RoomRate? expected,
+  });
 
   /// Đưa hạng về "chưa có giá"; trả hạng với `rate` là `null`.
   Future<RoomTypeRate> deleteRoomRate(String roomTypeId);
@@ -94,13 +100,16 @@ class HttpRoomRatesApi implements RoomRatesApi {
           .toList();
 
   @override
-  Future<RoomTypeRate> updateRoomRate(String roomTypeId, RoomRate rate) async =>
-      RoomTypeRate.fromJson(
-        await client.put(
-          'hotel/room-rates/${Uri.encodeComponent(roomTypeId)}',
-          rate.toJson(),
-        ) as Map<String, Object?>,
-      );
+  Future<RoomTypeRate> updateRoomRate(
+    String roomTypeId,
+    RoomRate rate, {
+    required RoomRate? expected,
+  }) async => RoomTypeRate.fromJson(
+    await client.put('hotel/room-rates/${Uri.encodeComponent(roomTypeId)}', {
+      ...rate.toJson(),
+      'expected': expected?.toJson(),
+    }) as Map<String, Object?>,
+  );
 
   @override
   Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async =>

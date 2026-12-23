@@ -353,4 +353,63 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
       details: { nightVndFrom: null, nightVndTo: 300_000 },
     });
   });
+
+  it('giá đã đổi từ lúc người sửa mở form thì 409, không đè', async () => {
+    const changed = { ...RATE, nightVnd: 350_000 };
+    await as('CHU')
+      .put(deluxe, { ...changed, expected: RATE })
+      .expect(200);
+    const before = (await auditOf(hotelA)).length;
+
+    const stale = { ...RATE, hourFirstVnd: 160_000, expected: RATE };
+    const res = await as('QL').put(deluxe, stale).expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'price_changed' });
+    // Tưởng hạng chưa có giá cũng bị chặn.
+    await as('QL')
+      .put(deluxe, { ...RATE, expected: null })
+      .expect(409);
+    expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 350_000 });
+    expect(await auditOf(hotelA)).toHaveLength(before);
+
+    // Gửi lại lệnh đã ghi (mất phản hồi) vẫn thành công.
+    await as('CHU')
+      .put(deluxe, { ...changed, expected: RATE })
+      .expect(200);
+    const res2 = await as('CHU').put(deluxe, { ...RATE, expected: changed });
+    expect(res2.status).toBe(200);
+    expect(res2.body).toMatchObject({ rate: RATE });
+    expect(res2.body).not.toHaveProperty('rate.expected');
+  });
+
+  it('người sau chờ khoá xong phải thấy giá người trước vừa ghi: 409', async () => {
+    const other = await pool.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query(
+        'SELECT 1 FROM room_types WHERE id = $1 FOR NO KEY UPDATE',
+        [deluxe],
+      );
+      await other.query(
+        'UPDATE room_type_rates SET night_vnd = 350000 WHERE room_type_id = $1',
+        [deluxe],
+      );
+      const pending = as('QL')
+        .put(deluxe, { ...RATE, hourFirstVnd: 160_000, expected: RATE })
+        .then((res) => res);
+      await vi.waitFor(async () => {
+        const { rows } = await pool.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        expect(rows).toHaveLength(1);
+      }, 5_000);
+      await other.query('COMMIT');
+      expect((await pending).status).toBe(409);
+    } finally {
+      // Sau COMMIT thì không làm gì; lỗi giữa chừng thì nhả khoá trước khi trả kết nối.
+      await other.query('ROLLBACK');
+      other.release();
+    }
+    expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 350_000 });
+  });
 });

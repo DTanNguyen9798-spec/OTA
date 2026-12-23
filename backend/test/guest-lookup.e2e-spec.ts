@@ -402,6 +402,48 @@ describe('tra khach cu', () => {
     }
   });
 
+  it('may ban luu 0084, +84, 84, 02x: go kieu nao cung ra, so gan giong thi khong', async () => {
+    const { stayIds } = await confirmedStays(a, 2);
+    const guestId = await checkInWithGuest(a, stayIds[0], '102', {
+      ...PROFILE,
+      phone: '+84 28 3822 1234',
+    });
+    const nearId = await checkInWithGuest(a, stayIds[1], '202', {
+      ...PROFILE,
+      documentNumber: '079090009999',
+      phone: '+84 28 3822 12345',
+    });
+    await pool.query('UPDATE hotels SET guest_anonymous = false');
+    const setPhone = (id: string, phone: string) =>
+      pool.query('UPDATE stay_guests SET phone = $2 WHERE id = $1', [
+        id,
+        phone,
+      ]);
+    const forms = [
+      '028 3822 1234',
+      '+84 28 3822 1234',
+      '84 28 3822 1234',
+      '0084 28 3822 1234',
+    ];
+    for (const stored of forms) {
+      await setPhone(guestId, stored);
+      for (const query of forms) {
+        const response = await lookup(a.tokens.CHU, query).expect(200);
+        expect((response.body as Result).results).toEqual([
+          expect.objectContaining({
+            matchedBy: ['phone'],
+            stayGuestIds: [guestId],
+          }),
+        ]);
+      }
+    }
+
+    // 10 chữ số không bắt đầu bằng 2: SQL không đổi đầu, nên gõ dạng 0... không ra.
+    await setPhone(nearId, '+84 38 3822 1234');
+    const other = await lookup(a.tokens.CHU, '038 3822 1234').expect(200);
+    expect(other.body).toEqual({ results: [], truncated: false });
+  });
+
   it('an danh bat: khach da tra chi con khop biet danh, khong co ho ten va ho so', async () => {
     const past = await pastGuest(a);
     for (const query of ['0790 9000 1234', '+84 901 234 567']) {

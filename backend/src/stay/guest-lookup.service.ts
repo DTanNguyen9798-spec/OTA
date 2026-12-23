@@ -93,7 +93,7 @@ export class GuestLookupService {
            WHERE g.hotel_id = $1 AND br.status IN ('checked_in', 'checked_out') AND (
              g.document_number = $2
              OR regexp_replace(regexp_replace(g.phone, '[^0-9]', '', 'g'),
-                  '^(00)?84([0-9]{9})$', '0\\2') = $3)
+                  '^(00)?84(2?[0-9]{9})$', '0\\2') = $3)
          ),
          hits AS (
            SELECT booking_id, booking_room_id, stay_guest_id, stay_name, kind, cur

@@ -33,9 +33,12 @@ export interface GuestLookupTerms {
 
 const SEPARATORS = /[\s.\-()]/g;
 
-/** Đổi `84xxxxxxxxx`, `0084xxxxxxxxx` về `0xxxxxxxxx`, giống cách so ở SQL (`GuestLookupService`). */
+/**
+ * Đổi đầu `84`, `0084` về `0` khi theo sau là 9 chữ số, hoặc 10 chữ số bắt đầu bằng 2 (máy
+ * bàn, `842838221234` → `02838221234`). Giống hệt cách so ở SQL (`GuestLookupService`).
+ */
 export function normalizePhone(digits: string): string {
-  return digits.replace(/^(?:00)?84(\d{9})$/, '0$1');
+  return digits.replace(/^(?:00)?84(2?\d{9})$/, '0$1');
 }
 
 export function lookupTerms(query: string): GuestLookupTerms {

@@ -70,7 +70,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
   - mỗi đơn: mã đơn kênh, hạng phòng, giờ vào/ra, số tiền trong email, tên theo quy tắc ẩn danh;
   - nút **Duyệt** và **Duyệt tất cả**; nút **Huỷ đơn** dùng luồng huỷ có sẵn;
   - tab **Cần xem tay**: thư không tạo được đơn, kèm lý do. Nút "Nhập đơn kênh" mở form có sẵn, điền trước số liệu đọc được.
-- **Web quản trị:** khai `channel_senders` và `channel_room_map` theo khách sạn.
+- **Web quản trị:** khai `channel_senders` theo kênh (quản trị hệ thống, dùng chung mọi khách sạn, mục 4) và `channel_room_map` theo khách sạn.
 - Chưa duyệt vẫn **check-in được** (khách đến thì không bắt chờ). Chờ chủ dự án xác nhận.
 
 ## 8. Riêng tư

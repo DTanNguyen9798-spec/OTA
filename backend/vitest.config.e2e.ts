@@ -12,5 +12,7 @@ export default defineConfig({
     // Máy nặng hoặc CI chậm thì test gọi database dễ quá 5 giây mặc định.
     testTimeout: 30_000,
     maxWorkers: 4,
+    // Test nạp `.env` nhưng không ghi đè biến đã có: để trống thì không bao giờ đọc hộp thư thật.
+    env: { INTAKE_IMAP_USER: '', INTAKE_IMAP_PASSWORD: '' },
   },
 });

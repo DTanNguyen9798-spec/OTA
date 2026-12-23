@@ -52,6 +52,14 @@ export class PlatformPolicy {
   }
 
   /**
+   * Xem và đánh dấu đã xử lý thư của kênh không nhận ra khách sạn nào (docs/thiet-ke-nhan-don-email.md
+   * mục 2). Thư của một khách sạn là việc của khách sạn đó. Nơi gọi phải ghi nhật ký hệ thống.
+   */
+  manageUnmatchedEmails(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
+  /**
    * Nút ẩn danh của quản trị app Khách (chốt 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.
    */
   manageGuestAppPrivacy(user: PlatformAdmin | null) {

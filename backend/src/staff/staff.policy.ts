@@ -46,8 +46,8 @@ export class StaffPolicy {
 
   /**
    * Duyệt tay booking từ kênh về (mục 2): Chủ, hoặc người Chủ cấp quyền
-   * `approve_channel_bookings`. Chưa có API duyệt nào dùng quyền này; cùng lưu ý như
-   * `approvePayments`.
+   * `approve_channel_bookings`. Dùng ở `InboundEmailController` (thư kênh cần xem tay);
+   * cùng lưu ý như `approvePayments`.
    */
   approveChannelBookings(user: StaffUser | null) {
     return ownerOrGranted(user, 'approve_channel_bookings');

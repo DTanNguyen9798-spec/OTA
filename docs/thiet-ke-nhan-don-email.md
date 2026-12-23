@@ -83,6 +83,8 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 
 1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Cần mẫu email trước.**
 2. Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus: bảo mật).
+   - Lát 2 (23/12/2026), code ở `backend/src/intake/`: mọi thư vào "cần xem tay", chưa chống thư giả, chưa tách nội dung (chờ mẫu `.eml`). Khác mục 2 và 4: hộp thư mở **chỉ đọc** nên không gắn nhãn `da-xu-ly`; chỉ lấy header, không lưu tiêu đề và nội dung; chống trùng theo **(`message_id`, khách sạn)** để một thư gửi hai khách sạn không mất ở khách sạn thứ hai; `status` mới có `needs_manual`/`handled`, các cột còn lại thêm ở lát sau.
+   - API: `GET /inbound-emails`, `POST /inbound-emails/:id/handled` (quyền `approveChannelBookings`); thư không nhận ra khách sạn ở `/platform/inbound-emails` (quản trị hệ thống).
 3. Tạo đơn từ email, báo hết phòng (Opus, `booking-core`).
 4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `approveChannelBookings` (Sonnet; review Opus).
 5. Màn khai người gửi và map hạng phòng trên web quản trị (Sonnet).

@@ -25,6 +25,7 @@ void main() {
     List<Booking> bookings, {
     String id = 'a',
     String? role,
+    DateTime Function()? clock,
   }) async {
     tester.view
       ..physicalSize = const Size(800, 1400)
@@ -33,7 +34,7 @@ void main() {
     api = FakeApi(bookings: bookings);
     final store = FrontDeskStore(
       api,
-      clock: () => now,
+      clock: clock ?? () => now,
       role: role == null ? null : () => role,
     );
     addTearDown(store.dispose);
@@ -547,6 +548,31 @@ void main() {
         find.text('Muốn chuyển phòng thì bấm "Sửa giờ" để dời giờ ra trước.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('hộp mở trước giờ ra, quá giờ mới bấm: báo cách làm', (
+      tester,
+    ) async {
+      var time = now;
+      await open(tester, [
+        booking('a', [inHouse(to: 1)]),
+      ], clock: () => time);
+      // Đồng hồ chạy qua giờ ra nhưng hộp chi tiết chưa vẽ lại, nút còn bấm được.
+      time = at(2);
+      expect(tester.widget<OutlinedButton>(move).onPressed, isNotNull);
+
+      await tap(tester, move);
+
+      expect(find.text('Chưa thực hiện được'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('Muốn chuyển phòng thì bấm'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Chuyển sang phòng nào?'), findsNothing);
+      expect(api.calls, isEmpty);
     });
 
     testWidgets('đúng giờ ra thì chưa quá giờ, không gợi ý', (tester) async {

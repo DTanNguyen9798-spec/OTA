@@ -68,6 +68,12 @@ export class EscalationWorker implements OnModuleDestroy {
    * làm tiếp ngay, không nghỉ. Lô có mục không tiến được thì vẫn nghỉ để không quay vòng rỗng.
    */
   private backlog = false;
+
+  /**
+   * Đơn lập tin lỗi, lâu chưa thử lại nhất đứng đầu. Xếp sau các đơn chưa lỗi, để đủ một lô
+   * đơn lỗi không chặn hàng.
+   */
+  private readonly planFailed = new Set<string>();
   private limitListener: ((hotelId: string) => void) | null = null;
 
   constructor(
@@ -167,9 +173,11 @@ export class EscalationWorker implements OnModuleDestroy {
     const due = await this.db.query<{ bookingId: string }>(
       `SELECT booking_id AS "bookingId" FROM booking_acks
        WHERE status = 'waiting' AND escalated_at IS NULL AND escalate_at <= now()
-       ORDER BY escalate_at LIMIT $1`,
-      [this.config.batchSize],
+       ORDER BY array_position($2::uuid[], booking_id) NULLS FIRST, escalate_at LIMIT $1`,
+      [this.config.batchSize, [...this.planFailed]],
     );
+    // Lô chưa đầy: mọi đơn còn chờ đều nằm trong lô, bỏ các đơn đã nhận hoặc đã huỷ.
+    if (due.length < this.config.batchSize) this.planFailed.clear();
     let planned = 0;
     let done = 0;
     for (const { bookingId } of due) {
@@ -178,10 +186,14 @@ export class EscalationWorker implements OnModuleDestroy {
         const inserted = await this.db.transaction((tx) =>
           this.plan(tx, bookingId),
         );
+        this.planFailed.delete(bookingId);
         if (inserted === null) continue;
         planned += inserted;
         done++;
       } catch (error) {
+        // Xoá rồi thêm: vừa lỗi thì xuống cuối, các đơn lỗi thay phiên nhau được thử lại.
+        this.planFailed.delete(bookingId);
+        this.planFailed.add(bookingId);
         this.logger.error(
           `Lap tin cho don ${bookingId} loi: ${errorCode(error)}`,
         );

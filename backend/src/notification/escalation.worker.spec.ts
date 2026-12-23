@@ -77,7 +77,7 @@ function respond(s: Scenario, sql: string): { rows: object[]; rowCount: number }
   if (sql === USED_TODAY_SQL) return rows([{ used: s.used }]);
   if (sql.includes('AS "bookingStatus"')) return rows([s.state]);
   if (/sending_at < now\(\)/.test(sql)) return rows(s.lost);
-  if (sql.includes('ORDER BY escalate_at')) return rows(s.dueAcks);
+  if (sql.includes('NULLS FIRST, escalate_at')) return rows(s.dueAcks);
   if (sql.includes('ORDER BY available_at, id')) return rows(s.dueMessages);
   if (sql.includes('FOR UPDATE SKIP LOCKED')) {
     return rows(s.lockedHotel ? [{ hotelId: s.lockedHotel }] : []);
@@ -235,11 +235,11 @@ describe('EscalationWorker.planDue (buoc A, sau 60 giay chua nhan)', () => {
   it('chi xet don waiting, chua escalate, escalate_at <= now() theo dong ho PostgreSQL', async () => {
     const { worker, find } = setup();
     await worker.planDue();
-    const [select] = find('ORDER BY escalate_at');
+    const [select] = find('NULLS FIRST, escalate_at');
     expect(select.sql).toContain("status = 'waiting'");
     expect(select.sql).toContain('escalated_at IS NULL');
     expect(select.sql).toContain('escalate_at <= now()');
-    expect(select.params).toEqual([DEFAULT_ALERT_CONFIG.batchSize]);
+    expect(select.params).toEqual([DEFAULT_ALERT_CONFIG.batchSize, []]);
   });
 
   it.each([
@@ -624,7 +624,7 @@ describe('EscalationWorker: con don ton thi khong nghi', () => {
     );
     worker.start();
     await settle();
-    expect(find('ORDER BY escalate_at')).toHaveLength(1);
+    expect(find('NULLS FIRST, escalate_at')).toHaveLength(1);
     await worker.onModuleDestroy();
   });
 

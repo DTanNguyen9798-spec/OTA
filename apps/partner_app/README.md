@@ -52,7 +52,7 @@ Nút **Bán trên app**, **Nhập đơn kênh**, **Tra khách cũ**, **Khai lưu
 - **Duyệt chuyển khoản** (`payment_review_screen.dart`, nút `fact_check_outlined`, khi có `canApprovePayments`): hàng chờ duyệt tiền chuyển khoản theo `docs/nghiep-vu-khach-san.md` mục 3. Người duyệt nhập số tiền thực nhận; kết quả (Đã khớp, Lệch tiền, Chưa thấy tiền) suy từ số, hoặc chọn "Không nhận tiền – Đã hủy booking". Lệnh không rõ kết quả thì gửi lại đúng mã; khi còn lượt treo hoặc lần tải gần nhất hỏng thì khoá duyệt mới.
 - **Đối soát và báo cáo kênh** (`settlement_screen.dart` và `channel_report_screen.dart`, nút `account_balance_outlined`, khi có `canViewSettlements`): báo cáo đối soát G2J theo kỳ nửa tháng và báo cáo tổng theo kênh của một tháng. Số do máy chủ tính, app không cộng hay sửa; có khoá kỳ đối soát (Chủ, Kế toán khoá, chỉ Chủ mở khoá).
 - **Cần xem tay** (`inbound_emails_screen.dart`, khi có `canApproveChannelBookings`): thư của kênh máy chủ chưa tự xử lý được; màn chính nhắc số thư đang chờ.
-- **Đơn nhận trễ theo lễ tân** (mở từ màn Cài đặt khách sạn, Chủ và Quản lý): đơn không được nhận trong 60 giây.
+- **Đơn nhận trễ theo lễ tân** (mở từ màn Cài đặt khách sạn, Chủ và Quản lý): đơn được nhận sau hơn 60 giây, theo người nhận (không gồm đơn chưa ai nhận, đơn huỷ hoặc hết hạn).
 
 ## Chưa có
 

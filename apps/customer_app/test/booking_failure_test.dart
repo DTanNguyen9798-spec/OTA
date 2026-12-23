@@ -172,6 +172,9 @@ void main() {
     await tapText(tester, 'Giữ chỗ 10 phút');
     repo.confirmError = const NetworkException();
     await confirm(tester);
+    // Bấm lại bị chặn giữa đường: vẫn chưa biết lần đầu đã thành đơn chưa.
+    repo.confirmError = const ServerException(429);
+    await tapText(tester, 'Xác nhận đặt phòng');
 
     await goBack(tester);
     expect(find.text('Đơn có thể đã thành'), findsOneWidget);

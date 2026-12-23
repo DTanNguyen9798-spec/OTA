@@ -457,6 +457,15 @@ void main() {
       await repo.releaseHold('hold-1');
       expect(server.requests, hasLength(before));
 
+      // Bấm lại bị chặn giữa đường (429): vẫn chưa rõ, vẫn không nhả.
+      server.reply = (_) async => json({'message': 'Quá nhiều'}, 429);
+      await expectLater(
+        repo.confirmHold(holdId: 'hold-1', nickname: 'Mây Trắng'),
+        throwsA(isA<BookingException>()),
+      );
+      await repo.releaseHold('hold-1');
+      expect(server.last.url.path, '/public/holds/hold-1/confirm');
+
       // Bấm lại: máy chủ trả đúng đơn đã có.
       server.reply = (_) async => json(bookingJson(areaName: null));
       final b = await repo.confirmHold(holdId: 'hold-1', nickname: 'Mây Trắng');

@@ -65,7 +65,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
       if (!mounted || latest == null || _cancelling || _booking != shown) {
         return;
       }
-      setState(() => _booking = latest);
+      setState(() {
+        _booking = latest;
+        _cancelUnknown = false;
+      });
     } on BookingException {
       // Không tải được thì giữ thông tin đang có.
     }

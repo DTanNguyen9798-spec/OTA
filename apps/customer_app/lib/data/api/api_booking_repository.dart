@@ -229,7 +229,8 @@ class ApiBookingRepository implements BookingRepository {
   }) async {
     final error = validateNickname(nickname);
     if (error != null) throw InvalidNicknameException(error);
-    _confirming.add(holdId);
+    // add trả false: lần trước chưa rõ kết quả, đơn có thể đã thành từ lần đó.
+    final wasUnsure = !_confirming.add(holdId);
     final Object? body;
     try {
       body = await api.post(
@@ -244,12 +245,15 @@ class ApiBookingRepository implements BookingRepository {
         _changes.add(null);
         rethrow;
       }
-      // Máy chủ trả lời chắc chắn là chưa thành đơn (4xx).
-      _confirming.remove(holdId);
-      if (e is ServerException) {
-        throw _translate(e, notFound: const HoldExpiredException());
+      final error = e is ServerException
+          ? _translate(e, notFound: const HoldExpiredException())
+          : e;
+      // 4xx: lần này chắc chắn chưa thành đơn. Còn lần trước chưa rõ thì chỉ câu trả
+      // lời về chính chỗ giữ mới kết luận được; 429 hay 403 giữa đường thì không.
+      if (!wasUnsure || error is HoldExpiredException) {
+        _confirming.remove(holdId);
       }
-      rethrow;
+      throw error;
     }
     try {
       return _parse<Booking>(() => _booking(body));

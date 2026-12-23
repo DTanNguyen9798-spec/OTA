@@ -155,21 +155,20 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
         _markExpired();
       });
     } on InvalidNicknameException catch (e) {
-      widget.onMaybeBooked?.call(false);
+      widget.onMaybeBooked?.call(_unsure);
       if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _unsure = false;
-      });
+      setState(() => _submitting = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       // Mất mạng hoặc lỗi máy chủ: cho bấm lại, đồng hồ vẫn chạy tiếp.
-      widget.onMaybeBooked?.call(outcomeUnknown(e));
+      // Đã một lần chưa rõ thì lần sau bị từ chối (vd. 429) cũng chưa hết chưa rõ.
+      final unsure = _unsure || outcomeUnknown(e);
+      widget.onMaybeBooked?.call(unsure);
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _unsure = outcomeUnknown(e);
+        _unsure = unsure;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

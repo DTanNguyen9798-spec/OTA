@@ -117,14 +117,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
 
 ## Sẵn sàng
-- Che số điện thoại trong mã tin: thêm dấu phẩy, `|`, `+`, gạch ngang dài vào tập dấu ngăn (đối chiếu dạng mã tin khi có nhà cung cấp thật) | backend/src/notification/escalation.worker.ts | Opus
-- e2e thư đến: override cả `INTAKE_MISCONFIGURED` để không phụ thuộc env máy chạy, thêm ca cấu hình dở ra `true` từ env | backend/test/inbound-email.e2e-spec.ts | Sonnet
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 18 (mẫu `.eml`); KYNP là nguồn gì: câu 5.
-- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: `providerMessageId` mới cắt 200 ký tự, chưa lọc số điện thoại (`escalation.worker.ts`).
+- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: `providerMessageId` mới cắt 200 ký tự, chưa lọc số điện thoại (`escalation.worker.ts`). Khi biết dạng mã tin thật thì đối chiếu thêm các dấu ngăn chưa che (`*`, `#`, `;`, `=`, `~`, `·`, ký tự rộng bằng 0, `%20`, hơn 3 dấu liền).
 - Trước khi đặt `OBSERVE_APP_KEY`: kiểm NestJS Observe có gửi ra ngoài header `x-device-key`, body hay tham số SQL không, và che đi.
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 

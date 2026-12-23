@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
@@ -603,4 +604,88 @@ describe('khoá kỳ', () => {
       { from: '2026-10-01', to: '2026-10-31' },
     ]);
   });
+
+  it('ghi chú kỳ của báo cáo G2J theo điều khoản ngày 1, như lúc khoá', async () => {
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+       VALUES ($1, 'g2j', '2026-10-10', 'semi_monthly')`,
+      [hotelA],
+    );
+    // Tháng 10 vẫn là một kỳ cả tháng theo điều khoản tháng 8.
+    const report = await get('KT', '/settlements/g2j', {
+      month: '2026-10',
+      half: 2,
+    }).expect(200);
+    expect((report.body as { notes: string[] }).notes.join()).toContain(
+      'semi_monthly',
+    );
+  });
+
+  it.each([
+    [
+      'khoá',
+      'bị khoá tài khoản',
+      'KT',
+      'is_active = false',
+      'is_active = true',
+      401,
+    ],
+    [
+      'khoá',
+      'bị hạ vai trò',
+      'KT',
+      `role = 'manager'`,
+      `role = 'accountant'`,
+      403,
+    ],
+    [
+      'mở',
+      'bị hạ vai trò',
+      'CHU',
+      `role = 'accountant'`,
+      `role = 'owner'`,
+      403,
+    ],
+  ] as const)(
+    'người %s kỳ %s trong lúc chờ thì không làm được',
+    async (action, _name, who, change, restore, status) => {
+      if (action === 'mở') await lock('KT', '2026-01-01').expect(200);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `SELECT pg_advisory_xact_lock_shared(settlement_lock_key($1, 'g2j'))`,
+          [hotelA],
+        );
+        const pending = (
+          action === 'khoá'
+            ? lock(who, '2026-01-01')
+            : unlock(who, '2026-01-01')
+        ).then((r) => r);
+        // Chỉ đổi quyền khi yêu cầu đã qua cửa kiểm quyền và đang chờ khoá.
+        await vi.waitFor(
+          async () => {
+            const { rows } = await pool.query(
+              `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+            );
+            expect(rows).toHaveLength(1);
+          },
+          { timeout: 3_000, interval: 20 },
+        );
+        await pool.query(
+          `UPDATE staff SET ${change} WHERE hotel_id = $1 AND code = $2`,
+          [hotelA, who],
+        );
+        await client.query('COMMIT');
+        expect((await pending).status).toBe(status);
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+        await pool.query(
+          `UPDATE staff SET ${restore} WHERE hotel_id = $1 AND code = $2`,
+          [hotelA, who],
+        );
+      }
+    },
+  );
 });

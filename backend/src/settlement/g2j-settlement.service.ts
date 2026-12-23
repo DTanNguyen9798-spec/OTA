@@ -75,7 +75,8 @@ export class G2jSettlementService {
       this.db.query<{ cycle: string | null }>(TERMS_SQL, [
         actor.hotelId,
         G2J_CHANNEL,
-        to,
+        // Ngày 1 như `settlement_period`: điều khoản đổi kỳ giữa tháng áp từ tháng sau.
+        `${month}-01`,
       ]),
       this.db.query(LOCKED_SQL, [actor.hotelId, G2J_CHANNEL, from, to]),
     ]);

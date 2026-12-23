@@ -164,7 +164,7 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
     ..._unconfirmed(r.bookingsWithUnconfirmedBanking),
     ..._left([
       (r.open, 'chưa xong'),
-      (r.notCounted, 'huỷ đúng hạn'),
+      (r.notCounted, 'không tính'),
       (r.needsReview, 'cần xem'),
     ]),
   ];

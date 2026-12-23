@@ -304,6 +304,42 @@ class HotelChannelRoomMap {
   final List<ChannelRoomMap> maps;
 }
 
+/// Trần khớp backend `createChannelSenderSchema`.
+const senderAddressMax = 254;
+const dkimDomainMax = 253;
+
+/// Địa chỉ email mà kênh dùng để gửi booking (`GET /platform/channel-senders`).
+class ChannelSender {
+  const ChannelSender({
+    required this.id,
+    required this.channelCode,
+    required this.channelName,
+    required this.address,
+    required this.dkimDomain,
+    required this.isActive,
+  });
+
+  factory ChannelSender.fromJson(Map<String, Object?> json) => ChannelSender(
+    id: json['id'] as String,
+    channelCode: json['channelCode'] as String,
+    channelName: json['channelName'] as String,
+    address: json['address'] as String,
+    dkimDomain: json['dkimDomain'] as String,
+    isActive: json['isActive'] as bool,
+  );
+
+  final String id;
+  final String channelCode;
+  final String channelName;
+
+  /// Không đổi được sau khi khai.
+  final String address;
+
+  /// Tên miền ký DKIM của thư.
+  final String dkimDomain;
+  final bool isActive;
+}
+
 /// API quản trị hệ thống mà web dùng. Quyền thật do máy chủ kiểm.
 abstract interface class AdminApi {
   /// Nút "Ẩn danh thông tin khách trong app Khách" (`platform_settings`).
@@ -390,6 +426,23 @@ abstract interface class AdminApi {
   });
 
   Future<void> deleteChannelRoomMap(String hotelCode, String id);
+
+  /// Theo tên kênh; trong một kênh thì dòng đang bật trước.
+  Future<List<ChannelSender>> channelSenders();
+
+  /// Địa chỉ đã khai cho kênh đó, kể cả đang tắt: 409 `sender_taken`.
+  Future<ChannelSender> createChannelSender({
+    required String channelCode,
+    required String address,
+    required String dkimDomain,
+  });
+
+  /// Chỉ gửi trường có giá trị. Không đổi được kênh, địa chỉ; không xoá.
+  Future<ChannelSender> updateChannelSender(
+    String id, {
+    String? dkimDomain,
+    bool? isActive,
+  });
 }
 
 class HttpAdminApi implements AdminApi {
@@ -587,6 +640,38 @@ class HttpAdminApi implements AdminApi {
       '${_roomMapPath(hotelCode)}/${Uri.encodeComponent(id)}',
     );
   }
+
+  @override
+  Future<List<ChannelSender>> channelSenders() async => [
+    for (final item
+        in await client.get('platform/channel-senders') as List<Object?>)
+      ChannelSender.fromJson(item as Map<String, Object?>),
+  ];
+
+  @override
+  Future<ChannelSender> createChannelSender({
+    required String channelCode,
+    required String address,
+    required String dkimDomain,
+  }) async => ChannelSender.fromJson(
+    await client.post('platform/channel-senders', {
+      'channelCode': channelCode,
+      'address': address,
+      'dkimDomain': dkimDomain,
+    }) as Map<String, Object?>,
+  );
+
+  @override
+  Future<ChannelSender> updateChannelSender(
+    String id, {
+    String? dkimDomain,
+    bool? isActive,
+  }) async => ChannelSender.fromJson(
+    await client.patch('platform/channel-senders/${Uri.encodeComponent(id)}', {
+      'dkimDomain': ?dkimDomain,
+      'isActive': ?isActive,
+    }) as Map<String, Object?>,
+  );
 
   static String _roomMapPath(String hotelCode) =>
       'platform/hotels/${Uri.encodeComponent(hotelCode)}/channel-room-map';

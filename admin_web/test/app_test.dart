@@ -78,6 +78,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Mở chặn máy đặt ảo'), findsOneWidget);
 
+      // Mục cuối: cửa sổ thấp phải cuộn menu mới thấy.
+      await tester.ensureVisible(find.text('Người gửi kênh'));
+      await tester.tap(find.text('Người gửi kênh'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa khai địa chỉ nào.'), findsOneWidget);
+
       await tester.tap(find.byKey(const ValueKey('logout')));
       await tester.pumpAndSettle();
       expect(paths.last, 'POST /platform/logout');

@@ -11,6 +11,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 - **Mở chặn:** mở chặn máy khách bị chặn giữ chỗ vì không đến (`POST /platform/guest-devices/unblock`, câu 62). Nhập mã khách sạn và mã một đơn khách đã đặt qua app, xác nhận; web hiện số lượt không đến đã xoá. Không đổi trạng thái đơn, không đổi tiền, không hiện mã máy hay thông tin khách.
 - **Khách sạn:** danh sách khách sạn và ô toạ độ, chép từ Google Maps (`GET /platform/hotels`, `PUT /platform/hotels/:hotelCode/location`). App Khách chỉ hiện khoảng cách khi khu vực có toạ độ tâm và khách sạn có toạ độ.
 - **Thư đến:** thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn (`GET /platform/inbound-emails`): lý do, giờ nhận, người gửi, mã thư để tìm thư gốc. Lọc "Cần xem" / "Thư đã xử lý" (`?status=`); nút "Đã xử lý" có hỏi lại (`POST /platform/inbound-emails/:id/handled`), không hoàn tác được.
+- **Người gửi kênh:** địa chỉ email mà kênh dùng để gửi booking và tên miền DKIM, khai theo kênh, chung cho mọi khách sạn (`GET/POST /platform/channel-senders`, `PATCH /platform/channel-senders/:id`). Không xoá, không đổi địa chỉ: khai sai thì tắt và khai dòng mới. Máy chủ **chưa dùng** danh sách này để lọc thư.
 
 Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.
 
@@ -44,8 +45,8 @@ flutter test
 | `lib/config.dart` | Đọc `API_BASE_URL` |
 | `lib/data/api_client.dart` | HTTP + JSON, gắn token, 401 thì về màn đăng nhập |
 | `lib/data/session.dart` | Đăng nhập bằng token, lưu phiên, đăng xuất |
-| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, mở chặn máy khách, thư đến |
-| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh, Mở chặn, Khách sạn, Thư đến |
+| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, mở chặn máy khách, thư đến, người gửi kênh |
+| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh, Mở chặn, Khách sạn, Thư đến, Người gửi kênh |
 | `web/flutter_bootstrap.js` | Lấy CanvasKit từ máy chủ của web, không qua Google |
 
 ## Lưu ý

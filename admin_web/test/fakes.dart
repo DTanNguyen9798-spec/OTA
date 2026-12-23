@@ -498,4 +498,66 @@ class FakeAdminApi implements AdminApi {
     _roomMap(hotelCode).maps.removeWhere((m) => m.id == id);
     _afterWrite();
   }
+
+  final senderList = <ChannelSender>[];
+
+  @override
+  Future<List<ChannelSender>> channelSenders() async {
+    calls.add('list senders');
+    await _maybeFail();
+    return [...senderList];
+  }
+
+  @override
+  Future<ChannelSender> createChannelSender({
+    required String channelCode,
+    required String address,
+    required String dkimDomain,
+  }) async {
+    calls.add('create sender $channelCode $address $dkimDomain');
+    await _maybeFail(write: true);
+    if (senderList.any(
+      (s) => s.channelCode == channelCode && s.address == address,
+    )) {
+      throw const ApiException(
+        'Địa chỉ này của kênh đã khai, hãy sửa dòng đang có',
+        statusCode: 409,
+        errorCode: 'sender_taken',
+      );
+    }
+    final sender = ChannelSender(
+      id: 's${senderList.length + 1}',
+      channelCode: channelCode,
+      channelName: channelList.firstWhere((c) => c.code == channelCode).name,
+      address: address,
+      dkimDomain: dkimDomain,
+      isActive: true,
+    );
+    senderList.add(sender);
+    _afterWrite();
+    return sender;
+  }
+
+  @override
+  Future<ChannelSender> updateChannelSender(
+    String id, {
+    String? dkimDomain,
+    bool? isActive,
+  }) async {
+    calls.add('update sender $id ${dkimDomain ?? '-'} ${isActive ?? '-'}');
+    await _maybeFail(write: true);
+    final i = senderList.indexWhere((s) => s.id == id);
+    final old = senderList[i];
+    final sender = ChannelSender(
+      id: id,
+      channelCode: old.channelCode,
+      channelName: old.channelName,
+      address: old.address,
+      dkimDomain: dkimDomain ?? old.dkimDomain,
+      isActive: isActive ?? old.isActive,
+    );
+    senderList[i] = sender;
+    _afterWrite();
+    return sender;
+  }
 }

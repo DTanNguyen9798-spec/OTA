@@ -180,9 +180,8 @@ export class StaffPolicy {
   }
 
   /**
-   * Xem tỷ lệ đơn nhận trong 60 giây và số tin nhắn mỗi ngày (mục 6 thiết kế nhận đơn).
-   * Tài liệu chưa ghi ai xem: tự chọn chủ và quản lý, theo quyền sửa hạn mức tin. Chưa hỏi
-   * chủ dự án. Chỉ đọc, không ghi nhật ký.
+   * Xem tỷ lệ đơn nhận trong 60 giây, số tin nhắn mỗi ngày và đơn nhận trễ theo lễ tân:
+   * chỉ chủ và quản lý (chủ dự án chốt 22/12/2026, câu 53). Chỉ đọc, không ghi nhật ký.
    */
   viewAckStats(user: StaffUser | null) {
     return has(user, 'owner', 'manager');

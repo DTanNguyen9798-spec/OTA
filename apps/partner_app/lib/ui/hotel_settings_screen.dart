@@ -7,6 +7,7 @@ import '../data/api_client.dart';
 import '../data/hotel_settings_api.dart';
 import '../data/front_desk_store.dart';
 import 'desk_action.dart';
+import 'late_acks_screen.dart';
 
 /// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, số đo nhận đơn,
 /// nút ẩn danh thông tin khách, khu vực và kênh không hoàn tiền của khách sạn.
@@ -1189,6 +1190,19 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             _alertsSection(),
             const Divider(height: 32),
             _ackStatsSection(),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('openLateAcks'),
+                icon: const Icon(Icons.timer_outlined),
+                label: const Text('Đơn nhận trễ theo lễ tân'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LateAcksScreen(api: widget.api),
+                  ),
+                ),
+              ),
+            ),
           ],
           const Divider(height: 32),
           _privacySection(),

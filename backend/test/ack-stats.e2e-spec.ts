@@ -7,6 +7,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import type { AckStatsView } from '../src/alert/ack-stats.js';
+import type { LateAcksView } from '../src/alert/late-acks.js';
 import { StaffRole } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
@@ -18,6 +19,7 @@ let pool: pg.Pool;
 let app: INestApplication<App>;
 const tokens: Record<string, string> = {};
 const hotels = {} as Record<'A' | 'B', { id: string; owner: string }>;
+const staffIds: Record<string, string> = {};
 
 /**
  * Múi giờ cố định cho giờ địa phương lúc chạy test rơi vào khoảng 12:00–12:59, để lùi vài
@@ -138,6 +140,7 @@ beforeAll(async () => {
       [hotelId, code, role, hash],
     );
     ids[name] = staff.rows[0].id;
+    staffIds[name] = staff.rows[0].id;
   }
   hotels.A = { id: rows[0].id, owner: ids.A_CHU };
   hotels.B = { id: rows[1].id, owner: ids.B_CHU };
@@ -275,5 +278,106 @@ describe('so do', () => {
       notAcknowledged: 1,
       messages: 1,
     });
+  });
+});
+
+describe('don nhan tre theo le tan', () => {
+  // Múi giờ cố định khác UTC, để biên tháng tính nhầm theo UTC là lộ ngay.
+  let zones: { id: string; timezone: string }[];
+  beforeAll(async () => {
+    zones = (
+      await pool.query<{ id: string; timezone: string }>(
+        'SELECT id, timezone FROM hotels',
+      )
+    ).rows;
+    await pool.query(`UPDATE hotels SET timezone = 'Asia/Ho_Chi_Minh'`);
+  });
+  afterAll(async () => {
+    for (const { id, timezone } of zones) {
+      await pool.query('UPDATE hotels SET timezone = $2 WHERE id = $1', [
+        id,
+        timezone,
+      ]);
+    }
+  });
+
+  const late = (token: string, month: string) =>
+    get(token, `/late?month=${month}`);
+
+  /** Đơn bắt đầu chờ lúc `since` (giờ khách sạn), `who` nhận sau `ackAfter` giây. */
+  async function ackedAt(who: string, since: string, ackAfter: number) {
+    const hotel = who[0] as 'A' | 'B';
+    const id = await order(hotel, '10 minutes', null);
+    await pool.query(
+      `UPDATE booking_acks a SET waiting_since = $2::timestamp AT TIME ZONE h.timezone,
+         escalate_at = $2::timestamp AT TIME ZONE h.timezone + interval '60 seconds'
+       FROM hotels h WHERE a.booking_id = $1 AND h.id = a.hotel_id`,
+      [id, since],
+    );
+    await pool.query(
+      `UPDATE booking_acks SET status = 'acknowledged', acknowledged_by = $2,
+         acknowledged_at = waiting_since + make_interval(secs => $3)
+       WHERE booking_id = $1`,
+      [id, staffIds[who], ackAfter],
+    );
+    const { rows } = await pool.query<{ code: string }>(
+      'SELECT code FROM bookings WHERE id = $1',
+      [id],
+    );
+    return { id, code: rows[0].code };
+  }
+
+  it('chi chu va quan ly xem, thang sai thi 400', async () => {
+    await request(app.getHttpServer())
+      .get(`${PATH}/late?month=2026-11`)
+      .expect(401);
+    await late(tokens.A_LT, '2026-11').expect(403);
+    await late(tokens.A_KT, '2026-11').expect(403);
+    await late(tokens.A_QL, '2026-11').expect(200);
+    await late(tokens.A_CHU, '2026-13').expect(400);
+    await get(tokens.A_CHU, '/late').expect(400);
+  });
+
+  it('dem theo thang gio khach san, bo don huy, chi khach san minh', async () => {
+    const first = await ackedAt('A_LT', '2026-11-01 00:00:00', 61);
+    const last = await ackedAt('A_LT', '2026-11-30 23:59:30', 200);
+    await ackedAt('A_LT', '2026-11-10 08:00:00', 60); // đúng hạn: không trễ
+    await ackedAt('A_LT', '2026-10-31 23:59:59', 300); // tháng trước
+    await ackedAt('A_LT', '2026-12-01 00:00:00', 300); // tháng sau
+    const cancelled = await ackedAt('A_LT', '2026-11-11 08:00:00', 300);
+    await pool.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [
+      cancelled.id,
+    ]);
+    await ackedAt('A_QL', '2026-11-12 08:00:00', 10);
+    await ackedAt('B_CHU', '2026-11-12 08:00:00', 300);
+
+    const body = (await late(tokens.A_CHU, '2026-11').expect(200))
+      .body as LateAcksView;
+    expect(body.month).toBe('2026-11');
+    expect(body.staff).toEqual([
+      {
+        staffCode: 'LT',
+        acknowledged: 3,
+        late: 2,
+        lateOrders: [
+          {
+            bookingCode: last.code,
+            waitingSince: '2026-11-30 23:59:30',
+            acknowledgedAt: '2026-12-01 00:02:50',
+            waitedSeconds: 200,
+          },
+          {
+            bookingCode: first.code,
+            waitingSince: '2026-11-01 00:00:00',
+            acknowledgedAt: '2026-11-01 00:01:01',
+            waitedSeconds: 61,
+          },
+        ],
+      },
+      { staffCode: 'QL', acknowledged: 1, late: 0, lateOrders: [] },
+    ]);
+    const empty = (await late(tokens.A_CHU, '2026-09').expect(200))
+      .body as LateAcksView;
+    expect(empty.staff).toEqual([]);
   });
 });

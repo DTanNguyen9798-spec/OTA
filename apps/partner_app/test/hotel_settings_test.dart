@@ -114,6 +114,12 @@ class FakeSettingsApi implements HotelSettingsApi {
   }
 
   @override
+  Future<List<LateAckStaff>> lateAcks(String month) async {
+    calls.add('lateAcks');
+    return const [];
+  }
+
+  @override
   Future<BookingRules> bookingRules() async {
     rulesLoads++;
     if (failRules != null) throw failRules!;
@@ -951,6 +957,21 @@ void main() {
         find.byKey(const ValueKey('ackStatsHelp'), skipOffstage: false),
       );
       expect(help.message, contains('Đơn huỷ hoặc hết hạn không tính'));
+    });
+
+    testWidgets('mở được màn đơn nhận trễ theo lễ tân', (tester) async {
+      final fake = FakeSettingsApi();
+      await open(tester, canManage: true, fake: fake);
+      await reveal(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('openLateAcks')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('openLateAcks')));
+      await tester.pumpAndSettle();
+      expect(fake.calls, contains('lateAcks'));
+      expect(
+        find.text('Chưa ai nhận đơn nào trong tháng này.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('chạm hoặc rê chuột vào tên từng tham số thì hiện giải thích', (

@@ -92,7 +92,7 @@ void main() {
     final (client, sent) = clientWith((_) => reply(null, 204));
     client.token = 'T';
     final api = HttpFrontDeskApi(client);
-    final end = DateTime.utc(2026, 12, 12, 7);
+    final end = DateTime.utc(2026, 12, 12, 14);
 
     await api.walkIn(roomId: 'r1', stayType: StayType.night, endsAt: end);
     await api.checkIn('s1', 'r1');
@@ -108,7 +108,7 @@ void main() {
     await api.amend(
       's1',
       reason: 'Sửa cả hai',
-      startsAt: DateTime.utc(2026, 12, 12, 5),
+      startsAt: DateTime.utc(2026, 12, 12, 12),
       endsAt: end,
     );
 
@@ -195,8 +195,8 @@ void main() {
       expect(bookings.single.stays.single.status, StayStatus.checkedIn);
       expect(sent.map((r) => r.url.queryParameters), [
         {
-          'from': '2026-12-11T00:00:00.000Z',
-          'to': '2026-12-13T00:00:00.000Z',
+          'from': '2026-12-10T17:00:00.000Z',
+          'to': '2026-12-12T17:00:00.000Z',
           'limit': '200',
         },
         {'unsettled': 'true', 'limit': '200'},
@@ -242,8 +242,8 @@ void main() {
             }, 201),
     );
     final api = HttpFrontDeskApi(client);
-    final start = DateTime.utc(2026, 12, 12, 5);
-    final end = DateTime.utc(2026, 12, 12, 7);
+    final start = DateTime.utc(2026, 12, 12, 12);
+    final end = DateTime.utc(2026, 12, 12, 14);
 
     final types = await api.availability(start, end);
     expect(types.single.roomTypeId, 't1');
@@ -264,7 +264,7 @@ void main() {
     expect(held.bookingId, 'b1');
     expect(held.code, 'K7M2QX');
     expect(
-      held.expiresAt!.isAtSameMomentAs(DateTime.utc(2026, 12, 12, 5, 10)),
+      held.expiresAt!.isAtSameMomentAs(DateTime.utc(2026, 12, 12, 12, 10)),
       isTrue,
     );
     expect(sent.last.url.path, endsWith('/bookings'));
@@ -380,7 +380,7 @@ void main() {
         'confirmedAt': '2026-12-12T04:00:00.000Z',
       });
       expect(marked.nonRefundable, isTrue);
-      expect(marked.confirmedAt, DateTime.utc(2026, 12, 12, 4).toLocal());
+      expect(marked.confirmedAt, DateTime.utc(2026, 12, 12, 11));
     },
   );
 

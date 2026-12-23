@@ -32,7 +32,7 @@ const directChannel = SaleChannel(
 );
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   var current = now;
   late FakeApi api;
   late FrontDeskStore store;
@@ -102,7 +102,7 @@ void main() {
       api.calls.where((c) => !c.startsWith('acknowledge')).toList();
 
   const window =
-      '2026-12-12T15:30:00.000 2026-12-12T17:30:00.000'; // 15:30 + 2 giờ
+      '2026-12-12T15:30:00.000Z 2026-12-12T17:30:00.000Z'; // 15:30 + 2 giờ
 
   group('store', () {
     test(
@@ -121,25 +121,25 @@ void main() {
 
     test('giờ ra: theo giờ cộng số giờ, qua đêm và theo ngày trả 12:00', () {
       store = FrontDeskStore(FakeApi(), clock: () => now);
-      final evening = DateTime(2026, 12, 20, 21);
+      final evening = DateTime.utc(2026, 12, 20, 21);
       expect(
         store.stayEnd(StayType.hour, evening, hours: 3),
-        DateTime(2026, 12, 21),
+        DateTime.utc(2026, 12, 21),
       );
       expect(
         store.stayEnd(StayType.night, evening),
-        DateTime(2026, 12, 21, 12),
+        DateTime.utc(2026, 12, 21, 12),
       );
       expect(
-        store.stayEnd(StayType.night, DateTime(2026, 12, 21, 1)),
-        DateTime(2026, 12, 21, 12),
+        store.stayEnd(StayType.night, DateTime.utc(2026, 12, 21, 1)),
+        DateTime.utc(2026, 12, 21, 12),
       );
       expect(
-        store.stayEnd(StayType.day, DateTime(2026, 12, 20, 14), nights: 3),
-        DateTime(2026, 12, 23, 12),
+        store.stayEnd(StayType.day, DateTime.utc(2026, 12, 20, 14), nights: 3),
+        DateTime.utc(2026, 12, 23, 12),
       );
       // Khách vãng lai giữ nguyên cách tính cũ.
-      expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
+      expect(store.walkInEnd(StayType.night), DateTime.utc(2026, 12, 13, 12));
       store.dispose();
     });
   });
@@ -189,8 +189,8 @@ void main() {
 
     await tap(tester, find.text('Qua đêm'));
     expect(api.availabilityAsked.last, (
-      DateTime(2026, 12, 12, 15, 30),
-      DateTime(2026, 12, 13, 12),
+      DateTime.utc(2026, 12, 12, 15, 30),
+      DateTime.utc(2026, 12, 13, 12),
     ));
     await tap(tester, find.text('Theo ngày'));
     await tap(tester, key('moreNights'));
@@ -427,7 +427,7 @@ void main() {
     await open(tester);
     await fill(tester);
     // Màn mở lâu, giờ vào 15:30 đã qua.
-    current = DateTime(2026, 12, 12, 15, 45);
+    current = DateTime.utc(2026, 12, 12, 15, 45);
     await tap(tester, key('save'));
     expect(find.textContaining('Giờ vào đã qua'), findsWidgets);
     expect(writes(), isEmpty);
@@ -438,7 +438,7 @@ void main() {
   testWidgets(
     'qua đêm vào sớm: cảnh báo giờ ra quá gần; theo ngày mặc định 14:00',
     (tester) async {
-      await open(tester, clock: DateTime(2026, 12, 12, 11));
+      await open(tester, clock: DateTime.utc(2026, 12, 12, 11));
       await tap(tester, find.text('Qua đêm'));
       expect(find.text('Trả phòng lúc 12:00'), findsOneWidget);
       expect(key('shortStay'), findsOneWidget);
@@ -459,14 +459,12 @@ void main() {
     final picker = tester.widget<DatePickerDialog>(
       find.byType(DatePickerDialog),
     );
-    expect(picker.firstDate, DateTime(2026, 12, 12));
+    expect(picker.firstDate, DateUtils.dateOnly(now));
     expect(
       picker.lastDate,
-      DateTime(
-        2026,
-        12,
-        12,
-      ).add(FrontDeskStore.listAhead - const Duration(days: 31)),
+      DateUtils.dateOnly(
+        now.add(FrontDeskStore.listAhead - const Duration(days: 31)),
+      ),
     );
   });
 

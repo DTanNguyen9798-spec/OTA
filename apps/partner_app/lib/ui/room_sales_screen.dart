@@ -83,9 +83,9 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       ..showSnackBar(SnackBar(content: Text(done)));
   }
 
-  /// Hết hôm nay: 0 giờ ngày hôm sau của ngày khách sạn, theo giờ của máy.
+  /// Hết hôm nay: 0 giờ ngày hôm sau của ngày khách sạn.
   DateTime _endOfToday(DateTime today) =>
-      DateTime(today.year, today.month, today.day + 1);
+      DateTime.utc(today.year, today.month, today.day + 1);
 
   Future<void> _submit(SaleCapType type, int rooms) async {
     final caps = _sales.caps;
@@ -109,14 +109,15 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
 
   Future<DateTime?> _pickMoment(DateTime initial) async {
     final now = widget.desk.now;
-    final first = DateTime(now.year, now.month, now.day);
+    final first = DateTime.utc(now.year, now.month, now.day);
     final date = await showDatePicker(
       // Bản dịch có sẵn gợi ý mm/dd/yyyy trong khi ô gõ tay đọc ngày trước.
       fieldHintText: 'ngày/tháng/năm',
       context: context,
       initialDate: initial.isBefore(first) ? first : initial,
       firstDate: first,
-      lastDate: DateTime(now.year, now.month, now.day + 62),
+      lastDate: DateTime.utc(now.year, now.month, now.day + 62),
+      currentDate: now,
     );
     if (date == null || !mounted) return null;
     final time = await showTimePicker(
@@ -128,7 +129,13 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       ),
     );
     if (time == null) return null;
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    return DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
   }
 
   Widget _period(DateTime today) {

@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Vai trò nhân viên, thứ tự giống `STAFF_ROLES` của backend.
 const staffRoles = ['owner', 'manager', 'receptionist', 'accountant'];
@@ -75,7 +76,7 @@ class AuditRecord {
   factory AuditRecord.fromJson(Map<String, Object?> json) => AuditRecord(
     // Postgres bigint có thể tới dưới dạng chuỗi hoặc số.
     id: '${json['id']}',
-    at: DateTime.parse(json['at'] as String).toLocal(),
+    at: parseHotelTime(json['at'] as String),
     action: json['action'] as String,
     actorCode: json['actorCode'] as String?,
     targetType: json['targetType'] as String?,

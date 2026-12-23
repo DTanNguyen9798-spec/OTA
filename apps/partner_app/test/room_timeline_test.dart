@@ -8,7 +8,7 @@ import 'package:partner_app/ui/room_timeline.dart';
 import 'fake_api.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   DateTime at(int hours) => now.add(Duration(hours: hours));
   Finder bar(String stayId) => find.byKey(ValueKey('timeline-$stayId'));
 

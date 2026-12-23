@@ -113,7 +113,7 @@ HttpSettlementsApi _http(Object? body, [void Function(Uri)? onUrl]) =>
     );
 
 void main() {
-  final now = DateTime(2026, 12, 17);
+  final now = DateTime.utc(2026, 12, 17);
 
   test('gọi đúng đường dẫn và đọc số kiểu float8', () async {
     Uri? asked;

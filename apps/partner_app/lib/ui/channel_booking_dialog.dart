@@ -84,7 +84,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     // Nửa giờ tròn kế tiếp.
     final now = _store.now;
     final minutes = now.minute < 30 ? 30 : 60;
-    _start = DateTime(now.year, now.month, now.day, now.hour, minutes);
+    _start = DateTime.utc(now.year, now.month, now.day, now.hour, minutes);
     _store.addListener(_onStore);
     unawaited(_loadTypes());
   }
@@ -104,7 +104,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   /// ([FrontDeskStore.listAhead]), để app thấy lại được đơn vừa nhập.
   DateTime get _lastDate {
     final now = _store.now;
-    return DateTime(
+    return DateTime.utc(
       now.year,
       now.month,
       now.day,
@@ -114,7 +114,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   /// Lỗi khung giờ, kiểm cả lúc vẽ lẫn lúc bấm gửi (màn có thể mở lâu).
   String? get _windowError {
     final now = _store.now;
-    final thisMinute = DateTime(
+    final thisMinute = DateTime.utc(
       now.year,
       now.month,
       now.day,
@@ -143,7 +143,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     _stayType = type;
     // Theo ngày: mặc định vào lúc 14:00 cùng ngày nếu giờ đó chưa qua.
     if (type == StayType.day && _start.hour < dayCheckInHour) {
-      final checkIn = DateTime(
+      final checkIn = DateTime.utc(
         _start.year,
         _start.month,
         _start.day,
@@ -227,7 +227,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
 
   Future<void> _pickDate() async {
     final now = _store.now;
-    final today = DateTime(now.year, now.month, now.day);
+    final today = DateTime.utc(now.year, now.month, now.day);
     final picked = await showDatePicker(
       // Bản dịch có sẵn gợi ý mm/dd/yyyy trong khi ô gõ tay đọc ngày trước.
       fieldHintText: 'ngày/tháng/năm',
@@ -243,7 +243,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     );
     if (picked == null || !mounted) return;
     _changeWindow(
-      () => _start = DateTime(
+      () => _start = DateTime.utc(
         picked.year,
         picked.month,
         picked.day,
@@ -260,7 +260,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     );
     if (picked == null || !mounted) return;
     _changeWindow(
-      () => _start = DateTime(
+      () => _start = DateTime.utc(
         _start.year,
         _start.month,
         _start.day,

@@ -26,7 +26,7 @@ void main() {
       ..physicalSize = const Size(800, 1400)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final now = clock ?? DateTime(2026, 12, 12, 15);
+    final now = clock ?? DateTime.utc(2026, 12, 12, 15);
     api = FakeApi(bookings: bookings);
     final store = FrontDeskStore(api, clock: () => now);
     addTearDown(store.dispose);
@@ -79,7 +79,7 @@ void main() {
   testWidgets('qua đêm lúc rạng sáng: trả phòng 12:00 cùng ngày', (
     tester,
   ) async {
-    await open(tester, clock: DateTime(2026, 12, 12, 2));
+    await open(tester, clock: DateTime.utc(2026, 12, 12, 2));
     await tap(tester, find.text('Qua đêm'));
     expect(find.text('Trả phòng lúc 12:00'), findsOneWidget);
   });
@@ -108,7 +108,7 @@ void main() {
   testWidgets('phòng sắp có khách: link xem đơn, mở chi tiết đơn đó', (
     tester,
   ) async {
-    final now = DateTime(2026, 12, 12, 15);
+    final now = DateTime.utc(2026, 12, 12, 15);
     await open(
       tester,
       bookings: [

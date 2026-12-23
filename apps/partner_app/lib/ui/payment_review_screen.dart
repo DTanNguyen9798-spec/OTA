@@ -6,6 +6,7 @@ import '../data/payments_api.dart';
 import 'desk_action.dart' show confirmAction;
 import 'format.dart';
 import 'payments_dialog.dart' show parseVnd;
+import '../data/hotel_time.dart';
 
 /// Lời nhắn khi lệnh duyệt không rõ kết quả, theo việc tải lại có được không.
 String reviewErrorText(ApiException error, {required bool reloaded}) =>
@@ -439,7 +440,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
                       Text(
                         '${paymentKindLabels[item.kind] ?? item.kind}'
                         ' · ${reviewStatusLabels[item.status]}'
-                        ' · ghi lúc ${formatMoment(item.recordedAt, DateTime.now())}',
+                        ' · ghi lúc ${formatMoment(item.recordedAt, hotelNow())}',
                       ),
                     ],
                   ),

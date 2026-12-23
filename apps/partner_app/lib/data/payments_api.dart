@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Loại khoản thu, khớp backend `PAYMENT_KINDS`.
 const paymentKinds = ['booking', 'extra'];
@@ -65,7 +66,7 @@ class PaymentRow {
       method: method,
       amountVnd: (json['amountVnd'] as num).toInt(),
       correctsId: json['correctsId'] as String?,
-      createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+      createdAt: parseHotelTime(json['createdAt'] as String),
     );
   }
 

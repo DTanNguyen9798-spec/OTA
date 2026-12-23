@@ -249,7 +249,7 @@ class FakeApi implements FrontDeskApi {
     return HeldBooking(
       bookingId: id,
       code: 'MA-$id',
-      expiresAt: DateTime(2026, 12, 12, 15, 10),
+      expiresAt: DateTime.utc(2026, 12, 12, 15, 10),
     );
   }
 

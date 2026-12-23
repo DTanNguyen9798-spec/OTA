@@ -5,6 +5,7 @@ import '../data/settlements_api.dart';
 import 'channel_report_screen.dart';
 import 'format.dart';
 import 'settlement_locks_screen.dart';
+import '../data/hotel_time.dart';
 
 /// `2026-12-15` -> `15/12/2026`. Chuỗi lạ thì hiện nguyên.
 String formatIsoDate(String iso) {
@@ -75,7 +76,7 @@ class _SettlementScreenState extends State<SettlementScreen> {
   @override
   void initState() {
     super.initState();
-    final now = widget.now ?? DateTime.now();
+    final now = widget.now ?? hotelNow();
     _year = now.year;
     _month = now.month;
     _half = now.day <= 15 ? 1 : 2;

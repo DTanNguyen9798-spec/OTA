@@ -19,7 +19,7 @@ class _SlowApi extends FakeApi {
 }
 
 void main() {
-  final noon = DateTime(2026, 12, 12, 12);
+  final noon = DateTime.utc(2026, 12, 12, 12);
   late DateTime now;
 
   DateTime at(int minutes) => noon.add(Duration(minutes: minutes));
@@ -111,12 +111,12 @@ void main() {
 
   test('giờ ra mặc định của qua đêm và theo ngày là 12:00', () async {
     final (store, _) = await load([]);
-    now = DateTime(2026, 12, 12, 23);
-    expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
-    now = DateTime(2026, 12, 13, 2);
-    expect(store.walkInEnd(StayType.night), DateTime(2026, 12, 13, 12));
-    now = DateTime(2026, 12, 13, 11);
-    expect(store.walkInEnd(StayType.day), DateTime(2026, 12, 14, 12));
+    now = DateTime.utc(2026, 12, 12, 23);
+    expect(store.walkInEnd(StayType.night), DateTime.utc(2026, 12, 13, 12));
+    now = DateTime.utc(2026, 12, 13, 2);
+    expect(store.walkInEnd(StayType.night), DateTime.utc(2026, 12, 13, 12));
+    now = DateTime.utc(2026, 12, 13, 11);
+    expect(store.walkInEnd(StayType.day), DateTime.utc(2026, 12, 14, 12));
   });
 
   test('tải chồng nhau: lần trước vẫn hiện, về muộn thì không đè', () async {

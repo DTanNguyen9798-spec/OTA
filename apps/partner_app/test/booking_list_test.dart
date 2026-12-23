@@ -7,7 +7,7 @@ import 'package:partner_app/ui/booking_list.dart';
 import 'fake_api.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   DateTime at(int minutes) => now.add(Duration(minutes: minutes));
 
   Future<void> open(WidgetTester tester, List<Booking> bookings) async {

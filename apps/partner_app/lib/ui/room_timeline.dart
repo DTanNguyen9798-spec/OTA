@@ -121,7 +121,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
     _pastDay = day;
     _pastBookings = null;
     _pastError = null;
-    final end = DateTime(day.year, day.month, day.day + 1);
+    final end = DateTime.utc(day.year, day.month, day.day + 1);
     widget.store
         .bookingsBetween(day, end)
         .then(
@@ -154,8 +154,8 @@ class _RoomTimelineState extends State<RoomTimeline> {
       return const Center(child: Text('Khách sạn chưa có phòng nào'));
     }
     final now = store.now;
-    final day = DateTime(now.year, now.month, now.day + _ahead);
-    final end = DateTime(day.year, day.month, day.day + 1);
+    final day = DateTime.utc(now.year, now.month, now.day + _ahead);
+    final end = DateTime.utc(day.year, day.month, day.day + 1);
 
     final List<Booking> source;
     if (_past) {

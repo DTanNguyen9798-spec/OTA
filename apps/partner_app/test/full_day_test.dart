@@ -7,8 +7,8 @@ import 'package:partner_app/ui/full_day_banner.dart';
 import 'fake_api.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 21, 9);
-  DateTime at(int day, int hour) => DateTime(2026, 12, day, hour);
+  final now = DateTime.utc(2026, 12, 21, 9);
+  DateTime at(int day, int hour) => DateTime.utc(2026, 12, day, hour);
 
   Stay typed(
     String id,
@@ -76,7 +76,7 @@ void main() {
     ]);
     expect(alerts, hasLength(1));
     final alert = alerts.single;
-    expect(alert.date, DateTime(2026, 12, 21));
+    expect(alert.date, DateTime.utc(2026, 12, 21));
     expect(alert.type, standard);
     expect(alert.dayStays, 2);
     expect(alert.totalRooms, 2);
@@ -175,7 +175,7 @@ void main() {
         booking('c', [hour('c1', date: 23)]),
         booking('d', [hour('d1', date: 24)]),
       ]);
-      expect([for (final a in alerts) a.date], [DateTime(2026, 12, 23)]);
+      expect([for (final a in alerts) a.date], [DateTime.utc(2026, 12, 23)]);
     },
   );
 

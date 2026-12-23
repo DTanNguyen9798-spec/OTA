@@ -44,7 +44,7 @@ class FakeSales implements RoomSalesApi {
 
   @override
   Future<SaleCaps> saleCaps() async => SaleCaps(
-    today: DateTime(2026, 12, 12),
+    today: DateTime.utc(2026, 12, 12),
     types: [
       SaleCapType(
         roomTypeId: 'rt-std',
@@ -54,8 +54,8 @@ class FakeSales implements RoomSalesApi {
             ? null
             : SaleCap(
                 rooms: latest!,
-                startsAt: DateTime(2026, 12, 11, 8),
-                endsAt: DateTime(2026, 12, 12),
+                startsAt: DateTime.utc(2026, 12, 11, 8),
+                endsAt: DateTime.utc(2026, 12, 12),
               ),
         enteredToday: entered,
       ),
@@ -76,7 +76,7 @@ class FakeSales implements RoomSalesApi {
 }
 
 void main() {
-  final now = DateTime(2026, 12, 12, 15);
+  final now = DateTime.utc(2026, 12, 12, 15);
   const reminder = ValueKey('saleCapReminder');
   const lockedBanner = ValueKey('lockedRooms');
   const submit = ValueKey('capSubmit-rt-std');
@@ -180,7 +180,7 @@ void main() {
 
     expect(sales.sent.single, (
       startsAt: now,
-      endsAt: DateTime(2026, 12, 13),
+      endsAt: DateTime.utc(2026, 12, 13),
       rooms: 3,
     ));
     await back(tester);
@@ -252,8 +252,8 @@ void main() {
     await api.unlockRoom('r1');
     await api.setSaleCap(
       roomTypeId: 't',
-      startsAt: DateTime.utc(2026, 12, 12, 8),
-      endsAt: DateTime.utc(2026, 12, 12, 17),
+      startsAt: DateTime.utc(2026, 12, 12, 15),
+      endsAt: DateTime.utc(2026, 12, 13),
       rooms: 2,
     );
     expect(seen, [

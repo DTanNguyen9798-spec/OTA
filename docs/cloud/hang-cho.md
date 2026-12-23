@@ -47,12 +47,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (không làm quầy đổi cách làm đột ngột). Đã tự chọn A. Muốn B thì ghi "TL: B".
 - TL:
 
-### 73. Chủ cấp quyền duyệt tiền khi Quản lý còn biết mật khẩu của nhân viên thì chặn thế nào? (ghi 22/12 đêm)
-- Vì sao có: Quản lý biết mật khẩu tạm khi tạo tài khoản hoặc đặt lại; nếu Chủ cấp quyền sau đó, Quản lý vẫn đăng nhập thay được.
-- A: trước khi cấp quyền, Chủ tự đặt lại mật khẩu (app nhắc hoặc bắt buộc). B: giữ như hiện giờ, chỉ dựa vào nhật ký.
-- Khuyến nghị: A. Chưa tự làm vì đổi cách vận hành.
-- TL:
-
 ### 75. Một điện thoại được giữ cùng lúc bao nhiêu đơn đã xác nhận? (ghi 23/12 03:10 giờ VN)
 - Vì sao có: hiện không giới hạn. Một máy có thể đặt, xác nhận rồi đặt tiếp, làm kín phòng cả khách sạn trong vài phút mà không cần cọc; huỷ trước giờ thì không bị tính lượt không đến.
 - A: giới hạn số đơn chưa tới giờ của một máy (đề xuất 3, tính trên toàn hệ thống, chỉnh được trong cấu hình). B: giữ như hiện giờ, chờ có cọc/OTP.
@@ -82,6 +76,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 68. Khoá kỳ đối soát: theo từng kênh, dài theo kỳ trong điều khoản kênh (chưa khai thì nửa tháng). Chủ, Kế toán khoá; chỉ Chủ mở khoá, phải ghi lý do. Còn đơn chưa kết thúc thì chưa khoá được. Đổi ở staff.policy.ts và session.dart.
 - 70. Khách sạn tự huỷ đơn kênh thì kênh không còn nợ (kể cả đơn không hoàn tiền), trừ khi còn giữ tiền khách thì để người xem. Quầy chọn bên huỷ lúc huỷ, sửa lại được.
 - 71. Đơn Zalo, Facebook không hoàn tiền mà khách huỷ hay không đến, chưa thu đồng nào: không tính doanh thu. Thu một phần thì vẫn tính cả giá trị đơn.
+- 73. Mật khẩu tạm gần nhất không do Chủ đặt thì Chủ phải đặt lại rồi mới cấp quyền duyệt được; app làm liền một lượt. Quyền đã cấp từ trước vẫn giữ.
 - Toạ độ khách sạn: chỉ quản trị toàn hệ thống nhập, ở web quản trị (giống toạ độ tâm khu vực); Chủ khách sạn chưa tự nhập được.
 - 11. "Admin" duyệt tiền = Chủ khách sạn, Chủ cấp quyền cho người khác được.
 - 12. Khách sạn chỉ thấy đủ thông tin khách khi cả hai nút ẩn danh đều tắt.
@@ -112,7 +107,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Làm theo khuyến nghị các câu 73, 75, 76, mỗi câu một PR. | backend/src | opus
+- Làm theo khuyến nghị các câu 75, 76, mỗi câu một PR. | backend/src | opus
 - Màn xem KPI đơn nhận trễ theo lễ tân hằng tháng: TL 53 chỉ yêu cầu lưu (đã có trong booking_acks); muốn có màn xem thì làm lát riêng. | backend/src/alert | opus
 - App Khách: `defaultWindowFor` còn ném lỗi khi hôm nay hết giờ vào và hạn đặt trước là 1 ngày (hiện khó gặp vì màn chính dùng quy tắc chung 3 ngày). Cần chốt app hiện gì. | apps/customer_app/lib/domain/stay_window.dart | -
 - Đổi khoá Firebase nhầm project thì FCM trả SENDER_ID_MISMATCH và app xoá sạch token máy quầy. Sửa: chỉ xoá khi UNREGISTERED. Đang đúng theo docs/thiet-ke-nhan-don.md nên chưa đổi; làm khi đặt khoá Firebase. | backend/src/push/fcm.client.ts | sonnet

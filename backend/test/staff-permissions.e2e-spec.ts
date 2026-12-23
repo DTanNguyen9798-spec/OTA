@@ -49,8 +49,9 @@ async function addStaff(
   role: StaffRole,
 ): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
-    `INSERT INTO staff (hotel_id, code, display_name, role, password_hash, must_change_password)
-     VALUES ($1, $2, $2, $3, $4, false) RETURNING id`,
+    `INSERT INTO staff (hotel_id, code, display_name, role, password_hash,
+       must_change_password, password_by_owner)
+     VALUES ($1, $2, $2, $3, $4, false, true) RETURNING id`,
     [hotelId, code, role, passwordHash],
   );
   return rows[0].id;
@@ -205,9 +206,7 @@ describe('quyền duyệt cấp riêng', () => {
     const revoked = await revoke(owner, id, 'approve_channel_bookings').expect(
       200,
     );
-    expect((revoked.body as { permissions: string[] }).permissions).toEqual(
-      [],
-    );
+    expect((revoked.body as { permissions: string[] }).permissions).toEqual([]);
     await call(token, 'get', '/probe/channel-bookings').expect(403);
     await call(owner, 'get', '/probe/channel-bookings').expect(200);
   });
@@ -316,7 +315,9 @@ describe('quyền duyệt cấp riêng', () => {
     await grant(owner, id, 'approve_channel_bookings').expect(200);
 
     // Đường khác của Quản lý: đổi tên giữ quyền (không lộ mật khẩu); khoá rồi mở khoá thì mất.
-    await call(manager, 'patch', `/staff/${id}`, { displayName: 'X' }).expect(200);
+    await call(manager, 'patch', `/staff/${id}`, { displayName: 'X' }).expect(
+      200,
+    );
     expect(await permissionsOf(id)).toHaveLength(2);
 
     const temporaryPassword = await resetPassword(manager, id);
@@ -339,10 +340,15 @@ describe('quyền duyệt cấp riêng', () => {
     await call(token, 'get', '/probe/payments').expect(403);
     await call(token, 'get', '/probe/channel-bookings').expect(403);
 
-    // Chủ cấp lại rồi Quản lý khoá, mở khoá: quyền không sống lại.
+    // Chủ đặt lại, cấp lại rồi Quản lý khoá, mở khoá: quyền không sống lại.
+    await resetPassword(owner, id);
     await grant(owner, id, 'approve_payments').expect(200);
-    await call(manager, 'patch', `/staff/${id}`, { isActive: false }).expect(200);
-    await call(manager, 'patch', `/staff/${id}`, { isActive: true }).expect(200);
+    await call(manager, 'patch', `/staff/${id}`, { isActive: false }).expect(
+      200,
+    );
+    await call(manager, 'patch', `/staff/${id}`, { isActive: true }).expect(
+      200,
+    );
     expect(await permissionsOf(id)).toEqual([]);
 
     const resets = (await audit(id)).filter(
@@ -350,6 +356,7 @@ describe('quyền duyệt cấp riêng', () => {
     );
     expect(resets.map((r) => r.details.permissionsRevoked)).toEqual([
       'approve_channel_bookings,approve_payments',
+      undefined,
     ]);
   });
 
@@ -516,7 +523,9 @@ describe('quyền duyệt cấp riêng', () => {
         const holder = await pool.connect();
         try {
           await holder.query('BEGIN');
-          await holder.query('SELECT 1 FROM staff WHERE id = $1 FOR UPDATE', [id]);
+          await holder.query('SELECT 1 FROM staff WHERE id = $1 FOR UPDATE', [
+            id,
+          ]);
           await holder.query(sql, [id]);
           let pid = 0;
           const result = db
@@ -560,4 +569,74 @@ describe('quyền duyệt cấp riêng', () => {
       expect(afterLogout.error).toBeInstanceOf(UnauthorizedException);
     },
   );
+});
+
+describe('Chủ phải tự đặt mật khẩu trước khi cấp quyền (câu 73)', () => {
+  const needed = { errorCode: 'owner_password_reset_required' };
+  const reset = (token: string, id: string) =>
+    call(token, 'post', `/staff/${id}/reset-password`);
+  const createdBy = async (token: string, code: string) =>
+    (
+      (
+        await call(token, 'post', '/staff', {
+          code,
+          displayName: code,
+          role: 'receptionist',
+        }).expect(201)
+      ).body as { staff: { id: string } }
+    ).staff.id;
+
+  it('Quản lý tạo hoặc đặt lại: 409, không cấp, không nhật ký; Chủ đặt lại thì cấp được', async () => {
+    const owner = await tokenOf('CHU');
+    const manager = await tokenOf('QL');
+    const id = await createdBy(manager, 'C73A');
+    const refused = await grant(owner, id, 'approve_payments').expect(409);
+    expect(refused.body).toMatchObject(needed);
+    expect(
+      (
+        await pool.query(
+          'SELECT 1 FROM staff_permissions WHERE staff_id = $1',
+          [id],
+        )
+      ).rowCount,
+    ).toBe(0);
+    expect((await audit(id)).map((r) => r.action)).toEqual(['staff.created']);
+
+    await reset(owner, id).expect(200);
+    await grant(owner, id, 'approve_payments').expect(200);
+    // Quản lý đặt lại: mất quyền, muốn cấp lại thì Chủ phải đặt lại lần nữa.
+    await reset(manager, id).expect(200);
+    expect(
+      (await grant(owner, id, 'approve_payments').expect(409)).body,
+    ).toMatchObject(needed);
+  });
+
+  it('nhân viên tự đổi mật khẩu Quản lý đưa: vẫn đòi Chủ đặt lại', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await createdBy(await tokenOf('QL'), 'C73B');
+    const { temporaryPassword } = (
+      await reset(await tokenOf('QL'), id).expect(200)
+    ).body as { temporaryPassword: string };
+    const login = await http()
+      .post('/auth/login')
+      .send({
+        hotelCode: 'KSA',
+        staffCode: 'C73B',
+        password: temporaryPassword,
+      })
+      .expect(200);
+    await call(
+      (login.body as { token: string }).token,
+      'post',
+      '/auth/change-password',
+      { currentPassword: temporaryPassword, newPassword: 'mat-khau-rieng-1' },
+    ).expect((r) => expect(r.status).toBeLessThan(300));
+    await grant(owner, id, 'approve_payments').expect(409);
+  });
+
+  it('Chủ tạo tài khoản thì cấp được ngay', async () => {
+    const owner = await tokenOf('CHU');
+    const id = await createdBy(owner, 'C73C');
+    await grant(owner, id, 'approve_payments').expect(200);
+  });
 });

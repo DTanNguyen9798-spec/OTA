@@ -15,6 +15,9 @@ String roleLabel(String role) => switch (role) {
 /// Chủ luôn có mọi quyền này nên không cấp cho Chủ.
 const staffPermissions = ['approve_payments', 'approve_channel_bookings'];
 
+/// Mã lỗi khi cấp quyền mà mật khẩu tạm gần nhất không do Chủ đặt.
+const ownerPasswordResetRequired = 'owner_password_reset_required';
+
 String permissionLabel(String permission) => switch (permission) {
   'approve_payments' => 'Duyệt chuyển khoản',
   'approve_channel_bookings' => 'Duyệt booking từ kênh',

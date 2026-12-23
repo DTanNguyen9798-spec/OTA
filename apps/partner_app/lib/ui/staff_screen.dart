@@ -213,11 +213,36 @@ class _StaffScreenState extends State<StaffScreen> {
       );
       if (!sure || !mounted) return;
     }
-    await _run(
+    var needsReset = false;
+    await _run(() async {
+      try {
+        _replace(
+          await widget.api.setPermission(s.id, permission, granted: granted),
+        );
+      } on ApiException catch (error) {
+        if (error.errorCode != ownerPasswordResetRequired) rethrow;
+        needsReset = true;
+      }
+    });
+    if (!needsReset || !mounted) return;
+    final sure = await confirmAction(
+      context,
+      title: 'Đặt lại mật khẩu ${s.code} trước?',
+      body:
+          'Người khác có thể đang biết mật khẩu của ${s.code}, nên Chủ phải tự '
+          'đặt lại rồi mới cấp quyền duyệt được. ${s.code} bị đăng xuất khỏi mọi '
+          'máy và phải đổi mật khẩu ở lần đăng nhập tới. Đưa mật khẩu tạm trực '
+          'tiếp cho ${s.code}, không qua người khác.',
+      action: 'Đặt lại và cấp quyền',
+    );
+    if (!sure || !mounted || !await _doReset(s) || !mounted) return;
+    final ok = await _run(
       () async => _replace(
-        await widget.api.setPermission(s.id, permission, granted: granted),
+        await widget.api.setPermission(s.id, permission, granted: true),
       ),
     );
+    // Mật khẩu đã đặt lại dù chưa cấp được: tải lại cho đúng trạng thái.
+    if (!ok && mounted) await _load();
   }
 
   Future<void> _resetPassword(StaffAccount s) async {
@@ -232,14 +257,19 @@ class _StaffScreenState extends State<StaffScreen> {
       action: 'Đặt lại',
     );
     if (!sure || !mounted) return;
+    if (await _doReset(s) && mounted) await _load();
+  }
+
+  /// Đặt lại và hiện mật khẩu tạm; `false` nếu máy chủ không làm được.
+  Future<bool> _doReset(StaffAccount s) async {
     String? password;
     final ok = await _run(
       () async => password = await widget.api.resetPassword(s.id),
       unknownHint: _resetUnknownHint(s.code),
     );
-    if (!ok || !mounted) return;
+    if (!ok || !mounted) return false;
     await _showPassword(s.code, password!);
-    if (mounted) await _load();
+    return true;
   }
 
   Future<void> _revokeSessions(StaffAccount s) async {

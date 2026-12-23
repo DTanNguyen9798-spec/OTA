@@ -72,14 +72,16 @@ export class StaffService {
         const current = await this.lockActor(tx, actor);
         await this.authorizeRole(current, input.role);
         const { rows } = await tx.query<StaffAccount>(
-          `INSERT INTO staff (hotel_id, code, display_name, role, password_hash)
-           VALUES ($1, $2, $3, $4, $5) RETURNING ${ACCOUNT}`,
+          `INSERT INTO staff (hotel_id, code, display_name, role, password_hash,
+             password_by_owner)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${ACCOUNT}`,
           [
             actor.hotelId,
             input.code,
             input.displayName,
             input.role,
             passwordHash,
+            current.role === 'owner',
           ],
         );
         await this.audit.record(tx, {
@@ -165,6 +167,9 @@ export class StaffService {
    * Chủ cấp (`granted = true`) hoặc thu quyền duyệt của một nhân viên. Gọi lại với cùng giá
    * trị thì không đổi gì và không ghi nhật ký. Không cần đăng xuất: quyền được đọc lại ở mỗi
    * request (`SessionService.findUser`).
+   *
+   * Cấp mới đòi mật khẩu tạm gần nhất do Chủ đặt (câu 73): Quản lý từng tạo tài khoản hay
+   * đặt lại mật khẩu có thể còn đăng nhập thay được.
    */
   async setPermission(
     actor: StaffUser,
@@ -197,6 +202,8 @@ export class StaffService {
           [staffId, actor.hotelId, permission, actor.id],
         );
         changed = rowCount === 1;
+        // Ném lỗi thì transaction gỡ quyền vừa thêm. Quyền đã có từ trước thì không đòi.
+        if (changed) await this.assertPasswordByOwner(tx, staffId);
       } else {
         const { rowCount } = await tx.query(
           'DELETE FROM staff_permissions WHERE staff_id = $1 AND permission = $2',
@@ -242,7 +249,12 @@ export class StaffService {
         current.role === 'owner'
           ? []
           : await this.revokeAllPermissions(tx, staffId);
-      await this.setTemporaryPassword(tx, staffId, passwordHash);
+      await this.setTemporaryPassword(
+        tx,
+        staffId,
+        passwordHash,
+        current.role === 'owner',
+      );
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
@@ -319,11 +331,12 @@ export class StaffService {
         await tx.query('UPDATE staff SET is_active = true WHERE id = $1', [
           existing.id,
         ]);
-        await this.setTemporaryPassword(tx, existing.id, passwordHash);
+        await this.setTemporaryPassword(tx, existing.id, passwordHash, true);
       } else {
         const inserted = await tx.query<{ id: string }>(
-          `INSERT INTO staff (hotel_id, code, display_name, role, password_hash)
-           VALUES ($1, $2, $3, 'owner', $4) RETURNING id`,
+          `INSERT INTO staff (hotel_id, code, display_name, role, password_hash,
+             password_by_owner)
+           VALUES ($1, $2, $3, 'owner', $4, true) RETURNING id`,
           [hotelId, input.staffCode, input.displayName, passwordHash],
         );
         staffId = inserted.rows[0].id;
@@ -417,16 +430,36 @@ export class StaffService {
     return rows.map((row) => row.permission).sort();
   }
 
+  private async assertPasswordByOwner(
+    tx: pg.ClientBase,
+    staffId: string,
+  ): Promise<void> {
+    const { rows } = await tx.query<{ byOwner: boolean }>(
+      'SELECT password_by_owner AS "byOwner" FROM staff WHERE id = $1',
+      [staffId],
+    );
+    if (!rows[0]?.byOwner) {
+      throw new ConflictException({
+        statusCode: 409,
+        message:
+          'Chủ cần đặt lại mật khẩu của nhân viên này trước khi cấp quyền, ' +
+          'vì người khác có thể đang biết mật khẩu.',
+        errorCode: 'owner_password_reset_required',
+      });
+    }
+  }
+
   private async setTemporaryPassword(
     tx: pg.ClientBase,
     staffId: string,
     passwordHash: string,
+    byOwner: boolean,
   ): Promise<void> {
     await tx.query(
       `UPDATE staff SET password_hash = $2, must_change_password = true,
-         failed_attempts = 0, locked_until = NULL
+         password_by_owner = $3, failed_attempts = 0, locked_until = NULL
        WHERE id = $1`,
-      [staffId, passwordHash],
+      [staffId, passwordHash, byOwner],
     );
     await this.sessions.revokeAll(tx, staffId);
   }

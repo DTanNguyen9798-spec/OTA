@@ -30,6 +30,11 @@ class _FakeApi implements PaymentsApi {
   Completer<void>? recordGate;
   ApiException? failList;
   int collected = 0;
+  int listPrice = 500000;
+
+  /// Giá người khác vừa ghi, máy chủ trả 409 cho lệnh dựa trên giá cũ.
+  int? changedPrice;
+  final expectedPrices = <int?>[];
 
   @override
   Future<BookingPayments> list(String bookingId) async {
@@ -38,11 +43,11 @@ class _FakeApi implements PaymentsApi {
   }
 
   BookingPayments _list() => BookingPayments(
-    price: const BookingPrice(
-      listPriceVnd: 500000,
+    price: BookingPrice(
+      listPriceVnd: listPrice,
       hotelDiscountVnd: null,
       channelDiscountVnd: 0,
-      guestTotalVnd: 500000,
+      guestTotalVnd: listPrice,
     ),
     payments: [
       if (collected > 0)
@@ -65,8 +70,18 @@ class _FakeApi implements PaymentsApi {
     required int? listPriceVnd,
     required int? hotelDiscountVnd,
     required int? channelDiscountVnd,
+    required BookingPrice expected,
     bool confirmEndedPeriod = false,
   }) async {
+    expectedPrices.add(expected.listPriceVnd);
+    if (changedPrice case final price? when expected.listPriceVnd != price) {
+      listPrice = price;
+      throw const ApiException(
+        'Giá vừa được sửa từ nơi khác.',
+        statusCode: 409,
+        errorCode: 'price_changed',
+      );
+    }
     calls.add('price $listPriceVnd $hotelDiscountVnd $channelDiscountVnd');
     _checkPeriod(confirmEndedPeriod);
     return null;
@@ -220,6 +235,48 @@ void main() {
     await tester.tap(find.text('Lưu giá'));
     await tester.pumpAndSettle();
     expect(api.calls, ['price 500000 null 0']);
+  });
+
+  testWidgets('giá bị người khác sửa: tải lại, nhập lại theo giá mới', (
+    tester,
+  ) async {
+    final api = _FakeApi()..changedPrice = 300000;
+    await _pump(tester, api, true);
+    Future<void> save() async {
+      await tester.tap(find.byKey(const ValueKey('edit-price')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('price-hotel')),
+        '10000',
+      );
+      await tester.tap(find.text('Lưu giá'));
+      await tester.pumpAndSettle();
+    }
+
+    await save();
+    expect(find.text('Giá vừa được sửa từ nơi khác.'), findsOneWidget);
+    expect(find.text('Giá thật: 300.000 đ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+    expect(api.calls, isEmpty);
+
+    await save();
+    expect(api.expectedPrices, [500000, 300000]);
+    expect(api.calls, ['price 300000 10000 0']);
+  });
+
+  testWidgets('giá bị người khác sửa mà không tải lại được: khoá ghi', (
+    tester,
+  ) async {
+    final api = _FakeApi()..changedPrice = 300000;
+    await _pump(tester, api, true);
+    api.failList = const ApiException('Mất mạng.');
+    await tester.tap(find.byKey(const ValueKey('edit-price')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu giá'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CHƯA tải lại được'), findsOneWidget);
+    expect(_editPrice(tester), isNull);
+    expect(find.byKey(const ValueKey('reload')), findsOneWidget);
   });
 
   test('đọc số VND gõ tay', () {

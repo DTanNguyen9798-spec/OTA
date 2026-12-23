@@ -198,6 +198,15 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
                     'dưới trước khi ghi tiếp.'
               : '${e.message}\nCHƯA tải lại được danh sách. Tải lại trước khi ghi.';
         });
+      } else if (e.errorCode == priceChanged) {
+        // Người khác vừa sửa giá: hiện giá mới để nhập lại, không gửi đè.
+        final ok = await _load();
+        if (!mounted) return;
+        setState(
+          () => _error = ok
+              ? e.message
+              : '${e.message}\nCHƯA tải lại được danh sách. Tải lại trước khi ghi.',
+        );
       } else {
         setState(() {
           _busy = false;
@@ -215,6 +224,7 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
 
   Future<void> _editPrice() async {
     final price = _data?.price;
+    if (price == null) return;
     final values = await showDialog<List<int?>>(
       context: context,
       builder: (_) => _PriceForm(price: price),
@@ -226,6 +236,7 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
         listPriceVnd: values[0],
         hotelDiscountVnd: values[1],
         channelDiscountVnd: values[2],
+        expected: price,
         confirmEndedPeriod: confirmEndedPeriod,
       ),
     );

@@ -71,6 +71,12 @@ void main() {
       listPriceVnd: 500000,
       hotelDiscountVnd: null,
       channelDiscountVnd: 0,
+      expected: const BookingPrice(
+        listPriceVnd: 400000,
+        hotelDiscountVnd: null,
+        channelDiscountVnd: null,
+        guestTotalVnd: null,
+      ),
     );
     await api.record(
       'b1',
@@ -88,6 +94,13 @@ void main() {
     );
     expect(sent[1], contains('PUT /bookings/b1/price'));
     expect(sent[1], contains('"hotelDiscountVnd":null'));
+    expect(
+      sent[1],
+      contains(
+        '"expected":{"listPriceVnd":400000,"hotelDiscountVnd":null,'
+        '"channelDiscountVnd":null}',
+      ),
+    );
     expect(sent[2], contains('POST /bookings/b1/payments {'));
     expect(sent[3], contains('POST /bookings/b1/payments/corrections'));
     expect(sent[3], contains('"correctsId":"p1"'));

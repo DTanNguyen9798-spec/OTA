@@ -84,6 +84,9 @@ export const reviewQueueSchema = z.strictObject({
 });
 export type ReviewQueueQuery = z.infer<typeof reviewQueueSchema>;
 
+/** Trần kỹ thuật một lần tải. Quá thì cắt và gửi header `X-Truncated: true`. */
+export const REVIEW_QUEUE_LIMIT = 500;
+
 export interface ReviewQueueItem {
   paymentId: string;
   bookingId: string;
@@ -124,6 +127,12 @@ const reviewItem = z
       .max(500)
       .regex(/^[\P{Cc}\n\r\t]*$/u, 'Ghi chú chứa ký tự không hợp lệ')
       .optional(),
+    /**
+     * Lần duyệt trước và số phải nhận mà người duyệt đang thấy (`null` = chưa duyệt lần
+     * nào). Khác số trong database thì 409 `review_changed`. App cũ không gửi: không kiểm.
+     */
+    expectedReviewedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    expectedVnd: z.int().min(0).optional(),
   })
   .refine((r) => r.outcome !== 'not_received' || r.receivedVnd === 0, {
     message: 'Chưa thấy tiền thì thực nhận phải là 0',
@@ -131,6 +140,23 @@ const reviewItem = z
   .refine((r) => r.outcome !== 'matched' || r.receivedVnd > 0, {
     message: 'Đã khớp thì thực nhận phải lớn hơn 0',
   });
+
+/**
+ * Khoản đã đổi so với lúc người duyệt xem. Giờ so tới mili giây: database giữ micro giây,
+ * JSON chỉ có mili giây.
+ */
+export function reviewChanged(
+  seen: { expectedReviewedAt?: string | null; expectedVnd?: number },
+  current: { reviewedAt: Date | null; expectedVnd: number },
+): boolean {
+  const { expectedReviewedAt: at, expectedVnd } = seen;
+  if (expectedVnd !== undefined && expectedVnd !== current.expectedVnd) {
+    return true;
+  }
+  if (at === undefined) return false;
+  const seenMs = at === null ? null : new Date(at).getTime();
+  return seenMs !== (current.reviewedAt?.getTime() ?? null);
+}
 
 /** Duyệt hàng loạt; `requestId` chống bấm hai lần ghi trùng nhật ký (chỉ thêm). */
 export const approvePaymentsSchema = z.strictObject({

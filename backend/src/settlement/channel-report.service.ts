@@ -57,7 +57,11 @@ SELECT x.channel_code AS "channelCode", c.name AS "channelName",
   count(*) FILTER (WHERE in_set AND state = 'counted' AND NOT settled)::int AS "setMissing",
   count(*) FILTER (WHERE in_set AND state = 'open')::int AS "setOpen",
   count(*) FILTER (WHERE in_set AND state = 'needs_review')::int AS "setReview",
-  count(*) FILTER (WHERE settled AND unconfirmed)::int AS "setBanking"
+  count(*) FILTER (WHERE settled AND unconfirmed)::int AS "setBanking",
+  -- Hiệu lực từ trước kỳ vẫn áp dụng trong kỳ, như view chọn theo settle_on.
+  EXISTS (SELECT 1 FROM channel_terms t
+    WHERE t.hotel_id = $1 AND t.channel_code = x.channel_code
+      AND t.effective_from <= $3::date) AS "hasTerms"
 FROM x JOIN channels c ON c.code = x.channel_code
 GROUP BY x.channel_code, c.name
 ORDER BY c.name, x.channel_code`;

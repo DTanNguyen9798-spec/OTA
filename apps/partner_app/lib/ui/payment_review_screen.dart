@@ -22,10 +22,15 @@ String reviewErrorText(ApiException error, {required bool reloaded}) =>
 
 /// Nhập liệu của một dòng, giữ qua các lần tải lại.
 class _Draft {
-  _Draft(this.expectedVnd);
+  _Draft(ReviewQueueItem item)
+    : expectedVnd = item.expectedVnd,
+      reviewedAt = item.reviewedAt;
 
   /// Số phải nhận lúc người duyệt nhập liệu; máy chủ đổi số thì bỏ chọn.
   int expectedVnd;
+
+  /// Lần duyệt trước lúc người duyệt nhập liệu; người khác vừa duyệt thì bỏ chọn.
+  DateTime? reviewedAt;
   final received = TextEditingController();
   bool selected = false;
   bool cancelled = false;
@@ -85,7 +90,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
   }
 
   _Draft _draft(ReviewQueueItem item) =>
-      _drafts.putIfAbsent(item.paymentId, () => _Draft(item.expectedVnd));
+      _drafts.putIfAbsent(item.paymentId, () => _Draft(item));
 
   /// Trả `true` khi tải được.
   Future<bool> _load() async {
@@ -103,23 +108,30 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
           d.dispose();
           return true;
         });
-        // Số phải nhận đổi (lễ tân sửa tiền) thì lựa chọn cũ không còn đúng:
-        // bỏ chọn để người duyệt xem lại.
+        // Số phải nhận đổi (lễ tân sửa tiền) hoặc vừa có lượt duyệt khác thì lựa
+        // chọn cũ không còn đúng: bỏ chọn để người duyệt xem lại.
         final changed = <String>[];
+        final reviewed = <String>[];
         for (final i in items) {
           final d = _drafts[i.paymentId];
-          if (d == null || d.expectedVnd == i.expectedVnd) continue;
+          if (d == null) continue;
+          final amountChanged = d.expectedVnd != i.expectedVnd;
+          if (!amountChanged && d.reviewedAt == i.reviewedAt) continue;
           d.expectedVnd = i.expectedVnd;
+          d.reviewedAt = i.reviewedAt;
           if (d.selected) {
             d.selected = false;
-            changed.add(i.bookingCode);
+            (amountChanged ? changed : reviewed).add(i.bookingCode);
           }
         }
-        if (changed.isNotEmpty) {
-          final text =
-              'Số phải nhận đã đổi, đã bỏ chọn: ${changed.join(', ')}.';
-          _notice = _notice == null ? text : '$_notice\n$text';
-        }
+        final lines = [
+          ?_notice,
+          if (changed.isNotEmpty)
+            'Số phải nhận đã đổi, đã bỏ chọn: ${changed.join(', ')}.',
+          if (reviewed.isNotEmpty)
+            'Vừa có lượt duyệt mới, đã bỏ chọn: ${reviewed.join(', ')}.',
+        ];
+        _notice = lines.isEmpty ? null : lines.join('\n');
       });
       return true;
     } on ApiException catch (e) {
@@ -177,6 +189,17 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
         final ok = await _load();
         if (!mounted) return;
         setState(() => _error = reviewErrorText(e, reloaded: ok));
+      } else if (e.errorCode == reviewChanged) {
+        // Máy chủ bỏ cả lượt. Lượt đã ghi mà gửi lại thì máy chủ trả kết quả cũ,
+        // nên lỗi này chắc chắn là chưa ghi: không giữ lượt treo.
+        setState(() => _pending = null);
+        final ok = await _load();
+        if (!mounted) return;
+        setState(
+          () => _error = ok
+              ? e.message
+              : '${e.message}\nCHƯA tải lại được hàng chờ. Tải lại trước khi duyệt.',
+        );
       } else {
         setState(() {
           _pending = null;
@@ -224,6 +247,8 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
         paymentId: item.paymentId,
         receivedVnd: v,
         outcome: outcome,
+        expectedReviewedAt: item.reviewedAt,
+        expectedVnd: item.expectedVnd,
       ),
       null,
     );
@@ -338,6 +363,16 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(notice, key: const ValueKey('review-notice')),
+            ),
+          if (items != null && items.length >= reviewQueueLimit)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                'Chỉ hiện $reviewQueueLimit khoản '
+                '${_filter == 'reviewed' ? 'duyệt gần nhất' : 'cũ nhất'}, '
+                'có thể còn khoản khác.',
+                key: const ValueKey('review-limit'),
+              ),
             ),
           if (_error case final error?)
             Padding(

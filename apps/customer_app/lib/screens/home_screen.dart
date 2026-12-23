@@ -83,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _reload() {
     final area = _area;
     if (area == null) return;
-    _freshenWindow();
+    if (_freshenWindow()) _notifyMoved();
     final now = AppScope.of(context).clock();
     _closed = !isBookableWindow(_window, now, rules: _rules);
     if (_closed) {
@@ -96,13 +96,21 @@ class _HomeScreenState extends State<HomeScreen> {
     ).repository.searchHotels(areaId: area.id, window: _window)..ignore();
   }
 
-  /// App mở lâu thì giờ vào đã chọn trôi qua, máy chủ từ chối: lấy khung sớm
-  /// nhất cùng loại ở.
-  void _freshenWindow() {
+  /// App mở lâu thì giờ vào đã chọn trôi qua, máy chủ từ chối: dời giờ vào, giữ loại ở và
+  /// số giờ. Trả `true` nếu đã đổi.
+  bool _freshenWindow() {
+    final old = _window;
+    _window = refreshWindow(old, AppScope.of(context).clock(), rules: _rules);
+    return _window != old;
+  }
+
+  void _notifyMoved() {
     final now = AppScope.of(context).clock();
-    if (!isBookableWindow(_window, now, rules: _rules)) {
-      _window = defaultWindowFor(_window.type, now, rules: _rules);
-    }
+    // Hết giờ đặt được: danh sách đã báo, không có khung mới để báo.
+    if (!isBookableWindow(_window, now, rules: _rules)) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(windowMovedMessage(_window, now))));
   }
 
   /// Kéo để tải lại: thử lại khu vực nếu chưa có, không thì tìm lại khách sạn.
@@ -193,10 +201,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (!mounted) return;
     // Khung giờ đổi thì danh sách đổi theo ngay, kể cả khi khách đóng ô chọn.
-    final old = _window;
+    var moved = false;
     setState(() {
-      _freshenWindow();
-      if (_window != old) _reload();
+      moved = _freshenWindow();
+      if (moved) _reload();
     });
     final now = services.clock();
     final w = await showStayPicker(
@@ -205,11 +213,19 @@ class _HomeScreenState extends State<HomeScreen> {
       now: now,
       rules: _rules,
     );
-    if (w != null) _setWindow(w);
+    if (!mounted) return;
+    if (w != null) {
+      _setWindow(w);
+    } else if (moved) {
+      // Báo sau khi đóng: lúc mở, ô chọn che mất.
+      _notifyMoved();
+    }
   }
 
   Future<void> _openHotel(HotelListing listing) async {
-    setState(_freshenWindow);
+    setState(() {
+      if (_freshenWindow()) _notifyMoved();
+    });
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => HotelDetailScreen(listing: listing, window: _window),

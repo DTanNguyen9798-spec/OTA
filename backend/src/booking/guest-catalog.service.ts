@@ -102,7 +102,10 @@ export class GuestCatalogService {
    * Khách sạn trong khu vực, còn phòng trước, rồi theo tên. Khung giờ sai với mọi khách sạn
    * trong khu vực thì báo `invalid_window` thay vì trả danh sách rỗng.
    */
-  async hotels(search: HotelSearch): Promise<HotelListingView[]> {
+  async hotels(
+    search: HotelSearch,
+    device: Buffer | null,
+  ): Promise<HotelListingView[]> {
     const candidates = await this.db.query<HotelRow>(
       `${HOTEL_SELECT} WHERE h.area_id = $1 AND ${ELIGIBLE_HOTEL}
        ORDER BY h.name, h.id`,
@@ -114,6 +117,7 @@ export class GuestCatalogService {
     const types = await this.roomTypes(
       hotels.map((hotel) => hotel.id),
       search,
+      device,
     );
     const left = new Map<string, number>();
     const byHotel = new Map<string, TypeRow[]>();
@@ -140,14 +144,18 @@ export class GuestCatalogService {
   }
 
   /** Các hạng phòng của một khách sạn nhận đặt, kể cả hạng đã hết phòng. */
-  async offers(hotelId: string, query: OffersQuery): Promise<RoomOfferView[]> {
+  async offers(
+    hotelId: string,
+    query: OffersQuery,
+    device: Buffer | null,
+  ): Promise<RoomOfferView[]> {
     const [hotel] = await this.db.query<HotelRow>(
       `${HOTEL_SELECT} WHERE h.id = $1 AND ${ELIGIBLE_HOTEL}`,
       [hotelId],
     );
     if (!hotel) throw hotelNotFound();
     if (!this.fits(hotel, query)) throw invalidWindow();
-    const types = await this.roomTypes([hotel.id], query);
+    const types = await this.roomTypes([hotel.id], query, device);
     return types.map((type) => ({
       roomTypeId: type.roomTypeId,
       name: type.name,
@@ -188,10 +196,15 @@ export class GuestCatalogService {
    * BookingService.findAvailability, cộng thêm khoá phòng và số phòng mở bán (chỉ áp cho
    * app, cùng công thức với lúc giữ chỗ, sale-limits.ts), và không ghi gì: chỗ giữ đã quá hạn mà chưa được
    * nhả vẫn nằm trong `held`, nên cộng trả lại ở đây thay vì gọi releaseExpiredHolds.
+   *
+   * `device`: máy đang giữ đúng hạng, loại ở và khung giờ này thì cộng lại chỗ đó và luôn
+   * còn ít nhất 1, vì GuestBookingService.hold trả lại chỗ cũ mà không kiểm tồn phòng. Điều
+   * kiện (CTE `own`) phải khớp điều kiện `same` ở đó; chỗ giữ khác khung giờ thì không cộng.
    */
   private roomTypes(
     hotelIds: string[],
     query: OffersQuery,
+    device: Buffer | null,
   ): Promise<TypeRow[]> {
     if (hotelIds.length === 0) return Promise.resolve([]);
     return this.db.query<TypeRow>(
@@ -218,10 +231,18 @@ export class GuestCatalogService {
            AND br.counted_as = 'held' AND br.occupied && span.blocks
          GROUP BY br.room_type_id, blk
        ),
+       -- Chỗ máy này đang giữ mà bấm giữ lại thì nhận lại đúng chỗ đó.
+       own AS MATERIALIZED (
+         SELECT br.room_type_id, count(*) AS n
+         FROM bookings b JOIN booking_rooms br ON br.booking_id = b.id
+         WHERE b.device_hash = $5::bytea AND b.status = 'held' AND b.hold_expires_at > now()
+           AND br.stay_type = $6 AND br.starts_at = $2 AND br.ends_at = $3
+         GROUP BY br.room_type_id
+       ),
        -- Phòng khách quá giờ chưa trả: coi như còn bận (overstay.ts).
        overstay AS MATERIALIZED (${overstayBlocksSql('br.hotel_id = ANY ($1::uuid[])', '$4')})
        SELECT rt.hotel_id AS "hotelId", rt.id AS "roomTypeId", rt.name,
-         GREATEST(0, LEAST(n.active, (
+         GREATEST(LEAST(COALESCE(own.n, 0), 1), LEAST(n.active, (
            -- Mọi block trong khung: block chưa có dòng tồn phòng vẫn có thể bận vì quá giờ.
            -- Trừ thêm phòng khoá và áp số phòng mở bán như lúc giữ chỗ (sale-limits.ts).
            SELECT min(${guestLeftSql(
@@ -229,7 +250,7 @@ export class GuestCatalogService {
              's.blk',
              `COALESCE(a.total_rooms, n.active)
                - COALESCE(a.booked + a.held + a.blocked, 0)
-               + COALESCE(o.n, 0) - COALESCE(ov.n, 0)`,
+               + COALESCE(o.n, 0) + COALESCE(own.n, 0) - COALESCE(ov.n, 0)`,
            )})
              FROM blocks_of(span.blocks) AS s (blk)
              LEFT JOIN room_availability a
@@ -239,13 +260,21 @@ export class GuestCatalogService {
          )))::int AS "roomsLeft",
          ${ROOM_RATE_JSON} AS rate
        FROM room_types rt JOIN span ON span.hotel_id = rt.hotel_id
+       LEFT JOIN own ON own.room_type_id = rt.id
        CROSS JOIN LATERAL (
          SELECT count(*) AS active FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active
        ) n
        WHERE rt.hotel_id = ANY ($1::uuid[])
          AND EXISTS (SELECT 1 FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active)
        ORDER BY rt.hotel_id, rt.sort_order, rt.code`,
-      [hotelIds, query.startsAt, query.endsAt, this.overstayMinutes],
+      [
+        hotelIds,
+        query.startsAt,
+        query.endsAt,
+        this.overstayMinutes,
+        device,
+        query.stayType,
+      ],
     );
   }
 }

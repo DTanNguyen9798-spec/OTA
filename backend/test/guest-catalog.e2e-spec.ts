@@ -427,6 +427,127 @@ describe('GET /public/hotels/:id/offers', () => {
     expect(rows).toEqual([{ status: 'held', held: 1 }]);
   });
 
+  describe('chỗ giữ của chính máy đang hỏi (x-device-key không bắt buộc)', () => {
+    const ask = (path: string, query: object, device: string) =>
+      get(path, query).set('x-device-key', device);
+    const leftFor = async (device: string, window: object = hourWindow) => {
+      const response = await ask(
+        `/public/hotels/${alpha.id}/offers`,
+        window,
+        device,
+      ).expect(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.text).not.toContain(device);
+      return (response.body as Offer[])[0].roomsLeft;
+    };
+    const listed = async (device: string) => {
+      const response = await ask(
+        '/public/hotels',
+        { areaId: areas.q1, ...hourWindow },
+        device,
+      ).expect(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      return (response.body as Listing[]).find((h) => h.id === alpha.id)
+        ?.roomsLeft;
+    };
+    const holdAs = (device: string, window: object = hourWindow) =>
+      request(app.getHttpServer())
+        .post('/public/holds')
+        .set('x-forwarded-for', newIp())
+        .set('x-device-key', device)
+        .send({
+          hotelId: alpha.id,
+          roomTypeId: alpha.types.STANDARD,
+          ...window,
+        });
+
+    it('phòng cuối do máy này giữ vẫn hiện còn, và giữ lại được đúng chỗ đó', async () => {
+      const device = newDevice();
+      const first = await holdAs(device).expect(201);
+      expect(await leftFor(device)).toBe(1);
+      expect(await listed(device)).toBe(1);
+      // Máy khác và người không gửi mã vẫn thấy hết phòng.
+      expect(await leftFor(newDevice())).toBe(0);
+      expect(await listed(newDevice())).toBe(0);
+      expect(await left(alpha, 'STANDARD')).toBe(0);
+      const again = await holdAs(device).expect(201);
+      expect((again.body as { holdId: string }).holdId).toBe(
+        (first.body as { holdId: string }).holdId,
+      );
+    });
+
+    it('khác khung giờ hoặc khác loại ở thì không cộng', async () => {
+      const device = newDevice();
+      await holdAs(device).expect(201);
+      const longer = {
+        ...hourWindow,
+        endsAt: new Date(firstStart + 3 * HOUR).toISOString(),
+      };
+      expect(await leftFor(device, longer)).toBe(0);
+      await pool.query(`UPDATE booking_rooms SET stay_type = 'day'`);
+      expect(await leftFor(device)).toBe(0);
+    });
+
+    it('chỗ giữ quá hạn chỉ cộng một lần; đã xác nhận thì không cộng', async () => {
+      const device = newDevice();
+      const { body } = await holdAs(device).expect(201);
+      const id = (body as { holdId: string }).holdId;
+      await pool.query(
+        `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+        [id],
+      );
+      expect(await leftFor(device)).toBe(1);
+      await pool.query(
+        `UPDATE bookings SET hold_expires_at = now() + interval '5 minutes' WHERE id = $1`,
+        [id],
+      );
+      await request(app.getHttpServer())
+        .post(`/public/holds/${id}/confirm`)
+        .set('x-forwarded-for', newIp())
+        .set('x-device-key', device)
+        .send({ nickname: 'May' })
+        .expect((r) => expect(r.status).toBeLessThan(300));
+      expect(await leftFor(device)).toBe(0);
+    });
+
+    it('hạng nhiều phòng: đúng số phòng như trước khi máy này giữ', async () => {
+      const device = newDevice();
+      await holdAs(device)
+        .send({ hotelId: beta.id, roomTypeId: beta.types.STANDARD })
+        .expect(201);
+      const response = await ask(
+        `/public/hotels/${beta.id}/offers`,
+        hourWindow,
+        device,
+      ).expect(200);
+      expect((response.body as Offer[]).map((o) => o.roomsLeft)).toEqual([
+        2, 1,
+      ]);
+    });
+
+    it('số mở bán về 0 sau khi giữ: máy chủ vẫn trả lại chỗ cũ nên vẫn hiện còn', async () => {
+      const device = newDevice();
+      await holdAs(device).expect(201);
+      await pool.query(
+        `INSERT INTO room_sale_caps (hotel_id, room_type_id, period, rooms)
+         VALUES ($1, $2, tstzrange($3::timestamptz - interval '1 day', $3::timestamptz + interval '1 day'), 0)`,
+        [alpha.id, alpha.types.STANDARD, hourWindow.startsAt],
+      );
+      try {
+        expect(await leftFor(device)).toBe(1);
+        await holdAs(device).expect(201);
+        expect(await leftFor(newDevice())).toBe(0);
+      } finally {
+        await pool.query('DELETE FROM room_sale_caps');
+      }
+    });
+
+    it('mã máy sai dạng thì bỏ qua như không gửi', async () => {
+      await hold(alpha, 'STANDARD');
+      expect(await leftFor('sai-dang')).toBe(0);
+    });
+  });
+
   it('phòng khách quá giờ chưa trả phòng coi như còn bận, không bán vượt', async () => {
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'walk_in') RETURNING id`,

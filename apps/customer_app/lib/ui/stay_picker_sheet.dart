@@ -58,7 +58,16 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
   @override
   void initState() {
     super.initState();
-    final w = widget.initial;
+    // Giờ vào đã qua thì chọn sẵn giờ kế tiếp. Hết giờ đặt được thì giữ ngày cũ để ô chọn
+    // báo hết giờ.
+    final fresh = refreshWindow(
+      widget.initial,
+      widget.now,
+      rules: widget.rules,
+    );
+    final w = isBookableWindow(fresh, widget.now, rules: widget.rules)
+        ? fresh
+        : widget.initial;
     _type = w.type;
     _date = w.type == StayType.hour ? dateOnly(w.start) : nightDateOf(w.start);
     _startMinute = w.start.hour * 60 + w.start.minute;

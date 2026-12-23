@@ -9,7 +9,8 @@ import 'device_key.dart';
 /// Gọi HTTP/JSON tới backend và đổi mọi lỗi sang lỗi của app.
 ///
 /// Không ghi log, và lỗi ném ra không kèm địa chỉ hay dữ liệu gửi đi (có biệt
-/// danh của khách). Mã máy chỉ gửi ở lời gọi đặt `identify`.
+/// danh của khách). Mã máy chỉ gửi ở lời gọi đặt `identify`
+/// hoặc `identifyIfPossible`.
 class ApiClient {
   ApiClient({
     required this.baseUrl,
@@ -38,8 +39,11 @@ class ApiClient {
     String path, {
     Map<String, String>? query,
     bool identify = false,
+    bool identifyIfPossible = false,
   }) async {
-    final headers = await _headers(identify);
+    final headers = identifyIfPossible
+        ? await _headersIfPossible()
+        : await _headers(identify);
     return _send(() => _http.get(_uri(path, query), headers: headers));
   }
 
@@ -78,6 +82,15 @@ class ApiClient {
       throw const DeviceKeyException();
     }
     return {deviceKeyHeader: value};
+  }
+
+  /// Mã máy không bắt buộc: kho mã máy lỗi thì gọi không kèm mã.
+  Future<Map<String, String>> _headersIfPossible() async {
+    try {
+      return await _headers(deviceKey != null);
+    } on DeviceKeyException {
+      return const {};
+    }
   }
 
   /// `GET /health`: máy chủ có đang chạy không.

@@ -1,19 +1,19 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
-import { DeviceHash } from './device-key.js';
+import { DeviceHash, OptionalDeviceHash } from './device-key.js';
 
 type Factory = (data: unknown, context: ExecutionContext) => Buffer;
 
 // Lấy hàm xử lý mà createParamDecorator gắn vào metadata của route.
-function deviceHashFactory(): Factory {
+function factoryOf(decorator: () => ParameterDecorator): Factory {
   class Probe {
-    handle(@DeviceHash() _device: Buffer) {}
+    handle(@decorator() _device: Buffer) {}
   }
   const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, Probe, 'handle') as
     Record<string, { factory: Factory }> | undefined;
   const entry = Object.values(args ?? {})[0];
-  if (!entry) throw new Error('Khong tim thay factory cua DeviceHash');
+  if (!entry) throw new Error('Khong tim thay factory cua decorator');
   return entry.factory;
 }
 
@@ -23,7 +23,7 @@ function contextWith(headers: Record<string, unknown>): ExecutionContext {
   } as unknown as ExecutionContext;
 }
 
-const factory = deviceHashFactory();
+const factory = factoryOf(DeviceHash);
 const hashOf = (key: unknown) =>
   factory(undefined, contextWith({ 'x-device-key': key }));
 
@@ -105,4 +105,22 @@ describe('DeviceHash', () => {
     });
     expect(JSON.stringify(ex.getResponse())).not.toContain(bad);
   });
+});
+
+describe('OptionalDeviceHash', () => {
+  const optional = factoryOf(OptionalDeviceHash);
+
+  it('khoa dung thi bam giong DeviceHash', () => {
+    const context = contextWith({ 'x-device-key': FAKE_KEY });
+    expect(optional(undefined, context)).toEqual(hashOf(FAKE_KEY));
+  });
+
+  it.each([[undefined], [''], ['sai-dang'], [[FAKE_KEY]]])(
+    'thieu hoac sai dang thi null, khong nem loi: %s',
+    (key) => {
+      expect(
+        optional(undefined, contextWith({ 'x-device-key': key })),
+      ).toBeNull();
+    },
+  );
 });

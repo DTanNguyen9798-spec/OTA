@@ -109,7 +109,10 @@ class AuthController extends ChangeNotifier {
       return await _signOut(null);
     }
     try {
-      _enter(await _me());
+      final token = api.token;
+      final admin = await _me();
+      // Đăng xuất (hoặc đổi phiên) trong lúc chờ: phản hồi này đã cũ.
+      if (api.token == token) _enter(admin);
     } on ApiException catch (error) {
       // 401 thì `onUnauthorized` đã đưa về màn đăng nhập.
       if (_status == AuthStatus.signedOut) return await _clearing;

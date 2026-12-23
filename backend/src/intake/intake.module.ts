@@ -6,11 +6,25 @@ import {
   PlatformInboundEmailController,
 } from './inbound-email.controller.js';
 import { InboundEmailService } from './inbound-email.service.js';
+import {
+  INTAKE_ACCOUNT,
+  type IntakeAccount,
+  readIntakeAccount,
+} from './intake.config.js';
+import { MailboxStatusService } from './mailbox-status.service.js';
 
 /** API hàng thư "Cần xem tay". Đọc hộp thư nằm ở `IntakeWorkerModule`. */
 @Module({
   imports: [AuditModule, PlatformModule],
   controllers: [InboundEmailController, PlatformInboundEmailController],
-  providers: [InboundEmailService],
+  providers: [
+    InboundEmailService,
+    MailboxStatusService,
+    {
+      // Cấu hình sai thì IntakeWorkerModule đã báo log.
+      provide: INTAKE_ACCOUNT,
+      useFactory: (): IntakeAccount | null => readIntakeAccount().account,
+    },
+  ],
 })
 export class IntakeModule {}

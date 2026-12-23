@@ -17,6 +17,8 @@ class InboundEmailsScreen extends StatefulWidget {
 class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
   List<InboundEmail>? _emails;
   InboundEmailStatus _status = InboundEmailStatus.needsManual;
+  MailboxStatus? _mailbox;
+  bool _mailboxFailed = false;
   bool _loading = false;
   String? _error;
 
@@ -32,6 +34,26 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
       _loading = true;
       _error = null;
     });
+    await Future.wait([_loadEmails(), _loadMailbox()]);
+    if (mounted) setState(() => _loading = false);
+  }
+
+  /// Lỗi ở đây không che danh sách thư.
+  Future<void> _loadMailbox() async {
+    MailboxStatus? status;
+    try {
+      status = await widget.api.mailboxStatus();
+    } catch (_) {
+      // Báo bằng một dòng ở dưới.
+    }
+    if (!mounted) return;
+    setState(() {
+      _mailbox = status;
+      _mailboxFailed = status == null;
+    });
+  }
+
+  Future<void> _loadEmails() async {
     try {
       final emails = await widget.api.inboundEmails(_status);
       if (mounted) setState(() => _emails = emails);
@@ -44,8 +66,6 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
           () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
         );
       }
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -121,6 +141,28 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
           'Thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn. '
           'Tìm thư gốc trong hộp thư Gmail bằng rfc822msgid:<mã thư>.',
         ),
+        if (_mailbox case (stuck: true, :final lastReadAt)) ...[
+          const SizedBox(height: 16),
+          Card(
+            key: const ValueKey('mailboxStuck'),
+            color: theme.colorScheme.errorContainer,
+            child: ListTile(
+              textColor: theme.colorScheme.onErrorContainer,
+              iconColor: theme.colorScheme.onErrorContainer,
+              leading: const Icon(Icons.warning_amber),
+              title: const Text('Máy chủ không đọc được hộp thư kênh'),
+              subtitle: Text(
+                '${lastReadAt == null ? 'Chưa đọc được lần nào.' : 'Lần đọc được gần nhất: ${_time(lastReadAt)}.'} '
+                'Thư mới của kênh chưa vào hệ thống: hãy mở thẳng hộp thư để '
+                'xem, và báo người vận hành kiểm tra log máy chủ.',
+              ),
+            ),
+          ),
+        ],
+        if (_mailboxFailed && _error == null) ...[
+          const SizedBox(height: 16),
+          const Text('Không kiểm tra được tình trạng đọc hộp thư.'),
+        ],
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerLeft,

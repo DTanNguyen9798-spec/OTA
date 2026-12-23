@@ -16,6 +16,13 @@ import 'fakes.dart';
 class _InboundApi extends FakeAdminApi {
   Completer<void>? gate;
   ApiException? failList;
+  bool failMailbox = false;
+
+  @override
+  Future<MailboxStatus> mailboxStatus() async {
+    if (failMailbox) throw const ApiException('Hỏng mạng');
+    return super.mailboxStatus();
+  }
 
   @override
   Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status) async {
@@ -254,6 +261,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HandleInboundDialog), findsOneWidget);
     expect(text('hash-0123abcd'), findsNothing);
+  });
+
+  test('tình trạng hộp thư: đúng đường dẫn, đọc đúng trường', () async {
+    late Uri url;
+    final api = HttpAdminApi(
+      ApiClient(
+        Uri.parse('http://x/api/'),
+        client: MockClient((request) async {
+          url = request.url;
+          return http.Response(
+            '{"stuck":true,"lastReadAt":"2026-12-23T01:02:00.000Z"}',
+            200,
+          );
+        }),
+      ),
+    );
+    expect(await api.mailboxStatus(), (
+      stuck: true,
+      lastReadAt: DateTime.utc(2026, 12, 23, 1, 2),
+    ));
+    expect(url.path, '/api/platform/inbound-emails/mailbox');
+  });
+
+  testWidgets('hộp thư bị kẹt thì cảnh báo, đọc lại được thì hết', (
+    tester,
+  ) async {
+    final banner = find.byKey(const ValueKey('mailboxStuck'));
+    final reload = find.byKey(const ValueKey('reloadInbound'));
+    final api = oneEmail()
+      ..mailbox = (stuck: true, lastReadAt: DateTime(2026, 12, 23, 8, 5));
+    await pump(tester, api);
+    expect(banner, findsOneWidget);
+    expect(find.textContaining('gần nhất: 23/12/2026 08:05'), findsOneWidget);
+    expect(card, findsOneWidget);
+
+    api.mailbox = (stuck: true, lastReadAt: null);
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa đọc được lần nào'), findsOneWidget);
+
+    api.mailbox = (stuck: false, lastReadAt: DateTime(2026, 12, 23, 9));
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+  });
+
+  testWidgets('không hỏi được tình trạng hộp thư thì vẫn hiện danh sách', (
+    tester,
+  ) async {
+    final api = oneEmail()..failMailbox = true;
+    await pump(tester, api);
+    expect(card, findsOneWidget);
+    expect(find.textContaining('Không kiểm tra được'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mailboxStuck')), findsNothing);
   });
 
   testWidgets('lỗi thì báo, tải lại được', (tester) async {

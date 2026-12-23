@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../database/database.service.js';
@@ -9,6 +8,7 @@ import {
   senderAddress,
 } from './email-headers.js';
 import type { InboundEmailReason } from './inbound-email.js';
+import { mailboxKey } from './intake.config.js';
 import type {
   MailboxBatch,
   MailboxCursor,
@@ -40,9 +40,7 @@ export class IntakeService {
     reader: MailboxReader,
     stopping?: AbortSignal,
   ): Promise<PollResult | null> {
-    const account = createHash('sha256')
-      .update(`${mailbox}\nINBOX`)
-      .digest('hex');
+    const account = mailboxKey(mailbox);
     const cursor = await this.claim(account);
     if (!cursor) return null;
     // Ngoài transaction: chờ mạng trong transaction là giữ khoá database.

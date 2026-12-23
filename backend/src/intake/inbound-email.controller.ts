@@ -23,6 +23,7 @@ import {
   type InboundEmailView,
 } from './inbound-email.js';
 import { InboundEmailService } from './inbound-email.service.js';
+import { MailboxStatusService } from './mailbox-status.service.js';
 
 /** Danh sách bị cắt thì báo bằng header `X-Truncated`, như `/payment-reviews`. */
 function send(
@@ -64,7 +65,10 @@ export class InboundEmailController {
 @PlatformAdminRoute()
 @Can(PlatformPolicy, 'manageUnmatchedEmails')
 export class PlatformInboundEmailController {
-  constructor(private readonly emails: InboundEmailService) {}
+  constructor(
+    private readonly emails: InboundEmailService,
+    private readonly mailbox: MailboxStatusService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -73,6 +77,13 @@ export class PlatformInboundEmailController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return send(response, await this.emails.list(null, query.status));
+  }
+
+  /** Máy chủ có đang đọc được hộp thư không. */
+  @Get('mailbox')
+  @Header('Cache-Control', 'no-store')
+  mailboxStatus() {
+    return this.mailbox.status();
   }
 
   @Post(':id/handled')

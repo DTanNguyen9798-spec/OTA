@@ -231,6 +231,10 @@ enum InboundEmailStatus {
   final String code;
 }
 
+/// Máy chủ có đang đọc được hộp thư kênh không (backend `MailboxStatus`).
+/// `lastReadAt` null = chưa đọc được lần nào.
+typedef MailboxStatus = ({bool stuck, DateTime? lastReadAt});
+
 /// Máy chủ trả tối đa chừng này thư (backend `INBOUND_EMAIL_LIMIT`).
 const inboundEmailLimit = 200;
 
@@ -404,6 +408,9 @@ abstract interface class AdminApi {
 
   /// Thư chờ xem tay: mới trước. Thư đã xử lý: mới xử lý trước.
   Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status);
+
+  /// Chưa cấu hình hộp thư thì `stuck` luôn false.
+  Future<MailboxStatus> mailboxStatus();
 
   /// Đánh dấu thư đã xử lý. Gửi lại cũng an toàn; không hoàn tác được.
   Future<void> handleInboundEmail(String id);
@@ -589,11 +596,25 @@ class HttpAdminApi implements AdminApi {
 
   @override
   Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status) async => [
-    for (final item
-        in await client.get('platform/inbound-emails', {'status': status.code})
-            as List<Object?>)
+    for (final item in await client.get('platform/inbound-emails', {
+      'status': status.code,
+    }) as List<Object?>)
       InboundEmail.fromJson(item as Map<String, Object?>),
   ];
+
+  @override
+  Future<MailboxStatus> mailboxStatus() async {
+    final json = await client.get(
+      'platform/inbound-emails/mailbox',
+    ) as Map<String, Object?>;
+    return (
+      stuck: json['stuck'] as bool,
+      lastReadAt: switch (json['lastReadAt']) {
+        final String value => DateTime.parse(value),
+        _ => null,
+      },
+    );
+  }
 
   @override
   Future<void> handleInboundEmail(String id) async {

@@ -1073,8 +1073,10 @@ void main() {
       final fake = FakeStayGuestApi();
       await openScreen(tester, fake, canViewPast: true);
       expect(find.text('Không còn ai chưa khai.'), findsOneWidget);
+      expect(key('declarations-hidden-note'), findsNothing);
       await tap(tester, key('declarations-past'));
       expect(fake.calls, ['pending', 'pending past']);
+      expect(key('declarations-hidden-note'), findsOneWidget);
     });
 
     testWidgets('tải lỗi thì báo, không giữ danh sách cũ', (tester) async {

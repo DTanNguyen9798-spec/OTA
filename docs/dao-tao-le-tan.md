@@ -8,7 +8,7 @@ Nguyên tắc chung: không đọc to hay gửi tên, số điện thoại, gi�
 - Đơn mới từ app Khách làm app **reo**. Bấm **Nhận đơn** để báo "đã có người thấy đơn".
 - Nhận đơn **không** đổi gì với đơn: phòng vẫn giữ, đơn không tự huỷ. Nó chỉ báo cho hệ thống là đã có người xem.
 - Quá **60 giây** chưa ai nhận thì hệ thống gửi tin nhắn dự phòng (SMS/Zalo; hiện chưa bật). Vậy nên thấy reo thì nhận ngay.
-- Hai người cùng bấm thì không sao: người bấm sau vẫn được, app cho biết ai nhận trước.
+- Hai người cùng bấm thì không sao: người bấm sau vẫn được, hệ thống tính người bấm trước.
 - Xếp phòng, nhận phòng hoặc chốt không đến cũng tự tính là đã nhận.
 - Đơn do lễ tân nhập tay và khách tại quầy thì không cần nhận.
 - Đơn nhận sau 60 giây được ghi theo mã nhân viên. Chủ và Quản lý xem theo tháng ở Cài đặt khách sạn. Đơn huỷ không tính.
@@ -33,7 +33,8 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Khách tới không đặt trước: dùng **khách tại quầy** (tạo đơn và nhận phòng một lần).
 
 ## 4. Gia hạn
-- Mở lượt đang ở, **chọn giờ ra mới** (không nhập "thêm mấy giờ"). Dùng được cho cả ba loại khách, kể cả khách đã quá giờ.
+- Khách **theo giờ** đang ở: bấm **Thêm giờ**, mỗi lần thêm 1 giờ (đã quá giờ thì thêm đủ số giờ để vượt giờ hiện tại).
+- Khách **qua đêm** hoặc **theo ngày**: không có nút Thêm giờ. Bấm **Sửa giờ**, chọn giờ ra mới và ghi lý do.
 - Nếu phòng đó đã xếp cho khách sau, hoặc hạng hết phòng, app báo lỗi như hết phòng. Khi đó báo khách, không tự ép.
 - Tiền gia hạn: thu tại quầy rồi ghi thu loại "thu thêm" (mục 6). Kênh không có thao tác gia hạn; khách đặt thêm qua app là đơn mới.
 
@@ -44,7 +45,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Khách chuyển phòng giữa chừng: dùng **Chuyển phòng**, không trả rồi nhận lại.
 
 ## 6. Ghi thu
-- Mở chi tiết đơn → **Thanh toán**. Chọn loại: **tiền đơn** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
+- Mở chi tiết đơn → **Giá và khoản thu**. Chọn loại: **tiền phòng** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
 - Bấm nhầm thì dùng **sửa/hoàn bớt**, không xoá. Không hoàn quá số đã thu.
 - Lễ tân ghi được khoản thu. Sửa **giá đơn** sau khi đã có tiền hoặc đã huỷ thì phải nhờ Quản lý hoặc Chủ.
 - Đơn đang giữ chỗ (chưa xác nhận) chưa ghi thu được.

@@ -269,7 +269,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - **Không đến:** lễ tân tự chốt, từ giờ hẹn trở đi, phòng nhả ngay. Hệ thống không tự chuyển. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt.
 - **Hết giờ đặt mới đến:** không nhận trên đơn cũ, chốt không đến rồi tạo lượt mới.
 - **Khách tại quầy** dùng kênh `walk_in`. Tạo booking và nhận phòng trong một transaction.
-- **Gia hạn** gửi giờ ra mới (`endsAt`), không gửi số giờ thêm. Áp dụng cho cả ba loại, kể cả khách đang quá giờ. Chưa tính phụ thu.
+- **Gia hạn** gửi giờ ra mới (`endsAt`), không gửi số giờ thêm. API áp dụng cho cả ba loại, kể cả khách đang quá giờ; app Lễ tân chỉ có nút "Thêm giờ" cho khách theo giờ, qua đêm và theo ngày dùng "Sửa giờ". Chưa tính phụ thu.
 - **Mã đơn của mình** (`bookings.code`): 6 ký tự ngẫu nhiên, không có 0 O 1 I L, duy nhất trong khách sạn. Không phải mã bí mật; mã check-in là mã khác, xem API cho khách bên dưới.
 - **Mã đơn của kênh:** nhập lúc xác nhận, không bắt buộc, chỉ cho kênh có `channels.has_external_code` (G2J và EZ). Trùng thì báo lỗi, kể cả khi đơn cũ đã huỷ. Quên nhập thì chủ, quản lý hoặc lễ tân bổ sung ở chi tiết đơn (nút "Bổ sung mã", `PUT /bookings/:id/external-code`) khi đơn đã xác nhận và chưa có mã; mã đã có thì không sửa được, nhật ký ghi `booking.external_code_added` không kèm mã.
 - `unsettled=true` là booking còn lượt đã hết giờ mà chưa nhận hoặc chưa trả phòng.

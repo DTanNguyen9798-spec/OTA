@@ -240,6 +240,31 @@ void main() {
   });
 
   group('màn đối soát', () {
+    testWidgets('đơn chưa tính vẫn hiện khoản thu thêm, lý do thiếu giá', (
+      tester,
+    ) async {
+      final line = {
+        ..._line(
+          'x',
+          state: 'needs_review',
+          status: 'cancelled',
+          inTotals: false,
+          base: null,
+          net: null,
+        ),
+        'nonRefundable': true,
+        'extraCollectedVnd': 100000.0,
+      };
+      final api = _FakeSettlements(
+        (m, h) async =>
+            G2jReport.fromJson(_report(month: m, half: h, lines: [line])),
+      );
+      await _open(tester, api);
+      final reason = _text(tester, 'reason-x');
+      expect(reason, contains('thiếu giá'));
+      expect(reason, contains('Thu thêm 100.000 đ'));
+    });
+
     testWidgets('mặc định kỳ chứa hôm nay; hiện tổng, đơn, nhóm chưa tính', (
       tester,
     ) async {

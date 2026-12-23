@@ -17,6 +17,12 @@ String formatIsoDate(String iso) {
 String settlementReason(G2jLine line) => switch (line.state) {
   'open' => 'Chưa trả phòng hoặc chưa kết thúc',
   'not_counted' => 'Huỷ đúng hạn hoặc khách sạn huỷ: không tính',
+  // Đơn không hoàn tiền đã huỷ thiếu giá thì chưa tính được: nói đúng việc cần làm.
+  'needs_review'
+      when line.bookingStatus == 'cancelled' &&
+          line.nonRefundable &&
+          line.commissionBaseVnd == null =>
+    'Cần xem: thiếu giá thật; nếu khách sạn huỷ thì còn phải xem tiền đang giữ',
   'needs_review' when line.bookingStatus == 'cancelled' =>
     'Cần xem: huỷ trễ chưa có quy tắc (câu 14 mục 10), hoặc khách sạn huỷ mà '
         'còn giữ tiền khách',
@@ -244,6 +250,8 @@ class _SettlementScreenState extends State<SettlementScreen> {
         settlementReason(l),
         'Ra ${formatIsoDate(l.settleOn)} · KS thu '
             '${formatVnd(l.hotelCollectedVnd)}',
+        if (l.extraCollectedVnd != 0)
+          'Thu thêm ${formatVnd(l.extraCollectedVnd)}',
       ].join('\n'),
       key: ValueKey('reason-${l.bookingId}'),
     ),

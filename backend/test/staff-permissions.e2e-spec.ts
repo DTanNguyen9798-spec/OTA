@@ -14,6 +14,7 @@ import { App } from 'supertest/types.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { PaymentReviewService } from '../src/payment/payment-review.service.js';
 import { StaffPolicy } from '../src/staff/staff.policy.js';
+import { lockActor } from '../src/staff/lock-actor.js';
 import { StaffService } from '../src/staff/staff.service.js';
 import { StaffRole, StaffUser } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
@@ -473,7 +474,8 @@ describe('quyền duyệt cấp riêng', () => {
     const db = app.get(DatabaseService);
     for (const service of [
       app.get(StaffService),
-      app.get(PaymentReviewService),
+      // Hàm dùng chung của duyệt chuyển khoản và khoá kỳ.
+      { lockActor },
     ] as unknown as Locker[]) {
       const lock = (sleepSeconds = 0) =>
         db.transaction(async (tx) => {
@@ -498,7 +500,7 @@ describe('quyền duyệt cấp riêng', () => {
 
   it.each([
     ['StaffService', StaffService],
-    ['PaymentReviewService', PaymentReviewService],
+    ['lockActor dùng chung', undefined],
   ])(
     '%s.lockActor chờ khoá xong thì đọc quyền và phiên mới nhất',
     async (name, type) => {
@@ -513,7 +515,7 @@ describe('quyền duyệt cấp riêng', () => {
         [id],
       );
       const actor = { ...me, sessionId: rows[0].id };
-      const service = app.get<unknown>(type) as {
+      const service = (type ? app.get<unknown>(type) : { lockActor }) as {
         lockActor(tx: pg.ClientBase, actor: StaffUser): Promise<StaffUser>;
       };
       const db = app.get(DatabaseService);

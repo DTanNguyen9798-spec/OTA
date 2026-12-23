@@ -1,11 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
 } from '@nestjs/common';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type {
   LockPeriod,
@@ -80,6 +83,8 @@ ORDER BY c.name, p.channel_code, p.period_from`;
  */
 @Injectable()
 export class SettlementLockService {
+  private readonly policy = new StaffPolicy();
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -94,7 +99,7 @@ export class SettlementLockService {
 
   lock(actor: StaffUser, input: LockPeriod): Promise<SettlementPeriodRow> {
     return this.db.transaction(async (tx) => {
-      const period = await this.lockedRead(tx, actor, input);
+      const period = await this.lockedRead(tx, actor, input, 'lockSettlements');
       if (period.lockedAt) return period;
       if (!period.ended) {
         throw new ConflictException({
@@ -141,7 +146,12 @@ export class SettlementLockService {
 
   unlock(actor: StaffUser, input: UnlockPeriod): Promise<SettlementPeriodRow> {
     return this.db.transaction(async (tx) => {
-      const period = await this.lockedRead(tx, actor, input);
+      const period = await this.lockedRead(
+        tx,
+        actor,
+        input,
+        'unlockSettlements',
+      );
       if (!period.lockedAt) return period;
       const { rows } = await tx.query<{ id: string }>(
         `DELETE FROM settlement_locks
@@ -164,16 +174,23 @@ export class SettlementLockService {
     });
   }
 
-  /** Chờ mọi thay đổi dở của kênh xong rồi mới đọc kỳ. */
+  /**
+   * Chờ mọi thay đổi dở của kênh xong, kiểm lại quyền (có thể vừa bị khoá, hạ vai trò trong lúc
+   * chờ) rồi mới đọc kỳ. Khoá tư vấn lấy trước dòng nhân viên để không deadlock với lượt sửa đơn.
+   */
   private async lockedRead(
     tx: pg.ClientBase,
     actor: StaffUser,
     input: LockPeriod,
+    can: 'lockSettlements' | 'unlockSettlements',
   ): Promise<SettlementPeriodRow> {
     await tx.query(
       'SELECT pg_advisory_xact_lock(settlement_lock_key($1, $2))',
       [actor.hotelId, input.channelCode],
     );
+    if (!this.policy[can](await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền khoá, mở kỳ đối soát');
+    }
     return this.find(tx, actor, input);
   }
 

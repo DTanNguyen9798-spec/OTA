@@ -700,6 +700,54 @@ describe('loi co dinh khong chan ca worker', () => {
     expect(await worker.runOnce()).toMatchObject({ planned: 2, sent: 2 });
   });
 
+  it('lap tin loi day ca lo: don den sau van duoc lap o vong ke', async () => {
+    const worker = await buildWorker(provider, { batchSize: 2 });
+    await enable(a);
+    const broken = [await guestOrder(a), await guestOrder(a)];
+    const good = await guestOrder(a);
+    await makeDue();
+    await pool.query(
+      `UPDATE booking_acks SET escalate_at = escalate_at + interval '1 second'
+       WHERE booking_id = $1`,
+      [good],
+    );
+    await withFault(
+      'booking_acks',
+      `NEW.booking_id IN ('${broken.join("','")}') AND NEW.escalated_at IS NOT NULL`,
+      async () => {
+        expect(await worker.planDue()).toBe(0);
+        expect(await worker.planDue()).toBe(2);
+      },
+    );
+    expect(await messages(good)).toHaveLength(2);
+    // Hết lỗi thì hai đơn kia vẫn được lập.
+    expect(await worker.planDue()).toBe(4);
+  });
+
+  it('don chi loi mot lan khong bi cac don loi co dinh bo lai', async () => {
+    const worker = await buildWorker(provider, { batchSize: 2 });
+    await enable(a);
+    const broken = [await guestOrder(a), await guestOrder(a)];
+    const once = await guestOrder(a);
+    await makeDue();
+    await pool.query(
+      `UPDATE booking_acks SET escalate_at = escalate_at + interval '1 second'
+       WHERE booking_id = $1`,
+      [once],
+    );
+    const fault = (ids: string[], rounds: number) =>
+      withFault(
+        'booking_acks',
+        `NEW.booking_id IN ('${ids.join("','")}') AND NEW.escalated_at IS NOT NULL`,
+        async () => {
+          for (let i = 0; i < rounds; i++) await worker.planDue();
+        },
+      );
+    await fault([...broken, once], 2);
+    await fault(broken, 2);
+    expect(await messages(once)).toHaveLength(2);
+  });
+
   it('mot tin chuan bi loi: tin khac van gui, tin loi lui gio roi failed', async () => {
     const worker = await buildWorker(provider);
     await enable(a);

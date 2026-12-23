@@ -298,6 +298,48 @@ describe('huỷ và không đến', () => {
     }
   });
 
+  it('Zalo, Facebook không hoàn tiền: chưa thu thì không tính, thu rồi mới tính', async () => {
+    for (const channel of ['zalo', 'facebook']) {
+      const cancelled = await order({ channel, nonRefundable: true });
+      await cancelAt(cancelled.bookingId, past('19:01'));
+      const missing = await order({ channel, nonRefundable: true });
+      await noShow(missing.stayId);
+      for (const { bookingId } of [cancelled, missing]) {
+        expect(await settlement(bookingId)).toMatchObject({
+          state: 'not_counted',
+          invoice: null,
+        });
+        const paid = await pay(bookingId, 'booking', 50_000);
+        expect(await settlement(bookingId)).toMatchObject({
+          state: 'counted',
+          invoice: 190_000,
+        });
+        await pay(bookingId, 'booking', -50_000, paid);
+        expect((await settlement(bookingId)).state).toBe('not_counted');
+        await pay(bookingId, 'extra', 20_000);
+        expect((await settlement(bookingId)).state).toBe('needs_review');
+      }
+    }
+    // Đã ở mà chưa thu thì vẫn là doanh thu.
+    const guest = await stayed({ channel: 'zalo', nonRefundable: true });
+    expect((await settlement(guest.bookingId)).state).toBe('counted');
+    // Một phòng ở, một phòng không đến: người phải xem.
+    await pool.query(
+      `INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, room_id, stay_type,
+         starts_at, ends_at)
+       VALUES ($1, $2, $3, $4, 'hour', $5, $6)`,
+      [HOTEL, guest.bookingId, typeId, room102, past('19:00'), past('20:00')],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'no_show'
+       WHERE booking_id = $1 AND status = 'reserved'`,
+      [guest.bookingId],
+    );
+    expect((await settlement(guest.bookingId)).state).toBe('needs_review');
+    await pay(guest.bookingId, 'booking', 100_000);
+    expect((await settlement(guest.bookingId)).state).toBe('counted');
+  });
+
   it('đơn thường mà khách không đến thì chờ người quyết định', async () => {
     const { bookingId, stayId } = await order();
     expect((await settlement(bookingId)).state).toBe('open');

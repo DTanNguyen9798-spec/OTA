@@ -39,13 +39,13 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Hiện giờ: khi ẩn danh bật, máy chủ chặn mở hồ sơ khách cũ (lễ tân vẫn xem được khách đang ở). Câu 63 bạn ghi "TL: B" (chỉ ẩn nút ở app, máy chủ không chặn), còn câu 64 và 66 bạn đồng ý chặn ở máy chủ.
 - A: giữ chặn ở máy chủ như hiện giờ. B: mở lại, chỉ ẩn nút ở app (ai gọi thẳng máy chủ vẫn xem được).
 - Khuyến nghị: A (dữ liệu cá nhân). Đã giữ A, không đổi gì. Muốn B thì ghi "TL: B".
-- TL:
+- TL: A (23/12, chủ dự án chốt trong chat; thay "TL: B" của câu 63)
 
 ### 69. Kênh mà Chủ chưa chỉnh có được đánh dấu "không hoàn tiền" không? (ghi 22/12 tối)
 - Hiện giờ: Chủ đã tắt được từng kênh. Kênh chưa chỉnh (kể cả kênh thêm sau) mặc định ĐƯỢC đánh dấu, như trước khi có công tắc. Lễ tân nay cũng đánh dấu được.
 - A: giữ mặc định được đánh dấu. B: mặc định tắt, Chủ bật kênh nào mới đánh dấu được kênh đó (an toàn hơn về tiền, nhưng trước khi Chủ bật thì quầy không đánh dấu được gì).
 - Khuyến nghị: A (không làm quầy đổi cách làm đột ngột). Đã tự chọn A. Muốn B thì ghi "TL: B".
-- TL:
+- TL: A (23/12, chủ dự án chốt trong chat)
 
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.

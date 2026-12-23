@@ -353,4 +353,31 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
       details: { nightVndFrom: null, nightVndTo: 300_000 },
     });
   });
+
+  it('giá đã đổi từ lúc người sửa mở form thì 409, không đè', async () => {
+    const changed = { ...RATE, nightVnd: 350_000 };
+    await as('CHU')
+      .put(deluxe, { ...changed, expected: RATE })
+      .expect(200);
+    const before = (await auditOf(hotelA)).length;
+
+    const stale = { ...RATE, hourFirstVnd: 160_000, expected: RATE };
+    const res = await as('QL').put(deluxe, stale).expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'price_changed' });
+    // Tưởng hạng chưa có giá cũng bị chặn.
+    await as('QL')
+      .put(deluxe, { ...RATE, expected: null })
+      .expect(409);
+    expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 350_000 });
+    expect(await auditOf(hotelA)).toHaveLength(before);
+
+    // Gửi lại lệnh đã ghi (mất phản hồi) vẫn thành công.
+    await as('CHU')
+      .put(deluxe, { ...changed, expected: RATE })
+      .expect(200);
+    const res2 = await as('CHU').put(deluxe, { ...RATE, expected: changed });
+    expect(res2.status).toBe(200);
+    expect(res2.body).toMatchObject({ rate: RATE });
+    expect(res2.body).not.toHaveProperty('rate.expected');
+  });
 });

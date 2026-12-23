@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { RoomRate } from '../booking/room-rate.js';
@@ -52,7 +56,22 @@ export class RoomRatesService {
       if (before.length === 0) throw roomTypeMissing();
       const old = before[0].rate;
       const changed = RATE_KEYS.filter((k) => old?.[k] !== input[k]);
+      // Giống giá muốn lưu thì coi như xong, để gửi lại sau lỗi mạng không bị 409.
       if (changed.length === 0) return before[0];
+      const { expected, ...next } = input;
+      if (
+        expected !== undefined &&
+        (expected === null || old === null
+          ? expected !== old
+          : RATE_KEYS.some((k) => old[k] !== expected[k]))
+      ) {
+        throw new ConflictException({
+          statusCode: 409,
+          message:
+            'Giá hạng phòng vừa được sửa từ nơi khác. Xem giá mới rồi nhập lại',
+          errorCode: 'price_changed',
+        });
+      }
 
       await tx.query(
         `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
@@ -86,7 +105,7 @@ export class RoomRatesService {
         target: { type: 'room_type', id: roomTypeId },
         details,
       });
-      const rate: RoomRate = { ...input };
+      const rate: RoomRate = next;
       return { ...before[0], rate };
     });
   }

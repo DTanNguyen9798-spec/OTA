@@ -95,11 +95,29 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
         s.repository.releaseHold(hold.id).ignore();
         return;
       }
-      setState(() => _busy = null);
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => HoldScreen(hold: hold)));
-      if (mounted) setState(_load);
+      var maybeBooked = false;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HoldScreen(
+            hold: hold,
+            onMaybeBooked: (value) => maybeBooked = value,
+          ),
+        ),
+      );
+      // Rời màn giữ chỗ mà chưa xác nhận thì trả phòng. Trả xong mới tải lại: nếu
+      // không, phòng cuối hiện "Hết phòng" vì chính chỗ khách vừa giữ.
+      if (!maybeBooked) {
+        try {
+          await s.repository.releaseHold(hold.id);
+        } catch (_) {
+          // Không trả được thì máy chủ tự nhả khi hết hạn.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = null;
+        _load();
+      });
     } on SoldOutException catch (e) {
       if (!mounted) return;
       setState(() {

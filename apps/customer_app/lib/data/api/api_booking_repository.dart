@@ -63,7 +63,8 @@ class ApiBookingRepository implements BookingRepository {
         final lastStart =
             _int(r, 'dayLastStartHour') ?? fallback.dayLastStartHour;
         // Giá trị ngoài khoảng hợp lý làm hỏng ô chọn giờ: dùng mức mặc định.
-        final ok = maxHours >= 1 &&
+        final ok =
+            maxHours >= 1 &&
             maxHours <= 24 &&
             bookableDays >= 1 &&
             bookableDays <= 90 &&
@@ -118,12 +119,53 @@ class ApiBookingRepository implements BookingRepository {
     return _parse(() => [for (final o in _list(body)) _offer(o)]);
   }
 
+  /// Máy chủ trả lại đúng chỗ cũ khi giữ lại cùng phòng, cùng giờ, nên một mã có thể
+  /// được nhiều màn cầm. Chỉ nhả khi màn cuối cùng thôi giữ; giữ và nhả không chạy
+  /// chồng nhau, để lệnh nhả đến muộn không huỷ chỗ vừa giữ lại.
+  final Map<String, int> _holders = {};
+  final Set<Future<void>> _creating = {};
+  final Set<Future<void>> _deleting = {};
+
+  static Future<void> _settled(Set<Future<void>> running) async {
+    while (running.isNotEmpty) {
+      await running.first;
+    }
+  }
+
+  /// Chạy [call], nằm trong [running] tới khi xong (kể cả khi lỗi).
+  static Future<T> _track<T>(
+    Set<Future<void>> running,
+    Future<T> Function() call,
+  ) async {
+    final done = Completer<void>();
+    running.add(done.future);
+    try {
+      return await call();
+    } finally {
+      running.remove(done.future);
+      done.complete();
+    }
+  }
+
   @override
   Future<Hold> createHold({
     required Hotel hotel,
     required RoomType roomType,
     required StayWindow window,
   }) async {
+    await _settled(_deleting);
+    return _track(_creating, () async {
+      final hold = await _createHold(hotel, roomType, window);
+      _holders.update(hold.id, (n) => n + 1, ifAbsent: () => 1);
+      return hold;
+    });
+  }
+
+  Future<Hold> _createHold(
+    Hotel hotel,
+    RoomType roomType,
+    StayWindow window,
+  ) async {
     final Object? body;
     try {
       body = await api.post(
@@ -161,14 +203,23 @@ class ApiBookingRepository implements BookingRepository {
 
   @override
   Future<void> releaseHold(String holdId) async {
-    if (_confirming.contains(holdId)) return;
-    try {
-      await api.delete('/public/holds/${_id(holdId)}', identify: true);
-    } on ServerException catch (e) {
-      // Không có (hoặc của máy khác) thì coi như đã nhả.
-      if (e.statusCode == 404) return;
-      rethrow;
+    await _settled(_creating);
+    final others = (_holders[holdId] ?? 1) - 1;
+    if (others > 0) {
+      _holders[holdId] = others;
+      return;
     }
+    _holders.remove(holdId);
+    if (_confirming.contains(holdId)) return;
+    await _track(_deleting, () async {
+      try {
+        await api.delete('/public/holds/${_id(holdId)}', identify: true);
+      } on ServerException catch (e) {
+        // Không có (hoặc của máy khác) thì coi như đã nhả.
+        if (e.statusCode == 404) return;
+        rethrow;
+      }
+    });
   }
 
   @override

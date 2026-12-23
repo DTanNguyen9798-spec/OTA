@@ -30,6 +30,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Object? _areasError;
   bool _areasLoaded = false;
 
+  /// Kéo tải lại khi lần trước chưa xong: chỉ lần sau cùng được dùng.
+  int _areasSequence = 0;
+
+  /// Đang mở ô chọn giờ: bấm thêm không mở chồng.
+  bool _picking = false;
+
   /// Lần tìm gần nhất: hết khung đặt được trong hạn đặt trước.
   bool _closed = false;
 
@@ -45,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Khu vực và quy tắc đặt: cần có trước khi tìm được.
   Future<void> _loadAreas() async {
+    final sequence = ++_areasSequence;
     final repo = AppScope.of(context).repository;
     // Không lấy được quy tắc thì dùng mặc định; lúc giữ chỗ máy chủ vẫn kiểm.
     repo.searchRules().then((rules) {
@@ -52,15 +59,19 @@ class _HomeScreenState extends State<HomeScreen> {
     }).ignore();
     try {
       final areas = await repo.areas();
-      if (!mounted) return;
+      if (!mounted || sequence != _areasSequence) return;
       setState(() {
         _areas = areas;
         _areasLoaded = true;
-        _area = areas.firstOrNull;
+        _area =
+            areas.where((a) => a.id == _area?.id).firstOrNull ??
+            areas.firstOrNull;
         _reload();
       });
     } catch (e) {
-      if (mounted) setState(() => _areasError = e);
+      if (mounted && sequence == _areasSequence) {
+        setState(() => _areasError = e);
+      }
     }
   }
 
@@ -159,10 +170,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _pickWindow() async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      await _showWindowPicker();
+    } finally {
+      _picking = false;
+    }
+  }
+
+  Future<void> _showWindowPicker() async {
     final services = AppScope.of(context);
     // Quy tắc rộng hơn mặc định chỉ biết sau khi đã tải danh sách khách sạn.
     try {
-      _rules = await services.repository.searchRules();
+      // Mạng chậm thì mở ngay với quy tắc đang có.
+      _rules = await services.repository.searchRules().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => _rules,
+      );
     } on BookingException {
       // Giữ quy tắc đang có.
     }
@@ -265,6 +290,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (!noAreas && snap.connectionState != ConnectionState.done) {
                   return const HotelListSkeleton();
                 }
+                if (snap.error is InvalidWindowException) {
+                  return const EmptyState(
+                    icon: Icons.search_off,
+                    message:
+                        'Không khách sạn nào trong khu vực nhận khung giờ này. '
+                        'Hãy chọn khung giờ khác.',
+                  );
+                }
                 if (snap.hasError) {
                   return ErrorState(
                     error: snap.error,
@@ -284,7 +317,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      list.any((l) => l.distanceKm != null)
+                      // Máy chủ xếp còn phòng trước; chỉ dữ liệu mẫu theo khoảng cách.
+                      services.repository.isSample &&
+                              list.any((l) => l.distanceKm != null)
                           ? '${list.length} khách sạn · sắp theo khoảng cách'
                           : '${list.length} khách sạn · còn phòng xếp trước',
                       style: TextStyle(color: c.onSurfaceVariant),

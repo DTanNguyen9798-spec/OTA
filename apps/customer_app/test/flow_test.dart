@@ -64,7 +64,7 @@ void main() {
 
     // Màn tìm: khoảng cách, giá mẫu, số phòng còn.
     expect(find.text('Sắc Lam'), findsOneWidget);
-    expect(find.textContaining('cách 600 m'), findsWidgets);
+    expect(find.textContaining('cách trung tâm 600 m'), findsWidgets);
     expect(find.textContaining('giá mẫu'), findsWidgets);
     expect(find.textContaining('Còn 9 phòng'), findsWidgets);
 
@@ -176,7 +176,7 @@ void main() {
   );
 
   testWidgets(
-    'bấm Back khi đang xác nhận: không trả phòng, không lỗi, trả lời về sau vẫn êm',
+    'bấm Back khi đang xác nhận: ở lại chờ kết quả, không trả phòng',
     (tester) async {
       final repo = SlowConfirmRepository(clock);
       await pumpApp(tester, clock, repo);
@@ -186,13 +186,13 @@ void main() {
       expect(find.text('Đang xác nhận...'), findsOneWidget);
 
       await goBack(tester);
-      expect(find.byKey(const Key('countdown')), findsNothing);
+      expect(find.text('Đang xác nhận...'), findsOneWidget);
       expect(repo.released, 0);
       expectNoOverflow(tester);
 
-      // Máy chủ trả lời sau khi màn đã đóng: không lỗi, không trả phòng.
       repo.reply.complete();
       await settle(tester);
+      expect(find.text('Chi tiết đơn'), findsOneWidget);
       expect(repo.released, 0);
       expectNoOverflow(tester);
     },

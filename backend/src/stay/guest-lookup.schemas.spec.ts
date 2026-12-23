@@ -50,6 +50,21 @@ describe('lookupTerms', () => {
     expect(normalizePhone('0901234567')).toBe('0901234567');
   });
 
+  it('dau 0084 chuan ve 0 nhu +84; sai so chu so thi giu nguyen', () => {
+    for (const query of ['0084 901 234 567', '0084-901.234.567']) {
+      expect(lookupTerms(query)).toMatchObject({ phone: '0901234567' });
+    }
+    for (const digits of [
+      '008490123456',
+      '00849012345678',
+      '084901234567',
+      '00084901234567',
+      '0085901234567',
+    ]) {
+      expect(normalizePhone(digits)).toBe(digits);
+    }
+  });
+
   it('biet danh chi co chu: khong thu giay to, dien thoai', () => {
     const terms = lookupTerms('Gau Truc');
     expect(terms).toEqual({

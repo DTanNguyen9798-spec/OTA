@@ -25,7 +25,7 @@ export type GuestLookupKind = 'document' | 'phone' | 'nickname';
 export interface GuestLookupTerms {
   /** Số giấy tờ: chữ hoa và số, 6–20 ký tự, có ít nhất một chữ số. */
   document: string | null;
-  /** Điện thoại chỉ còn chữ số, đầu `84` đổi thành `0`. */
+  /** Điện thoại chỉ còn chữ số, đầu `84` hoặc `0084` đổi thành `0`. */
   phone: string | null;
   /** Biệt danh, so qua `guest_key` (bỏ hoa thường, khoảng trắng thừa). */
   nickname: string;
@@ -33,9 +33,9 @@ export interface GuestLookupTerms {
 
 const SEPARATORS = /[\s.\-()]/g;
 
-/** Đổi `84xxxxxxxxx` về `0xxxxxxxxx`, giống cách so ở SQL. */
+/** Đổi `84xxxxxxxxx`, `0084xxxxxxxxx` về `0xxxxxxxxx`, giống cách so ở SQL (`GuestLookupService`). */
 export function normalizePhone(digits: string): string {
-  return digits.replace(/^84(\d{9})$/, '0$1');
+  return digits.replace(/^(?:00)?84(\d{9})$/, '0$1');
 }
 
 export function lookupTerms(query: string): GuestLookupTerms {

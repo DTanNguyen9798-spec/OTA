@@ -61,8 +61,15 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
       context: context,
       builder: (context) => HandleInboundDialog(api: widget.api, email: email),
     );
-    // null: bấm ra ngoài hoặc Esc, có thể sau một lần gửi không rõ kết quả.
-    if (handled != false && mounted) await _load();
+    // null: không rõ kết quả (bấm Huỷ sau lỗi, bấm ra ngoài, Esc): chỉ tải lại.
+    if (handled == false || !mounted) return;
+    // Máy chủ đã nhận: bỏ thư ngay, tải lại lỗi cũng không còn nút đánh dấu.
+    if (handled == true) {
+      setState(
+        () => _emails = _emails?.where((e) => e.id != email.id).toList(),
+      );
+    }
+    await _load();
   }
 
   static String _reason(String reason) => switch (reason) {
@@ -136,7 +143,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
             key: const ValueKey('inboundError'),
             style: TextStyle(color: theme.colorScheme.error),
           ),
-        if (emails != null && emails.isEmpty)
+        if (_error == null && emails != null && emails.isEmpty)
           Text(
             showHandled
                 ? 'Chưa có thư nào đã xử lý.'
@@ -253,7 +260,9 @@ class _HandleInboundDialogState extends State<HandleInboundDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context, _unknown),
+          onPressed: _busy
+              ? null
+              : () => Navigator.pop(context, _unknown ? null : false),
           child: const Text('Huỷ'),
         ),
         FilledButton(

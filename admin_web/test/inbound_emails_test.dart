@@ -1,14 +1,36 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:admin_web/data/admin_api.dart';
 import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/ui/inbound_emails_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
+
+/// Giữ lượt ghi ở trạng thái đang gửi, hoặc cho lượt tải danh sách kế tiếp lỗi.
+class _InboundApi extends FakeAdminApi {
+  Completer<void>? gate;
+  ApiException? failList;
+
+  @override
+  Future<List<InboundEmail>> inboundEmails(InboundEmailStatus status) async {
+    final error = failList;
+    failList = null;
+    if (error != null) throw error;
+    return super.inboundEmails(status);
+  }
+
+  @override
+  Future<void> handleInboundEmail(String id) async {
+    await gate?.future;
+    await super.handleInboundEmail(id);
+  }
+}
 
 Future<void> pump(WidgetTester tester, AdminApi api) async {
   await tester.pumpWidget(
@@ -44,9 +66,8 @@ void main() {
         }),
       ),
     );
-    final email = (await api.inboundEmails(
-      InboundEmailStatus.needsManual,
-    )).single;
+    final email = (await api.inboundEmails(InboundEmailStatus.needsManual))
+        .single;
     expect(url.path, '/api/platform/inbound-emails');
     expect(url.queryParameters, {'status': 'needs_manual'});
     expect(email.handledAt, isNull);
@@ -71,7 +92,7 @@ void main() {
     expect(sent.url.path, '/api/platform/inbound-emails/e1/handled');
   });
 
-  FakeAdminApi oneEmail() => FakeAdminApi()
+  _InboundApi oneEmail() => _InboundApi()
     ..inboundList.add(
       InboundEmail(
         id: 'e1',
@@ -105,6 +126,50 @@ void main() {
       find.textContaining('Xử lý lúc 23/12/2026 09:30', findRichText: true),
       findsWidgets,
     );
+  });
+
+  testWidgets('đánh dấu xong mà tải lại lỗi thì thư vẫn rời danh sách', (
+    tester,
+  ) async {
+    final api = oneEmail();
+    await pump(tester, api);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    final gate = api.gate = Completer<void>();
+    await tester.tap(confirm);
+    await tester.pump();
+    // Lượt ghi đang chờ; lượt tải lại ngay sau đó sẽ lỗi.
+    api.failList = const ApiException('Hỏng mạng');
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Hỏng mạng'), findsOneWidget);
+    expect(card, findsNothing);
+    expect(find.text('Không có thư nào cần xem.'), findsNothing);
+  });
+
+  testWidgets('đang gửi thì khoá nút và không đóng được hộp thoại', (
+    tester,
+  ) async {
+    final api = oneEmail();
+    await pump(tester, api);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    final gate = api.gate = Completer<void>();
+    await tester.tap(confirm);
+    await tester.pump();
+
+    final cancel = find.widgetWithText(TextButton, 'Huỷ');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(tester.widget<TextButton>(cancel).onPressed, isNull);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(HandleInboundDialog), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(HandleInboundDialog), findsNothing);
+    expect(card, findsNothing);
   });
 
   testWidgets('bấm Huỷ thì không gọi máy chủ', (tester) async {

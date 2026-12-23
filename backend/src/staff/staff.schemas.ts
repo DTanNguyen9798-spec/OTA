@@ -11,7 +11,12 @@ export const codeSchema = z
   );
 // NFC: cùng một chữ có dấu nhưng bàn phím Windows và điện thoại có thể gửi chuỗi byte khác nhau.
 const password = z.string().normalize('NFC').min(1).max(128);
-export const displayNameSchema = z.string().trim().min(1).max(100);
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^\P{Cc}+$/u, 'Tên chứa ký tự không hợp lệ');
 const code = codeSchema;
 const displayName = displayNameSchema;
 const role = z.enum(STAFF_ROLES);

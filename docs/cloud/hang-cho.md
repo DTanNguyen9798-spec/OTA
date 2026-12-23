@@ -117,7 +117,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 - Đọc thư: một UID FETCH mãi không trả thì cả lô đứng; sau N lần thì đưa thư đó vào "cần xem tay" rồi đi tiếp | backend/src/intake | Opus
-- Xác minh `imapflow` đứt giữa chừng khi FETCH thì ném lỗi, không coi thư thiếu UID là đã xoá rồi dời mốc | backend/src/intake/imap-mailbox.reader.ts | Opus
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

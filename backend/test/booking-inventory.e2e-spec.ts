@@ -602,6 +602,23 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
     expect(await holdStatus()).toBe('expired');
   });
 
+  it('khách quá giờ ra thì không chuyển phòng được, giữ nguyên lượt cũ', async () => {
+    const [id] = await guestsIn(['102'], -1);
+    await expect(bookings.moveGuest(ACTOR, id, rooms['202'])).rejects.toThrow(
+      new ConflictException(
+        'Khách đã quá giờ ra, hãy gia hạn trước khi chuyển phòng',
+      ),
+    );
+    const { rows } = await pool.query(
+      `SELECT room_id, status, checked_out_at FROM booking_rooms
+       WHERE id = $1 OR moved_from_id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([
+      { room_id: rooms['102'], status: 'checked_in', checked_out_at: null },
+    ]);
+  });
+
   it('phòng mới đang có khách thì giữ nguyên khách ở phòng cũ', async () => {
     const id = await stay('102', minutesFromNow(-60), minutesFromNow(60));
     await checkIn(id, minutesFromNow(-60));

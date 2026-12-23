@@ -222,6 +222,9 @@ void main() {
       await expectLater(change, throwsA(isA<ApiException>()));
       expect(controller.status, AuthStatus.passwordChange);
       expect(server.paths, isNot(contains('/auth/me')));
+      // Phiên mới đăng xuất cũng không bị nhắc nhầm.
+      await controller.logout();
+      expect(controller.notice, isNull);
     });
   });
 

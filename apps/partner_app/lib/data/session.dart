@@ -282,8 +282,11 @@ class AuthController extends ChangeNotifier {
     } on ApiException catch (error) {
       // Đã đăng xuất rồi vào phiên khác trong lúc chờ: không đụng phiên mới.
       if (session != _session && _status != AuthStatus.signedOut) {
-        // Đang đăng xuất dở: giữ lại để màn đăng nhập còn nhắc.
-        if (error.outcomeUnknown) _passwordMaybeChanged = true;
+        // Đang đăng xuất dở (mới tăng một lần, ở đầu logout): giữ lại để màn
+        // đăng nhập còn nhắc. Đã xong hẳn hay đã vào phiên mới thì thôi.
+        if (error.outcomeUnknown && _session == session + 1) {
+          _passwordMaybeChanged = true;
+        }
         rethrow;
       }
       if (!error.outcomeUnknown) {

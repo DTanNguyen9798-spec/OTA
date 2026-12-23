@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import type { Response } from 'express';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
@@ -19,13 +20,17 @@ import { PaymentReviewService } from './payment-review.service.js';
 export class PaymentReviewController {
   constructor(private readonly reviews: PaymentReviewService) {}
 
+  /** Body giữ là mảng (app cũ đọc vậy), nên báo bị cắt bằng header `X-Truncated`. */
   @Get()
   @Can(StaffPolicy, 'approvePayments')
-  queue(
+  async queue(
     @CurrentUser() user: StaffUser,
     @Query({ schema: reviewQueueSchema }) query: ReviewQueueQuery,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.reviews.queue(user, query);
+    const { items, truncated } = await this.reviews.queue(user, query);
+    if (truncated) response.setHeader('X-Truncated', 'true');
+    return items;
   }
 
   @Post()

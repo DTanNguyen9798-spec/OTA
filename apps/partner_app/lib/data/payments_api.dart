@@ -15,6 +15,9 @@ const paymentMethodLabels = {'banking': 'Chuyển khoản', 'cash': 'Tiền mặ
 /// Trần kỹ thuật của backend (`MAX_VND`).
 const maxVnd = 1000000000;
 
+/// Mã lỗi 409 khi giá đã bị sửa từ nơi khác.
+const priceChanged = 'price_changed';
+
 /// Giá thật của booking. `null` = chưa biết (không phải 0).
 class BookingPrice {
   const BookingPrice({
@@ -139,7 +142,8 @@ T _parse<T>(Object? json, T Function(Map<String, Object?> json) read) {
 abstract interface class PaymentsApi {
   Future<BookingPayments> list(String bookingId);
 
-  /// Gửi đủ ba trường, `null` = chưa biết. Ba lệnh ghi: đơn thuộc kỳ đối soát đã
+  /// Gửi đủ ba trường, `null` = chưa biết. [expected] là giá người sửa đang thấy:
+  /// giá đã đổi thì máy chủ trả 409 [priceChanged]. Ba lệnh ghi: đơn thuộc kỳ đối soát đã
   /// qua thì máy chủ trả 409 `settlement_period_ended` tới khi có
   /// [confirmEndedPeriod].
   Future<Object?> setPrice(
@@ -147,6 +151,7 @@ abstract interface class PaymentsApi {
     required int? listPriceVnd,
     required int? hotelDiscountVnd,
     required int? channelDiscountVnd,
+    required BookingPrice expected,
     bool confirmEndedPeriod = false,
   });
 
@@ -189,11 +194,17 @@ class HttpPaymentsApi implements PaymentsApi {
     required int? listPriceVnd,
     required int? hotelDiscountVnd,
     required int? channelDiscountVnd,
+    required BookingPrice expected,
     bool confirmEndedPeriod = false,
   }) => client.put('${_base(bookingId)}/price', {
     'listPriceVnd': listPriceVnd,
     'hotelDiscountVnd': hotelDiscountVnd,
     'channelDiscountVnd': channelDiscountVnd,
+    'expected': {
+      'listPriceVnd': expected.listPriceVnd,
+      'hotelDiscountVnd': expected.hotelDiscountVnd,
+      'channelDiscountVnd': expected.channelDiscountVnd,
+    },
     if (confirmEndedPeriod) 'confirmEndedPeriod': true,
   });
 

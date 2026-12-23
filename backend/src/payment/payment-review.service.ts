@@ -17,6 +17,8 @@ import {
   canReview,
   initialReviewStatus,
   outcomeAgrees,
+  REVIEW_QUEUE_LIMIT,
+  reviewChanged,
   type ReviewQueueItem,
   type ReviewQueueQuery,
   type ReviewResult,
@@ -41,6 +43,7 @@ interface LockedReview {
   bookingId: string;
   status: ReviewStatus;
   expectedVnd: number;
+  reviewedAt: Date | null;
 }
 
 /**
@@ -57,9 +60,17 @@ export class PaymentReviewService {
 
   private readonly policy = new StaffPolicy();
 
-  queue(actor: StaffUser, query: ReviewQueueQuery): Promise<ReviewQueueItem[]> {
+  /** Hàng chờ: cũ trước. Đã duyệt: mới duyệt trước, để giới hạn không cắt mất khoản mới. */
+  async queue(
+    actor: StaffUser,
+    query: ReviewQueueQuery,
+  ): Promise<{ items: ReviewQueueItem[]; truncated: boolean }> {
     const statuses = query.status ? [query.status] : ['pending', 're_review'];
-    return this.db.query<ReviewQueueItem>(
+    const order =
+      query.status === 'reviewed'
+        ? 'r.reviewed_at DESC, r.payment_id'
+        : 'r.created_at, r.payment_id';
+    const rows = await this.db.query<ReviewQueueItem>(
       `SELECT r.payment_id AS "paymentId", r.booking_id AS "bookingId",
          b.code AS "bookingCode", b.channel_code AS "channelCode",
          b.external_code AS "externalCode", p.kind, r.status,
@@ -70,10 +81,14 @@ export class PaymentReviewService {
        JOIN payments p ON p.id = r.payment_id AND p.hotel_id = r.hotel_id
        JOIN bookings b ON b.id = r.booking_id AND b.hotel_id = r.hotel_id
        WHERE r.hotel_id = $1 AND r.status = ANY($2::text[])
-       ORDER BY r.created_at, r.payment_id
-       LIMIT 500`,
+       ORDER BY ${order}
+       LIMIT ${REVIEW_QUEUE_LIMIT + 1}`,
       [actor.hotelId, statuses],
     );
+    return {
+      items: rows.slice(0, REVIEW_QUEUE_LIMIT),
+      truncated: rows.length > REVIEW_QUEUE_LIMIT,
+    };
   }
 
   /** Duyệt hàng loạt, tất cả hoặc không gì cả. Gửi lại cùng `requestId` trả kết quả cũ. */
@@ -115,6 +130,16 @@ export class PaymentReviewService {
             message:
               'Khoản này thu sau khi khách đã check-in, đã vào thẳng đối soát, không cần duyệt',
             errorCode: 'payment_not_reviewable',
+            paymentId: item.paymentId,
+          });
+        }
+        // Kiểm dưới khoá: người khác vừa duyệt hoặc lễ tân vừa sửa tiền thì bỏ cả lượt.
+        if (reviewChanged(item, review)) {
+          throw new ConflictException({
+            statusCode: 409,
+            message:
+              'Có khoản vừa được duyệt hoặc sửa tiền từ nơi khác. Xem lại rồi duyệt lại',
+            errorCode: 'review_changed',
             paymentId: item.paymentId,
           });
         }
@@ -319,7 +344,7 @@ export class PaymentReviewService {
     );
     const { rows } = await tx.query<LockedReview>(
       `SELECT r.payment_id AS "paymentId", r.booking_id AS "bookingId", r.status,
-         ${EXPECTED} AS "expectedVnd"
+         ${EXPECTED} AS "expectedVnd", r.reviewed_at AS "reviewedAt"
        FROM payment_reviews r
        JOIN payments p ON p.id = r.payment_id AND p.hotel_id = r.hotel_id
        WHERE r.hotel_id = $1 AND r.payment_id = ANY($2::uuid[])

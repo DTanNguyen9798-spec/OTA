@@ -19,15 +19,26 @@ const positiveVnd = z
   .min(1, 'Số tiền phải lớn hơn 0')
   .max(MAX_VND, `Số tiền tối đa ${MAX_VND}`);
 
+const seenVnd = z.int().min(0).nullable();
+
 /**
  * Gửi đủ ba trường. `null` = chưa biết (không điền 0 thay cho chưa biết). App không tự
  * suy ra phần khách sạn giảm hay kênh bù: quầy ghi đúng số đã biết (câu hỏi 11, 12 mục 10).
+ * `expected` = ba số người sửa đang thấy; giá đã đổi thì 409 `price_changed`. App cũ không
+ * gửi: không kiểm.
  */
 export const setPriceSchema = z
   .strictObject({
     listPriceVnd: vnd('Giá thật').nullable(),
     hotelDiscountVnd: vnd('Khách sạn giảm').nullable(),
     channelDiscountVnd: vnd('Kênh bù').nullable(),
+    expected: z
+      .strictObject({
+        listPriceVnd: seenVnd,
+        hotelDiscountVnd: seenVnd,
+        channelDiscountVnd: seenVnd,
+      })
+      .optional(),
     confirmEndedPeriod: confirmEndedPeriodSchema,
   })
   .refine(

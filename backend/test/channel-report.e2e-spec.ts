@@ -336,6 +336,37 @@ describe('GET /settlements/channels', () => {
     });
   });
 
+  it('kênh khách trả thẳng đã khai điều khoản mà thiếu số: chưa biết, không phải không có công nợ', async () => {
+    for (const day of ['10', '20']) {
+      await booking({
+        channel: 'zalo',
+        confirmedAt: `2027-03-${day}T08:00:00`,
+        from: `2027-03-${day}T09:00:00`,
+        to: `2027-03-${day}T10:00:00`,
+        end: 'checked_out',
+      });
+    }
+    const zalo = async (from: string, to: string) =>
+      channel(await report('CHU', from, to), 'zalo');
+    // Dòng đầu của khách sạn khác: không tính cho khách sạn này.
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from)
+       VALUES ($1, 'zalo', '2027-03-01'), ($2, 'zalo', '2027-03-15')`,
+      [hotelB, hotelA],
+    );
+    // Trước ngày hiệu lực: chưa có điều khoản.
+    expect((await zalo('2027-03-01', '2027-03-14'))?.settled).toBeNull();
+    // Hiệu lực giữa kỳ, và từ trước kỳ.
+    expect((await zalo('2027-03-01', '2027-03-31'))?.settled).toMatchObject({
+      bookings: 0,
+      channelNetVnd: null,
+    });
+    expect((await zalo('2027-03-16', '2027-03-31'))?.settled).toMatchObject({
+      channelNetVnd: null,
+      missingTerms: 1,
+    });
+  });
+
   it('công nợ G2J cả tháng bằng tổng hai kỳ của báo cáo đối soát G2J', async () => {
     const paid = await booking({
       channel: 'g2j',

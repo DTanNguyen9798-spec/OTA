@@ -117,11 +117,15 @@ export class PaymentService {
           });
         }
       }
-      const unchanged =
-        before.listPriceVnd === input.listPriceVnd &&
-        before.hotelDiscountVnd === input.hotelDiscountVnd &&
-        before.channelDiscountVnd === input.channelDiscountVnd;
-      if (unchanged) return priceOf(before);
+      // Trước khi so `expected`: gửi lại lệnh đã ghi (mất phản hồi) vẫn thành công.
+      if (samePrice(before, input)) return priceOf(before);
+      if (input.expected && !samePrice(before, input.expected)) {
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Giá vừa được sửa từ nơi khác. Xem giá mới rồi nhập lại',
+          errorCode: 'price_changed',
+        });
+      }
       const endedPeriod = checkSettlementPeriod(
         await readSettlementPeriod(tx, bookingId),
         input.confirmEndedPeriod,
@@ -358,6 +362,13 @@ export class PaymentService {
     return rows[0];
   }
 }
+
+type PriceInput = Omit<BookingPrice, 'guestTotalVnd'>;
+
+const samePrice = (a: PriceInput, b: PriceInput): boolean =>
+  a.listPriceVnd === b.listPriceVnd &&
+  a.hotelDiscountVnd === b.hotelDiscountVnd &&
+  a.channelDiscountVnd === b.channelDiscountVnd;
 
 const priceOf = ({
   status: _status,

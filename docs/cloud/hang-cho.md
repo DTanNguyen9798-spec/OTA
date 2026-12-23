@@ -68,6 +68,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 75. Một máy có tối đa 3 đơn chưa nhận phòng trên toàn hệ thống. Đổi bằng `GUEST_MAX_UPCOMING_BOOKINGS`, 0 là tắt.
 - 76. Sai mật khẩu 5 lần chỉ khoá địa chỉ mạng đang gõ sai; 30 lần cộng mọi nơi trong 15 phút thì khoá cả tài khoản. Đổi ở `auth.service.ts`.
 - 53 (phần xem). Đơn nhận trễ rồi bị huỷ sau đó không tính vào KPI của lễ tân, theo TL "đơn huỷ không tính". Đổi ở `late-acks.ts`.
+- App Khách: hết khung đặt được trong hạn thì hiện khung đầu của ngày kế tiếp, không cho đặt, thay vì báo lỗi. Đổi ở `stay_window.dart`.
 - Toạ độ khách sạn: chỉ quản trị toàn hệ thống nhập, ở web quản trị (giống toạ độ tâm khu vực); Chủ khách sạn chưa tự nhập được.
 - 11. "Admin" duyệt tiền = Chủ khách sạn, Chủ cấp quyền cho người khác được.
 - 12. Khách sạn chỉ thấy đủ thông tin khách khi cả hai nút ẩn danh đều tắt.
@@ -98,7 +99,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- App Khách: `defaultWindowFor` còn ném lỗi khi hôm nay hết giờ vào và hạn đặt trước là 1 ngày (hiện khó gặp vì màn chính dùng quy tắc chung 3 ngày). Cần chốt app hiện gì. | apps/customer_app/lib/domain/stay_window.dart | -
 - Đổi khoá Firebase nhầm project thì FCM trả SENDER_ID_MISMATCH và app xoá sạch token máy quầy. Sửa: chỉ xoá khi UNREGISTERED. Đang đúng theo docs/thiet-ke-nhan-don.md nên chưa đổi; làm khi đặt khoá Firebase. | backend/src/push/fcm.client.ts | sonnet
 
 

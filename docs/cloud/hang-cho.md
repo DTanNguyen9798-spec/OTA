@@ -103,6 +103,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 79. Đơn bị bỏ trước khi xác nhận (giữ chỗ rồi huỷ) không ghi được giá hay khoản thu nữa, vì tiền ghi vào đó không nằm trong báo cáo đối soát nào; khoản lỡ ghi vẫn hoàn/sửa được. Đổi ở `payment.service.ts`.
 - Hạng không còn phòng hoạt động mà còn lượt Full Day: vẫn báo như hiện giờ (PR #172).
   TL: Vẫn báo, không ẩn (23/12, chủ dự án chốt trong chat)
+- 80. App Lễ tân bù giờ theo máy chủ khi đồng hồ máy quầy lệch từ 1 phút, như app Khách; thêm gói `http_parser` (app Khách đã dùng). Đổi ở `apps/partner_app/lib/data/hotel_time.dart`.
 
 ## Sẵn sàng
 

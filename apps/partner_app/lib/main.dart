@@ -9,6 +9,7 @@ import 'data/api_client.dart';
 import 'data/front_desk_api.dart';
 import 'data/front_desk_channel.dart';
 import 'data/front_desk_store.dart';
+import 'data/hotel_time.dart';
 import 'data/session.dart';
 import 'data/payments_api.dart';
 import 'data/stay_guest_api.dart';
@@ -38,7 +39,7 @@ void main() {
     runApp(const MissingConfigApp());
     return;
   }
-  final client = ApiClient(baseUrl);
+  final client = ApiClient(baseUrl, onServerTime: observeServerTime);
   final auth = AuthController(api: client, storage: SecureSessionStorage());
   // Thông báo đẩy chỉ có trên điện thoại. Chưa có google-services.json thì tự tắt.
   final mobile =

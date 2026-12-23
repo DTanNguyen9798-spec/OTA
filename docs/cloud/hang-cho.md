@@ -100,7 +100,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
 
 ## Sẵn sàng
-- Bảng `staff_login_counters` không có chỗ dọn: tài khoản bỏ không bị dò từ nhiều địa chỉ thì dòng cũ tích mãi. Dọn dòng quá 1 ngày. | backend/db/migrations, backend/src/staff | opus
 - App Lễ tân hiện giờ theo múi giờ của máy: máy tính bảng đặt sai múi giờ thì quầy thấy sai giờ vào, giờ ra (app Khách đã dùng giờ khách sạn). | apps/partner_app/lib | opus
 - Rà lỗi phần backend chưa rà lại sau khi ghép: khai lưu trú, tra khách cũ, ẩn danh, outbox và thông báo. | backend/src/stay-guest, privacy, notification | opus
 

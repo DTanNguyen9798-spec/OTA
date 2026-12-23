@@ -251,6 +251,35 @@ describe('đăng nhập', () => {
       await from('203.0.113.5', 'MANG2', temporaryPassword).expect(200);
     });
 
+    it('gõ sai cũng dọn dòng đếm quá một ngày của tài khoản đó', async () => {
+      const id = await addStaff(hotelA, 'MANG5', 'receptionist');
+      const other = await addStaff(hotelA, 'MANG6', 'receptionist');
+      for (const [staff, source, age] of [
+        [id, 'cu', '25 hours'],
+        [id, 'moi', '23 hours'],
+        [id, 'account', '25 hours'],
+        [other, 'cu', '25 hours'],
+      ]) {
+        await pool.query(
+          `INSERT INTO staff_login_counters (staff_id, source, failed_attempts, window_start)
+           VALUES ($1, $2, 1, now() - $3::interval)`,
+          [staff, source, age],
+        );
+      }
+      await from('198.51.100.9', 'MANG5', 'khong-dung').expect(401);
+      const sources = async (staff: string) =>
+        (
+          await pool.query<{ source: string }>(
+            'SELECT source FROM staff_login_counters WHERE staff_id = $1',
+            [staff],
+          )
+        ).rows.map((r) => r.source);
+      const left = await sources(id);
+      expect(left).toHaveLength(3);
+      expect(left).toEqual(expect.arrayContaining(['account', 'moi']));
+      expect(await sources(other)).toEqual(['cu']);
+    });
+
     it('đổi mật khẩu cũng đếm theo địa chỉ', async () => {
       await addStaff(hotelA, 'MANG4', 'receptionist');
       const { token } = (await from('203.0.113.5', 'MANG4').expect(200))

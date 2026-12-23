@@ -33,7 +33,7 @@ Trạng thái hiện có: `Checked in`, `Cancelled`, `No-show`, hoặc trống (
 Nguồn: Zalo, G2J, EZ Agoda, EZ Booking, EZ Trip, EZ Tiket, Facebook, Other, KYNP. Nhóm `EZ` đi qua EZCloud.
 
 1. Lễ tân tạo/sửa booking ở **khung nhập duy nhất**. Gõ CCCD/hộ chiếu, điện thoại hoặc nick để tra khách cũ.
-   - **Đã làm 17/12/2026 (tra khách cũ):** `POST /guest-lookup` body `{ query }` (không để trên URL), app Lễ tân nút "Tra khách cũ". So khớp **đúng** số giấy tờ, điện thoại (bỏ dấu cách/chấm, `+84` = `0`) trong hồ sơ lưu trú, hoặc biệt danh (bỏ hoa thường); không tìm theo họ tên, không tìm một phần. Chỉ khách sạn mình, chỉ đơn đã nhận phòng, tối đa 5 đơn (`truncated` khi còn), 30 lần/phút. Trả mã đơn, biệt danh, phòng, lần ở gần nhất, id hồ sơ (xem đủ qua `GET /stay-guests/:id`, có nhật ký); họ tên theo hai nút ẩn danh, không trả điện thoại/giấy tờ. Mỗi lần tra ghi `guest_lookup.searched` (không có chuỗi đã gõ). **Chưa hỏi:** quyền tạm theo "xem giấy tờ khách cũ" (chủ, quản lý; lễ tân chưa được), là phương án chặt nhất.
+   - **Đã làm 17/12/2026 (tra khách cũ):** `POST /guest-lookup` body `{ query }` (không để trên URL), app Lễ tân nút "Tra khách cũ". So khớp **đúng** số giấy tờ, điện thoại (bỏ dấu cách/chấm, `+84` = `0`) trong hồ sơ lưu trú, hoặc biệt danh (bỏ hoa thường); không tìm theo họ tên, không tìm một phần. Chỉ khách sạn mình, chỉ đơn đã nhận phòng, tối đa 5 đơn (`truncated` khi còn), 30 lần/phút. Trả mã đơn, biệt danh, phòng, lần ở gần nhất, id hồ sơ (xem đủ qua `GET /stay-guests/:id`, có nhật ký); họ tên theo hai nút ẩn danh, không trả điện thoại/giấy tờ. Mỗi lần tra ghi `guest_lookup.searched` (không có chuỗi đã gõ). **Quyền (chốt 22/12/2026):** như "xem giấy tờ khách cũ" (chủ, quản lý; lễ tân chưa được).
 2. Khách đến: chốt `Checked in`, ghi giờ nhận phòng thực tế và mã lượt check-in.
 3. Booking quá hạn chưa chốt vào danh sách "BOOKING CHƯA CHỐT", tự kiểm tra lúc 06h, 12h, 18h, 24h.
 4. Tiền chuyển khoản: khách **đã check-in** rồi mới thanh toán thì tiền đi thẳng vào đối soát, không chờ duyệt; các trường hợp khác vào hàng chờ duyệt (xem "Duyệt chuyển khoản", mục 3; chốt 15/12/2026). Có người lưu trú thì vào hàng chờ khai lưu trú. Đủ điều kiện thì vào hàng chờ xuất hoá đơn.
@@ -383,7 +383,7 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
    - [ ] 5.2 Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus). Đã có đọc thư và API "Cần xem tay"; còn chống email giả (chờ mẫu `.eml`, câu 18).
    - [ ] 5.3 Tạo đơn từ email, báo khẩn khi hết phòng (Opus, `booking-core`).
    - [ ] 5.4 App Lễ tân: màn "Đơn kênh chờ duyệt" và "Cần xem tay", quyền `approveChannelBookings` (Sonnet, review Opus). Đã có "Cần xem tay" (`apps/partner_app/lib/ui/inbound_emails_screen.dart`); còn "Đơn kênh chờ duyệt".
-   - [ ] 5.5 Web quản trị: khai người gửi và map hạng phòng theo kênh (Sonnet). Đã có map hạng phòng (`admin_web/lib/ui/channel_room_map_screen.dart`); còn khai người gửi.
+   - [x] 5.5 Web quản trị: khai người gửi và map hạng phòng theo kênh (Sonnet): `channel_senders_screen.dart`, `channel_room_map_screen.dart`. Máy chủ chưa dùng danh sách người gửi để lọc thư.
    - [ ] 5.6 Đợt 2: ezCloud (Agoda, Trip…), chống trùng khi một đơn về 2 email.
 6. App Khách và đặt phòng trực tiếp: giữ ở mức đã làm (mục 8), làm tiếp sau các bước trên. Lễ tân AI để sau cùng.
 

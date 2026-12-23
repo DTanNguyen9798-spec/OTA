@@ -8,6 +8,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 - **Khu vực:** xem, thêm, đổi tên, đổi thứ tự, đặt toạ độ tâm, xoá (`GET/POST /platform/areas`, `PATCH/DELETE /platform/areas/:id`). Xoá phải xác nhận và chỉ được khi chưa có khách sạn nào gắn khu vực; còn gắn thì máy chủ trả 409 `area_in_use`, gỡ khu vực khỏi các khách sạn đó trước.
 - **Kênh:** xem, thêm, đổi tên, bật/tắt kênh bán (`GET/POST /platform/channels`, `PATCH /platform/channels/:code`). Không xoá, không đổi mã, "có mã đơn" chỉ chọn lúc tạo. Tắt kênh phải xác nhận; kênh app Khách và tại quầy luôn bật.
 - **Điều khoản kênh:** xem và thêm điều khoản theo kênh (hiệu lực từ ngày mai, không sửa hay xoá dòng cũ).
+- **Hạng phòng kênh:** map tên hạng phòng của kênh sang hạng phòng từng khách sạn (`/platform/hotels/:hotelCode/channel-room-map`).
 - **Mở chặn:** mở chặn máy khách bị chặn giữ chỗ vì không đến (`POST /platform/guest-devices/unblock`, câu 62). Nhập mã khách sạn và mã một đơn khách đã đặt qua app, xác nhận; web hiện số lượt không đến đã xoá. Không đổi trạng thái đơn, không đổi tiền, không hiện mã máy hay thông tin khách.
 - **Khách sạn:** danh sách khách sạn và ô toạ độ, chép từ Google Maps (`GET /platform/hotels`, `PUT /platform/hotels/:hotelCode/location`). App Khách chỉ hiện khoảng cách khi khu vực có toạ độ tâm và khách sạn có toạ độ.
 - **Thư đến:** thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn (`GET /platform/inbound-emails`): lý do, giờ nhận, người gửi, mã thư để tìm thư gốc. Lọc "Cần xem" / "Thư đã xử lý" (`?status=`); nút "Đã xử lý" có hỏi lại (`POST /platform/inbound-emails/:id/handled`), không hoàn tác được.
@@ -45,8 +46,8 @@ flutter test
 | `lib/config.dart` | Đọc `API_BASE_URL` |
 | `lib/data/api_client.dart` | HTTP + JSON, gắn token, 401 thì về màn đăng nhập |
 | `lib/data/session.dart` | Đăng nhập bằng token, lưu phiên, đăng xuất |
-| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, mở chặn máy khách, thư đến, người gửi kênh |
-| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh, Mở chặn, Khách sạn, Thư đến, Người gửi kênh |
+| `lib/data/admin_api.dart` | API quản trị: nút ẩn danh, khu vực, kênh, điều khoản kênh, hạng phòng kênh, mở chặn máy khách, thư đến, người gửi kênh |
+| `lib/ui/` | Màn đăng nhập, khung menu, Cài đặt, Khu vực, Kênh, Điều khoản kênh, Hạng phòng kênh, Mở chặn, Khách sạn, Thư đến, Người gửi kênh |
 | `web/flutter_bootstrap.js` | Lấy CanvasKit từ máy chủ của web, không qua Google |
 
 ## Lưu ý

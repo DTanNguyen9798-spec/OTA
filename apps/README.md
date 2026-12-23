@@ -13,4 +13,4 @@ flutter create --org vn.ota --project-name partner_app --platforms android,ios,w
 - `customer_app`: app Khách (tìm phòng theo khu vực, đặt theo giờ, đặt ẩn danh).
 - `partner_app`: app Đối tác / lễ tân (nhận đơn, chuông, tồn phòng, PMS mini). Có thêm `web` để chạy trên tablet hoặc trình duyệt ở quầy.
 
-Gợi ý: đổi `vn.ota` thành tên miền thật của công ty trước khi đưa lên store, vì mã định danh app (package name) rất khó đổi sau đó.
+Mã định danh Android hiện tại (`applicationId`): app Khách `vn.omegav.khach`, app Lễ tân `vn.omegav.letan` (`namespace` vẫn là `vn.ota.*`). Mã này rất khó đổi sau khi đưa lên store.

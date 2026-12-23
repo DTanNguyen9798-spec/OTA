@@ -184,7 +184,9 @@ class _GuestLookupScreenState extends State<GuestLookupScreen> {
             if (result.results.isEmpty) ...const [
               Text('Không thấy khách cũ khớp.'),
               // Máy chủ lược khách của đơn đang ẩn danh.
-              Text('Khách của đơn đang ẩn danh không hiện ở đây.'),
+              Text(
+                'Khách cũ của đơn đang ẩn danh chỉ tìm được theo biệt danh.',
+              ),
             ] else
               for (final hit in result.results) _hit(hit),
             if (result.truncated)

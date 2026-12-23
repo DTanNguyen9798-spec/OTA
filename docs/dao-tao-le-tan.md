@@ -45,7 +45,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Khách chuyển phòng giữa chừng: dùng **Chuyển phòng**, không trả rồi nhận lại.
 
 ## 6. Ghi thu
-- Mở chi tiết đơn → **Giá và khoản thu**. Chọn loại: **tiền đơn** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
+- Mở chi tiết đơn → **Giá và khoản thu**. Chọn loại: **tiền phòng** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
 - Bấm nhầm thì dùng **sửa/hoàn bớt**, không xoá. Không hoàn quá số đã thu.
 - Lễ tân ghi được khoản thu. Sửa **giá đơn** sau khi đã có tiền hoặc đã huỷ thì phải nhờ Quản lý hoặc Chủ.
 - Đơn đang giữ chỗ (chưa xác nhận) chưa ghi thu được.

@@ -115,7 +115,7 @@ void main() {
     await search(tester, 'Gau Truc');
     expect(find.text('Không thấy khách cũ khớp.'), findsOneWidget);
     expect(
-      find.text('Khách của đơn đang ẩn danh không hiện ở đây.'),
+      find.text('Khách cũ của đơn đang ẩn danh chỉ tìm được theo biệt danh.'),
       findsOneWidget,
     );
     expect(key('guest-lookup-error'), findsNothing);

@@ -77,6 +77,9 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     'no_hotel_code' => 'Thư không có mã khách sạn',
     'unknown_hotel_code' => 'Mã khách sạn không tồn tại',
     'ambiguous_hotel_code' => 'Có nhiều mã khách sạn',
+    // Dòng giữ chỗ: mã thư không tìm được trong Gmail, giờ là lúc máy chủ bỏ qua.
+    'unreadable' =>
+      'Không đọc được thư. Mở hộp thư, tìm thư về trước giờ dưới đây',
     _ => reason,
   };
 

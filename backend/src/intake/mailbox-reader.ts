@@ -18,6 +18,11 @@ export interface MailboxBatch {
   /** UID lớn nhất đã xét, kể cả thư vừa bị xoá giữa chừng. */
   lastUid: number;
   messages: MailboxMessage[];
+  /**
+   * Thư máy chủ thư nhiều lần không trả về, `lastUid` đã qua nó. Người gọi phải ghi lại cho
+   * người xem tay, không được bỏ im lặng.
+   */
+  unreadableUid?: number;
 }
 
 /** Lỗi ở một thư cụ thể. Chỉ mang UID để ghi log, không mang dữ liệu trong thư. */
@@ -37,7 +42,8 @@ export const HEADER_FIELDS = ['message-id', 'from', 'delivered-to', 'to'];
 
 /**
  * Cổng đọc hộp thư, chỉ đọc: không đánh dấu đã xem, không gắn nhãn, không xoá. Trả về các
- * thư cũ nhất sau `cursor`, tối đa `limit`. `uidValidity` khác `cursor` thì đọc lại từ đầu.
+ * thư cũ nhất sau `cursor`, tối đa `limit`; gặp thư không lấy được thì chỉ trả phần trước nó.
+ * `uidValidity` khác `cursor` thì đọc lại từ đầu.
  */
 export interface MailboxReader {
   read(

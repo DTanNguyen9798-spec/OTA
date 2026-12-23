@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { ImapFlow } from 'imapflow';
 import { ImapMailboxReader } from './imap-mailbox.reader.js';
 
 const client = vi.hoisted(() => ({
@@ -12,25 +13,38 @@ const client = vi.hoisted(() => ({
 }));
 
 vi.mock('imapflow', () => ({
-  ImapFlow: vi.fn(function (options: unknown) {
-    client.options = options;
-    return client;
-  }),
+  ImapFlow: vi.fn(),
 }));
 
-const reader = new ImapMailboxReader({
-  user: 'he.thong@gmail.com',
-  password: 'bi-mat',
-});
+let reader: ImapMailboxReader;
 const signal = () => new AbortController().signal;
 const internalDate = new Date('2026-12-23T01:00:00Z');
+const message = (uid: number) => ({
+  uid,
+  internalDate,
+  headers: Buffer.from('To: a'),
+});
+const never = () => new Promise<never>(() => {});
+/** Trả lần lượt từng thư; `hang` thì sau đó treo mãi, kể cả khi đã đóng kết nối. */
+async function* stream(items: object[], hang = false) {
+  yield* items;
+  if (hang) await never();
+}
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  vi.mocked(ImapFlow).mockImplementation(function (options: unknown) {
+    client.options = options;
+    return client as unknown as ImapFlow;
+  });
+  reader = new ImapMailboxReader({
+    user: 'he.thong@gmail.com',
+    password: 'bi-mat',
+  });
   client.connect.mockResolvedValue(undefined);
   client.mailboxOpen.mockResolvedValue({ uidValidity: 7n });
   client.fetch.mockImplementation((uids: number[]) =>
-    uids.map((uid) => ({ uid, internalDate, headers: Buffer.from('To: a') })),
+    stream(uids.map(message)),
   );
 });
 
@@ -85,7 +99,7 @@ describe('ImapMailboxReader', () => {
     client.search.mockResolvedValue(false);
     await expect(read()).rejects.toThrow();
     client.search.mockResolvedValue([1]);
-    client.fetch.mockReturnValue([{ uid: 1, internalDate }]);
+    client.fetch.mockImplementation(() => stream([{ uid: 1, internalDate }]));
     await expect(read()).rejects.toMatchObject({
       name: 'MailboxMessageError',
       uid: 1,
@@ -99,9 +113,7 @@ describe('ImapMailboxReader', () => {
       .mockImplementation(() => {});
     // SEARCH lần hai: thư 11 đã bị xoá.
     client.search.mockResolvedValueOnce([11, 12]).mockResolvedValueOnce([]);
-    client.fetch.mockReturnValue([
-      { uid: 12, internalDate, headers: Buffer.from('To: a') },
-    ]);
+    client.fetch.mockReturnValue(stream([message(12)]));
     const batch = await reader.read(
       { uidValidity: 7, lastUid: 10 },
       5,
@@ -113,7 +125,7 @@ describe('ImapMailboxReader', () => {
   });
 
   it('FETCH trả thiếu mà thư vẫn còn trên máy chủ thì báo lỗi, không dời mốc', async () => {
-    client.fetch.mockReturnValue([]);
+    client.fetch.mockImplementation(() => stream([]));
     const read = () =>
       reader.read({ uidValidity: 7, lastUid: 10 }, 5, signal());
     client.search.mockResolvedValueOnce([11]).mockResolvedValueOnce([11]);
@@ -150,5 +162,161 @@ describe('ImapMailboxReader', () => {
     await expect(reading).rejects.toThrow();
     expect(client.close).toHaveBeenCalled();
     expect(client.options).toMatchObject({ connectionTimeout: 15_000 });
+  });
+
+  it.each(['mailboxOpen', 'search'] as const)(
+    '%s không bao giờ xong thì hết hạn vẫn báo lỗi',
+    async (command) => {
+      const stop = new AbortController();
+      client.search.mockResolvedValue([]);
+      client[command].mockReturnValue(never());
+      const reading = reader.read(
+        { uidValidity: 7, lastUid: 0 },
+        5,
+        stop.signal,
+      );
+      await vi.waitFor(() => expect(client[command]).toHaveBeenCalled());
+      stop.abort();
+      await expect(reading).rejects.toBe(stop.signal.reason);
+    },
+  );
+});
+
+describe('thư FETCH không trả về', () => {
+  let mailbox: number[];
+  let hanging: Set<number>;
+  let lastUid: number;
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  /** Đọc một lượt như IntakeService: thành công thì dời mốc. */
+  const poll = async (stop = signal()) => {
+    const reading = reader.read({ uidValidity: 7, lastUid }, 100, stop);
+    reading.catch(() => {});
+    await vi.advanceTimersByTimeAsync(15_000);
+    const batch = await reading;
+    lastUid = batch.lastUid;
+    return {
+      lastUid,
+      uids: batch.messages.map((m) => m.uid),
+      unreadable: batch.unreadableUid,
+    };
+  };
+  const asked = () => client.fetch.mock.calls.map(([uids]) => uids as number[]);
+  const stuckAt = (uid: number) => ({ name: 'MailboxMessageError', uid });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    mailbox = [11, 12, 13, 14];
+    hanging = new Set();
+    lastUid = 10;
+    client.search.mockImplementation(() => Promise.resolve(mailbox));
+    client.fetch.mockImplementation((uids: number[]) => {
+      const at = uids.findIndex((uid) => hanging.has(uid));
+      return at < 0
+        ? stream(uids.map(message))
+        : stream(uids.slice(0, at).map(message), true);
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    warn.mockRestore();
+  });
+
+  it('giữ các thư trước nó, đọc riêng 3 lần rồi mới bỏ qua có báo, sau đó đọc tiếp', async () => {
+    hanging.add(13);
+    expect(await poll()).toEqual({ lastUid: 12, uids: [11, 12] });
+    await expect(poll()).rejects.toMatchObject(stuckAt(13));
+    await expect(poll()).rejects.toMatchObject(stuckAt(13));
+    expect(await poll()).toEqual({ lastUid: 13, uids: [], unreadable: 13 });
+    expect(await poll()).toEqual({ lastUid: 14, uids: [14] });
+    expect(asked()).toEqual([[11, 12, 13, 14], [13], [13], [13], [14]]);
+    expect(client.close).toHaveBeenCalledTimes(5);
+    expect(warn.mock.calls).toEqual([
+      ['IMAP FETCH dung o UID 13, luot sau doc rieng'],
+      ['Bo qua UID 13 sau 3 lan khong doc duoc, dua vao can xem tay'],
+    ]);
+  });
+
+  it('cả lô treo ngay từ đầu thì lần đó chưa tính, vì chưa chắc do thư đầu', async () => {
+    hanging.add(11);
+    for (let i = 0; i < 3; i++) {
+      await expect(poll()).rejects.toMatchObject(stuckAt(11));
+    }
+    expect(await poll()).toMatchObject({ lastUid: 11, unreadable: 11 });
+    expect(asked()).toEqual([[11, 12, 13, 14], [11], [11], [11]]);
+  });
+
+  it('đọc riêng mà được thì ghi bình thường, không bỏ qua', async () => {
+    hanging.add(11);
+    await expect(poll()).rejects.toMatchObject(stuckAt(11));
+    hanging.clear();
+    expect(await poll()).toEqual({ lastUid: 11, uids: [11] });
+    expect(await poll()).toEqual({ lastUid: 14, uids: [12, 13, 14] });
+  });
+
+  it('thư kẹt bị xoá thì đọc các thư sau như thường', async () => {
+    hanging.add(11);
+    await expect(poll()).rejects.toMatchObject(stuckAt(11));
+    mailbox = [12, 13];
+    expect(await poll()).toEqual({ lastUid: 13, uids: [12, 13] });
+  });
+
+  it('thư về không theo thứ tự: chỉ dời mốc tới trước thư còn thiếu', async () => {
+    client.fetch.mockReturnValueOnce(
+      stream([message(14), message(12), message(11)], true),
+    );
+    expect(await poll()).toEqual({ lastUid: 12, uids: [11, 12] });
+  });
+
+  it('FETCH xong mà mãi thiếu một thư còn trong hộp thì xử lý như bị treo', async () => {
+    client.fetch.mockImplementation((uids: number[]) =>
+      stream(uids.filter((uid) => uid !== 12).map(message)),
+    );
+    expect(await poll()).toEqual({ lastUid: 11, uids: [11] });
+    await expect(poll()).rejects.toMatchObject(stuckAt(12));
+    await expect(poll()).rejects.toMatchObject(stuckAt(12));
+    expect(await poll()).toMatchObject({ lastUid: 12, unreadable: 12 });
+  });
+
+  it('mất kết nối hoặc hết hạn chung không tính cho thư nào', async () => {
+    mailbox = [11];
+    client.connect.mockRejectedValue(new Error('mat mang'));
+    for (let i = 0; i < 4; i++)
+      await expect(poll()).rejects.toThrow('mat mang');
+    client.connect.mockResolvedValue(undefined);
+    client.fetch.mockImplementation(() => ({
+      next: () => Promise.reject(new Error('dut ket noi')),
+    }));
+    for (let i = 0; i < 4; i++) {
+      await expect(poll()).rejects.toThrow('dut ket noi');
+    }
+    client.fetch.mockImplementation(() => stream([], true));
+    for (let i = 0; i < 4; i++) {
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(), 14_000);
+      await expect(poll(stop.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+    }
+    // Lần treo thật đầu tiên mới là lần một.
+    await expect(poll()).rejects.toMatchObject(stuckAt(11));
+  });
+
+  it('hết hạn khi thư vẫn đang về thì giữ phần đã nhận', async () => {
+    client.fetch.mockReturnValueOnce(stream([message(11)], true));
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 14_000);
+    expect(await poll(stop.signal)).toEqual({ lastUid: 11, uids: [11] });
+  });
+
+  it('ghi database hỏng lúc bỏ qua thì lượt sau báo bỏ qua lại ngay', async () => {
+    mailbox = [11];
+    hanging.add(11);
+    await expect(poll()).rejects.toMatchObject(stuckAt(11));
+    await expect(poll()).rejects.toMatchObject(stuckAt(11));
+    expect(await poll()).toMatchObject({ unreadable: 11 });
+    lastUid = 10;
+    expect(await poll()).toMatchObject({ unreadable: 11 });
   });
 });

@@ -67,6 +67,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 73. Mật khẩu tạm gần nhất không do Chủ đặt thì Chủ phải đặt lại rồi mới cấp quyền duyệt được; app làm liền một lượt. Quyền đã cấp từ trước vẫn giữ.
 - 75. Một máy có tối đa 3 đơn chưa nhận phòng trên toàn hệ thống. Đổi bằng `GUEST_MAX_UPCOMING_BOOKINGS`, 0 là tắt.
 - 76. Sai mật khẩu 5 lần chỉ khoá địa chỉ mạng đang gõ sai; 30 lần cộng mọi nơi trong 15 phút thì khoá cả tài khoản. Đổi ở `auth.service.ts`.
+- 73 (thêm). Nâng nhân viên lên Quản lý, Kế toán, Chủ cũng đòi Chủ đặt lại mật khẩu trước. Đổi ở `staff.service.ts`.
 - 53 (phần xem). Đơn nhận trễ rồi bị huỷ sau đó không tính vào KPI của lễ tân, theo TL "đơn huỷ không tính". Đổi ở `late-acks.ts`.
 - App Khách: hết khung đặt được trong hạn thì hiện khung đầu của ngày kế tiếp, không cho đặt, thay vì báo lỗi. Đổi ở `stay_window.dart`.
 - Toạ độ khách sạn: chỉ quản trị toàn hệ thống nhập, ở web quản trị (giống toạ độ tâm khu vực); Chủ khách sạn chưa tự nhập được.

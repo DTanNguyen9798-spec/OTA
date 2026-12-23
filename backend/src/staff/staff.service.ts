@@ -108,6 +108,10 @@ export class StaffService {
   /**
    * Đổi vai trò hoặc khoá tài khoản thì đăng xuất mọi máy của người đó và thu mọi quyền
    * duyệt đã cấp: Chủ phải cấp lại nếu vẫn muốn người đó duyệt.
+   *
+   * Lên vai trò trên lễ tân cũng đòi mật khẩu do Chủ đặt như khi cấp quyền duyệt (câu 73):
+   * Quản lý từng đặt mật khẩu cho lễ tân đó thì đăng nhập thay được bằng vai trò mới. Hạ
+   * vai trò của một Chủ thì không đòi, vì quyền chỉ giảm.
    */
   async update(
     actor: StaffUser,
@@ -118,6 +122,14 @@ export class StaffService {
       const current = await this.lockActor(tx, actor, staffId);
       const target = await this.findTarget(tx, current, staffId);
       if (input.role) await this.authorizeRole(current, input.role);
+      if (
+        input.role !== undefined &&
+        input.role !== target.role &&
+        input.role !== 'receptionist' &&
+        target.role !== 'owner'
+      ) {
+        await this.assertPasswordByOwner(tx, staffId);
+      }
       // Thu trước UPDATE để RETURNING trả đúng danh sách quyền còn lại.
       const permissionsRevoked =
         (input.role !== undefined && input.role !== target.role) ||
@@ -442,7 +454,7 @@ export class StaffService {
       throw new ConflictException({
         statusCode: 409,
         message:
-          'Chủ cần đặt lại mật khẩu của nhân viên này trước khi cấp quyền, ' +
+          'Chủ cần đặt lại mật khẩu của nhân viên này trước khi cấp quyền hoặc đổi vai trò, ' +
           'vì người khác có thể đang biết mật khẩu.',
         errorCode: 'owner_password_reset_required',
       });

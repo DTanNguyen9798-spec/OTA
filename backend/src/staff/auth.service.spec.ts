@@ -1,9 +1,11 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { AuthService, LOCK_MINUTES, MAX_ATTEMPTS } from './auth.service.js';
+import { AuthService, LOCK_MINUTES, MAX_ACCOUNT_ATTEMPTS, MAX_ATTEMPTS } from './auth.service.js';
+import { loginSource } from './login-source.js';
 import type { StaffUser } from './staff.types.js';
 
 const PASSWORD = 'dung-mat-khau';
+const IP = '203.0.113.7';
 const HASH = `hash:${PASSWORD}`;
 const login = { hotelCode: 'MAU', staffCode: 'LT01', password: PASSWORD };
 const staffRow = {
@@ -82,7 +84,7 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([attempt()]);
     txQuery.mockResolvedValueOnce({ rows: [staffRow] });
 
-    const result = await service.login(login);
+    const result = await service.login(login, IP);
 
     expect(result).toEqual({
       token: 'tok',
@@ -91,9 +93,12 @@ describe('AuthService.login', () => {
     });
     expect(dbQuery.mock.calls[0][1]).toEqual(['MAU', 'LT01']);
     const [sql, params] = txQuery.mock.calls[0];
-    expect(sql).toContain('failed_attempts = 0, locked_until = NULL');
     expect(sql).toContain('is_active AND password_hash = $2');
     expect(params).toEqual(['st-1', HASH]);
+    expect(txQuery.mock.calls[1]).toEqual([
+      expect.stringContaining('staff_login_ok'),
+      ['st-1', loginSource('st-1', IP)],
+    ]);
     expect(sessions.open).toHaveBeenCalledWith(tx, 'st-1');
     expect(audit.record).toHaveBeenCalledWith(tx, {
       hotelId: 'h-1',
@@ -107,15 +112,19 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([{ id: 'st-1' }]);
     dbQuery.mockResolvedValueOnce([attempt()]);
     txQuery.mockResolvedValueOnce({ rows: [staffRow] });
-    await service.login(login);
+    await service.login(login, IP);
 
     expect(MAX_ATTEMPTS).toBe(5);
     expect(LOCK_MINUTES).toBe(15);
     const [sql, params] = dbQuery.mock.calls[1];
-    expect(sql).toContain('failed_attempts + 1 >= $2');
-    expect(sql).toContain('make_interval(mins => $3)');
-    expect(sql).toContain('(locked_until IS NULL OR locked_until <= now())');
-    expect(params).toEqual(['st-1', MAX_ATTEMPTS, LOCK_MINUTES]);
+    expect(sql).toContain('staff_login_try');
+    expect(params).toEqual([
+      'st-1',
+      loginSource('st-1', IP),
+      MAX_ATTEMPTS,
+      MAX_ACCOUNT_ATTEMPTS,
+      LOCK_MINUTES,
+    ]);
   });
 
   it('sai mật khẩu: từ chối, không mở phiên, ghi auth.login_failed', async () => {
@@ -123,7 +132,7 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([{ id: 'st-1' }]);
     dbQuery.mockResolvedValueOnce([attempt()]);
 
-    await failure(service.login({ ...login, password: 'sai' }));
+    await failure(service.login({ ...login, password: 'sai' }, IP));
 
     expect(sessions.open).not.toHaveBeenCalled();
     expect(actions(audit)).toEqual(['auth.login_failed']);
@@ -139,7 +148,7 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([{ id: 'st-1' }]);
     dbQuery.mockResolvedValueOnce([attempt(true)]);
 
-    await failure(service.login({ ...login, password: 'sai' }));
+    await failure(service.login({ ...login, password: 'sai' }, IP));
 
     expect(sessions.open).not.toHaveBeenCalled();
     expect(actions(audit)).toEqual(['auth.locked']);
@@ -151,7 +160,7 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([attempt(true)]);
     txQuery.mockResolvedValueOnce({ rows: [staffRow] });
 
-    await expect(service.login(login)).resolves.toMatchObject({ token: 'tok' });
+    await expect(service.login(login, IP)).resolves.toMatchObject({ token: 'tok' });
     expect(sessions.open).toHaveBeenCalledOnce();
   });
 
@@ -160,7 +169,7 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([{ id: 'st-1' }]);
     dbQuery.mockResolvedValueOnce([]); // UPDATE không khớp do locked_until > now()
 
-    await failure(service.login(login));
+    await failure(service.login(login, IP));
 
     // Vẫn băm để thời gian trả lời không lộ trạng thái khoá.
     expect(passwords.verify).toHaveBeenCalledWith(PASSWORD, undefined);
@@ -172,7 +181,7 @@ describe('AuthService.login', () => {
     const { service, dbQuery, passwords, audit } = setup();
     dbQuery.mockResolvedValueOnce([]);
 
-    await failure(service.login(login));
+    await failure(service.login(login, IP));
 
     expect(dbQuery).toHaveBeenCalledOnce();
     expect(passwords.verify).toHaveBeenCalledWith(PASSWORD, undefined);
@@ -190,9 +199,9 @@ describe('AuthService.login', () => {
     wrong.dbQuery.mockResolvedValueOnce([attempt(true)]);
 
     const messages = new Set([
-      await failure(unknown.service.login(login)),
-      await failure(locked.service.login(login)),
-      await failure(wrong.service.login({ ...login, password: 'sai' })),
+      await failure(unknown.service.login(login, IP)),
+      await failure(locked.service.login(login, IP)),
+      await failure(wrong.service.login({ ...login, password: 'sai' }, IP)),
     ]);
     expect(messages.size).toBe(1);
     const [message] = messages;
@@ -202,20 +211,18 @@ describe('AuthService.login', () => {
 
   it('tài khoản đã khoá (is_active = false): đúng mật khẩu cũng không đăng nhập được', async () => {
     const { service, dbQuery, txQuery, passwords, sessions, audit } = setup();
-    // Giả database: dòng đang khoá chỉ bị loại khi câu UPDATE lọc theo is_active.
+    // staff_login_try lọc is_active, e2e kiểm với database thật.
     const isActive = false;
     dbQuery.mockImplementation(async (sql: string) => {
       if (sql.includes('JOIN hotels')) return [{ id: 'st-1' }];
-      if (sql.includes('SET') && sql.includes('failed_attempts')) {
-        return !isActive && /\bAND is_active\b/.test(sql) ? [] : [attempt()];
-      }
+      if (sql.includes('staff_login_try')) return isActive ? [attempt()] : [];
       throw new Error(`SQL chưa được giả trong test: ${sql}`);
     });
     txQuery.mockImplementation(async (sql: string) => ({
       rows: !isActive && /\bAND is_active\b/.test(sql) ? [] : [staffRow],
     }));
 
-    const message = await failure(service.login(login));
+    const message = await failure(service.login(login, IP));
 
     expect(passwords.verify).toHaveBeenCalledWith(PASSWORD, undefined);
     expect(sessions.open).not.toHaveBeenCalled();
@@ -224,7 +231,7 @@ describe('AuthService.login', () => {
     const wrong = setup();
     wrong.dbQuery.mockResolvedValueOnce([{ id: 'st-1' }]);
     wrong.dbQuery.mockResolvedValueOnce([attempt()]);
-    expect(await failure(wrong.service.login({ ...login, password: 'sai' }))).toBe(message);
+    expect(await failure(wrong.service.login({ ...login, password: 'sai' }, IP))).toBe(message);
   });
 
   it('mật khẩu vừa bị đặt lại hoặc tài khoản vừa bị khoá giữa chừng: không mở phiên', async () => {
@@ -233,7 +240,7 @@ describe('AuthService.login', () => {
     dbQuery.mockResolvedValueOnce([attempt()]);
     txQuery.mockResolvedValueOnce({ rows: [] });
 
-    await failure(service.login(login));
+    await failure(service.login(login, IP));
 
     expect(sessions.open).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
@@ -267,7 +274,7 @@ describe('AuthService.changePassword', () => {
       service.changePassword(user, {
         currentPassword: PASSWORD,
         newPassword: PASSWORD,
-      }),
+      }, IP),
     ).rejects.toThrow(BadRequestException);
     expect(dbQuery).not.toHaveBeenCalled();
   });
@@ -278,7 +285,7 @@ describe('AuthService.changePassword', () => {
       service.changePassword(user, {
         currentPassword: PASSWORD,
         newPassword: 'abc-lt01-xyz',
-      }),
+      }, IP),
     ).rejects.toThrow(BadRequestException);
     expect(dbQuery).not.toHaveBeenCalled();
   });
@@ -291,12 +298,14 @@ describe('AuthService.changePassword', () => {
       service.changePassword(user, {
         currentPassword: 'sai',
         newPassword: 'mat-khau-moi',
-      }),
+      }, IP),
     ).rejects.toThrow(BadRequestException);
 
     expect(dbQuery.mock.calls[0][1]).toEqual([
       'st-1',
+      loginSource('st-1', IP),
       MAX_ATTEMPTS,
+      MAX_ACCOUNT_ATTEMPTS,
       LOCK_MINUTES,
     ]);
     expect(passwords.hash).not.toHaveBeenCalled();
@@ -313,7 +322,7 @@ describe('AuthService.changePassword', () => {
       service.changePassword(user, {
         currentPassword: PASSWORD,
         newPassword: 'mat-khau-moi',
-      }),
+      }, IP),
     ).rejects.toThrow(BadRequestException);
     expect(passwords.hash).not.toHaveBeenCalled();
   });
@@ -326,7 +335,7 @@ describe('AuthService.changePassword', () => {
     await service.changePassword(user, {
       currentPassword: PASSWORD,
       newPassword: 'mat-khau-moi',
-    });
+    }, IP);
 
     const [sql, params] = txQuery.mock.calls[0];
     expect(sql).toContain('must_change_password = false');
@@ -345,7 +354,7 @@ describe('AuthService.changePassword', () => {
       service.changePassword(user, {
         currentPassword: PASSWORD,
         newPassword: 'mat-khau-moi',
-      }),
+      }, IP),
     ).rejects.toThrow(BadRequestException);
     expect(sessions.revokeAll).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();

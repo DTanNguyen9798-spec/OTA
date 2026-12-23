@@ -162,13 +162,16 @@ describe('đăng nhập', () => {
     await login('KHOA').expect(401);
     expect((await actions(id)).at(-1)).toBe('auth.locked');
     const { rows } = await pool.query<{ minutes: number }>(
-      'SELECT extract(epoch FROM locked_until - now())::float / 60 AS minutes FROM staff WHERE id = $1',
+      `SELECT extract(epoch FROM locked_until - now())::float / 60 AS minutes
+       FROM staff_login_counters WHERE staff_id = $1 AND source <> 'account'`,
       [id],
     );
+    expect(rows).toHaveLength(1);
     expect(rows[0].minutes).toBeGreaterThan(14);
     expect(rows[0].minutes).toBeLessThanOrEqual(15);
     await pool.query(
-      `UPDATE staff SET locked_until = now() - interval '1 second' WHERE id = $1`,
+      `UPDATE staff_login_counters SET locked_until = now() - interval '1 second'
+       WHERE staff_id = $1 AND source <> 'account'`,
       [id],
     );
     await login('KHOA').expect(200);
@@ -179,10 +182,104 @@ describe('đăng nhập', () => {
     for (let i = 0; i < 4; i++) await login('DEM', 'khong-dung').expect(401);
     await login('DEM').expect(200);
     const { rows } = await pool.query(
-      'SELECT failed_attempts, locked_until FROM staff WHERE id = $1',
+      'SELECT source, failed_attempts, locked_until FROM staff_login_counters WHERE staff_id = $1',
       [id],
     );
-    expect(rows[0]).toEqual({ failed_attempts: 0, locked_until: null });
+    // Địa chỉ này đếm lại từ đầu; bộ đếm chung chỉ trả lại lượt vừa đúng.
+    expect(rows).toEqual([
+      { source: 'account', failed_attempts: 4, locked_until: null },
+    ]);
+  });
+
+  describe('đếm theo địa chỉ mạng (câu 76)', () => {
+    const PROXY = 'loopback';
+    beforeAll(() => {
+      app.getHttpAdapter().getInstance().set('trust proxy', PROXY);
+    });
+    afterAll(() => {
+      app.getHttpAdapter().getInstance().set('trust proxy', false);
+    });
+    const from = (ip: string, code: string, password = PASSWORD) =>
+      login(code, password).set('x-forwarded-for', ip);
+
+    it('người ngoài gõ sai không khoá được máy quầy', async () => {
+      await addStaff(hotelA, 'MANG1', 'receptionist');
+      for (let i = 0; i < 8; i++) {
+        await from('198.51.100.1', 'MANG1', 'khong-dung').expect(401);
+      }
+      await from('198.51.100.1', 'MANG1').expect(401);
+      await from('203.0.113.5', 'MANG1').expect(200);
+      // Máy quầy vào được cũng không gỡ khoá cho người ngoài.
+      await from('198.51.100.1', 'MANG1').expect(401);
+    });
+
+    it('dò từ nhiều địa chỉ: tới trần 30 lượt thì khoá mọi nơi; đặt lại mật khẩu thì gỡ', async () => {
+      const id = await addStaff(hotelA, 'MANG2', 'receptionist');
+      for (let host = 1; host <= 8; host++) {
+        await Promise.all(
+          Array.from({ length: 4 }, () =>
+            from(`198.51.100.${host}`, 'MANG2', 'khong-dung').expect(401),
+          ),
+        );
+      }
+      const log = await actions(id);
+      expect(log).toHaveLength(30);
+      expect(log.filter((a) => a === 'auth.locked')).toHaveLength(1);
+      // Gõ đúng lúc đang khoá chung: từ chối, nhưng không trừ lượt của địa chỉ này.
+      for (let i = 0; i < 5; i++) {
+        await from('203.0.113.5', 'MANG2').expect(401);
+      }
+      await pool.query(
+        `UPDATE staff_login_counters SET locked_until = now() - interval '1 second'
+         WHERE staff_id = $1 AND source = 'account'`,
+        [id],
+      );
+      await from('203.0.113.5', 'MANG2').expect(200);
+      for (let i = 0; i < 5; i++) {
+        await from('203.0.113.5', 'MANG2', 'khong-dung').expect(401);
+      }
+      await from('203.0.113.5', 'MANG2').expect(401);
+
+      const { temporaryPassword } = (
+        await call(
+          await tokenOf('QL'),
+          'post',
+          `/staff/${id}/reset-password`,
+        ).expect(200)
+      ).body as { temporaryPassword: string };
+      issued.push(temporaryPassword);
+      await from('203.0.113.5', 'MANG2', temporaryPassword).expect(200);
+    });
+
+    it('đổi mật khẩu cũng đếm theo địa chỉ', async () => {
+      await addStaff(hotelA, 'MANG4', 'receptionist');
+      const { token } = (await from('203.0.113.5', 'MANG4').expect(200))
+        .body as { token: string };
+      const change = (ip: string, currentPassword: string) =>
+        call(token, 'post', '/auth/change-password', {
+          currentPassword,
+          newPassword: 'mat-khau-moi-9',
+        }).set('x-forwarded-for', ip);
+      for (let i = 0; i < 5; i++) {
+        await change('198.51.100.1', 'khong-dung').expect(400);
+      }
+      await change('198.51.100.1', PASSWORD).expect(400);
+      await change('203.0.113.5', PASSWORD).expect(204);
+    });
+
+    it('lượt sai cũ hơn 15 phút không cộng dồn', async () => {
+      const id = await addStaff(hotelA, 'MANG3', 'receptionist');
+      for (let i = 0; i < 4; i++) {
+        await from('198.51.100.1', 'MANG3', 'khong-dung').expect(401);
+      }
+      await pool.query(
+        `UPDATE staff_login_counters SET window_start = now() - interval '16 minutes'
+         WHERE staff_id = $1`,
+        [id],
+      );
+      await from('198.51.100.1', 'MANG3', 'khong-dung').expect(401);
+      await from('198.51.100.1', 'MANG3').expect(200);
+    });
   });
 
   it('gửi 20 yêu cầu cùng lúc cũng chỉ thử được 5 mật khẩu', async () => {
@@ -552,7 +649,7 @@ describe('nhật ký', () => {
       ['|'],
     );
     expect(rows[0].dump).not.toMatch(/mat-khau|khong-dung/);
-    expect(issued).toHaveLength(3);
+    expect(issued).toHaveLength(4);
     for (const password of issued) {
       expect(rows[0].dump).not.toContain(password);
     }

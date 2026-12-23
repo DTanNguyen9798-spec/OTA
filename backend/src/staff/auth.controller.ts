@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   HttpCode,
+  Ip,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -29,8 +30,8 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  login(@Body({ schema: loginSchema }) body: Login) {
-    return this.auth.login(body);
+  login(@Body({ schema: loginSchema }) body: Login, @Ip() ip?: string) {
+    return this.auth.login(body, ip);
   }
 
   @Can.Anyone()
@@ -65,7 +66,8 @@ export class AuthController {
   async changePassword(
     @CurrentUser() user: StaffUser,
     @Body({ schema: changePasswordSchema }) body: ChangePassword,
+    @Ip() ip?: string,
   ): Promise<void> {
-    await this.auth.changePassword(user, body);
+    await this.auth.changePassword(user, body, ip);
   }
 }

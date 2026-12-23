@@ -25,7 +25,7 @@ export const TRUST_PROXY_MIN_PREFIX_V4 = 8;
 export const TRUST_PROXY_MIN_PREFIX_V6 = 32;
 
 /** Đổi IPv6 (đã qua isIP) ra 16 byte. */
-function ipv6Bytes(address: string): number[] {
+export function ipv6Bytes(address: string): number[] {
   let text = address.toLowerCase();
   const tail: number[] = [];
   const lastColon = text.lastIndexOf(':');

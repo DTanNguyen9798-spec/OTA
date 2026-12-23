@@ -83,3 +83,4 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - Lịch cloud chạy 2 tiếng một lần, từ 17:00 đến sáng hôm sau (giờ Việt Nam).
 - Trước hàng chờ, làm nốt việc máy bàn giao: nhánh `ban-giao/*` (đọc commit "Ban giao" để biết còn dở gì). Xong và đã vào PR thì không làm lại.
 - Được tự quyết theo luật này; ghi vào "Đã tự chọn" của hàng chờ để chủ dự án review sáng hôm sau. Mục 2 (việc không tự làm) và mục 8 (tạm dừng) vẫn giữ nguyên.
+- Code đụng tiền (tính tiền, hoàn tiền, đối soát, số dư) được tự sửa và tự merge (chủ dự án chốt 23/12/2026): review bằng agent Opus trước khi merge và ghi vào "Đã tự chọn" để chủ dự án review. Giao dịch tiền thật và khoá thanh toán thật vẫn theo mục 2.

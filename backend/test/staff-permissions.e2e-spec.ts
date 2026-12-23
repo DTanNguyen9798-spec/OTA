@@ -12,7 +12,6 @@ import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DatabaseService } from '../src/database/database.service.js';
-import { PaymentReviewService } from '../src/payment/payment-review.service.js';
 import { StaffPolicy } from '../src/staff/staff.policy.js';
 import { lockActor } from '../src/staff/lock-actor.js';
 import { StaffService } from '../src/staff/staff.service.js';

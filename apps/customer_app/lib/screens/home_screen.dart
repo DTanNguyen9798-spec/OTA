@@ -27,6 +27,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<List<HotelListing>>? _listings;
   BookingRules _rules = const BookingRules();
   bool _started = false;
+  Listenable? _clockChanges;
+
+  /// Khách đã tự chọn khung giờ; chưa thì [_window] là khung mặc định.
+  bool _pickedWindow = false;
   Object? _areasError;
   bool _areasLoaded = false;
 
@@ -46,7 +50,29 @@ class _HomeScreenState extends State<HomeScreen> {
     _started = true;
     final s = AppScope.of(context);
     _window = defaultWindowFor(StayType.hour, s.clock());
+    _clockChanges = s.clockChanges?..addListener(_onClockChanged);
     _loadAreas();
+  }
+
+  @override
+  void dispose() {
+    _clockChanges?.removeListener(_onClockChanged);
+    super.dispose();
+  }
+
+  /// Đồng hồ vừa chỉnh theo máy chủ: khung mặc định tính theo giờ sai thì tính lại.
+  /// Khung khách đã chọn thì chỉ dời khi không còn đặt được.
+  void _onClockChanged() {
+    setState(() {
+      if (!_pickedWindow) {
+        _window = defaultWindowFor(
+          _window.type,
+          AppScope.of(context).clock(),
+          rules: _rules,
+        );
+      }
+      _reload();
+    });
   }
 
   /// Khu vực và quy tắc đặt: cần có trước khi tìm được.
@@ -127,8 +153,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _setWindow(StayWindow w) {
+  void _setWindow(StayWindow w, {bool picked = false}) {
     setState(() {
+      _pickedWindow = picked;
       _window = w;
       _reload();
     });
@@ -215,7 +242,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (!mounted) return;
     if (w != null) {
-      _setWindow(w);
+      // Bấm "xong" mà không đổi gì thì vẫn là khung mặc định.
+      _setWindow(w, picked: _pickedWindow || w != _window);
     } else if (moved) {
       // Báo sau khi đóng: lúc mở, ô chọn che mất.
       _notifyMoved();

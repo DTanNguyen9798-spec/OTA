@@ -5,11 +5,15 @@ import '../data/booking_repository.dart';
 
 /// Những thứ dùng chung toàn app: repository, đồng hồ, tab đang mở.
 class AppServices {
-  AppServices({required this.repository, required this.clock})
-    : tabIndex = ValueNotifier<int>(0);
+  AppServices({
+    required this.repository,
+    required this.clock,
+    this.clockChanges,
+  }) : tabIndex = ValueNotifier<int>(0);
 
   final BookingRepository repository;
   final Clock clock;
+  final Listenable? clockChanges;
   final ValueNotifier<int> tabIndex;
 }
 

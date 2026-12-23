@@ -6,27 +6,34 @@ import 'data/api/api_booking_repository.dart';
 import 'data/api/api_client.dart';
 import 'data/api/api_config.dart';
 import 'data/api/device_key.dart';
-import 'data/booking_repository.dart';
 import 'data/fake_booking_repository.dart';
 
-void main() {
-  runApp(CustomerApp(repository: _repository(), clock: systemClock));
-}
+void main() => runApp(_app());
 
 /// Có `--dart-define=API_BASE_URL=...` thì nối backend, không thì dùng dữ liệu mẫu.
-BookingRepository _repository() {
+CustomerApp _app() {
   final baseUrl = apiBaseUrl();
   if (baseUrl == null) {
-    return FakeBookingRepository(
+    return CustomerApp(
+      repository: FakeBookingRepository(
+        clock: systemClock,
+        latency: const Duration(milliseconds: 250),
+      ),
       clock: systemClock,
-      latency: const Duration(milliseconds: 250),
     );
   }
-  return ApiBookingRepository(
-    api: ApiClient(
-      baseUrl: baseUrl,
-      deviceKey: DeviceKey(const SecureSecretStore()),
+  // Máy đặt sai giờ thì theo giờ máy chủ.
+  final clock = ServerClock();
+  return CustomerApp(
+    repository: ApiBookingRepository(
+      api: ApiClient(
+        baseUrl: baseUrl,
+        deviceKey: DeviceKey(const SecureSecretStore()),
+        onServerTime: clock.observe,
+      ),
+      clock: clock.call,
     ),
-    clock: systemClock,
+    clock: clock.call,
+    clockChanges: clock,
   );
 }

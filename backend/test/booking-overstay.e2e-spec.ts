@@ -289,6 +289,39 @@ describe('chặn bán vượt', () => {
     await desk.extend(ACTOR, guest, new Date(block(1).getTime() + 10 * MINUTE));
   });
 
+  it('đổi ra khỏi phòng đang dùng chung block khi thiếu phòng thì bị chặn', async () => {
+    const { rows: added } = await pool.query<{ id: string }>(
+      `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '302') RETURNING id`,
+      [HOTEL, standard],
+    );
+    const reserved = async (startsAt: Date, endsAt: Date) => {
+      const { rows } = await pool.query<{ id: string }>(
+        `WITH b AS (
+           INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'zalo') RETURNING id
+         )
+         INSERT INTO booking_rooms
+           (hotel_id, booking_id, room_type_id, room_id, stay_type, starts_at, ends_at)
+         SELECT $1, b.id, r.room_type_id, r.id, 'hour', $3, $4 FROM b, rooms r WHERE r.id = $2
+         RETURNING id`,
+        [HOTEL, rooms['202'], startsAt, endsAt],
+      );
+      return rows[0].id;
+    };
+    // Hai lượt nối nhau ở 202 cùng chạm block(1): chỉ tính một phòng bận.
+    const first = await reserved(
+      block(1),
+      new Date(block(1).getTime() + 10 * MINUTE),
+    );
+    await reserved(new Date(block(1).getTime() + 15 * MINUTE), block(2));
+    await holdStandard(block(1), block(2));
+    await overstay('102');
+
+    // Tách sang 302 thì block(1) cần thêm một phòng, không còn phòng nào.
+    await expect(
+      desk.assignRoom(ACTOR, first, added[0].id),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('đang thiếu phòng vẫn trả phòng, huỷ được', async () => {
     // Bán đủ 2 phòng trước, rồi khách 102 mới quá giờ: hạng đang thiếu một phòng.
     const { bookingId } = await holdStandard(block(1), block(2));

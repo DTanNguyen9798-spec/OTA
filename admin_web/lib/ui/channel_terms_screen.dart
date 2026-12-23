@@ -132,6 +132,10 @@ const _unknownOutcome =
     'Không rõ dòng vừa thêm đã lưu chưa. Đã tải lại danh sách: '
     'xem dòng đó đã có chưa rồi mới thêm lại.';
 
+const _unknownOutcomeNotReloaded =
+    'Không rõ dòng vừa thêm đã lưu chưa và chưa tải lại được danh sách. '
+    'Bấm Tải lại, xem dòng đó đã có chưa rồi mới thêm lại.';
+
 /// Điều khoản kênh của một khách sạn (hoa hồng, phí, kỳ đối soát, hạn huỷ).
 /// Chỉ xem và thêm dòng hiệu lực từ ngày mai; không sửa, không xoá, để booking
 /// đã ra giữ nguyên số tiền.
@@ -223,7 +227,7 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
       setState(
         () => _error = _error == null
             ? _unknownOutcome
-            : '$_unknownOutcome\n$_error',
+            : '$_unknownOutcomeNotReloaded\n$_error',
       );
     }
   }

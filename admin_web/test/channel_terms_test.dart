@@ -90,6 +90,36 @@ Future<void> confirm(WidgetTester tester) async {
 int creates(FakeAdminApi api) =>
     api.calls.where((c) => c.startsWith('create terms')).length;
 
+/// Mất mạng từ lúc thêm: phản hồi ghi và lần tải lại đều lỗi.
+class _OfflineAfterCreate extends FakeAdminApi {
+  @override
+  Future<ChannelTerms> createChannelTerms(
+    String hotelCode, {
+    required String channelCode,
+    required String effectiveFrom,
+    required int? commissionBps,
+    required int? serviceFeeVnd,
+    required String? settlementCycle,
+    required int? freeCancelMinutes,
+  }) async {
+    const offline = ApiException('Không kết nối được máy chủ.');
+    failNext = offline;
+    try {
+      return await super.createChannelTerms(
+        hotelCode,
+        channelCode: channelCode,
+        effectiveFrom: effectiveFrom,
+        commissionBps: commissionBps,
+        serviceFeeVnd: serviceFeeVnd,
+        settlementCycle: settlementCycle,
+        freeCancelMinutes: freeCancelMinutes,
+      );
+    } finally {
+      failNext = offline;
+    }
+  }
+}
+
 void main() {
   group('đọc ô nhập', () {
     test('hoa hồng: phần trăm → phần vạn, không qua số thực', () {
@@ -360,5 +390,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('termsScreenError')), findsNothing);
     expect(find.text('Đang áp dụng'), findsOneWidget);
+  });
+
+  testWidgets('mất mạng lúc thêm, tải lại cũng lỗi: không nói "đã tải lại"', (
+    tester,
+  ) async {
+    final api = _OfflineAfterCreate()
+      ..channelList.add(g2j)
+      ..termsHotels['MAU'] = 'Khách sạn Mẫu';
+    await pump(tester, api);
+    await openHotel(tester, 'MAU');
+    await openAdd(tester);
+    await pick(tester, 'termsChannel', 'G2J');
+    await save(tester);
+    await confirm(tester);
+
+    expect(find.textContaining('Không rõ dòng vừa thêm'), findsOneWidget);
+    expect(find.textContaining('Đã tải lại danh sách'), findsNothing);
+    expect(find.textContaining('Bấm Tải lại'), findsOneWidget);
   });
 }

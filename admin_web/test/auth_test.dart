@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:admin_web/data/api_client.dart';
@@ -196,5 +197,78 @@ void main() {
     expect(a.status, AuthStatus.signedOut);
     expect(server.client.token, isNull);
     expect(storage.value, isNull);
+  });
+
+  test('tab cũ bị 401 không xoá phiên mới do tab khác vừa lưu', () async {
+    server = Server();
+    final controller = auth(saved(goodToken));
+    await controller.restore();
+    final other = saved('pa_tab_khac', hours: 12);
+    storage.value = other;
+    server.revoked = true;
+
+    await expectLater(
+      controller.api.get('platform/me'),
+      throwsA(isA<ApiException>()),
+    );
+    await pumpEventQueue();
+
+    expect(controller.status, AuthStatus.signedOut);
+    expect(storage.value, other);
+  });
+
+  test('đăng xuất về muộn không đá phiên mới đăng nhập', () async {
+    final release = Completer<void>();
+    var revoked = false;
+    final api = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient((request) async {
+        if (request.url.path == '/platform/logout') {
+          await release.future;
+          return http.Response('', 204);
+        }
+        if (revoked && request.headers['authorization'] == 'Bearer $goodToken') {
+          return http.Response('', 401);
+        }
+        return http.Response(
+          jsonEncode({
+            'code': 'QTHT',
+            'displayName': 'QT',
+            'expiresAt': now.add(const Duration(hours: 12)).toIso8601String(),
+          }),
+          200,
+        );
+      }),
+    );
+    final storage = MemoryStorage(saved(goodToken));
+    final controller = AuthController(
+      api: api,
+      storage: storage,
+      clock: () => now,
+    );
+    await controller.restore();
+
+    final loggingOut = controller.logout();
+    revoked = true;
+    await expectLater(api.get('platform/me'), throwsA(isA<ApiException>()));
+    await controller.login('pa_moi');
+    release.complete();
+    await loggingOut;
+
+    expect(controller.status, AuthStatus.signedIn);
+    expect(api.token, 'pa_moi');
+    expect(storage.value, contains('pa_moi'));
+  });
+
+  test('thử lại khi tab khác đã xoá phiên: bỏ luôn token', () async {
+    server = Server()..offline = true;
+    final a = auth(saved(goodToken));
+    await a.restore();
+    storage.value = null;
+
+    await a.restore();
+
+    expect(a.status, AuthStatus.signedOut);
+    expect(a.api.token, isNull);
   });
 }

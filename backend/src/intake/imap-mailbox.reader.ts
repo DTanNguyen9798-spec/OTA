@@ -31,13 +31,23 @@ export class ImapMailboxReader implements MailboxReader {
       auth: { user: this.account.user, pass: this.account.password },
       // Log của thư viện có địa chỉ thư và header.
       logger: false,
+      // Ngắn hơn hạn một lượt đọc của worker, để thư viện tự báo lỗi trước.
+      connectionTimeout: 15_000,
     });
     // Không có listener thì lỗi socket làm sập tiến trình; lệnh đang chờ vẫn tự báo lỗi.
     client.on('error', () => {});
-    const abort = () => client.close();
+    // `close()` lúc đang kết nối không chắc làm `connect()` kết thúc: tự báo
+    // lỗi, không để vòng đọc thư đứng mãi.
+    let abort = () => {};
+    const aborted = new Promise<never>((_, reject) => {
+      abort = () => {
+        client.close();
+        reject(signal.reason as Error);
+      };
+    });
     signal.addEventListener('abort', abort, { once: true });
     try {
-      await client.connect();
+      await Promise.race([client.connect(), aborted]);
       // readOnly = lệnh EXAMINE: máy chủ thư từ chối mọi thay đổi.
       const mailbox = await client.mailboxOpen('INBOX', { readOnly: true });
       const uidValidity = Number(mailbox.uidValidity);

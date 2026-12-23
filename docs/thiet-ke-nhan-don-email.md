@@ -86,6 +86,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Cần mẫu email trước.**
 2. Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus: bảo mật).
    - Lát 2 (23/12/2026), code ở `backend/src/intake/`: mọi thư vào "cần xem tay", chưa chống thư giả, chưa tách nội dung (chờ mẫu `.eml`). Khác mục 2 và 4: hộp thư mở **chỉ đọc** nên không gắn nhãn `da-xu-ly`; chỉ lấy header, không lưu tiêu đề và nội dung; chống trùng theo **(`message_id`, khách sạn)** để một thư gửi hai khách sạn không mất ở khách sạn thứ hai; `status` mới có `needs_manual`/`handled`, các cột còn lại thêm ở lát sau. Chạy bằng vòng lặp riêng (`intake.worker.ts`) và cập nhật mốc UID có điều kiện, không dùng `@nestjs/schedule`/`@nestjs/locks`.
+   - **Thư không đọc được:** FETCH 15 giây không có thêm thư, hoặc trả thiếu một thư vẫn còn trong hộp, thì ghi các thư đứng trước thư đó rồi lượt sau đọc riêng nó. Đọc riêng 3 lần vẫn không được thì ghi một dòng "cần xem tay" lý do `unreadable` (không có người gửi, mã thư là băm của UID, giờ là lúc bỏ qua) cho quản trị hệ thống, rồi đọc tiếp. Lỗi kết nối, đăng nhập, SEARCH không tính. Số lần đếm giữ trong bộ nhớ, khởi động lại thì đếm lại.
    - API: `GET /inbound-emails`, `POST /inbound-emails/:id/handled` (quyền `approveChannelBookings`); thư không nhận ra khách sạn ở `/platform/inbound-emails` (quản trị hệ thống).
 3. Tạo đơn từ email, báo hết phòng (Opus, `booking-core`).
 4. Màn chờ duyệt và cần xem tay trên app Lễ tân, quyền `approveChannelBookings` (Sonnet; review Opus).

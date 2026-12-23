@@ -241,6 +241,37 @@ describe('đọc hộp thư', () => {
     expect(rows).toEqual([{ uid: 2 }]);
   });
 
+  it('thư không đọc được: để lại một dòng cho quản trị hệ thống rồi đi tiếp', async () => {
+    const skip: MailboxReader = {
+      read: () =>
+        Promise.resolve({
+          uidValidity: 1,
+          lastUid: 1,
+          messages: [],
+          unreadableUid: 1,
+        }),
+    };
+    expect(await intake.poll(MAILBOX, skip)).toEqual({ saved: 1 });
+    expect(await list('QTHT', PLATFORM)).toEqual([
+      {
+        id: expect.any(String),
+        receivedAt: expect.any(String),
+        sender: null,
+        messageId: expect.stringMatching(/^sha256:/),
+        status: 'needs_manual',
+        reason: 'unreadable',
+        handledAt: null,
+      },
+    ]);
+    const box = new FakeMailbox();
+    box.mails = [
+      mail('he.thong+KSA@gmail.com', '<a@x>'),
+      mail('he.thong+KSA@gmail.com', '<b@x>'),
+    ];
+    expect(await poll(box)).toEqual({ saved: 1 });
+    expect((await list('CHUA')).map((e) => e.messageId)).toEqual(['<b@x>']);
+  });
+
   it('đọc lỗi thì giữ mốc cũ, lượt sau đọc lại', async () => {
     const box = new FakeMailbox();
     box.mails = [mail('he.thong+KSA@gmail.com', '<a@x>')];

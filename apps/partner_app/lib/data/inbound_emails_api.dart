@@ -7,6 +7,7 @@ const inboundEmailReasonLabels = {
   'no_hotel_code': 'Thư không có mã khách sạn',
   'unknown_hotel_code': 'Mã khách sạn trong thư không đúng',
   'ambiguous_hotel_code': 'Thư có nhiều mã khách sạn',
+  'unreadable': 'Không đọc được thư',
 };
 
 /// Thư của kênh cần lễ tân xem tay. [sender] là dữ liệu cá nhân: không ghi log.

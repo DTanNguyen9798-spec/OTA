@@ -100,8 +100,39 @@ export class IntakeService {
           message,
         );
       }
+      if (batch.unreadableUid !== undefined) {
+        saved += await this.insertUnreadable(
+          tx,
+          account,
+          batch.uidValidity,
+          batch.unreadableUid,
+        );
+      }
       return { saved };
     });
+  }
+
+  /** Không biết khách sạn nào nên để quản trị hệ thống mở hộp thư xem. */
+  private async insertUnreadable(
+    tx: pg.ClientBase,
+    account: string,
+    uidValidity: number,
+    uid: number,
+  ): Promise<number> {
+    const reason: InboundEmailReason = 'unreadable';
+    const { rowCount } = await tx.query(
+      `INSERT INTO inbound_emails
+         (message_id, uid_validity, uid, received_at, reason)
+       VALUES ($1, $2, $3, now(), $4)
+       ON CONFLICT ON CONSTRAINT inbound_emails_message_key DO NOTHING`,
+      [
+        messageKey([], `${account}:${uidValidity}:${uid}`),
+        uidValidity,
+        uid,
+        reason,
+      ],
+    );
+    return rowCount ?? 0;
   }
 
   private async insert(

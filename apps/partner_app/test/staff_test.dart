@@ -80,6 +80,13 @@ class FakeStaffApi implements StaffApi {
     bool? isActive,
   }) async {
     calls.add('update $id $displayName $role $isActive');
+    if (needsOwnerReset && role != null) {
+      throw const ApiException(
+        'Chủ cần đặt lại mật khẩu',
+        statusCode: 409,
+        errorCode: ownerPasswordResetRequired,
+      );
+    }
     final old = staff.firstWhere((s) => s.id == id);
     final next = StaffAccount(
       id: id,
@@ -442,6 +449,35 @@ void main() {
     await tester.tap(find.text('Đổi'));
     await tester.pumpAndSettle();
     expect(api.calls, contains('update r1 null accountant null'));
+  });
+
+  testWidgets('nâng vai trò mà mật khẩu không do Chủ đặt: đặt lại rồi nâng', (
+    tester,
+  ) async {
+    final api = FakeStaffApi()..needsOwnerReset = true;
+    await open(tester, api: api);
+    api.calls.clear();
+    await menu(tester, 'r1', 'Sửa tên, vai trò');
+    await tester.tap(key('staffRole'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kế toán').last);
+    await tester.pumpAndSettle();
+    await tester.tap(key('staffSubmit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đổi'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('rồi mới đổi vai trò được'), findsOneWidget);
+    await tester.tap(find.text('Đặt lại và đổi vai trò'));
+    await tester.pumpAndSettle();
+    expect(find.text('matkhaumoi99'), findsOneWidget);
+    await tester.tap(key('passwordDone'));
+    await tester.pumpAndSettle();
+    expect(api.calls, [
+      'update r1 null accountant null',
+      'reset r1',
+      'update r1 null accountant null',
+    ]);
+    expect(api.staff.firstWhere((s) => s.id == 'r1').role, 'accountant');
   });
 
   testWidgets('thêm gặp lỗi mạng: tải lại danh sách, báo chưa rõ kết quả', (

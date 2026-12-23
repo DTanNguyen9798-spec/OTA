@@ -566,6 +566,11 @@ describe('quyền', () => {
   it('đổi vai trò hoặc khoá tài khoản thì phiên cũ mất ngay', async () => {
     const owner = await tokenOf('CHU');
     const id = await addStaff(hotelA, 'DOI', 'receptionist');
+    // Mật khẩu do Chủ đặt, không thì nâng vai trò bị đòi đặt lại (câu 73).
+    await pool.query(
+      'UPDATE staff SET password_by_owner = true WHERE id = $1',
+      [id],
+    );
     const before = await tokenOf('DOI');
     await call(owner, 'patch', `/staff/${id}`, { displayName: 'Tên' }).expect(
       200,

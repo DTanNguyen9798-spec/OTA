@@ -634,6 +634,59 @@ describe('Chủ phải tự đặt mật khẩu trước khi cấp quyền (câu
     await grant(owner, id, 'approve_payments').expect(409);
   });
 
+  it.each(['owner', 'accountant', 'manager'])(
+    'nâng lễ tân Quản lý tạo lên %s: 409 tới khi Chủ đặt lại mật khẩu',
+    async (role) => {
+      const owner = await tokenOf('CHU');
+      const id = await createdBy(
+        await tokenOf('QL'),
+        `C73R${role[0].toUpperCase()}`,
+      );
+      const promote = () => call(owner, 'patch', `/staff/${id}`, { role });
+      expect((await promote().expect(409)).body).toMatchObject(needed);
+      const roleNow = async () =>
+        (
+          await pool.query<{ role: string }>(
+            'SELECT role FROM staff WHERE id = $1',
+            [id],
+          )
+        ).rows[0].role;
+      expect(await roleNow()).toBe('receptionist');
+      expect((await audit(id)).map((r) => r.action)).toEqual(['staff.created']);
+      // Đổi tên hay khoá thì không đòi.
+      await call(owner, 'patch', `/staff/${id}`, {
+        displayName: 'Tên mới',
+      }).expect(200);
+
+      await reset(owner, id).expect(200);
+      await promote().expect(200);
+      expect(await roleNow()).toBe(role);
+      // Hạ về lễ tân: quyền giảm, không đòi gì.
+      await call(owner, 'patch', `/staff/${id}`, {
+        role: 'receptionist',
+      }).expect(200);
+    },
+  );
+
+  it('đổi giữa Quản lý và Kế toán vẫn đòi; hạ một Chủ thì không', async () => {
+    const owner = await tokenOf('CHU');
+    const setRole = async (id: string, role: string) => {
+      await pool.query(
+        'UPDATE staff SET role = $2, password_by_owner = false WHERE id = $1',
+        [id, role],
+      );
+    };
+    const id = await createdBy(owner, 'C73M');
+    await setRole(id, 'manager');
+    await call(owner, 'patch', `/staff/${id}`, { role: 'accountant' }).expect(
+      409,
+    );
+    await setRole(id, 'owner');
+    await call(owner, 'patch', `/staff/${id}`, { role: 'accountant' }).expect(
+      200,
+    );
+  });
+
   it('Chủ tạo tài khoản thì cấp được ngay', async () => {
     const owner = await tokenOf('CHU');
     const id = await createdBy(owner, 'C73C');

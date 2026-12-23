@@ -165,11 +165,46 @@ class _StaffScreenState extends State<StaffScreen> {
       );
       if (!sure || !mounted) return;
     }
-    await _run(
+    await _runOwnerPassword(
+      s,
       () async => _replace(
         await widget.api.update(s.id, displayName: name, role: role),
       ),
+      what: 'đổi vai trò',
     );
+  }
+
+  /// Chạy [action]; máy chủ đòi mật khẩu do Chủ đặt thì hỏi, đặt lại rồi chạy lại.
+  /// [what] là việc đang làm, để ghi vào hộp xác nhận.
+  Future<void> _runOwnerPassword(
+    StaffAccount s,
+    Future<void> Function() action, {
+    required String what,
+  }) async {
+    var needsReset = false;
+    await _run(() async {
+      try {
+        await action();
+      } on ApiException catch (error) {
+        if (error.errorCode != ownerPasswordResetRequired) rethrow;
+        needsReset = true;
+      }
+    });
+    if (!needsReset || !mounted) return;
+    final sure = await confirmAction(
+      context,
+      title: 'Đặt lại mật khẩu ${s.code} trước?',
+      body:
+          'Người khác có thể đang biết mật khẩu của ${s.code}, nên Chủ phải tự '
+          'đặt lại rồi mới $what được. ${s.code} bị đăng xuất khỏi mọi '
+          'máy và phải đổi mật khẩu ở lần đăng nhập tới. Đưa mật khẩu tạm trực '
+          'tiếp cho ${s.code}, không qua người khác.',
+      action: 'Đặt lại và $what',
+    );
+    if (!sure || !mounted || !await _doReset(s) || !mounted) return;
+    final ok = await _run(action);
+    // Mật khẩu đã đặt lại dù việc sau chưa xong: tải lại cho đúng trạng thái.
+    if (!ok && mounted) await _load();
   }
 
   Future<void> _toggleActive(StaffAccount s) async {
@@ -213,36 +248,13 @@ class _StaffScreenState extends State<StaffScreen> {
       );
       if (!sure || !mounted) return;
     }
-    var needsReset = false;
-    await _run(() async {
-      try {
-        _replace(
-          await widget.api.setPermission(s.id, permission, granted: granted),
-        );
-      } on ApiException catch (error) {
-        if (error.errorCode != ownerPasswordResetRequired) rethrow;
-        needsReset = true;
-      }
-    });
-    if (!needsReset || !mounted) return;
-    final sure = await confirmAction(
-      context,
-      title: 'Đặt lại mật khẩu ${s.code} trước?',
-      body:
-          'Người khác có thể đang biết mật khẩu của ${s.code}, nên Chủ phải tự '
-          'đặt lại rồi mới cấp quyền duyệt được. ${s.code} bị đăng xuất khỏi mọi '
-          'máy và phải đổi mật khẩu ở lần đăng nhập tới. Đưa mật khẩu tạm trực '
-          'tiếp cho ${s.code}, không qua người khác.',
-      action: 'Đặt lại và cấp quyền',
-    );
-    if (!sure || !mounted || !await _doReset(s) || !mounted) return;
-    final ok = await _run(
+    await _runOwnerPassword(
+      s,
       () async => _replace(
-        await widget.api.setPermission(s.id, permission, granted: true),
+        await widget.api.setPermission(s.id, permission, granted: granted),
       ),
+      what: 'cấp quyền',
     );
-    // Mật khẩu đã đặt lại dù chưa cấp được: tải lại cho đúng trạng thái.
-    if (!ok && mounted) await _load();
   }
 
   Future<void> _resetPassword(StaffAccount s) async {

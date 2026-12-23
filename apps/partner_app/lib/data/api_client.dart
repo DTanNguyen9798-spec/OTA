@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 /// Lỗi gọi API. [message] hiển thị thẳng cho lễ tân.
 class ApiException implements Exception {
@@ -45,11 +46,15 @@ class ApiClient {
     this.baseUrl, {
     http.Client? client,
     this.timeout = const Duration(seconds: 10),
+    this.onServerTime,
   }) : _http = client ?? http.Client();
 
   final Uri baseUrl;
   final Duration timeout;
   final http.Client _http;
+
+  /// Giờ máy chủ đọc từ header `Date` của phản hồi JSON.
+  final void Function(DateTime instant)? onServerTime;
 
   String? token;
 
@@ -121,6 +126,8 @@ class ApiClient {
         errorCode: ApiException.invalidResponseCode,
       );
     }
+    // Trang lỗi HTML có thể của Wi-Fi/proxy chen giữa: không tin giờ của nó.
+    if (data != null) _reportServerTime(response.headers);
     if (status >= 200 && status < 300) {
       // Gói http đưa tên header về chữ thường.
       return (body: data, truncated: response.headers['x-truncated'] == 'true');
@@ -150,6 +157,22 @@ class ApiClient {
       errorCode: errorCode,
       gatewayAfterWrite: gatewayAfterWrite,
     );
+  }
+
+  void _reportServerTime(Map<String, String> headers) {
+    final date = headers['date'];
+    if (onServerTime == null || date == null) return;
+    final DateTime sent;
+    try {
+      sent = parseHttpDate(date);
+    } on FormatException {
+      return;
+    }
+    // Phản hồi lấy từ cache mang `Date` cũ: cộng thêm tuổi của nó.
+    final age = int.tryParse(headers['age'] ?? '') ?? 0;
+    // Tuổi âm hoặc quá một ngày là header hỏng: không lấy giờ từ phản hồi này.
+    if (age < 0 || age > Duration.secondsPerDay) return;
+    onServerTime!(sent.add(Duration(seconds: age)));
   }
 
   static Object? _decode(http.Response response) {

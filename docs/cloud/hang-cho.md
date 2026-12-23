@@ -117,11 +117,8 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
 
 ## Sẵn sàng
-- Đọc thư: báo trên web quản trị khi mốc đọc đứng yên lâu (vd. một thư luôn làm đứt kết nối), hiện chỉ có log | backend/src/intake, admin_web | Opus
-- Tra khách cũ: số bàn 10 chữ số sau +84/0084 chưa đổi được về 0 | backend/src/stay/guest-lookup.* | Opus
-- Bỏ route mẫu `GET /` "Hello World" (giữ `/health`), chuyển test sang `/health` | backend/src/app.* | Sonnet
-- CLAUDE.md lệch code: web quản trị có nhiều màn hơn dòng mô tả; outbox gửi WebSocket/FCM, không qua Redis | CLAUDE.md | Sonnet viết, Opus review
-- App Lễ tân: test ca mở chi tiết đơn trước giờ ra, quá giờ rồi mới bấm "Chuyển phòng" | apps/partner_app/test | Sonnet
+- Che số điện thoại trong mã tin nhắn: regex chỉ khớp 9 chữ số sau đầu số, sót số bàn (làm trước khi cắm nhà cung cấp thật) | backend/src/notification/escalation.worker.ts | Opus
+- Đọc thư: cấu hình hộp thư khai thiếu hoặc sai thì web quản trị không báo gì (chỉ log); trả thêm cờ, không kèm giá trị | backend/src/intake, admin_web | Sonnet
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

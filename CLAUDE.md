@@ -12,7 +12,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 ## Cấu trúc
 - `backend/` NestJS 12, TypeScript, ESM (modular monolith). Chi tiết framework: `backend/AGENTS.md`.
 - `apps/customer_app/` Flutter, app Khách. `apps/partner_app/` Flutter, app Đối tác/lễ tân (đã nối backend, xem `apps/README.md`).
-- `admin_web/` Flutter Web, web quản trị toàn hệ thống (chốt H1: Flutter Web). Đăng nhập bằng token `npm run platform:admin grant`; màn Cài đặt (nút ẩn danh app Khách), Khu vực và Kênh. Xem `admin_web/README.md`.
+- `admin_web/` Flutter Web, web quản trị toàn hệ thống (chốt H1: Flutter Web). Đăng nhập bằng token `npm run platform:admin grant`; các màn: Cài đặt (nút ẩn danh app Khách), Khu vực, Kênh, Điều khoản kênh, Mở chặn, Khách sạn, Hạng phòng kênh, Thư đến, Người gửi kênh. Xem `admin_web/README.md`.
 - `infra/` Docker Compose: PostgreSQL 16 + PostGIS, Redis 7, MongoDB (tuỳ chọn, `--profile mongo`).
 
 - `docs/nghiep-vu-khach-san.md` quy tắc vận hành thật của khách sạn (phòng, tiền, đối soát, lưu trú, hoá đơn). **Đọc trước khi làm module quản trị khách sạn.**
@@ -33,7 +33,7 @@ Kế hoạch gốc nằm trong 2 tài liệu Claude Docs của chủ dự án: "
 - Backend ESM: import tương đối **phải kết thúc bằng `.js`**; test dùng Vitest (`vi.fn()`, không phải `jest`).
 - Tiền và tồn phòng chỉ ghi vào **PostgreSQL** (nguồn sự thật). Redis chỉ là cache/khoá giữ chỗ, mất được. Mongo không bắt buộc ở MVP.
 - Tồn phòng theo block 30 phút (bảng `room_availability`); giữ chỗ 10 phút. Giữ chỗ phải trong **một transaction** `UPDATE ... WHERE booked+held+blocked < total_rooms`, ràng buộc CHECK chống đặt trùng.
-- Đổi trạng thái booking: trigger tự ghi sự kiện vào **outbox** trong cùng transaction, code **không tự ghi**. Worker mới đẩy sang Redis/Notification.
+- Đổi trạng thái booking: trigger tự ghi sự kiện vào **outbox** trong cùng transaction, code **không tự ghi**. Worker đọc outbox rồi gửi qua Notification (WebSocket, FCM), không qua Redis.
 - Thông báo cho lễ tân: WebSocket + FCM song song, SMS/Zalo chỉ khi đơn chưa được nhận sau 60 giây.
 - **Riêng tư:** thông báo và log không chứa tên/số điện thoại khách; không lưu lịch sử vị trí người dùng. Khách sạn thấy mã đơn, mã check-in và **tên khách: có biệt danh thì lấy biệt danh, không có thì lấy họ tên** (kể cả tên từ email kênh). **Thông tin khách lưu chữ thường trong database, không mã hoá** (chủ dự án chốt 15/12/2026: cần xem và sửa trực tiếp). Bảo vệ bằng phân quyền và giới hạn người truy cập database. Khi ẩn danh đang bật, khách sạn chỉ thấy mã đơn, mã check-in, biệt danh; ngoại lệ: lễ tân vẫn nhập, xem, sửa được hồ sơ lưu trú của khách đang ở (chốt 22/12/2026). Ẩn danh có **hai nút bật/tắt độc lập**: một ở trang quản trị của khách sạn, một ở trang quản trị app Khách (chốt 15/12/2026). Đã làm: `backend/src/privacy/`, xem docs/nghiep-vu-khach-san.md mục 5 và 11.
 - Thanh toán: tiền về thẳng tài khoản từng khách sạn, mình không giữ tiền.

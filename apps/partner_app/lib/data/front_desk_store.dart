@@ -427,7 +427,9 @@ class FrontDeskStore extends ChangeNotifier {
     StayStatus.reserved || StayStatus.cancelled => false,
   };
 
-  bool canConfirm(Booking booking) => booking.status == BookingStatus.held;
+  /// Đơn khách đang giữ trên app Khách (`direct`) thì chỉ khách xác nhận được.
+  bool canConfirm(Booking booking) =>
+      booking.status == BookingStatus.held && booking.channelCode != 'direct';
 
   /// Đơn đã xác nhận, kênh có cấp mã (theo danh sách kênh đã tải) mà đơn chưa có mã:
   /// lễ tân bổ sung được. Chưa biết kênh có mã hay không thì không hiện.

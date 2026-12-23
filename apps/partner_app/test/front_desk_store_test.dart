@@ -95,6 +95,14 @@ void main() {
     expect(store.canCheckIn(s), isFalse);
     expect(store.canAssign(s), isFalse);
     expect(store.canConfirm(held), isTrue);
+    // Khách đang giữ trên app Khách: chỉ khách xác nhận được.
+    final byGuest = booking(
+      'g',
+      [s],
+      status: BookingStatus.held,
+      channelCode: 'direct',
+    );
+    expect(store.canConfirm(byGuest), isFalse);
     expect(store.canCancel(held), isTrue);
   });
 

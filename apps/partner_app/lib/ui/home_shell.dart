@@ -112,7 +112,10 @@ class _HomeShellState extends State<HomeShell> {
     if (_sellsRooms) unawaited(_sales.load());
   }
 
+  bool get _isAccountant => widget.auth.staff?.isAccountant ?? false;
+
   void _refreshAll() {
+    if (_isAccountant) return;
     unawaited(widget.store.refresh());
     _loadSales();
   }
@@ -327,51 +330,14 @@ class _HomeShellState extends State<HomeShell> {
     Staff? me, {
     required bool wide,
   }) {
-    // Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
-    final more = <_ShellAction>[
-      if (me != null && me.canLookupPastGuests)
-        ('guestLookup', 'Tra khách cũ', Icons.person_search, _openGuestLookup),
-      if (store.stayGuests case final api?
-          when me != null && me.canDeclareStays)
-        (
-          'stayDeclarations',
-          'Khai lưu trú',
-          Icons.assignment_ind_outlined,
-          () => _openDeclarations(api, me),
-        ),
-      ('hotelSettings', 'Cài đặt khách sạn', Icons.tune, _openSettings),
-      ('roomRates', 'Bảng giá phòng', Icons.sell_outlined, _openRoomRates),
-      if (me != null && me.canManageStaff)
-        (
-          'staffManage',
-          'Nhân viên',
-          Icons.badge_outlined,
-          () => _openStaff(me),
-        ),
-      if (me != null && me.canApprovePayments)
-        (
-          'paymentReviews',
-          'Duyệt chuyển khoản',
-          Icons.fact_check_outlined,
-          _openPaymentReviews,
-        ),
-      if (me != null && me.canViewSettlements)
-        (
-          'settlements',
-          'Đối soát và báo cáo kênh',
-          Icons.account_balance_outlined,
-          () => _openSettlements(me),
-        ),
-      if (me != null && me.canViewAuditLog)
-        ('auditLog', 'Nhật ký thao tác', Icons.history, _openAuditLog),
-      ('logout', 'Đăng xuất', Icons.logout, _logout),
-    ];
+    final more = _moreActions(store, me);
     return [
-      IconButton(
-        tooltip: 'Tải lại',
-        onPressed: _refreshAll,
-        icon: const Icon(Icons.refresh),
-      ),
+      if (!_isAccountant)
+        IconButton(
+          tooltip: 'Tải lại',
+          onPressed: _refreshAll,
+          icon: const Icon(Icons.refresh),
+        ),
       // Đứng gần đầu và không vào menu để chấm nhắc luôn thấy được.
       if (_sellsRooms)
         IconButton(
@@ -423,11 +389,69 @@ class _HomeShellState extends State<HomeShell> {
     ];
   }
 
+  /// Chỉ để ẩn hiện nút; máy chủ kiểm lại quyền ở mỗi lần gọi.
+  List<_ShellAction> _moreActions(FrontDeskStore store, Staff? me) => [
+    if (me != null && me.canLookupPastGuests)
+      ('guestLookup', 'Tra khách cũ', Icons.person_search, _openGuestLookup),
+    if (store.stayGuests case final api? when me != null && me.canDeclareStays)
+      (
+        'stayDeclarations',
+        'Khai lưu trú',
+        Icons.assignment_ind_outlined,
+        () => _openDeclarations(api, me),
+      ),
+    ('hotelSettings', 'Cài đặt khách sạn', Icons.tune, _openSettings),
+    ('roomRates', 'Bảng giá phòng', Icons.sell_outlined, _openRoomRates),
+    if (me != null && me.canManageStaff)
+      ('staffManage', 'Nhân viên', Icons.badge_outlined, () => _openStaff(me)),
+    if (me != null && me.canApprovePayments)
+      (
+        'paymentReviews',
+        'Duyệt chuyển khoản',
+        Icons.fact_check_outlined,
+        _openPaymentReviews,
+      ),
+    if (me != null && me.canViewSettlements)
+      (
+        'settlements',
+        'Đối soát và báo cáo kênh',
+        Icons.account_balance_outlined,
+        () => _openSettlements(me),
+      ),
+    if (me != null && me.canViewAuditLog)
+      ('auditLog', 'Nhật ký thao tác', Icons.history, _openAuditLog),
+    ('logout', 'Đăng xuất', Icons.logout, _logout),
+  ];
+
+  /// Kế toán không có quyền xem phòng và đơn: hiện thẳng các mục mở được, thay vì màn
+  /// lễ tân báo lỗi quyền.
+  Widget _accountantHome(FrontDeskStore store, Staff? me) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        'Kế toán · ${me?.displayName ?? ''}',
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
+    body: ListView(
+      key: const ValueKey('accountantHome'),
+      children: [
+        for (final (key, label, icon, open) in _moreActions(store, me))
+          ListTile(
+            key: ValueKey(key),
+            leading: Icon(icon),
+            title: Text(label),
+            onTap: open,
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final me = widget.auth.staff;
+    if (_isAccountant) return _accountantHome(store, me);
 
     final scaffold = Scaffold(
       appBar: AppBar(

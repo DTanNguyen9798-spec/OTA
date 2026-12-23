@@ -408,6 +408,10 @@ void main() {
     testWidgets('Kế toán thấy và mở được màn đối soát', (tester) async {
       await openShell(tester, 'accountant');
       expect(button, findsOneWidget);
+      // Không phải màn lễ tân báo lỗi quyền.
+      expect(find.byKey(const ValueKey('accountantHome')), findsOneWidget);
+      expect(find.text('Thử lại'), findsNothing);
+      expect(find.byKey(const ValueKey('logout')), findsOneWidget);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.byType(SettlementScreen), findsOneWidget);

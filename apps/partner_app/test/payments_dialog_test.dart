@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
@@ -23,6 +25,9 @@ class _FakeApi implements PaymentsApi {
   }
 
   ApiException? failRecord;
+
+  /// Giữ lệnh ghi chưa xong tới khi test cho xong.
+  Completer<void>? recordGate;
   ApiException? failList;
   int collected = 0;
 
@@ -77,6 +82,7 @@ class _FakeApi implements PaymentsApi {
     bool confirmEndedPeriod = false,
   }) async {
     calls.add('record $kind $method $amountVnd');
+    if (recordGate case final gate?) await gate.future;
     requestIds.add(requestId);
     _checkPeriod(confirmEndedPeriod);
     collected += amountVnd;
@@ -125,6 +131,29 @@ Future<void> _pump(
 VoidCallback? _editPrice(WidgetTester tester) => tester
     .widget<OutlinedButton>(find.byKey(const ValueKey('edit-price')))
     .onPressed;
+
+/// Mở như trong app (hộp thoại, chạm ngoài thì đóng).
+Future<void> _open(WidgetTester tester, _FakeApi api) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showPayments(
+            context,
+            api,
+            'b1',
+            canRecord: true,
+            canEditLockedPrice: false,
+            cancelled: false,
+          ),
+          child: const Text('mở'),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('mở'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   test('quyền theo API: Kế toán chỉ xem', () {
@@ -331,6 +360,68 @@ void main() {
     expect(api.requestIds, hasLength(2));
     expect(api.requestIds[0], api.requestIds[1]);
     expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+  });
+
+  testWidgets('đang gửi thì không đóng được; lệnh treo thì hỏi lại mới đóng', (
+    tester,
+  ) async {
+    final api = _FakeApi()..recordGate = Completer<void>();
+    await _open(tester, api);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Đóng'))
+          .onPressed,
+      isNull,
+    );
+    // Chạm ra ngoài hộp.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PaymentsPanel), findsOneWidget);
+
+    api.failRecord = const ApiException('Mất mạng.');
+    api.recordGate!.complete();
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('chưa rõ đã ghi hay chưa?'), findsOneWidget);
+    await tester.tap(find.text('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
+
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PaymentsPanel), findsNothing);
+  });
+
+  testWidgets('gửi lại lệnh treo bị giới hạn tần suất: lệnh vẫn treo', (
+    tester,
+  ) async {
+    final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    await _pump(tester, api, true);
+    await tester.tap(find.text('Ghi khoản thu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('payment-amount')),
+      '50000',
+    );
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    api.failRecord = const ApiException('Thao tác quá nhanh', statusCode: 429);
+    await tester.tap(find.byKey(const ValueKey('resend-pending')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Thao tác quá nhanh'), findsOneWidget);
+    expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
   });
 
   testWidgets('không tải lại được: báo rõ và khoá ghi', (tester) async {

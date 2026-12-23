@@ -168,6 +168,8 @@ class ApiClient {
     }
     // Phản hồi lấy từ cache mang `Date` cũ: cộng thêm tuổi của nó.
     final age = int.tryParse(headers['age'] ?? '') ?? 0;
+    // Tuổi âm hoặc quá một ngày là header hỏng: không lấy giờ từ phản hồi này.
+    if (age < 0 || age > Duration.secondsPerDay) return;
     onServerTime!(sent.add(Duration(seconds: age)));
   }
 

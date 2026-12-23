@@ -511,6 +511,8 @@ describe('EscalationWorker.sendDue (buoc B, gui)', () => {
 
   it.each([
     ['co so dien thoai', `invalid_to_${PHONE}`],
+    ['so co dau gach', 'to_0901-234-567'],
+    ['so co dau cham va hai cham', 'e:0901.234:567'],
     ['ky tu la', 'loi: so khong hop le'],
     ['qua dai', 'a'.repeat(41)],
   ])('ma loi nha cung cap %s: ghi unrecognized, khong lot vao log', async (_t, code) => {

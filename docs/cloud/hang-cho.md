@@ -47,6 +47,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (không làm quầy đổi cách làm đột ngột). Đã tự chọn A. Muốn B thì ghi "TL: B".
 - TL: A (23/12, chủ dự án chốt trong chat)
 
+### 80. Quầy bấm trả phòng muộn thì đơn tính vào kỳ đối soát nào? (ghi 23/12)
+- Hiện giờ: kỳ đối soát của đơn đã trả phòng tính theo giờ quầy bấm trả. Khách ra ngày 15 mà quầy bấm ngày 16 thì đơn sang kỳ sau; sửa giờ lượt đã đóng không đổi được kỳ.
+- A: giữ như hiện giờ. B: cho Chủ, Quản lý sửa giờ trả thực tế (có ghi lịch sử, kỳ đã khoá thì chặn).
+- Khuyến nghị: A, vì đây là đụng tiền và chưa rõ khách sạn muốn tính theo giờ nào. Đã tự chọn A, không đổi code. Muốn B thì ghi "TL: B".
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -116,6 +122,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường
+- Cloud (23/12): lint, test backend, e2e (Docker hoặc PostgreSQL cài sẵn), lint/test 3 app Flutter, build web `partner_app` và `admin_web` đều chạy được. Build APK chưa được (thiếu Android SDK, `dl.google.com` bị chặn), không có KVM để giả lập: bỏ qua. `customer_app` chưa cấu hình nền web.
 - Sau ngày 23/12: cập nhật backend trước app Đối tác (PR 247, app mới gửi trường backend cũ từ chối); chạy `npm run db:migrate` (PR 250).
 - Phiên cloud 22/12 lúc 22:00 UTC: xong PR 213-216, dừng vì luật cũ (6 agent phụ mỗi lượt, chờ bạn quyết câu 67-76); luật mới đã bỏ hai lý do này. Khi cập nhật máy thật: đưa backend lên trước app Khách (PR 213).
 - Cloud (22/12): chạy được e2e bằng PostgreSQL 16 có sẵn + `apt-get install postgresql-16-postgis-3`; chạy được test Flutter khi clone SDK stable; không có KVM nên thử app bằng bản web dựng tạm (profile, proxy cùng nguồn). Đã thử trọn luồng khách giữ chỗ, xác nhận, quầy thấy đơn mới.

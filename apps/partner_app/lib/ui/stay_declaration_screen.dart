@@ -179,7 +179,24 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
             child: data == null
                 ? const SizedBox.shrink()
                 : data.stays.isEmpty
-                ? const Center(child: Text('Không còn ai chưa khai.'))
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Không còn ai chưa khai.'),
+                        // Máy chủ lược khách cũ của đơn đang ẩn danh.
+                        if (_past)
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Text(
+                              'Đơn đang ẩn danh không hiện ở đây.',
+                              key: ValueKey('declarations-hidden-note'),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
                 : ListView(
                     padding: const EdgeInsets.all(8),
                     children: [for (final s in data.stays) _stay(s)],

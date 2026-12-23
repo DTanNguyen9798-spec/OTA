@@ -71,7 +71,10 @@ void main() {
     final api = await open(
       tester,
       (_) => GuestLookupResult(
-        results: [hit('1', nickname: 'Gấu Trúc'), hit('2')],
+        results: [
+          hit('1', nickname: 'Gấu Trúc'),
+          hit('2'),
+        ],
         truncated: false,
       ),
     );
@@ -111,6 +114,10 @@ void main() {
 
     await search(tester, 'Gau Truc');
     expect(find.text('Không thấy khách cũ khớp.'), findsOneWidget);
+    expect(
+      find.text('Khách của đơn đang ẩn danh không hiện ở đây.'),
+      findsOneWidget,
+    );
     expect(key('guest-lookup-error'), findsNothing);
   });
 
@@ -256,7 +263,10 @@ void main() {
         {'results': [], 'truncated': 'x'},
         {
           'results': [
-            {...good, 'matchedBy': ['name']},
+            {
+              ...good,
+              'matchedBy': ['name'],
+            },
           ],
           'truncated': false,
         },

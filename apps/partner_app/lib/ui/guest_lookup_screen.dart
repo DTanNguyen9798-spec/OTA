@@ -181,9 +181,11 @@ class _GuestLookupScreenState extends State<GuestLookupScreen> {
             ),
           if (result != null) ...[
             const SizedBox(height: 12),
-            if (result.results.isEmpty)
-              const Text('Không thấy khách cũ khớp.')
-            else
+            if (result.results.isEmpty) ...const [
+              Text('Không thấy khách cũ khớp.'),
+              // Máy chủ lược khách của đơn đang ẩn danh.
+              Text('Khách của đơn đang ẩn danh không hiện ở đây.'),
+            ] else
               for (final hit in result.results) _hit(hit),
             if (result.truncated)
               const ListTile(
@@ -227,15 +229,12 @@ class StayGuestProfileDialog extends StatelessWidget {
               dense: true,
               title: Text(stayGuestFieldLabels[f] ?? f),
               // Text, không SelectableText: không chép số giấy tờ/điện thoại.
-              subtitle: Text(
-                switch (guest.profile[f]) {
-                  null => 'Chưa nhập',
-                  final String v when stayGuestChoices[f] != null =>
-                    _choiceLabels[v] ?? v,
-                  final String v => v,
-                },
-                key: ValueKey('guest-lookup-profile-$f'),
-              ),
+              subtitle: Text(switch (guest.profile[f]) {
+                null => 'Chưa nhập',
+                final String v when stayGuestChoices[f] != null =>
+                  _choiceLabels[v] ?? v,
+                final String v => v,
+              }, key: ValueKey('guest-lookup-profile-$f')),
             ),
         ],
       ),

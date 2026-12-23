@@ -56,7 +56,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 ## 7. Duyệt chuyển khoản
 - **Chỉ Chủ duyệt**, hoặc người Chủ cấp quyền riêng. Lễ tân không có quyền thì chỉ ghi thu, không duyệt.
 - Người duyệt nhập **số thực nhận** rồi chọn: Đã khớp / Lệch tiền / Chưa thấy tiền / Không nhận tiền – Đã huỷ booking. Duyệt hàng loạt được.
-- Lễ tân sửa số tiền sau khi đã duyệt thì đơn về **Chờ duyệt lại**.
+- Hoàn/sửa bớt chọn chuyển khoản trên khoản đã duyệt thì về Chờ duyệt lại; chọn tiền mặt, hoặc sửa giá, thì không.
 - Việc của lễ tân: ghi đúng số tiền khách chuyển để Chủ đối chiếu với tài khoản.
 
 ## 8. Ẩn danh

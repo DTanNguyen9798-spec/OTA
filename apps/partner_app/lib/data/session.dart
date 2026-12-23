@@ -328,6 +328,8 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Đổi phiên ngay: phản hồi về trong lúc đang gọi đăng xuất không được vào lại.
+    _session++;
     final hook = beforeLogout;
     if (hook != null && api.token != null) {
       try {

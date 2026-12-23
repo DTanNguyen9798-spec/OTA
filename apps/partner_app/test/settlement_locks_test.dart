@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/settlements_api.dart';
 import 'package:partner_app/ui/settlement_locks_screen.dart';
+
+import 'fake_api.dart' show blocksPop;
 
 SettlementPeriod _period(
   String from,
@@ -66,6 +69,18 @@ class _Fake implements SettlementsApi {
   @override
   Future<ChannelReport> channels({required String from, required String to}) =>
       throw UnimplementedError();
+}
+
+class _SlowLock extends _Fake {
+  _SlowLock(super.list);
+
+  final gate = Completer<void>();
+
+  @override
+  Future<void> lockPeriod(SettlementPeriod period) async {
+    await gate.future;
+    return super.lockPeriod(period);
+  }
 }
 
 Finder _key(String k) => find.byKey(ValueKey(k));
@@ -209,5 +224,18 @@ void main() {
       'POST /settlements/locks/unlock '
           '{"channelCode":"g2j","from":"2026-12-01","reason":"x"}',
     ]);
+  });
+
+  testWidgets('đang gửi lệnh khoá thì chặn đóng màn', (tester) async {
+    final api = _SlowLock([_period('2026-12-01', '2026-12-15')]);
+    await _open(tester, api);
+    await _tap(tester, _key('lock-g2j-2026-12-01'));
+    await tester.tap(_key('confirm'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(blocksPop(tester, SettlementLocksScreen), isTrue);
+    api.gate.complete();
+    await tester.pumpAndSettle();
+    expect(blocksPop(tester, SettlementLocksScreen), isFalse);
   });
 }

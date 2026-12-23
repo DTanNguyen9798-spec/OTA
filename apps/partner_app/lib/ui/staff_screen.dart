@@ -307,33 +307,40 @@ class _StaffScreenState extends State<StaffScreen> {
   Future<void> _showPassword(String code, String password) => showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => AlertDialog(
-      title: Text('Mật khẩu tạm của $code'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
-        children: [
-          SelectableText(
-            password,
-            key: const ValueKey('temporaryPassword'),
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const Text(
-            'Chỉ hiện một lần. Đưa tận tay người dùng; họ phải đổi ở lần '
-            'đăng nhập đầu. Quên thì đặt lại mật khẩu.',
-          ),
-        ],
-      ),
-      actions: [
-        FilledButton(
-          key: const ValueKey('passwordDone'),
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Đã ghi lại'),
-        ),
-      ],
+    builder: (context) => PopScope(
+      // Chỉ đóng bằng "Đã ghi lại".
+      canPop: false,
+      child: _passwordDialog(context, code, password),
     ),
   );
+
+  Widget _passwordDialog(BuildContext context, String code, String password) =>
+      AlertDialog(
+        title: Text('Mật khẩu tạm của $code'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            SelectableText(
+              password,
+              key: const ValueKey('temporaryPassword'),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const Text(
+              'Chỉ hiện một lần. Đưa tận tay người dùng; họ phải đổi ở lần '
+              'đăng nhập đầu. Quên thì đặt lại mật khẩu.',
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            key: const ValueKey('passwordDone'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Đã ghi lại'),
+          ),
+        ],
+      );
 
   Widget _tile(StaffAccount s) {
     final isMe = s.id == widget.me.id;
@@ -406,7 +413,13 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không cho đóng: mất kết quả và mật khẩu tạm.
+    canPop: !_busy,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final list = _list;
     final Widget body;
     if (list == null) {

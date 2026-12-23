@@ -195,6 +195,9 @@ class AuthController extends ChangeNotifier {
 
   Future<void>? _restoring;
 
+  /// Tăng mỗi lần đăng xuất: lần khôi phục cũ không được gán lại token.
+  int _session = 0;
+
   /// [quiet] là lần tự thử lại ở màn "Chưa vào được": không chuyển sang vòng
   /// chờ. Đang có một lần thì dùng lại, không gọi chồng.
   Future<void> restore({bool quiet = false}) =>
@@ -202,8 +205,11 @@ class AuthController extends ChangeNotifier {
 
   Future<void> _restore(bool quiet) async {
     if (!quiet) _set(AuthStatus.starting);
+    final session = _session;
     try {
       final saved = await storage.read();
+      // Đã đăng xuất trong lúc chờ đọc.
+      if (session != _session) return;
       if (saved == null) return _set(AuthStatus.signedOut);
       final json = jsonDecode(saved) as Map<String, Object?>;
       final expiresAt = DateTime.parse(json['expiresAt'] as String);
@@ -213,6 +219,7 @@ class AuthController extends ChangeNotifier {
       api.token = json['token'] as String;
     } catch (_) {
       // Kho khoá hỏng (đổi máy, khôi phục sao lưu) thì đăng nhập lại.
+      if (session != _session) return;
       return await _signOut(null);
     }
     final token = api.token;
@@ -371,6 +378,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _signOut(String? notice) async {
+    _session++;
     _passwordMaybeChanged = false;
     api.token = null;
     _staff = null;

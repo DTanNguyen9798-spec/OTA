@@ -38,10 +38,6 @@ import 'stay_declaration_screen.dart';
 /// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
 const refreshEvery = Duration(seconds: 20);
 
-/// Tên route của màn chỉ xem (dữ liệu đang nhập chỉ nằm trong hộp thoại): bấm
-/// thông báo đơn mới thì đóng được. Màn khác coi như đang giữ dữ liệu.
-const _closable = RouteSettings(name: 'closable');
-
 /// Một nút trên thanh trên cùng: khoá, nhãn, biểu tượng, việc làm.
 typedef _ShellAction = (String, String, IconData, VoidCallback);
 
@@ -137,12 +133,9 @@ class _HomeShellState extends State<HomeShell> {
 
   bool get _onTop => ModalRoute.of(context)?.isCurrent ?? true;
 
-  /// Đóng màn chỉ xem để lộ tab đơn. Còn hộp thoại/form thì giữ nguyên và hiện
-  /// nút "Xem đơn mới".
+  /// Không tự đóng màn hay hộp thoại nào (đang nhập dở, mật khẩu tạm chỉ hiện
+  /// một lần): chỉ hiện nút "Xem đơn mới".
   void _showBookings() {
-    Navigator.of(context).popUntil(
-      (route) => route.isFirst || route.settings.name != _closable.name,
-    );
     if (_onTop) return _hideOpenButton();
     if (_openNewBookings != null) return;
     final entry = OverlayEntry(
@@ -165,8 +158,8 @@ class _HomeShellState extends State<HomeShell> {
     _openNewBookings = entry;
   }
 
-  /// Lễ tân bấm nút: đóng các màn đang mở, trừ màn đang gửi dở (`PopScope`
-  /// chặn đóng), lúc đó nút vẫn còn.
+  /// Lễ tân bấm nút: đóng các màn đang mở. `popUntil` bỏ qua `PopScope`, nên
+  /// tự dừng ở màn đang chặn đóng (đang gửi dở); lúc đó nút vẫn còn.
   void _closeToBookings() {
     setState(() => _tab = _bookingsTab);
     Navigator.of(context).popUntil(
@@ -304,7 +297,6 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openRoomRates() => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      settings: _closable,
       builder: (_) => RoomRatesScreen(
         api: widget.roomRatesApi ?? HttpRoomRatesApi(widget.auth.api),
         canManage: widget.auth.staff?.canManageHotel ?? false,
@@ -316,7 +308,6 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openStaff(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      settings: _closable,
       builder: (_) => StaffScreen(api: _staffApi, me: me),
     ),
   );
@@ -331,7 +322,6 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openSettlements(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      settings: _closable,
       builder: (_) => SettlementScreen(
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
         canLock: me.canLockSettlements,
@@ -352,7 +342,6 @@ class _HomeShellState extends State<HomeShell> {
   void _openDeclarations(StayGuestApi api, Staff me) =>
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          settings: _closable,
           builder: (_) => StayDeclarationScreen(
             api: api,
             canViewPast: me.canViewPastGuests,
@@ -362,10 +351,7 @@ class _HomeShellState extends State<HomeShell> {
       );
 
   void _openAuditLog() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      settings: _closable,
-      builder: (_) => AuditLogScreen(api: _staffApi),
-    ),
+    MaterialPageRoute<void>(builder: (_) => AuditLogScreen(api: _staffApi)),
   );
 
   Future<void> _logout() async {

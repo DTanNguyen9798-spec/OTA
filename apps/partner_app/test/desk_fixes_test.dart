@@ -48,6 +48,14 @@ class _Server {
   );
 }
 
+/// Kho khoá đọc chậm.
+class _SlowStorage extends MemoryStorage {
+  final gate = Completer<String?>();
+
+  @override
+  Future<String?> read() => gate.future;
+}
+
 final _now = DateTime.utc(2026, 12, 12, 15);
 DateTime _at(int minutes) => _now.add(Duration(minutes: minutes));
 
@@ -160,6 +168,24 @@ void main() {
       expect(server.auth.status, AuthStatus.signedOut);
     });
   });
+
+  test(
+    'đăng xuất lúc đang đọc phiên đã lưu thì token cũ không về lại',
+    () async {
+      final server = _Server()..offline = false;
+      final storage = _SlowStorage();
+      final auth = AuthController(api: server.api, storage: storage);
+      final restoring = auth.restore();
+      await auth.logout();
+      storage.gate.complete(
+        jsonEncode({'token': 'T', 'expiresAt': '2099-01-01T00:00:00Z'}),
+      );
+      await restoring;
+      expect(auth.status, AuthStatus.signedOut);
+      expect(server.api.token, isNull);
+      expect(server.asked, 0);
+    },
+  );
 
   group('đăng ký thông báo đẩy hỏng thì thử lại', () {
     late Calls calls;
@@ -385,10 +411,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('màn chỉ xem: đóng và sang tab đơn', (tester) async {
+    testWidgets('màn chỉ xem cũng không tự đóng, bấm nút mới đóng', (
+      tester,
+    ) async {
       await open(tester);
       await menu(tester, 'roomRates');
       await notify(tester);
+      expect(find.text('Bảng giá phòng'), findsOneWidget);
+      await tester.tap(find.byKey(newBookings));
+      await tester.pumpAndSettle();
       expect(find.byType(BookingList), findsOneWidget);
       expect(find.byKey(newBookings), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -404,6 +435,26 @@ void main() {
       expect(find.text('Đăng xuất?'), findsNothing);
       expect(find.byKey(newBookings), findsNothing);
       expect(find.byType(BookingList), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('màn đang chặn đóng: bấm nút cũng giữ nguyên', (tester) async {
+      await open(tester);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                const PopScope(canPop: false, child: Text('đang gửi')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await notify(tester);
+      await tester.tap(find.byKey(newBookings));
+      await tester.pumpAndSettle();
+      expect(find.text('đang gửi'), findsOneWidget);
+      expect(find.byKey(newBookings), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

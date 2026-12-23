@@ -11,6 +11,8 @@ import 'package:partner_app/data/hotel_settings_api.dart';
 import 'package:partner_app/data/session.dart';
 import 'package:partner_app/ui/hotel_settings_screen.dart';
 
+import 'fake_api.dart' show blocksPop;
+
 class FakeSettingsApi implements HotelSettingsApi {
   BookingRules rules = const BookingRules(
     maxHours: 8,
@@ -292,6 +294,16 @@ class FakeSettingsApi implements HotelSettingsApi {
   }
 }
 
+class _SlowCleaning extends FakeSettingsApi {
+  final gate = Completer<void>();
+
+  @override
+  Future<int> updateCleaningMinutes(int minutes) async {
+    await gate.future;
+    return super.updateCleaningMinutes(minutes);
+  }
+}
+
 void main() {
   Finder key(String k) => find.byKey(ValueKey(k));
 
@@ -541,6 +553,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Máy chủ đang bận.'), findsNothing);
     expect(find.text('15'), findsOneWidget);
+  });
+
+  testWidgets('đang lưu thì chặn đóng màn', (tester) async {
+    final api = _SlowCleaning();
+    await open(tester, canManage: true, fake: api);
+    expect(blocksPop(tester, HotelSettingsScreen), isFalse);
+    await tester.tap(key('saveCleaning'));
+    await tester.pump();
+    expect(blocksPop(tester, HotelSettingsScreen), isTrue);
+    api.gate.complete();
+    await tester.pumpAndSettle();
+    expect(blocksPop(tester, HotelSettingsScreen), isFalse);
   });
 
   testWidgets('quy tắc ngoài khoảng thì không gửi', (tester) async {

@@ -65,6 +65,30 @@ describe('lookupTerms', () => {
     }
   });
 
+  it('may ban +84/84/0084 2x + 8 so chuan ve 02x; sai dau hoac so chu so thi giu nguyen', () => {
+    for (const query of [
+      '+84 28 3822 1234',
+      '84 28 3822 1234',
+      '0084 (28) 3822.1234',
+      '028 3822 1234',
+    ]) {
+      expect(lookupTerms(query)).toMatchObject({ phone: '02838221234' });
+    }
+    for (const digits of [
+      // 10 chữ số sau mã nước nhưng không bắt đầu bằng 2.
+      '843838221234',
+      '00849838221234',
+      // Thừa một chữ số.
+      '8428382212345',
+      '008428382212345',
+      // Đầu 0 thừa, thiếu.
+      '0842838221234',
+      '000842838221234',
+    ]) {
+      expect(normalizePhone(digits)).toBe(digits);
+    }
+  });
+
   it('biet danh chi co chu: khong thu giay to, dien thoai', () => {
     const terms = lookupTerms('Gau Truc');
     expect(terms).toEqual({

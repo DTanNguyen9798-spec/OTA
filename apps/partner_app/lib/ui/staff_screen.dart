@@ -533,6 +533,8 @@ class _StaffDialogState extends State<_StaffDialog> {
     final editing = widget.current != null;
     final codeText = _code.text.trim();
     return AlertDialog(
+      // Bàn phím mở trên điện thoại thì cuộn được, không tràn.
+      scrollable: true,
       title: Text(editing ? 'Sửa ${widget.current!.code}' : 'Thêm nhân viên'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

@@ -382,6 +382,37 @@ void main() {
     expect(blocksPop(tester, StaffScreen), isFalse);
   });
 
+  // Điện thoại dọc và xoay ngang, bàn phím đang mở.
+  for (final (size, keyboard) in [
+    (const Size(360, 640), 300.0),
+    (const Size(740, 360), 200.0),
+  ]) {
+    for (final editing in [false, true]) {
+      testWidgets('hộp ${editing ? 'Sửa' : 'Thêm'} nhân viên $size: '
+          'bàn phím mở không tràn', (tester) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await open(tester);
+        if (editing) {
+          await menu(tester, 'm1', 'Sửa tên, vai trò');
+        } else {
+          await tester.tap(key('addStaff'));
+          await tester.pumpAndSettle();
+        }
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(key('staffSubmit').hitTestable(), findsOneWidget);
+        await tester.ensureVisible(key('staffRole'));
+        await tester.pumpAndSettle();
+        expect(key('staffRole').hitTestable(), findsOneWidget);
+      });
+    }
+  }
+
   testWidgets('mã sai dạng thì không bấm Thêm được', (tester) async {
     final api = await open(tester);
     await tester.tap(key('addStaff'));

@@ -230,6 +230,32 @@ void main() {
     );
   });
 
+  testWidgets('thư không đọc được: giờ bỏ qua, không hiện mã thư', (
+    tester,
+  ) async {
+    final api = FakeAdminApi()
+      ..inboundList.add(
+        InboundEmail(
+          id: 'e1',
+          receivedAt: DateTime(2026, 12, 23, 8, 5),
+          sender: null,
+          messageId: 'hash-0123abcd',
+          reason: 'unreadable',
+        ),
+      );
+    await pump(tester, api);
+    Finder text(String value) => find.textContaining(value, findRichText: true);
+    expect(text('Bỏ qua lúc 23/12/2026 08:05'), findsWidgets);
+    expect(text('Nhận lúc'), findsNothing);
+    expect(text('Mã thư:'), findsNothing);
+    expect(text('hash-0123abcd'), findsNothing);
+
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(find.byType(HandleInboundDialog), findsOneWidget);
+    expect(text('hash-0123abcd'), findsNothing);
+  });
+
   testWidgets('lỗi thì báo, tải lại được', (tester) async {
     final api = FakeAdminApi()..failNext = const ApiException('Hỏng mạng');
     await pump(tester, api);

@@ -83,6 +83,10 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     _ => reason,
   };
 
+  /// Dòng giữ chỗ: `receivedAt` là giờ máy chủ bỏ qua thư, `messageId` là mã băm
+  /// không tìm được trong Gmail nên không hiện.
+  static bool _unreadable(InboundEmail email) => email.reason == 'unreadable';
+
   /// Giờ của máy đang mở web.
   static String _time(DateTime value) {
     final t = value.toLocal();
@@ -164,9 +168,10 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
             child: ListTile(
               title: Text(_reason(email.reason)),
               subtitle: SelectableText(
-                'Nhận lúc ${_time(email.receivedAt)}\n'
-                'Người gửi: ${email.sender ?? 'không rõ'}\n'
-                'Mã thư: ${email.messageId}'
+                '${_unreadable(email) ? 'Bỏ qua lúc' : 'Nhận lúc'} '
+                '${_time(email.receivedAt)}\n'
+                'Người gửi: ${email.sender ?? 'không rõ'}'
+                '${_unreadable(email) ? '' : '\nMã thư: ${email.messageId}'}'
                 '${email.handledAt == null ? '' : '\nXử lý lúc ${_time(email.handledAt!)}'}',
               ),
               trailing: showHandled
@@ -247,7 +252,8 @@ class _HandleInboundDialogState extends State<HandleInboundDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Thư ${widget.email.messageId} đã được xử lý xong? Thư sẽ rời '
+              '${_InboundEmailsScreenState._unreadable(widget.email) ? 'Thư không đọc được' : 'Thư ${widget.email.messageId}'} '
+              'đã được xử lý xong? Thư sẽ rời '
               'danh sách cần xem và không hoàn tác được.',
             ),
             if (_error != null) ...[

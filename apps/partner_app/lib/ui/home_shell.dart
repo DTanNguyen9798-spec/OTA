@@ -6,6 +6,7 @@ import '../alarm/alarm.dart';
 import '../data/front_desk_store.dart';
 import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
+import '../data/inbound_emails_api.dart';
 import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
 import '../data/room_sales_api.dart';
@@ -24,6 +25,7 @@ import 'format.dart';
 import 'full_day_banner.dart';
 import 'guest_lookup_screen.dart';
 import 'hotel_settings_screen.dart';
+import 'inbound_emails_screen.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
 import 'pop_block.dart';
@@ -55,6 +57,7 @@ class HomeShell extends StatefulWidget {
     this.paymentReviewsApi,
     this.settlementsApi,
     this.guestLookupApi,
+    this.inboundEmailsApi,
     this.push,
   });
 
@@ -82,6 +85,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn tra khách cũ.
   final GuestLookupApi? guestLookupApi;
+
+  /// Như [settingsApi], cho màn thư kênh cần xem tay.
+  final InboundEmailsApi? inboundEmailsApi;
 
   /// Bấm thông báo đơn mới thì mở tab đơn.
   final PushService? push;
@@ -335,7 +341,18 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  void _openSettlements(Staff me) => Navigator.of(context).push(
+  void _openInboundEmails(Staff me) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => InboundEmailsScreen(
+        api: widget.inboundEmailsApi ?? HttpInboundEmailsApi(widget.auth.api),
+        onEnterBooking: me.receivesBookings
+            ? (context) => showChannelBookingDialog(context, widget.store)
+            : null,
+      ),
+    ),
+  );
+
+  void _openSettlements(Staff me) =>Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SettlementScreen(
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
@@ -490,6 +507,13 @@ class _HomeShellState extends State<HomeShell> {
         'Duyệt chuyển khoản',
         Icons.fact_check_outlined,
         _openPaymentReviews,
+      ),
+    if (me != null && me.canApproveChannelBookings)
+      (
+        'inboundEmails',
+        'Cần xem tay',
+        Icons.mark_email_unread_outlined,
+        () => _openInboundEmails(me),
       ),
     if (me != null && me.canViewSettlements)
       (

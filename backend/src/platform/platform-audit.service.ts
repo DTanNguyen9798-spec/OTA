@@ -12,6 +12,9 @@ export type PlatformAuditAction =
   | 'channel.created'
   | 'channel.updated'
   | 'channel_terms.created'
+  | 'channel_room_map.created'
+  | 'channel_room_map.updated'
+  | 'channel_room_map.deleted'
   | 'guest_app.anonymous_updated'
   | 'guest_device.no_show_reset';
 

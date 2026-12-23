@@ -69,6 +69,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống được map hạng phòng theo kênh', () => {
+    expect(policy.manageChannelRoomMap(admin)).toBe(true);
+    expect(policy.manageChannelRoomMap(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.manageChannelRoomMap(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('chỉ quản trị hệ thống được mở tay máy khách bị chặn vì không đến', () => {
     expect(policy.resetGuestNoShows(admin)).toBe(true);
     expect(policy.resetGuestNoShows(null)).toBe(false);

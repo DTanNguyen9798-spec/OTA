@@ -23,9 +23,17 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
    npm.cmd run build
    ```
    `db:migrate` chỉ chạy những migration chưa chạy. Báo lỗi thì dừng, chưa mở lại máy chủ, giữ nguyên thông báo lỗi để sửa.
-4. Chỉ khi máy chủ đứng sau reverse proxy: thêm vào `backend/.env` dòng `TRUST_PROXY=1` (một proxy) hoặc IP của proxy. Không có proxy thì không khai. Chi tiết: `backend/.env.example`.
+4. Chỉ khi máy chủ đứng sau reverse proxy: thêm vào `backend/.env` dòng `TRUST_PROXY=1` (một proxy) hoặc IP của proxy. Không có proxy thì không khai. Có proxy mà quên khai thì mọi máy bị coi là chung một địa chỉ: người ngoài gõ sai mật khẩu 5 lần là tài khoản đó bị khoá 15 phút ở cả quầy, và giới hạn tần suất đếm chung cho mọi người. Chi tiết: `backend/.env.example`.
+   Tuỳ chọn: `GUEST_MAX_UPCOMING_BOOKINGS` là số đơn chưa nhận phòng tối đa của một máy khách (không khai là 3).
 5. Mở lại máy chủ (`npm.cmd run start:dev` khi thử, chạy thật dùng lệnh đang dùng) rồi mở `/health` để kiểm.
 6. Cài lại app Lễ tân, app Khách và web quản trị cùng đợt, để khớp với máy chủ.
+
+## Riêng bản 23/12/2026: việc làm một lần sau khi cập nhật
+
+- **Đặt lại mật khẩu** cho Chủ, Kế toán, Quản lý nào trước đây là tài khoản lễ tân do Quản lý tạo hoặc đặt lại mật khẩu. Ai đang có quyền duyệt cũng vậy: thu quyền, Chủ đặt lại mật khẩu, cấp lại. Lý do: Quản lý có thể còn biết mật khẩu cũ.
+- **Số đối soát cũ có thể đổi:** đơn Zalo, Facebook không hoàn tiền mà chưa thu đồng nào không còn tính doanh thu. Xem lại báo cáo tháng trước rồi mới khoá kỳ.
+- **Khoảng cách trên app Khách** chỉ hiện sau khi nhập toạ độ khách sạn (web quản trị, mục Khách sạn) và toạ độ tâm khu vực (mục Khu vực).
+- **Wifi cho khách** nên dùng đường mạng riêng với máy quầy: khách và quầy chung một địa chỉ mạng thì khách gõ sai mật khẩu có thể khoá tài khoản đó ở quầy 15 phút.
 
 ## Migration hỏng, cần về bản cũ
 

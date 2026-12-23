@@ -41,6 +41,7 @@ interface QueueItem {
   expectedVnd: number;
   outcome: string | null;
   receivedVnd: number | null;
+  reviewedAt: string | null;
 }
 
 const reviewOf = async (paymentId: string) =>
@@ -375,6 +376,141 @@ describe('Duyệt', () => {
       requestId: randomUUID(),
       items: [{ paymentId: randomUUID(), receivedVnd: 1, outcome: 'matched' }],
     }).expect(404);
+  });
+});
+
+describe('Hai người duyệt cùng khoản', () => {
+  const find = async (paymentId: string, status?: string) =>
+    ((await queue('CHU', status)).body as QueueItem[]).find(
+      (i) => i.paymentId === paymentId,
+    )!;
+
+  it('màn hình cũ không ghi đè: 409 cả lượt, xem lại rồi duyệt được', async () => {
+    const id = await booking();
+    const p = await banking(id, 100_000);
+    const other = await banking(id, 50_000);
+    const seen = await find(p);
+    expect(seen.reviewedAt).toBeNull();
+    const item = (receivedVnd: number, from: QueueItem) => ({
+      paymentId: p,
+      receivedVnd,
+      outcome: receivedVnd === 100_000 ? 'matched' : 'mismatched',
+      expectedReviewedAt: from.reviewedAt,
+      expectedVnd: from.expectedVnd,
+    });
+    const first = { requestId: randomUUID(), items: [item(100_000, seen)] };
+    await approve('CHU', first).expect(201);
+    await approve('QL', {
+      requestId: randomUUID(),
+      items: [
+        { paymentId: other, receivedVnd: 50_000, outcome: 'matched' },
+        item(90_000, seen),
+      ],
+    })
+      .expect(409)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          errorCode: 'review_changed',
+          paymentId: p,
+        }),
+      );
+    expect(await reviewOf(p)).toMatchObject({ outcome: 'matched' });
+    expect(await reviewOf(other)).toMatchObject({ status: 'pending' });
+    // Mất phản hồi rồi gửi lại đúng lượt đã ghi: vẫn thành công.
+    await approve('CHU', first).expect(201);
+    expect(await logOf(p)).toHaveLength(1);
+
+    // Giờ đọc từ API chỉ tới mili giây, database giữ tới micro giây.
+    await approve('QL', {
+      requestId: randomUUID(),
+      items: [item(90_000, await find(p, 'reviewed'))],
+    }).expect(201);
+    expect(await reviewOf(p)).toMatchObject({ outcome: 'mismatched' });
+  });
+
+  it('gửi đồng thời với cùng số đã thấy: chỉ một người ghi được', async () => {
+    const p = await banking(await booking(), 100_000);
+    const send = (who: string) =>
+      approve(who, {
+        requestId: randomUUID(),
+        items: [
+          {
+            paymentId: p,
+            receivedVnd: 100_000,
+            outcome: 'matched',
+            expectedReviewedAt: null,
+            expectedVnd: 100_000,
+          },
+        ],
+      });
+    const statuses = (await Promise.all([send('CHU'), send('QL')])).map(
+      (r) => r.status,
+    );
+    expect(statuses.sort((a, b) => a - b)).toEqual([201, 409]);
+    expect(await logOf(p)).toHaveLength(1);
+  });
+
+  it('số phải nhận đã đổi thì 409', async () => {
+    const id = await booking();
+    const p = await banking(id, 100_000);
+    await correct('LT', id, {
+      requestId: randomUUID(),
+      correctsId: p,
+      method: 'banking',
+      amountVnd: 30_000,
+    }).expect(201);
+    await approve('CHU', {
+      requestId: randomUUID(),
+      items: [
+        {
+          paymentId: p,
+          receivedVnd: 100_000,
+          outcome: 'matched',
+          expectedReviewedAt: null,
+          expectedVnd: 100_000,
+        },
+      ],
+    })
+      .expect(409)
+      .expect(({ body }) => expect(body.errorCode).toBe('review_changed'));
+  });
+});
+
+describe('Danh sách dài', () => {
+  it('Đã duyệt: mới duyệt nằm đầu dù ghi từ lâu; cắt ở 500 thì báo; hàng chờ giữ cũ trước', async () => {
+    const id = await booking();
+    const old = await banking(id, 1_000);
+    const next = await banking(id, 2_000);
+    // 501 khoản đã duyệt từ hôm qua, vào danh sách trước khoản `old`.
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO payments (hotel_id, booking_id, kind, method, amount_vnd, request_id)
+       SELECT $1, $2, 'booking', 'banking', 1000, gen_random_uuid()
+       FROM generate_series(1, 501) RETURNING id`,
+      [hotelA, id],
+    );
+    await pool.query(
+      `INSERT INTO payment_reviews (payment_id, hotel_id, booking_id, status, outcome,
+         received_vnd, expected_vnd, reviewed_by, reviewed_at, created_at)
+       SELECT p, $2, $3, 'reviewed', 'matched', 1000, 1000, $4,
+         now() - interval '1 day', now() - interval '2 days'
+       FROM unnest($1::uuid[]) p`,
+      [rows.map((r) => r.id), hotelA, id, staffIds.CHU],
+    );
+    const open = await queue('CHU').expect(200);
+    expect(open.headers['x-truncated']).toBeUndefined();
+    const openIds = (open.body as QueueItem[]).map((i) => i.paymentId);
+    expect(openIds).toContain(old);
+    expect(openIds.indexOf(old)).toBeLessThan(openIds.indexOf(next));
+
+    await approve('CHU', {
+      requestId: randomUUID(),
+      items: [{ paymentId: old, receivedVnd: 1_000, outcome: 'matched' }],
+    }).expect(201);
+    const reviewed = await queue('CHU', 'reviewed').expect(200);
+    const items = reviewed.body as QueueItem[];
+    expect(items).toHaveLength(500);
+    expect(items[0].paymentId).toBe(old);
+    expect(reviewed.headers['x-truncated']).toBe('true');
   });
 });
 

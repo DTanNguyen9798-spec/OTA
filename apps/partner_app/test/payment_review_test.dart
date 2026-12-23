@@ -34,6 +34,7 @@ ReviewQueueItem _item(
   int expected = 500000,
   int? amount,
   String status = 'pending',
+  DateTime? reviewedAt,
 }) => ReviewQueueItem(
   paymentId: id,
   bookingId: 'b-$id',
@@ -47,7 +48,7 @@ ReviewQueueItem _item(
   recordedAt: DateTime.utc(2026, 12, 16, 9),
   outcome: null,
   receivedVnd: null,
-  reviewedAt: null,
+  reviewedAt: reviewedAt,
 );
 
 class _FakeReviews implements PaymentReviewsApi {
@@ -100,6 +101,26 @@ class _KeepReviews extends _FakeReviews {
     final result = await super.approve(requestId: requestId, items: items);
     this.items = before;
     return result;
+  }
+}
+
+/// Người khác vừa duyệt: máy chủ từ chối cả lượt, danh sách đã đổi thành [after].
+class _ChangedReviews extends _FakeReviews {
+  _ChangedReviews(super.items, this.after);
+
+  final List<ReviewQueueItem> after;
+
+  @override
+  Future<Object?> approve({
+    required String requestId,
+    required List<ReviewDecision> items,
+  }) async {
+    this.items = after;
+    throw const ApiException(
+      'Có khoản vừa được duyệt từ nơi khác.',
+      statusCode: 409,
+      errorCode: 'review_changed',
+    );
   }
 }
 
@@ -224,7 +245,7 @@ void main() {
                       'recordedAt': '2026-12-16T02:00:00.000Z',
                       'outcome': 'matched',
                       'receivedVnd': 500000,
-                      'reviewedAt': '2026-12-16T03:00:00.000Z',
+                      'reviewedAt': '2026-12-16T03:00:00.123Z',
                     },
                   ]
                 : {'requestId': 'x', 'items': []};
@@ -243,14 +264,40 @@ void main() {
 
       await api.approve(
         requestId: 'rid',
-        items: const [
-          ReviewDecision(paymentId: 'p1', receivedVnd: 0, outcome: 'cancelled'),
+        items: [
+          ReviewDecision(
+            paymentId: 'p1',
+            receivedVnd: 0,
+            outcome: 'cancelled',
+            expectedReviewedAt: items.single.reviewedAt,
+            expectedVnd: items.single.expectedVnd,
+          ),
+          const ReviewDecision(
+            paymentId: 'p2',
+            receivedVnd: 0,
+            outcome: 'cancelled',
+            expectedReviewedAt: null,
+            expectedVnd: 1,
+          ),
         ],
       );
       expect(jsonDecode(requests.last.body), {
         'requestId': 'rid',
         'items': [
-          {'paymentId': 'p1', 'receivedVnd': 0, 'outcome': 'cancelled'},
+          {
+            'paymentId': 'p1',
+            'receivedVnd': 0,
+            'outcome': 'cancelled',
+            'expectedReviewedAt': '2026-12-16T03:00:00.123Z',
+            'expectedVnd': 400000,
+          },
+          {
+            'paymentId': 'p2',
+            'receivedVnd': 0,
+            'outcome': 'cancelled',
+            'expectedReviewedAt': null,
+            'expectedVnd': 1,
+          },
         ],
       });
     });
@@ -483,6 +530,44 @@ void main() {
     expect(api.sent, [
       ['p2 500000 matched'],
     ]);
+  });
+
+  testWidgets('người khác vừa duyệt: tải lại, bỏ chọn khoản đã đổi', (
+    tester,
+  ) async {
+    final api = _ChangedReviews(
+      [
+        _item('p1', status: 'reviewed', reviewedAt: DateTime.utc(2026, 12, 16)),
+        _item('p2', status: 'reviewed', reviewedAt: DateTime.utc(2026, 12, 16)),
+      ],
+      [
+        _item('p1', status: 'reviewed', reviewedAt: DateTime.utc(2026, 12, 17)),
+        _item('p2', status: 'reviewed', reviewedAt: DateTime.utc(2026, 12, 16)),
+      ],
+    );
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('full-p1')));
+    await tester.tap(find.byKey(const ValueKey('full-p2')));
+    await tester.pump();
+    await _approveAndConfirm(tester);
+
+    expect(api.queries, hasLength(2));
+    expect(find.text('Có khoản vừa được duyệt từ nơi khác.'), findsOneWidget);
+    expect(find.textContaining('đã bỏ chọn: MA-p1.'), findsOneWidget);
+    expect(find.text('Duyệt 1 khoản'), findsOneWidget);
+    expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+  });
+
+  testWidgets('danh sách đầy giới hạn thì báo có thể còn khoản khác', (
+    tester,
+  ) async {
+    final api = _FakeReviews([_item('p1')]);
+    await _pump(tester, api);
+    expect(find.byKey(const ValueKey('review-limit')), findsNothing);
+    api.items = [for (var i = 0; i < 500; i++) _item('p$i')];
+    await tester.tap(find.byKey(const ValueKey('reload')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-limit')), findsOneWidget);
   });
 
   testWidgets('duyệt xong ở lọc Đã duyệt thì xoá lựa chọn', (tester) async {

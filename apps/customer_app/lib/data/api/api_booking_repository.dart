@@ -87,6 +87,7 @@ class ApiBookingRepository implements BookingRepository {
     );
   }
 
+  /// Gửi kèm mã máy (không bắt buộc) để phòng chính máy này đang giữ không hiện là hết.
   @override
   Future<List<HotelListing>> searchHotels({
     required String areaId,
@@ -96,6 +97,7 @@ class ApiBookingRepository implements BookingRepository {
       () => api.get(
         '/public/hotels',
         query: {'areaId': areaId, ..._windowQuery(window)},
+        identifyIfPossible: true,
       ),
     );
     final list = _parse(() => [for (final h in _list(body)) _listing(h)]);
@@ -114,6 +116,7 @@ class ApiBookingRepository implements BookingRepository {
       () => api.get(
         '/public/hotels/${Uri.encodeComponent(hotelId)}/offers',
         query: _windowQuery(window),
+        identifyIfPossible: true,
       ),
     );
     return _parse(() => [for (final o in _list(body)) _offer(o)]);

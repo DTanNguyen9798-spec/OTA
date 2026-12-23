@@ -133,6 +133,50 @@ describe('Giá thật', () => {
     });
   });
 
+  it('hai người sửa giá: người sau với số cũ bị 409, gửi lại lệnh đã ghi vẫn 200', async () => {
+    const id = await booking(hotelA);
+    const price = (
+      listPriceVnd: number | null,
+      hotelDiscountVnd: number | null = null,
+      channelDiscountVnd: number | null = null,
+    ) => ({ listPriceVnd, hotelDiscountVnd, channelDiscountVnd });
+    const first = { ...price(300_000), expected: price(null) };
+    await setPrice('LT', id, first).expect(200);
+    await setPrice('QL', id, { ...price(250_000), expected: price(null) })
+      .expect(409)
+      .expect(({ body }) => expect(body.errorCode).toBe('price_changed'));
+    expect((await list('LT', id)).body.price.listPriceVnd).toBe(300_000);
+    await setPrice('LT', id, first).expect(200);
+    await setPrice('QL', id, {
+      ...price(250_000, 0),
+      expected: price(300_000),
+    }).expect(200);
+    // Khác nhau giữa chưa biết và 0 cũng là khác.
+    await setPrice('LT', id, {
+      ...price(200_000),
+      expected: price(250_000),
+    }).expect(409);
+    // App cũ không gửi `expected`: như trước.
+    await setPrice('LT', id, price(200_000)).expect(200);
+    await setPrice('LT', id, {
+      ...price(1),
+      expected: { listPriceVnd: 1 },
+    }).expect(400);
+
+    const statuses = await Promise.all(
+      ['LT', 'QL'].map(
+        async (who, i) =>
+          (
+            await setPrice(who, id, {
+              ...price(400_000 + i),
+              expected: price(200_000),
+            })
+          ).status,
+      ),
+    );
+    expect(statuses.sort((a, b) => a - b)).toEqual([200, 409]);
+  });
+
   it('chặn số sai, giảm quá giá, thiếu trường', async () => {
     const id = await booking(hotelA);
     const ok = {

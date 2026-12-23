@@ -47,6 +47,10 @@ String formatWindow(StayWindow w, DateTime now) {
       '${formatTime(w.end)}$endDay';
 }
 
+/// Báo khung giờ khách chọn đã bị dời vì không còn đặt được.
+String windowMovedMessage(StayWindow w, DateTime now) =>
+    'Giờ vào đã chọn không còn đặt được. Đã đổi sang ${formatWindow(w, now)}.';
+
 /// Độ dài khung giờ: "2 giờ", "1 đêm", "1 ngày".
 String formatUnit(StayWindow w) => switch (w.type) {
   StayType.hour => '${w.hours} giờ',

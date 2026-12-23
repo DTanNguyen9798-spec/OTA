@@ -96,11 +96,13 @@ export interface ChannelReportDbRow {
   setOpen: number;
   setReview: number;
   setBanking: number;
+  /** Khách sạn có điều khoản kênh này áp dụng trong kỳ, kể cả dòng còn thiếu số. */
+  hasTerms: boolean;
 }
 
 function toRow(r: ChannelReportDbRow): ChannelReportRow {
-  // Kênh trực tiếp mà có điều khoản (đã tính được công nợ) thì vẫn hiện.
-  const noDebt = OWN_CHANNELS.includes(r.channelCode) && r.setBookings === 0;
+  // Kênh trực tiếp mà đã khai điều khoản thì vẫn hiện, kể cả khi thiếu số để tính.
+  const noDebt = OWN_CHANNELS.includes(r.channelCode) && !r.hasTerms;
   return {
     channelCode: r.channelCode,
     channelName: r.channelName,

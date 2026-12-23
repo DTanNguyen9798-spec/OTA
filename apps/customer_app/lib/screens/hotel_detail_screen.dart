@@ -49,6 +49,21 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
     ).repository.offers(hotelId: _hotel.id, window: _window)..ignore();
   }
 
+  /// Tải lại số phòng. Giờ vào đã qua thì dời giờ trước (giữ loại ở và số giờ), không thì
+  /// máy chủ từ chối mãi. Trả `true` nếu đã đổi khung giờ và đã báo.
+  bool _reload() {
+    final now = AppScope.of(context).clock();
+    final fresh = refreshWindow(_window, now, rules: _hotel.rules);
+    final moved =
+        fresh != _window && isBookableWindow(fresh, now, rules: _hotel.rules);
+    if (moved) {
+      _window = fresh;
+      _toast(windowMovedMessage(fresh, now));
+    }
+    _load();
+    return moved;
+  }
+
   void _toast(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -63,16 +78,25 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
       now: now,
       rules: _hotel.rules,
     );
-    if (w == null || !mounted) return;
+    if (!mounted) return;
+    // Đóng mà không chọn: chỉ tải lại khi khung đang hiện không còn đặt được.
+    if (w == null &&
+        isBookableWindow(
+          _window,
+          AppScope.of(context).clock(),
+          rules: _hotel.rules,
+        )) {
+      return;
+    }
     setState(() {
-      _window = w;
-      _load();
+      if (w != null) _window = w;
+      _reload();
     });
   }
 
   /// Kéo để tải lại số phòng còn.
   Future<void> _refresh() async {
-    setState(_load);
+    setState(_reload);
     try {
       await _offers;
     } catch (_) {
@@ -116,7 +140,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
       if (!mounted) return;
       setState(() {
         _busy = null;
-        _load();
+        _reload();
       });
     } on SoldOutException catch (e) {
       if (!mounted) return;
@@ -127,8 +151,12 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
       _toast(e.message);
     } on InvalidWindowException catch (e) {
       if (!mounted) return;
-      setState(() => _busy = null);
-      _toast('${e.message} Hãy chọn lại khung giờ.');
+      var moved = false;
+      setState(() {
+        _busy = null;
+        moved = _reload();
+      });
+      if (!moved) _toast('${e.message} Hãy chọn lại khung giờ.');
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = null);
@@ -223,7 +251,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                 if (snap.hasError) {
                   return ErrorState(
                     error: snap.error,
-                    onRetry: () => setState(_load),
+                    onRetry: () => setState(_reload),
                   );
                 }
                 final offers = snap.data ?? const <RoomOffer>[];

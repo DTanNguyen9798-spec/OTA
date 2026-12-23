@@ -129,7 +129,7 @@ void main() {
     );
   });
 
-  test('tìm phòng: gửi đúng tham số, không gửi mã máy, giá và '
+  test('tìm phòng: gửi đúng tham số, mã máy chỉ ở header, giá và '
       'khoảng cách null giữ là null', () async {
     server.reply = (_) async => json([hotelJson]);
     final list = await repo.searchHotels(areaId: 'area-1', window: window);
@@ -140,7 +140,8 @@ void main() {
     expect(q['stayType'], 'hour');
     expect(q['startsAt'], '2026-12-14T20:30:00+07:00');
     expect(q['endsAt'], '2026-12-14T22:30:00+07:00');
-    expect(server.last.headers[ApiClient.deviceKeyHeader], isNull);
+    expect(server.last.headers[ApiClient.deviceKeyHeader], deviceKey);
+    expect(server.last.url.toString(), isNot(contains(deviceKey)));
 
     final l = list.single;
     expect(l.hotel.name, 'Khách sạn Mẫu');
@@ -167,12 +168,14 @@ void main() {
             },
           ]);
     expect((await repo.areas()).single.name, 'Quận 1');
+    expect(server.last.headers[ApiClient.deviceKeyHeader], isNull);
 
     final offer = (await repo.offers(
       hotelId: 'hotel-1',
       window: window,
     )).single;
     expect(server.last.url.path, '/public/hotels/hotel-1/offers');
+    expect(server.last.headers[ApiClient.deviceKeyHeader], deviceKey);
     expect(offer.roomType, roomType);
     expect(offer.roomType.name, 'Phòng đôi');
     expect(offer.price, isNull);
@@ -682,6 +685,14 @@ void main() {
       ),
     );
     expect(server.requests, isEmpty);
+
+    // Tìm phòng không cần mã máy: vẫn chạy, chỉ là không kèm mã.
+    server.reply = (_) async => json([hotelJson]);
+    expect(
+      await broken.searchHotels(areaId: 'area-1', window: window),
+      hasLength(1),
+    );
+    expect(server.last.headers[ApiClient.deviceKeyHeader], isNull);
   });
 
   test('quy tắc ô chọn giờ: mức rộng nhất của khách sạn đã tải', () async {

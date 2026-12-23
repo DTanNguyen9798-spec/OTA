@@ -25,6 +25,7 @@ const dbRow = (over: Partial<ChannelReportDbRow> = {}): ChannelReportDbRow => ({
   setOpen: 0,
   setReview: 0,
   setBanking: 0,
+  hasTerms: true,
   ...over,
 });
 
@@ -89,11 +90,14 @@ describe('toChannelReport', () => {
 
   it('kênh khách trả thẳng không có công nợ, trừ khi có điều khoản', () => {
     const own = { channelCode: 'walk_in', setBookings: 0, setMissing: 3 };
-    const [a, b] = toChannelReport(query, [
-      dbRow(own),
+    const [a, b, c] = toChannelReport(query, [
+      dbRow({ ...own, hasTerms: false }),
       dbRow({ ...own, setBookings: 1 }),
+      dbRow({ ...own, channelCode: 'zalo' }),
     ]).channels;
     expect(a.settled).toBeNull();
     expect(b.settled).toMatchObject({ bookings: 1, missingTerms: 3 });
+    // Đã khai mà thiếu số: chưa biết.
+    expect(c.settled).toMatchObject({ channelNetVnd: null, missingTerms: 3 });
   });
 });

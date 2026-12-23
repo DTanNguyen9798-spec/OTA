@@ -74,7 +74,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 ### Duyệt chuyển khoản [Có]
 - Áp dụng cho booking có tiền chuyển khoản, theo dõi từ 16/11/2026.
-- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026). API: `GET /payment-reviews` (hàng chờ), `POST /payment-reviews` (duyệt hàng loạt); bảng `payment_reviews` và nhật ký chỉ thêm `payment_review_log` (`backend/src/payment/payment-review.service.ts`). Sửa bớt bằng chuyển khoản mới đổi số phải nhận; hoàn bằng tiền mặt không đưa khoản đã duyệt về chờ duyệt lại.
+- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026). API: `GET /payment-reviews` (hàng chờ), `POST /payment-reviews` (duyệt hàng loạt); bảng `payment_reviews` và nhật ký chỉ thêm `payment_review_log` (`backend/src/payment/payment-review.service.ts`). Sửa bớt bằng chuyển khoản mới đổi số phải nhận; hoàn bằng tiền mặt không đưa khoản đã duyệt về chờ duyệt lại. `status=reviewed` xếp mới duyệt trước; quá 500 khoản thì có header `X-Truncated: true`. Mỗi khoản gửi kèm `expectedReviewedAt`, `expectedVnd` (tuỳ chọn): khoản đã bị người khác duyệt thì `409 review_changed`, không ghi cả lượt.
 - Người duyệt nhập **thực nhận**. Kết quả: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`, `Không nhận tiền – Đã hủy booking`.
 - Lễ tân sửa số tiền sau khi đã duyệt thì booking về `Chờ duyệt lại`.
 - Nhật ký chỉ thêm, có mã yêu cầu để bấm hai lần không ghi trùng. Duyệt hàng loạt được.
@@ -96,7 +96,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Tổng theo kênh lọc theo ngày ghi nhận, nhưng công nợ ròng lọc theo ngày check-out. Hai số có thể lệch ở booking vắt qua tháng.
 
 ### Báo cáo theo kênh
-- **Đã làm (chỉ đọc, 22/12/2026):** `GET /settlements/channels?from=YYYY-MM-DD&to=YYYY-MM-DD` (`backend/src/settlement/channel-report*.ts`), quyền `viewSettlements`. Mỗi kênh một dòng: phần **ghi nhận** (số đơn, giá trị, khách sạn thu, thu thêm) lọc theo `confirmed_at`, phần **công nợ** (hoa hồng, phí, ròng) lọc theo ngày check-out, cùng cách tính với đối soát G2J. Không trả tên khách. App Đối tác: nút "Theo kênh" ở màn Đối soát G2J, xem theo tháng.
+- **Đã làm (chỉ đọc, 22/12/2026):** `GET /settlements/channels?from=YYYY-MM-DD&to=YYYY-MM-DD` (`backend/src/settlement/channel-report*.ts`), quyền `viewSettlements`. Mỗi kênh một dòng: phần **ghi nhận** (số đơn, giá trị, khách sạn thu, thu thêm) lọc theo `confirmed_at`, phần **công nợ** (hoa hồng, phí, ròng) lọc theo ngày check-out, cùng cách tính với đối soát G2J. Không trả tên khách. App Đối tác: nút "Theo kênh" ở màn Đối soát G2J, xem theo tháng. Zalo, Facebook chỉ ghi "không có công nợ" khi chưa khai điều khoản.
 - Kênh chưa có điều khoản (EZCloud, câu 1 và 15) hiện công nợ "Chưa biết", không điền 0.
 - **Tự chọn, chưa hỏi chủ dự án:** "ngày ghi nhận" = ngày đơn được xác nhận; `walk_in`, `direct`, `zalo`, `facebook` coi là khách trả thẳng, không hiện công nợ (trừ khi có khai điều khoản).
 
@@ -226,7 +226,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 
 **Ghi giá và khoản thu tại quầy** (làm 16/12/2026, `backend/src/payment/`; app ghi thu `apps/partner_app/lib/ui/payments_dialog.dart`; duyệt chuyển khoản, mục 3):
 - `GET /bookings/:id/payments` → `{ price, payments, collected: { bookingVnd, extraVnd } }`.
-- `PUT /bookings/:id/price` gửi đủ `{ listPriceVnd, hotelDiscountVnd, channelDiscountVnd }` (số nguyên VND hoặc `null` = chưa biết; tổng giảm không quá giá). App không tự chia phần khách sạn giảm, kênh bù (câu 11, 12 mục 10 còn mở). Booking đã huỷ hoặc đã có khoản thu thì chỉ Chủ, Quản lý sửa giá; Lễ tân `403` (`price_locked`), kiểm dưới khoá booking. Nhật ký `booking.price_updated` kèm cũ và mới; không đổi thì không ghi.
+- `PUT /bookings/:id/price` gửi đủ `{ listPriceVnd, hotelDiscountVnd, channelDiscountVnd }` (số nguyên VND hoặc `null` = chưa biết; tổng giảm không quá giá). App không tự chia phần khách sạn giảm, kênh bù (câu 11, 12 mục 10 còn mở). Booking đã huỷ hoặc đã có khoản thu thì chỉ Chủ, Quản lý sửa giá; Lễ tân `403` (`price_locked`), kiểm dưới khoá booking. Nhật ký `booking.price_updated` kèm cũ và mới; không đổi thì không ghi. Gửi kèm `expected` (ba số đang thấy, tuỳ chọn): giá đã bị người khác sửa thì `409 price_changed`.
 - `POST /bookings/:id/payments` `{ requestId, kind: booking|extra, method: cash|banking, amountVnd > 0 }`. Gửi lại cùng `requestId` trả lại khoản cũ, mã đã dùng cho khoản khác thì `409` (`request_id_reused`). Nhật ký `payment.recorded`.
 - `POST /bookings/:id/payments/corrections` `{ requestId, correctsId, method, amountVnd > 0 }`: hoàn/sửa bớt, lưu dòng âm cùng loại với khoản gốc; vượt số đã thu `409` (`over_corrected`). Nhật ký `payment.corrected`.
 - Booking đang giữ chỗ hoặc hết hạn giữ chỗ: `409` (`booking_not_payable`); booking đã huỷ vẫn ghi được. Tiền thu thêm (`extra`) không tính hoa hồng là theo view hiện có, câu 13 mục 10 vẫn chờ xác nhận.
@@ -318,7 +318,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Huỷ được khi chưa nhận phòng và chưa qua giờ ra. Chưa thu tiền nên chưa có phí. Hạn huỷ: chủ dự án chốt 14/12/2026 giữ như hiện tại (huỷ tới hết giờ trả phòng khi chưa nhận phòng). Lượt đã bị quầy chốt **không đến** cũng chặn khách huỷ (`409` `not_cancellable`). Hệ quả: khách không đến mà quầy **chưa chốt** không đến thì vẫn tự huỷ được tới hết giờ trả phòng, và nếu đơn có cọc thì được đánh dấu **hoàn đủ** (`guest_cancelled`). Chủ dự án muốn khác thì phải chốt.
 - **Mã check-in** 6 chữ số, cấp cho đơn từ app **lúc xác nhận** (giữ chỗ chưa có mã); quầy thấy ở `checkinCode` trong `GET /bookings`. Duy nhất trong các đơn `confirmed` của khách sạn: đơn huỷ vẫn hiện mã cũ nhưng mã có thể cấp lại, nên tìm theo mã phải bỏ qua đơn đã huỷ. Đơn đã trả phòng hoặc không đến vẫn giữ mã. Thử 20 lượt không ra mã trống thì trả `503` (`checkin_code_unavailable`), chỗ vẫn giữ, gọi lại được.
 - Đơn khách đang giữ chỗ trên app thì chỉ khách xác nhận được: quầy gọi `POST /bookings/:id/confirm` nhận `409` (chủ dự án chốt 14/12/2026). Quầy vẫn huỷ được.
-- **Tìm phòng** (chỉ đọc, không cần `x-device-key`; `backend/src/booking/guest-catalog.*`):
+- **Tìm phòng** (chỉ đọc, `x-device-key` không bắt buộc; `backend/src/booking/guest-catalog.*`):
   - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
   - `GET /public/rules` → mức quy tắc nhận khách mặc định `{ maxHours, bookableDays, dayLastStartHour }`, để app hiện ô chọn giờ trước lần tìm đầu (khách sạn có thể đặt mức riêng, xem `rules` ở `/public/hotels`).
   - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
@@ -333,6 +333,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Khung giờ kiểm như lúc giữ chỗ, theo múi giờ khách sạn; sai thì `400` (`invalid_window`). Với danh sách: chỉ báo lỗi khi khung giờ sai với mọi khách sạn trong khu vực.
   - **Khách sạn nhận đặt** = đã gán khu vực (`hotels.area_id`, NULL là chưa lên app), đã có mã khách sạn, có ít nhất một phòng đang hoạt động và một nhân viên đang làm có quyền nhận đơn (chủ, quản lý, lễ tân). Hạng không còn phòng hoạt động nào thì không hiện.
   - `roomsLeft` tính như `GET /bookings/availability` (kể cả phút dọn phòng), nhưng không ghi gì: chỗ giữ quá hạn mà chưa được nhả vẫn được cộng trả lại. `roomsLeft` của khách sạn là tổng các hạng.
+  - `hotels`, `offers` nhận thêm `x-device-key` (không bắt buộc, sai dạng thì bỏ qua, không lưu, không log): máy đang giữ đúng hạng, loại ở và khung giờ đang xem thì chỗ đó được tính lại là còn phòng, vì giữ lại sẽ nhận đúng chỗ cũ. Chỗ giữ ở khung giờ khác thì không cộng.
   - Không trả mã khách sạn, múi giờ, phút dọn phòng, số phòng của hạng hay mã phòng.
   - Giới hạn 60 lần mỗi phút theo IP, đếm riêng từng API. `areas` cho lưu tạm 5 phút; `hotels`, `offers` thì `no-store`.
   - Khu vực nằm ở bảng `areas`. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).

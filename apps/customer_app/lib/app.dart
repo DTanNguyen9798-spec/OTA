@@ -10,10 +10,18 @@ import 'ui/theme.dart';
 const appName = 'Ngơi';
 
 class CustomerApp extends StatefulWidget {
-  const CustomerApp({super.key, required this.repository, required this.clock});
+  const CustomerApp({
+    super.key,
+    required this.repository,
+    required this.clock,
+    this.clockChanges,
+  });
 
   final BookingRepository repository;
   final Clock clock;
+
+  /// Báo khi [clock] được chỉnh theo giờ máy chủ.
+  final Listenable? clockChanges;
 
   @override
   State<CustomerApp> createState() => _CustomerAppState();
@@ -23,6 +31,7 @@ class _CustomerAppState extends State<CustomerApp> {
   late final AppServices _services = AppServices(
     repository: widget.repository,
     clock: widget.clock,
+    clockChanges: widget.clockChanges,
   );
 
   @override

@@ -9,7 +9,7 @@ import 'payments_api.dart';
 import 'stay_guest_api.dart';
 import 'hotel_time.dart';
 
-enum RoomState { free, awaiting, occupied, overdue, inactive }
+enum RoomState { free, awaiting, occupied, overdue, cleaning, inactive }
 
 /// Khách đang ở còn từng này giờ trở xuống thì quầy được nhắc. Tài liệu nghiệp vụ
 /// chưa nêu ngưỡng, 15 phút là số tạm chọn.
@@ -236,8 +236,18 @@ class FrontDeskStore extends ChangeNotifier {
     _acknowledged.add(booking.id);
   });
 
-  Iterable<Stay> _staysIn(Room room) =>
-      _bookings.expand((b) => b.stays).where((s) => s.roomId == room.id);
+  Iterable<Stay> _staysIn(Room room) => _bookings
+      .expand((b) => [...b.stays, ...b.vacated])
+      .where((s) => s.roomId == room.id);
+
+  /// Lượt đã trả mà phòng còn trong giờ dọn (`occupiedUntil` database ghi).
+  Stay? cleaningStay(Room room) => _staysIn(room)
+      .where(
+        (s) =>
+            s.status == StayStatus.checkedOut &&
+            (s.occupiedUntil?.isAfter(now) ?? false),
+      )
+      .firstOrNull;
 
   Stay? currentStay(Room room) =>
       _staysIn(room).where((s) => s.status == StayStatus.checkedIn).firstOrNull;
@@ -261,9 +271,8 @@ class FrontDeskStore extends ChangeNotifier {
     }
     if (!room.active) return RoomState.inactive;
     final next = nextStay(room);
-    return next != null && !next.startsAt.isAfter(now)
-        ? RoomState.awaiting
-        : RoomState.free;
+    if (next != null && !next.startsAt.isAfter(now)) return RoomState.awaiting;
+    return cleaningStay(room) != null ? RoomState.cleaning : RoomState.free;
   }
 
   /// Khách đang ở, sắp tới giờ ra. Đã quá giờ thì không tính, sơ đồ phòng báo riêng.
@@ -350,8 +359,9 @@ class FrontDeskStore extends ChangeNotifier {
     });
   }
 
-  Booking bookingOf(Stay stay) =>
-      _bookings.firstWhere((b) => b.stays.any((s) => s.id == stay.id));
+  Booking bookingOf(Stay stay) => _bookings.firstWhere(
+    (b) => [...b.stays, ...b.vacated].any((s) => s.id == stay.id),
+  );
 
   /// Phòng xếp được cho [stay], cùng hạng đứng trước.
   /// [forCheckIn]: khách vào ngay, nên phòng phải trống từ bây giờ.
@@ -374,28 +384,36 @@ class FrontDeskStore extends ChangeNotifier {
     if (current != null && current.id != stay.id && current.isOverdue(now)) {
       return false;
     }
-    // Đến sớm thì chiếm phòng từ lúc đến. Chuyển phòng thì tính từ bây giờ.
-    // Khoảng giờ dạng [vào, ra).
-    final from = moving || (forCheckIn && now.isBefore(stay.startsAt))
-        ? now
-        : stay.startsAt;
+    // Khoảng chiếm như ràng buộc chống trùng của database: [vào, ra + phút dọn),
+    // tính cả lượt đã trả. Nhận phòng thì database tính từ giờ đến thật (sớm hay
+    // muộn), chuyển phòng tính từ bây giờ.
+    final from = moving || forCheckIn ? now : stay.startsAt;
     // Khách đang quá giờ vẫn đang ở, nên phòng mới phải trống ngay lúc này.
-    final until = moving && !stay.endsAt.isAfter(now)
+    final out = moving && !stay.endsAt.isAfter(now)
         ? now.add(const Duration(minutes: 1))
         : stay.endsAt;
+    // Phút dọn của chính lượt này. Chuyển phòng thì máy chủ lấy cấu hình hiện
+    // tại, ở đây lấy tạm số đã chụp.
+    final held = stay.occupiedUntil;
+    final until = held != null && held.isAfter(stay.endsAt)
+        ? out.add(held.difference(stay.endsAt))
+        : out;
     return _staysIn(room)
         .where((s) => s.id != stay.id)
         .where(
           (s) =>
               s.status == StayStatus.reserved ||
-              s.status == StayStatus.checkedIn,
+              s.status == StayStatus.checkedIn ||
+              s.status == StayStatus.checkedOut,
         )
         .every((s) {
-          final arrived = s.checkedInAt;
-          final start = arrived != null && arrived.isBefore(s.startsAt)
-              ? arrived
-              : s.startsAt;
-          return !from.isBefore(s.endsAt) || !start.isBefore(until);
+          final start = s.checkedInAt ?? s.startsAt;
+          // Máy chủ cũ chưa trả `occupiedUntil` thì không biết phút dọn.
+          final left = s.checkedOutAt;
+          final end =
+              s.occupiedUntil ??
+              (left != null && left.isBefore(s.endsAt) ? left : s.endsAt);
+          return !from.isBefore(end) || !start.isBefore(until);
         });
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -142,11 +144,41 @@ class ErrorText extends StatelessWidget {
   );
 }
 
+/// Nhịp tự thử lại khi chưa tới được máy chủ.
+const retryEvery = Duration(seconds: 15);
+
 /// Còn phiên đã lưu nhưng chưa tới được máy chủ: thử lại, khỏi gõ lại mật khẩu.
-class UnreachableScreen extends StatelessWidget {
+/// Tự thử theo nhịp và khi mở lại app, để quầy không đứng mãi mà không có chuông.
+class UnreachableScreen extends StatefulWidget {
   const UnreachableScreen({super.key, required this.auth});
 
   final AuthController auth;
+
+  @override
+  State<UnreachableScreen> createState() => _UnreachableScreenState();
+}
+
+class _UnreachableScreenState extends State<UnreachableScreen> {
+  late final Timer _timer;
+  late final AppLifecycleListener _lifecycle;
+
+  AuthController get auth => widget.auth;
+
+  void _retry() => unawaited(auth.restore(quiet: true));
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(retryEvery, (_) => _retry());
+    _lifecycle = AppLifecycleListener(onResume: _retry);
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => FormPage(

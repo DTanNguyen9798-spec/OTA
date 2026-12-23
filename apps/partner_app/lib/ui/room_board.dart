@@ -85,7 +85,10 @@ class _RoomTile extends StatelessWidget {
     final (background, foreground) = state.colors(scheme);
     final current = store.currentStay(room);
     final next = store.nextStay(room);
-    final stay = current ?? next;
+    final cleaning = state == RoomState.cleaning
+        ? store.cleaningStay(room)
+        : null;
+    final stay = current ?? cleaning ?? next;
     final endingSoon = current != null && store.isEndingSoon(current);
 
     final timing = switch (state) {
@@ -94,6 +97,8 @@ class _RoomTile extends StatelessWidget {
       RoomState.overdue => formatDuration(now.difference(current!.endsAt)),
       RoomState.awaiting =>
         'Trễ ${formatDuration(now.difference(next!.startsAt))}',
+      RoomState.cleaning =>
+        'Còn ${formatDuration(cleaning!.occupiedUntil!.difference(now))}',
       RoomState.free || RoomState.inactive => null,
     };
     // Với phòng đang ở hoặc trống, báo trước khách kế tiếp.

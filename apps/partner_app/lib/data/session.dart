@@ -193,10 +193,23 @@ class AuthController extends ChangeNotifier {
   /// Lý do bị đưa về màn đăng nhập hoặc chưa vào được.
   String? get notice => _notice;
 
-  Future<void> restore() async {
-    _set(AuthStatus.starting);
+  Future<void>? _restoring;
+
+  /// Tăng mỗi lần đăng xuất: lần khôi phục cũ không được gán lại token.
+  int _session = 0;
+
+  /// [quiet] là lần tự thử lại ở màn "Chưa vào được": không chuyển sang vòng
+  /// chờ. Đang có một lần thì dùng lại, không gọi chồng.
+  Future<void> restore({bool quiet = false}) =>
+      _restoring ??= _restore(quiet).whenComplete(() => _restoring = null);
+
+  Future<void> _restore(bool quiet) async {
+    if (!quiet) _set(AuthStatus.starting);
+    final session = _session;
     try {
       final saved = await storage.read();
+      // Đã đăng xuất trong lúc chờ đọc.
+      if (session != _session) return;
       if (saved == null) return _set(AuthStatus.signedOut);
       final json = jsonDecode(saved) as Map<String, Object?>;
       final expiresAt = DateTime.parse(json['expiresAt'] as String);
@@ -206,12 +219,17 @@ class AuthController extends ChangeNotifier {
       api.token = json['token'] as String;
     } catch (_) {
       // Kho khoá hỏng (đổi máy, khôi phục sao lưu) thì đăng nhập lại.
+      if (session != _session) return;
       return await _signOut(null);
     }
+    final token = api.token;
     try {
       final me = await api.get('auth/me');
+      // Đã đăng xuất hay đổi phiên trong lúc chờ thì không vào lại.
+      if (api.token != token) return;
       _enter(_parse(() => Staff.fromJson(me as Map<String, Object?>)));
     } on ApiException catch (error) {
+      if (api.token != token) return;
       // 401 thì `onUnauthorized` đã đưa về màn đăng nhập. Sai dạng thì như
       // lỗi mạng: giữ phiên, cho thử lại hoặc tự đăng xuất.
       if (_status == AuthStatus.signedOut) return;
@@ -360,6 +378,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _signOut(String? notice) async {
+    _session++;
     _passwordMaybeChanged = false;
     api.token = null;
     _staff = null;

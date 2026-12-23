@@ -1157,7 +1157,13 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
+    canPop: !_busy,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final rules = _rules;
     final Widget body;
     if (rules == null) {

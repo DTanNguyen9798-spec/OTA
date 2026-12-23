@@ -4,6 +4,9 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_api.dart';
 import 'package:partner_app/data/front_desk_channel.dart';
@@ -585,3 +588,8 @@ class FakeLink implements FrontDeskLink {
     _incoming.close();
   }
 }
+
+/// Route chứa [screen] có đang chặn đóng (`PopScope`) không.
+bool blocksPop(WidgetTester tester, Type screen) =>
+    ModalRoute.of(tester.element(find.byType(screen)))!.popDisposition ==
+    RoutePopDisposition.doNotPop;

@@ -330,7 +330,14 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _sales,
+    // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
+    builder: (context, child) => PopScope(canPop: !_sales.busy, child: child!),
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Bán trên app'),
       actions: [

@@ -124,6 +124,64 @@ class _HomeShellState extends State<HomeShell> {
     if (widget.push?.takeOpenBookings() ?? false) {
       setState(() => _tab = _bookingsTab);
       unawaited(widget.store.refresh());
+      _showBookings();
+    }
+  }
+
+  /// Nút nổi trên hộp thoại/form đang mở (SnackBar sẽ nằm khuất sau).
+  OverlayEntry? _openNewBookings;
+
+  bool get _onTop => ModalRoute.of(context)?.isCurrent ?? true;
+
+  /// Không tự đóng màn hay hộp thoại nào (đang nhập dở, mật khẩu tạm chỉ hiện
+  /// một lần): chỉ hiện nút "Xem đơn mới".
+  void _showBookings() {
+    if (_onTop) return _hideOpenButton();
+    if (_openNewBookings != null) return;
+    final entry = OverlayEntry(
+      builder: (context) => Align(
+        alignment: Alignment.topCenter,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: FilledButton.icon(
+              key: const ValueKey('openNewBookings'),
+              onPressed: _closeToBookings,
+              icon: const Icon(Icons.notifications_active),
+              label: const Text('Xem đơn mới'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    _openNewBookings = entry;
+  }
+
+  /// Lễ tân bấm nút: đóng các màn đang mở. `popUntil` bỏ qua `PopScope`, nên
+  /// tự dừng ở màn đang chặn đóng (đang gửi dở); lúc đó nút vẫn còn.
+  void _closeToBookings() {
+    setState(() => _tab = _bookingsTab);
+    Navigator.of(context).popUntil(
+      (route) =>
+          route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop,
+    );
+    if (_onTop) _hideOpenButton();
+  }
+
+  void _hideOpenButton() {
+    _openNewBookings
+      ?..remove()
+      ..dispose();
+    _openNewBookings = null;
+  }
+
+  /// Đăng ký thông báo đẩy hỏng thì thử lại.
+  void _retryPush() {
+    final push = widget.push;
+    if (push == null || push.registered) return;
+    if (widget.auth.staff?.receivesBookings ?? false) {
+      unawaited(push.register());
     }
   }
 
@@ -151,6 +209,7 @@ class _HomeShellState extends State<HomeShell> {
       onResume: () {
         _refreshAll();
         _refreshPermissions();
+        _retryPush();
       },
     );
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
@@ -161,7 +220,12 @@ class _HomeShellState extends State<HomeShell> {
       if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
       _lastPending = pending;
       if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
-      if (++_ticks % refreshEvery.inSeconds == 0) _refreshAll();
+      if (++_ticks % refreshEvery.inSeconds == 0) {
+        _refreshAll();
+        _retryPush();
+      }
+      // Lễ tân tự đóng hộp thoại/form thì bỏ nút.
+      if (_openNewBookings != null && _onTop) _hideOpenButton();
       setState(() {});
     });
   }
@@ -170,6 +234,7 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     widget.auth.removeListener(_onAuth);
     widget.push?.removeListener(_onPush);
+    _hideOpenButton();
     _ticker.cancel();
     _lifecycle.dispose();
     _sales.dispose();

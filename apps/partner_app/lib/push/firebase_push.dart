@@ -18,11 +18,16 @@ class FirebasePushPlatform implements PushPlatform {
   }
 
   @override
-  Future<bool> requestPermission() async {
-    final settings = await _messaging.requestPermission();
-    return settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional;
-  }
+  Future<bool> requestPermission() async =>
+      _allowed(await _messaging.requestPermission());
+
+  @override
+  Future<bool> hasPermission() async =>
+      _allowed(await _messaging.getNotificationSettings());
+
+  bool _allowed(NotificationSettings settings) =>
+      settings.authorizationStatus == AuthorizationStatus.authorized ||
+      settings.authorizationStatus == AuthorizationStatus.provisional;
 
   @override
   // Cách mới (đăng ký theo FID) phải bật riêng và đổi cả kiểu gửi ở máy chủ;

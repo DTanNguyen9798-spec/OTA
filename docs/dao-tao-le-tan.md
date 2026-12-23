@@ -11,6 +11,7 @@ Nguyên tắc chung: không đọc to hay gửi tên, số điện thoại, gi�
 - Hai người cùng bấm thì không sao: người bấm sau vẫn được, app cho biết ai nhận trước.
 - Xếp phòng, nhận phòng hoặc chốt không đến cũng tự tính là đã nhận.
 - Đơn do lễ tân nhập tay và khách tại quầy thì không cần nhận.
+- Đơn nhận sau 60 giây được ghi theo mã nhân viên. Chủ và Quản lý xem theo tháng ở Cài đặt khách sạn. Đơn huỷ không tính.
 
 ## 2. Nhập đơn kênh
 Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ thống chưa tự kéo về.
@@ -21,6 +22,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Giờ vào đã qua thì không gửi được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
 - Mất mạng giữa chừng: **mở danh sách đơn xem đã có chưa** trước khi nhập lại, vì quầy khác có thể vừa nhập. Chỗ giữ thừa tự hết hạn sau 10 phút.
 - "Bỏ đơn" chỉ dùng được khi đơn còn đang giữ chỗ. Đơn đã xác nhận muốn bỏ thì huỷ trong danh sách.
+- Huỷ đơn kênh đã xác nhận: app hỏi **Khách huỷ** hay **Khách sạn huỷ**. Chọn đúng, vì khách sạn huỷ thì kênh không còn nợ tiền đơn đó. Chọn nhầm thì bấm **Sửa bên huỷ** ở chi tiết đơn.
 - Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): Chủ, Quản lý và Lễ tân đánh dấu được, nhưng chỉ với kênh Chủ đang bật.
 
 ## 3. Check-in bằng mã
@@ -46,6 +48,8 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Bấm nhầm thì dùng **sửa/hoàn bớt**, không xoá. Không hoàn quá số đã thu.
 - Lễ tân ghi được khoản thu. Sửa **giá đơn** sau khi đã có tiền hoặc đã huỷ thì phải nhờ Quản lý hoặc Chủ.
 - Đơn đang giữ chỗ (chưa xác nhận) chưa ghi thu được.
+- App báo **kỳ đối soát đã qua** khi sửa giá, tiền hoặc giờ của đơn cũ: đọc lại cho đúng đơn, đúng số rồi mới xác nhận.
+- App báo **kỳ đã khoá**: lễ tân không sửa được. Báo Chủ, chỉ Chủ mở khoá.
 - Khoản chuyển khoản vào hàng chờ duyệt (mục 7), trừ khi khách đã check-in trước khi thanh toán.
 
 ## 7. Duyệt chuyển khoản
@@ -61,6 +65,11 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Tên hiển thị: có biệt danh thì dùng biệt danh, không có thì họ tên.
 - Hồ sơ khai lưu trú (họ tên, giấy tờ...) nhập lúc check-in, mỗi lần xem đầy đủ đều ghi nhật ký. Lễ tân xem được hồ sơ khách **đang ở**, không xem được khách cũ. Tra khách cũ chỉ Chủ và Quản lý.
 - Không chụp ảnh, không gửi giấy tờ qua Zalo cá nhân; không ghi tên, số điện thoại vào ghi chú hay tin nhắn.
+
+## 9. Đăng nhập
+- Sai mật khẩu 5 lần thì máy đó phải chờ 15 phút. Đừng gõ thử liên tục; quên mật khẩu thì nhờ Chủ hoặc Quản lý đặt lại.
+- Không dùng chung tài khoản: nhật ký và thống kê nhận đơn ghi theo mã nhân viên.
+- Chủ đổi vai trò hoặc cấp quyền duyệt có thể phải đặt lại mật khẩu. Nhận mật khẩu tạm trực tiếp từ Chủ rồi đổi ngay.
 
 ## Chưa chốt
 Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi gặp:

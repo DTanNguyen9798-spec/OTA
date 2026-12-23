@@ -261,6 +261,34 @@ describe('chặn bán vượt', () => {
     await bookings.moveGuest(ACTOR, guest, added[0].id);
   });
 
+  it('gia hạn vào block mà chính phòng đó đã được đếm thì không báo hết oan', async () => {
+    const guest = await checkedIn(
+      '202',
+      new Date(Date.now() - 60 * MINUTE),
+      block(1),
+    );
+    // Lượt sau của chính phòng 202 bắt đầu giữa block(1).
+    await pool.query(
+      `WITH b AS (
+         INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'zalo') RETURNING id
+       )
+       INSERT INTO booking_rooms
+         (hotel_id, booking_id, room_type_id, room_id, stay_type, starts_at, ends_at)
+       SELECT $1, b.id, r.room_type_id, r.id, 'hour', $3, $4 FROM b, rooms r WHERE r.id = $2`,
+      [
+        HOTEL,
+        rooms['202'],
+        new Date(block(1).getTime() + 15 * MINUTE),
+        block(2),
+      ],
+    );
+    await holdStandard(block(1), block(2));
+    await overstay('102');
+
+    // Block(1) phòng 202 đã tính bận: gia hạn 10 phút không dùng thêm phòng nào.
+    await desk.extend(ACTOR, guest, new Date(block(1).getTime() + 10 * MINUTE));
+  });
+
   it('đang thiếu phòng vẫn trả phòng, huỷ được', async () => {
     // Bán đủ 2 phòng trước, rồi khách 102 mới quá giờ: hạng đang thiếu một phòng.
     const { bookingId } = await holdStandard(block(1), block(2));

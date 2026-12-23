@@ -51,7 +51,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Hiện giờ: kỳ đối soát của đơn đã trả phòng tính theo giờ quầy bấm trả. Khách ra ngày 15 mà quầy bấm ngày 16 thì đơn sang kỳ sau; sửa giờ lượt đã đóng không đổi được kỳ.
 - A: giữ như hiện giờ. B: cho Chủ, Quản lý sửa giờ trả thực tế (có ghi lịch sử, kỳ đã khoá thì chặn).
 - Khuyến nghị: A, vì đây là đụng tiền và chưa rõ khách sạn muốn tính theo giờ nào. Đã tự chọn A, không đổi code. Muốn B thì ghi "TL: B".
-- TL:
+- TL: A (23/12, chủ dự án chốt trong chat: giữ cách tính hiện tại)
 
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.

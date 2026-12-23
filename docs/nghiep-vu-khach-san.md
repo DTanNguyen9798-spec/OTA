@@ -184,7 +184,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Biệt danh và họ tên không được chứa số điện thoại.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
-- Sửa lượt đã chốt: xem "Sửa lượt ở đã chốt" ở mục 8 (chỉ sửa giờ; trạng thái, phòng, tiền chưa sửa được).
+- Sửa lượt đã chốt: xem "Sửa lượt ở đã chốt" ở mục 8 (chỉ sửa giờ; trạng thái, phòng chưa sửa được. API sửa lượt (amend) không đổi tiền, sửa tiền làm ở "Ghi giá và khoản thu tại quầy").
 
 **Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
 - Số đếm do trigger cập nhật cùng transaction với `booking_rooms`. Code **không tự cộng trừ** `booked`/`held`.
@@ -366,7 +366,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - `POST /booking-rooms/:id/amend` `{ reason, startsAt?, endsAt? }`: bắt buộc `reason` (1–500 ký tự, cắt khoảng trắng), gửi ít nhất một giờ, kèm múi giờ. Chỉ cho lượt `checked_in`, `checked_out`, `no_show`; lượt `reserved` trả `409` (dùng xếp phòng, nhận phòng, gia hạn).
 - Chỉ sửa giờ vào/ra dự kiến. Cùng transaction và thứ tự khoá như thao tác tại quầy; trigger tính lại khoảng chiếm phòng và tồn theo hạng, trùng phòng hoặc hết hạng trả `409`, không đổi gì. Lượt đang ở (`checked_in`) mà đổi giờ ra thì giờ ra mới phải sau bây giờ (như gia hạn), nếu không trả `400`, để phòng không bị nhả khi khách còn ở.
 - Ghi `booking.amended` kèm lý do, trạng thái, giờ cũ và mới; gửi lại đúng giờ đang có thì không ghi. Lý do là chữ tự do: lễ tân không ghi tên, số điện thoại khách vào đây.
-- Sửa tiền không nằm ở đây: sửa giá và khoản thu dùng API ở mục "Ghi giá và khoản thu tại quầy" (mục 3). Booking đã chốt mà đổi số tiền thì về "Chờ duyệt lại" để admin duyệt lại (câu 10, đã chốt 15/12/2026).
+- Sửa tiền không nằm ở đây: sửa giá và khoản thu dùng API ở mục "Ghi giá và khoản thu tại quầy" (mục 3). Chỉ khi sửa bớt hoặc hoàn bằng chuyển khoản trên khoản đã duyệt thì đơn về "Chờ duyệt lại" để admin duyệt lại (câu 10, đã chốt 15/12/2026); sửa giá hay sửa bằng tiền mặt thì không, như đã ghi ở mục "Ghi giá và khoản thu tại quầy".
 - **Chưa làm, tài liệu chưa nói:** sửa phòng của lượt đã nhận (database chặn, chuyển phòng là mở lượt mới), sửa giờ nhận/trả thực tế, đổi trạng thái đã chốt (vd. no-show về chờ), sửa booking đã huỷ.
 
 **Chưa có:** nhà cung cấp tin nhắn thật (SMS/Zalo) cho báo lại sau 60 giây.

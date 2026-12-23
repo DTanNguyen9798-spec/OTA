@@ -97,6 +97,9 @@ class FakeStaffApi implements StaffApi {
     return next;
   }
 
+  /// Mật khẩu tạm gần nhất không do Chủ đặt: đòi đặt lại trước khi cấp quyền.
+  bool needsOwnerReset = false;
+
   @override
   Future<StaffAccount> setPermission(
     String id,
@@ -104,6 +107,13 @@ class FakeStaffApi implements StaffApi {
     required bool granted,
   }) async {
     calls.add('permission $id $permission $granted');
+    if (needsOwnerReset && granted) {
+      throw const ApiException(
+        'Chủ cần đặt lại mật khẩu',
+        statusCode: 409,
+        errorCode: ownerPasswordResetRequired,
+      );
+    }
     final old = staff.firstWhere((s) => s.id == id);
     final next = StaffAccount(
       id: id,
@@ -125,6 +135,7 @@ class FakeStaffApi implements StaffApi {
   Future<String> resetPassword(String id) async {
     calls.add('reset $id');
     if (failReset != null) throw failReset!;
+    needsOwnerReset = false;
     return 'matkhaumoi99';
   }
 
@@ -731,6 +742,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, contains('permission r1 approve_payments false'));
     expect(tile('perm-r1-approve_payments').value, isFalse);
+  });
+
+  testWidgets('mật khẩu do người khác đặt: Chủ đặt lại rồi mới cấp quyền', (
+    tester,
+  ) async {
+    final api = FakeStaffApi()..needsOwnerReset = true;
+    await open(tester, api: api);
+    Future<void> ask() async {
+      await tester.tap(key('perm-r1-approve_payments'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cấp quyền'));
+      await tester.pumpAndSettle();
+    }
+
+    await ask();
+    await tester.tap(find.text('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(api.calls, isNot(contains('reset r1')));
+
+    api.calls.clear();
+    await ask();
+    await tester.tap(find.text('Đặt lại và cấp quyền'));
+    await tester.pumpAndSettle();
+    expect(find.text('matkhaumoi99'), findsOneWidget);
+    await tester.tap(key('passwordDone'));
+    await tester.pumpAndSettle();
+    expect(api.calls, [
+      'permission r1 approve_payments true',
+      'reset r1',
+      'permission r1 approve_payments true',
+    ]);
+    expect(
+      tester.widget<SwitchListTile>(key('perm-r1-approve_payments')).value,
+      isTrue,
+    );
   });
 
   testWidgets('quản lý không thấy công tắc quyền duyệt', (tester) async {

@@ -43,6 +43,8 @@ interface Options {
   /** Khách sạn của người bị thao tác (người thao tác luôn ở h-1). */
   targetHotel?: string;
   revokedPermissions?: StaffPermission[];
+  /** Mật khẩu tạm gần nhất của người bị thao tác do Chủ đặt; mặc định có. */
+  passwordByOwner?: boolean;
   /** provisionOwner: khách sạn tìm được theo mã; null = không có. */
   hotel?: { id: string } | null;
   /** provisionOwner: tài khoản đang mang mã nhân viên; null = chưa có. */
@@ -67,6 +69,9 @@ function setup(actorRole: StaffRole, opts: Options = {}) {
     if (sql.includes('WHERE id = $1 AND hotel_id = $2')) {
       const found = target && params[0] === target.id && params[1] === targetHotel;
       return { rows: found ? [target] : [] };
+    }
+    if (sql.includes('SELECT password_by_owner')) {
+      return { rows: [{ byOwner: opts.passwordByOwner ?? true }] };
     }
     if (sql.trimEnd().endsWith('FROM staff WHERE id = $1')) {
       const found = target && params[0] === target.id;
@@ -424,6 +429,23 @@ describe('StaffService.setPermission', () => {
     expect(again.audit.record).not.toHaveBeenCalled();
   });
 
+  it('mật khẩu tạm không do Chủ đặt: không cấp mới, quyền đã có thì không đòi', async () => {
+    const { service, audit } = setup('owner', { passwordByOwner: false });
+    await expect(
+      service.setPermission(actorOf('owner'), 'target', 'approve_payments', true),
+    ).rejects.toMatchObject({
+      response: { errorCode: 'owner_password_reset_required' },
+    });
+    expect(audit.record).not.toHaveBeenCalled();
+
+    const had = setup('owner', {
+      passwordByOwner: false,
+      target: accountOf('receptionist', { permissions: ['approve_payments'] }),
+    });
+    await had.service.setPermission(actorOf('owner'), 'target', 'approve_payments', true);
+    expect(had.audit.record).not.toHaveBeenCalled();
+  });
+
   it('thu quyền thì ghi staff.permission_revoked và trả danh sách đã thu', async () => {
     const { service, audit } = setup('owner', {
       target: accountOf('receptionist', { permissions: ['approve_payments'] }),
@@ -615,7 +637,11 @@ describe('StaffService.resetPassword / revokeSessions', () => {
       c[0].includes('SET password_hash = $2'),
     )!;
     expect(update[0]).toContain('failed_attempts = 0, locked_until = NULL');
-    expect(update[1]).toEqual(['target', `hash:${temporaryPassword}`]);
+    expect(update[1]).toEqual([
+      'target',
+      `hash:${temporaryPassword}`,
+      false,
+    ]);
     expect(sessions.revokeAll).toHaveBeenCalledWith(tx, 'target');
     expect(actions(audit)).toEqual(['staff.password_reset']);
   });
@@ -757,7 +783,7 @@ describe('StaffService.provisionOwner', () => {
     const { temporaryPassword, created } = await s.service.provisionOwner(input);
     expect(created).toBe(false);
     const update = s.txQuery.mock.calls.find((c) => c[0].includes('SET password_hash'))!;
-    expect(update[1]).toEqual(['st-owner', `hash:${temporaryPassword}`]);
+    expect(update[1]).toEqual(['st-owner', `hash:${temporaryPassword}`, true]);
     expect(s.sessions.revokeAll).toHaveBeenCalledWith(s.tx, 'st-owner');
     expect(s.audit.record.mock.calls[0][1]).toMatchObject({
       hotelId: 'h-1',

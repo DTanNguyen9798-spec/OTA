@@ -28,7 +28,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 ## 2a. Cần xem tay (thư từ kênh)
 Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được cấp quyền duyệt đơn kênh thấy và dùng được.
 - Danh sách thư kênh chưa tạo được đơn, kèm lý do và giờ nhận. Lọc **Cần xem** / **Đã xử lý**. Nếu báo "còn thư khác chưa hiện" thì xử lý bớt rồi tải lại.
-- Tìm thư gốc: mỗi thư có dòng "Tìm trong Gmail: rfc822msgid:...". Chép dòng đó, dán vào ô tìm của Gmail hộp thư chung. Đối chiếu với tên người gửi trên thư.
+- Tìm thư gốc: mỗi thư có dòng "Tìm trong Gmail của khách sạn: rfc822msgid:...". Chỉ chép phần từ `rfc822msgid:` trở đi, dán vào ô tìm của Gmail **của khách sạn** (hộp nhận thư kênh). Không dùng và không cấp mật khẩu hộp thư hệ thống: hộp đó có thư của mọi khách sạn. Đối chiếu với tên người gửi trên thư.
 - Nhập đơn: bấm nút **Nhập đơn kênh** (dấu +) trên thanh đầu, form mở trống. Điền tay theo mục 2 ở trên.
 - Bấm **Đã xử lý** rồi xác nhận: thư rời khỏi hàng. Việc này không tạo hay sửa đơn, nên nhập đơn trước nếu cần.
 

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ImapMailboxReader } from './imap-mailbox.reader.js';
 
 const client = vi.hoisted(() => ({
@@ -90,6 +91,22 @@ describe('ImapMailboxReader', () => {
       uid: 1,
     });
     expect(client.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('FETCH trả thiếu thư thì ghi UID thiếu ra log, vẫn đi tiếp', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    client.search.mockResolvedValue([11, 12]);
+    client.fetch.mockReturnValue([
+      { uid: 12, internalDate, headers: Buffer.from('To: a') },
+    ]);
+    const batch = await reader.read(
+      { uidValidity: 7, lastUid: 10 },
+      5,
+      signal(),
+    );
+    expect(batch.lastUid).toBe(12);
+    expect(warn).toHaveBeenCalledWith('IMAP FETCH khong tra ve UID: 11');
+    warn.mockRestore();
   });
 
   it('quá hạn thì đóng kết nối', async () => {

@@ -39,9 +39,10 @@ export class InboundEmailService {
     hotelId: string | null,
     status: InboundEmailStatus,
   ): Promise<{ items: InboundEmailView[]; truncated: boolean }> {
-    // Chờ xem: cũ trước. Đã xử lý: mới trước, để giới hạn không cắt mất thư vừa đóng.
+    // Luôn mới trước. Chờ xem mà xếp cũ trước thì hơn INBOUND_EMAIL_LIMIT thư rác (ai biết địa
+    // chỉ hộp đều gửi được) đẩy đơn mới ra khỏi danh sách.
     const order =
-      status === 'handled' ? 'handled_at DESC, id' : 'received_at, id';
+      status === 'handled' ? 'handled_at DESC, id' : 'received_at DESC, id';
     const rows = await this.db.query<InboundEmailView>(
       `SELECT ${COLUMNS} FROM inbound_emails
        WHERE ${hotelId === null ? 'hotel_id IS NULL AND $1::uuid IS NULL' : 'hotel_id = $1'}

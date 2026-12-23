@@ -457,10 +457,14 @@ export class StaffService {
   ): Promise<void> {
     await tx.query(
       `UPDATE staff SET password_hash = $2, must_change_password = true,
-         password_by_owner = $3, failed_attempts = 0, locked_until = NULL
+         password_by_owner = $3
        WHERE id = $1`,
       [staffId, passwordHash, byOwner],
     );
+    // Gỡ mọi tạm khoá vì sai mật khẩu.
+    await tx.query('DELETE FROM staff_login_counters WHERE staff_id = $1', [
+      staffId,
+    ]);
     await this.sessions.revokeAll(tx, staffId);
   }
 }

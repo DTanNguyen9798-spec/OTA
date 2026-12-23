@@ -80,6 +80,7 @@ function setup(actorRole: StaffRole, opts: Options = {}) {
     if (sql.includes('SET password_hash = $2, must_change_password = true')) {
       return { rows: [], rowCount: params[0] === target?.id || params[0] === opts.existing?.id ? 1 : 0 };
     }
+    if (sql.includes('DELETE FROM staff_login_counters')) return { rows: [] };
     if (sql.includes('UPDATE hotels SET code')) return { rows: [], rowCount: 0 };
     if (sql.includes('SELECT id FROM hotels WHERE code = $1')) {
       const hotel = opts.hotel === undefined ? { id: 'h-1' } : opts.hotel;
@@ -636,7 +637,11 @@ describe('StaffService.resetPassword / revokeSessions', () => {
     const update = txQuery.mock.calls.find((c) =>
       c[0].includes('SET password_hash = $2'),
     )!;
-    expect(update[0]).toContain('failed_attempts = 0, locked_until = NULL');
+    expect(
+      txQuery.mock.calls.some(
+        (c) => c[0].includes('DELETE FROM staff_login_counters') && c[1]?.[0] === 'target',
+      ),
+    ).toBe(true);
     expect(update[1]).toEqual([
       'target',
       `hash:${temporaryPassword}`,

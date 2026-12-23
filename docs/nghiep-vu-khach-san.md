@@ -444,7 +444,7 @@ Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `
 - **Admin = Chủ khách sạn** (chốt 15/12/2026, theo khuyến nghị). Chủ được cấp quyền duyệt cho người khác trong màn phân quyền (đã làm khung quyền 16/12/2026, xem "Quyền duyệt cấp riêng" dưới). Chữ "admin" ở đây là vai trò "Chủ" trong bảng trên, và dòng "admin duyệt" của câu hỏi 10 nay được hiểu là Chủ.
 - Hàng "Duyệt tiền chuyển khoản" đã sửa theo chốt 15/12/2026: chỉ Chủ (bảng 14/12/2026 cho cả Quản lý và Kế toán). `StaffPolicy.approvePayments` cho `owner` và người được Chủ cấp riêng.
 - Mỗi nhân viên thuộc một khách sạn và có một vai trò. Đăng nhập bằng mã khách sạn + mã nhân viên + mật khẩu (tối thiểu 8 ký tự).
-- Phiên dài 12 giờ. Sai mật khẩu 5 lần thì tạm khoá 15 phút.
+- Phiên dài 12 giờ. Sai mật khẩu 5 lần trong 15 phút từ một địa chỉ mạng thì địa chỉ đó bị tạm khoá 15 phút với tài khoản đó; nơi khác vẫn đăng nhập được (câu 76, tự chọn theo khuyến nghị 23/12/2026). Cộng mọi địa chỉ tới 30 lượt trong 15 phút thì khoá cả tài khoản 15 phút. Đặt lại mật khẩu thì gỡ hết. IPv6 gộp theo /64; bảng `staff_login_counters` chỉ lưu bản băm địa chỉ. **Máy chủ sau reverse proxy phải đặt `TRUST_PROXY`**, không thì mọi người chung một địa chỉ và khoá như trước. Không chặn được người dùng chung mạng với quầy (vd. wifi khách): nên tách wifi khách khỏi mạng quầy.
 - Mật khẩu người khác cấp là tạm, phải đổi ở lần đăng nhập đầu. Đặt lại mật khẩu, khoá hoặc đổi vai trò thì đăng xuất mọi máy.
 - Mọi lần xem giấy tờ khách đều ghi nhật ký. Nhật ký chỉ thêm.
 

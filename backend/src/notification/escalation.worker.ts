@@ -624,7 +624,12 @@ function validResult(result: unknown): SendResult {
  */
 function cleanCode(code: string): string {
   const lower = code.trim().toLowerCase();
-  if (!/^[a-z0-9_.:-]{1,40}$/.test(lower) || /[0-9]{6,}/.test(lower)) {
+  if (
+    !/^[a-z0-9_.:-]{1,40}$/.test(lower) ||
+    /[0-9]{6,}/.test(lower) ||
+    // Số điện thoại viết có dấu ngăn (0901-234-567) cũng không được lọt.
+    /[0-9]{9,}/.test(lower.replace(/[_.:-]/g, ''))
+  ) {
     return 'unrecognized';
   }
   return lower;

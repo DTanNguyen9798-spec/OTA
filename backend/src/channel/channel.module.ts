@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PlatformModule } from '../platform/platform.module.js';
+import { PlatformChannelRoomMapController } from './channel-room-map.controller.js';
+import { ChannelRoomMapService } from './channel-room-map.service.js';
 import { ChannelTermsService } from './channel-terms.service.js';
 import {
   DeskChannelController,
@@ -11,14 +13,16 @@ import { ChannelService } from './channel.service.js';
 /**
  * Kênh bán (bảng `channels`): quản trị hệ thống sửa, quầy lễ tân đọc kênh đang bật.
  * Điều khoản kênh (`channel_terms`): quản trị hệ thống xem và thêm.
+ * Map hạng phòng theo kênh (`channel_room_map`): quản trị hệ thống khai.
  */
 @Module({
   imports: [PlatformModule],
   controllers: [
     PlatformChannelController,
     PlatformChannelTermsController,
+    PlatformChannelRoomMapController,
     DeskChannelController,
   ],
-  providers: [ChannelService, ChannelTermsService],
+  providers: [ChannelService, ChannelTermsService, ChannelRoomMapService],
 })
 export class ChannelModule {}

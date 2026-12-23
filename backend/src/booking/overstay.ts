@@ -57,7 +57,7 @@ export function overstayBlocksSql(
     GROUP BY br.hotel_id, r.room_type_id, blk`;
 }
 
-/** Các block mà một lượt ở đang được đếm vào, theo hạng thật. */
+/** Các block mà một lượt ở đang làm tăng số phòng bận, theo hạng thật. */
 export interface TypeBlocks {
   types: string[];
   blocks: Date[];
@@ -68,7 +68,14 @@ const TYPE_BLOCKS = `
   FROM booking_rooms br
   LEFT JOIN rooms r ON r.id = br.room_id
   CROSS JOIN LATERAL blocks_of(br.occupied) AS blk
-  WHERE br.id = ANY ($1::uuid[]) AND br.counted_as IS NOT NULL`;
+  WHERE br.id = ANY ($1::uuid[]) AND br.counted_as IS NOT NULL
+    -- Tồn đếm theo phòng: block mà lượt khác trong cùng phòng đã chiếm thì không tính,
+    -- để không báo hết oan (và không bỏ sót khi chuyển ra khỏi phòng dùng chung block).
+    AND NOT EXISTS (
+      SELECT 1 FROM booking_rooms o
+      WHERE o.room_id = br.room_id AND o.id <> ALL ($1::uuid[])
+        AND o.counted_as IS NOT NULL
+        AND o.occupied && tstzrange(blk, blk + interval '30 minutes'))`;
 
 /** Chụp lại trước khi sửa các lượt ở đã có (đã khoá dòng). Lượt mới thì bỏ qua bước này. */
 export async function snapshotTypeBlocks(

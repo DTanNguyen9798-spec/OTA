@@ -38,6 +38,10 @@ class MissingConfigApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    // Lịch, đồng hồ chọn giờ và chữ có sẵn của Material bằng tiếng Việt.
+    locale: const Locale('vi'),
+    supportedLocales: const [Locale('vi')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Quản trị hệ thống',
     theme: buildTheme(),
     home: const Scaffold(
@@ -90,6 +94,10 @@ class _AdminAppState extends State<AdminApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    // Lịch, đồng hồ chọn giờ và chữ có sẵn của Material bằng tiếng Việt.
+    locale: const Locale('vi'),
+    supportedLocales: const [Locale('vi')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Quản trị hệ thống',
     navigatorKey: _navigator,
     debugShowCheckedModeBanner: false,

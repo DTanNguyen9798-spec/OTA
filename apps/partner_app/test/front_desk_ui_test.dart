@@ -113,6 +113,15 @@ void main() {
     });
   }
 
+  testWidgets('lịch và đồng hồ có sẵn hiện tiếng Việt', (tester) async {
+    await open(tester);
+    final words = MaterialLocalizations.of(tester.element(find.text('Đơn')));
+    expect(words.datePickerHelpText, 'Chọn ngày');
+    expect(words.cancelButtonLabel, 'Huỷ');
+    // Tuần bắt đầu từ thứ Hai.
+    expect(words.firstDayOfWeekIndex, 1);
+  });
+
   testWidgets('máy chủ từ chối thì hiện lời báo', (tester) async {
     await open(tester);
     api.actionFailure = const ApiException(

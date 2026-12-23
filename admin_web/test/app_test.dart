@@ -42,6 +42,12 @@ void main() {
       await auth.restore();
       await tester.pumpWidget(AdminApp(auth: auth, api: api));
       await tester.pumpAndSettle();
+      expect(
+        MaterialLocalizations.of(
+          tester.element(find.byKey(const ValueKey('token'))),
+        ).cancelButtonLabel,
+        'Huỷ',
+      );
 
       await tester.enterText(find.byKey(const ValueKey('token')), 'pa_sai');
       await tester.tap(find.text('Đăng nhập'));

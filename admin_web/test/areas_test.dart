@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:admin_web/data/admin_api.dart';
 import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/ui/areas_screen.dart';
@@ -5,6 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
+
+/// Cho test giữ lại câu trả lời của một lần tải danh sách.
+class SlowListApi extends FakeAdminApi {
+  Completer<List<Area>>? slow;
+
+  @override
+  Future<List<Area>> areas() => slow?.future ?? super.areas();
+}
 
 Future<FakeAdminApi> pump(WidgetTester tester, [FakeAdminApi? api]) async {
   final fake = api ?? FakeAdminApi();
@@ -29,6 +39,87 @@ void main() {
     await pump(tester);
     expect(find.text('Chưa có khu vực nào.'), findsOneWidget);
   });
+
+  testWidgets('đang lưu thì bấm ra ngoài không đóng hộp thoại', (tester) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addArea')));
+    await tester.pumpAndSettle();
+    api.hold = Completer<void>();
+    await tester.enterText(find.byKey(const ValueKey('areaName')), 'Quận 1');
+    await tester.tap(find.byKey(const ValueKey('saveArea')));
+    await tester.pump();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('saveArea')), findsOneWidget);
+
+    api.hold!.complete();
+    api.hold = null;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('saveArea')), findsNothing);
+    expect(find.text('Quận 1'), findsOneWidget);
+  });
+
+  testWidgets('danh sách cũ về muộn không đè danh sách mới', (tester) async {
+    final api = SlowListApi()
+      ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1));
+    await pump(tester, api);
+    // Bấm tải lại, câu trả lời chưa về thì sửa xong và danh sách tải lần nữa.
+    api.slow = Completer<List<Area>>();
+    final stale = api.slow!;
+    await tester.tap(find.byTooltip('Tải lại'));
+    await tester.pump();
+    api.slow = null;
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pump(const Duration(seconds: 1));
+    await fill(tester, name: 'Quận Một');
+    expect(find.text('Quận Một'), findsOneWidget);
+
+    stale.complete(const [Area(id: 'a1', name: 'Quận 1', sortOrder: 1)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Quận Một'), findsOneWidget);
+  });
+
+  testWidgets(
+    '502 mà máy chủ đã ghi: gửi lại giá trị cũ được, đóng thì tải lại',
+    (tester) async {
+      final api = await pump(
+        tester,
+        FakeAdminApi()
+          ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1)),
+      );
+      await tester.tap(find.byTooltip('Sửa'));
+      await tester.pumpAndSettle();
+      api
+        ..failNext = const ApiException('Máy chủ đang lỗi', statusCode: 502)
+        ..failAfterWrite = true;
+      await fill(tester, name: 'Quận Một');
+      expect(find.textContaining('để xem đã lưu chưa'), findsOneWidget);
+
+      // Bấm ra ngoài cũng tải lại, không chỉ nút Huỷ.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(api.calls.last, 'list areas');
+      expect(find.text('Quận Một'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sửa'));
+      await tester.pumpAndSettle();
+      api
+        ..failNext = const ApiException('Máy chủ đang lỗi', statusCode: 502)
+        ..failAfterWrite = true;
+      await fill(tester, name: 'Quận Hai');
+
+      // Gõ lại tên cũ: không được coi là "không đổi gì".
+      api.failNext = const ApiException('Trùng tên', statusCode: 409);
+      api.calls.clear();
+      await fill(tester, name: 'Quận Một');
+      expect(api.calls, hasLength(1));
+
+      await tester.tap(find.text('Huỷ'));
+      await tester.pumpAndSettle();
+      expect(api.calls.last, 'list areas');
+      expect(find.text('Quận Hai'), findsOneWidget);
+    },
+  );
 
   testWidgets('hiện khu vực theo thứ tự', (tester) async {
     final api = FakeAdminApi()
@@ -155,7 +246,7 @@ void main() {
     await tester.pumpAndSettle();
     await fill(tester, name: 'Quận 1');
     expect(tester.takeException(), isA<TypeError>());
-    expect(find.textContaining('tải lại danh sách'), findsOneWidget);
+    expect(find.textContaining('Đóng hộp thoại để xem'), findsOneWidget);
     final save = tester.widget<FilledButton>(
       find.byKey(const ValueKey('saveArea')),
     );

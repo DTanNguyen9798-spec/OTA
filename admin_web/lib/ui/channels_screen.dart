@@ -18,6 +18,9 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   List<Channel>? _channels;
   bool _loading = false;
 
+  /// Lần tải sau cùng: danh sách cũ về muộn không đè danh sách mới.
+  int _loadSequence = 0;
+
   /// Mã kênh đang chờ máy chủ bật/tắt.
   String? _toggling;
   String? _error;
@@ -29,27 +32,29 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   }
 
   Future<void> _load() async {
+    final sequence = ++_loadSequence;
+    bool current() => mounted && sequence == _loadSequence;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final channels = await widget.api.channels();
-      if (mounted) setState(() => _channels = channels);
+      if (current()) setState(() => _channels = channels);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (current()) setState(() => _error = error.message);
     } catch (error, stack) {
       // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
-      if (mounted) {
+      if (current()) {
         setState(
           () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
         );
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (current()) setState(() => _loading = false);
     }
   }
 
@@ -58,7 +63,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       context: context,
       builder: (context) => ChannelDialog(api: widget.api, channel: channel),
     );
-    if (saved == true && mounted) await _load();
+    // null: bấm ra ngoài hoặc Esc, có thể sau một lần gửi không rõ kết quả.
+    if (saved != false && mounted) await _load();
   }
 
   Future<void> _setActive(Channel channel, bool active) async {
@@ -226,6 +232,10 @@ class _ChannelDialogState extends State<ChannelDialog> {
   bool _busy = false;
   String? _error;
 
+  /// Đã có lần gửi không rõ kết quả: danh sách đang hiện có thể cũ, nên đóng hộp thoại
+  /// là tải lại, và không dựa vào giá trị cũ để coi là "không đổi gì".
+  bool _unknown = false;
+
   bool get _creating => widget.channel == null;
 
   @override
@@ -245,7 +255,7 @@ class _ChannelDialogState extends State<ChannelDialog> {
     }
     if (name.isEmpty) return setState(() => _error = 'Nhập tên kênh.');
     final channel = widget.channel;
-    if (channel != null && name == channel.name) {
+    if (!_unknown && channel != null && name == channel.name) {
       return Navigator.pop(context, false);
     }
     setState(() {
@@ -267,8 +277,9 @@ class _ChannelDialogState extends State<ChannelDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _unknown = _unknown || error.outcomeUnknown;
         _error = error.outcomeUnknown
-            ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã lưu chưa.'
+            ? '${error.message}\nĐóng hộp thoại để xem đã lưu chưa.'
             : error.message;
       });
     } catch (error, stack) {
@@ -279,74 +290,79 @@ class _ChannelDialogState extends State<ChannelDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Có lỗi không mong đợi.\nĐóng rồi tải lại danh sách để xem đã lưu chưa.';
+        _unknown = true;
+        _error = 'Có lỗi không mong đợi.\nĐóng hộp thoại để xem đã lưu chưa.';
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(_creating ? 'Thêm kênh' : 'Đổi tên kênh'),
-    content: SizedBox(
-      width: 380,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('channelCode'),
-            controller: _code,
-            enabled: _creating && !_busy,
-            maxLength: 32,
-            decoration: InputDecoration(
-              labelText: 'Mã kênh',
-              helperText: _creating
-                  ? 'Ví dụ: traveloka. Không đổi được sau khi tạo.'
-                  : 'Mã kênh không đổi được.',
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
+    canPop: !_busy,
+    child: AlertDialog(
+      title: Text(_creating ? 'Thêm kênh' : 'Đổi tên kênh'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('channelCode'),
+              controller: _code,
+              enabled: _creating && !_busy,
+              maxLength: 32,
+              decoration: InputDecoration(
+                labelText: 'Mã kênh',
+                helperText: _creating
+                    ? 'Ví dụ: traveloka. Không đổi được sau khi tạo.'
+                    : 'Mã kênh không đổi được.',
+              ),
             ),
-          ),
-          TextField(
-            key: const ValueKey('channelName'),
-            controller: _name,
-            enabled: !_busy,
-            maxLength: 100,
-            decoration: const InputDecoration(labelText: 'Tên kênh'),
-          ),
-          CheckboxListTile(
-            key: const ValueKey('channelHasExternalCode'),
-            contentPadding: EdgeInsets.zero,
-            value: _hasExternalCode,
-            onChanged: _creating && !_busy
-                ? (v) => setState(() => _hasExternalCode = v ?? false)
-                : null,
-            title: const Text('Kênh cấp mã đơn (như G2J, EZ)'),
-            subtitle: Text(
-              _creating
-                  ? 'Lễ tân nhập mã đơn của kênh lúc xác nhận. Chỉ chọn lúc tạo.'
-                  : 'Chỉ chọn lúc tạo kênh.',
+            TextField(
+              key: const ValueKey('channelName'),
+              controller: _name,
+              enabled: !_busy,
+              maxLength: 100,
+              decoration: const InputDecoration(labelText: 'Tên kênh'),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _error!,
-              key: const ValueKey('channelError'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            CheckboxListTile(
+              key: const ValueKey('channelHasExternalCode'),
+              contentPadding: EdgeInsets.zero,
+              value: _hasExternalCode,
+              onChanged: _creating && !_busy
+                  ? (v) => setState(() => _hasExternalCode = v ?? false)
+                  : null,
+              title: const Text('Kênh cấp mã đơn (như G2J, EZ)'),
+              subtitle: Text(
+                _creating
+                    ? 'Lễ tân nhập mã đơn của kênh lúc xác nhận. Chỉ chọn lúc tạo.'
+                    : 'Chỉ chọn lúc tạo kênh.',
+              ),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                key: const ValueKey('channelError'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, _unknown),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('saveChannel'),
+          onPressed: _busy ? null : _save,
+          child: const Text('Lưu'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context, false),
-        child: const Text('Huỷ'),
-      ),
-      FilledButton(
-        key: const ValueKey('saveChannel'),
-        onPressed: _busy ? null : _save,
-        child: const Text('Lưu'),
-      ),
-    ],
   );
 }

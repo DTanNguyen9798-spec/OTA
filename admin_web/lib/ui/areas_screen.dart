@@ -18,6 +18,9 @@ class AreasScreen extends StatefulWidget {
 class _AreasScreenState extends State<AreasScreen> {
   List<Area>? _areas;
   bool _loading = false;
+
+  /// Lần tải sau cùng: danh sách cũ về muộn không đè danh sách mới.
+  int _loadSequence = 0;
   String? _error;
 
   @override
@@ -27,27 +30,29 @@ class _AreasScreenState extends State<AreasScreen> {
   }
 
   Future<void> _load() async {
+    final sequence = ++_loadSequence;
+    bool current() => mounted && sequence == _loadSequence;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final areas = await widget.api.areas();
-      if (mounted) setState(() => _areas = areas);
+      if (current()) setState(() => _areas = areas);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (current()) setState(() => _error = error.message);
     } catch (error, stack) {
       // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
-      if (mounted) {
+      if (current()) {
         setState(
           () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
         );
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (current()) setState(() => _loading = false);
     }
   }
 
@@ -56,7 +61,8 @@ class _AreasScreenState extends State<AreasScreen> {
       context: context,
       builder: (context) => AreaDialog(api: widget.api, area: area),
     );
-    if (saved == true && mounted) await _load();
+    // null: bấm ra ngoài hoặc Esc, có thể sau một lần gửi không rõ kết quả.
+    if (saved != false && mounted) await _load();
   }
 
   Future<void> _delete(Area area) async {
@@ -64,7 +70,7 @@ class _AreasScreenState extends State<AreasScreen> {
       context: context,
       builder: (context) => DeleteAreaDialog(api: widget.api, area: area),
     );
-    if (deleted == true && mounted) await _load();
+    if (deleted != false && mounted) await _load();
   }
 
   @override
@@ -184,6 +190,10 @@ class _AreaDialogState extends State<AreaDialog> {
   bool _busy = false;
   String? _error;
 
+  /// Đã có lần gửi không rõ kết quả: danh sách đang hiện có thể cũ, nên đóng hộp thoại
+  /// là tải lại, và không dựa vào giá trị cũ để coi là "không đổi gì".
+  bool _unknown = false;
+
   @override
   void dispose() {
     _center.dispose();
@@ -208,7 +218,8 @@ class _AreaDialogState extends State<AreaDialog> {
       );
     }
     final area = widget.area;
-    if (area != null &&
+    if (!_unknown &&
+        area != null &&
         name == area.name &&
         order == area.sortOrder &&
         center == area.center) {
@@ -228,9 +239,9 @@ class _AreaDialogState extends State<AreaDialog> {
       } else {
         await widget.api.updateArea(
           area.id,
-          name: name == area.name ? null : name,
-          sortOrder: order == area.sortOrder ? null : order,
-          center: center == area.center ? null : center,
+          name: !_unknown && name == area.name ? null : name,
+          sortOrder: !_unknown && order == area.sortOrder ? null : order,
+          center: !_unknown && center == area.center ? null : center,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -238,8 +249,9 @@ class _AreaDialogState extends State<AreaDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _unknown = _unknown || error.outcomeUnknown;
         _error = error.outcomeUnknown
-            ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã lưu chưa.'
+            ? '${error.message}\nĐóng hộp thoại để xem đã lưu chưa.'
             : error.message;
       });
     } catch (error, stack) {
@@ -250,69 +262,74 @@ class _AreaDialogState extends State<AreaDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Có lỗi không mong đợi.\nĐóng rồi tải lại danh sách để xem đã lưu chưa.';
+        _unknown = true;
+        _error = 'Có lỗi không mong đợi.\nĐóng hộp thoại để xem đã lưu chưa.';
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.area == null ? 'Thêm khu vực' : 'Sửa khu vực'),
-    content: SizedBox(
-      width: 360,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('areaName'),
-            controller: _name,
-            enabled: !_busy,
-            maxLength: 100,
-            decoration: const InputDecoration(labelText: 'Tên khu vực'),
-          ),
-          TextField(
-            key: const ValueKey('areaOrder'),
-            controller: _order,
-            enabled: !_busy,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(
-              labelText: 'Thứ tự (số nhỏ đứng trước)',
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
+    canPop: !_busy,
+    child: AlertDialog(
+      title: Text(widget.area == null ? 'Thêm khu vực' : 'Sửa khu vực'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('areaName'),
+              controller: _name,
+              enabled: !_busy,
+              maxLength: 100,
+              decoration: const InputDecoration(labelText: 'Tên khu vực'),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('areaCenter'),
-            controller: _center,
-            enabled: !_busy,
-            decoration: const InputDecoration(
-              labelText: 'Toạ độ tâm (vĩ độ, kinh độ)',
-              helperText: 'Không bắt buộc. Để trống là chưa có.',
+            TextField(
+              key: const ValueKey('areaOrder'),
+              controller: _order,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Thứ tự (số nhỏ đứng trước)',
+              ),
             ),
-          ),
-          if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(
-              _error!,
-              key: const ValueKey('areaError'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            TextField(
+              key: const ValueKey('areaCenter'),
+              controller: _center,
+              enabled: !_busy,
+              decoration: const InputDecoration(
+                labelText: 'Toạ độ tâm (vĩ độ, kinh độ)',
+                helperText: 'Không bắt buộc. Để trống là chưa có.',
+              ),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                key: const ValueKey('areaError'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, _unknown),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('saveArea'),
+          onPressed: _busy ? null : _save,
+          child: const Text('Lưu'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context, false),
-        child: const Text('Huỷ'),
-      ),
-      FilledButton(
-        key: const ValueKey('saveArea'),
-        onPressed: _busy ? null : _save,
-        child: const Text('Lưu'),
-      ),
-    ],
   );
 }
 
@@ -332,6 +349,10 @@ class _DeleteAreaDialogState extends State<DeleteAreaDialog> {
   bool _busy = false;
   String? _error;
 
+  /// Đã có lần gửi không rõ kết quả: danh sách đang hiện có thể cũ, nên đóng hộp thoại
+  /// là tải lại, và không dựa vào giá trị cũ để coi là "không đổi gì".
+  bool _unknown = false;
+
   Future<void> _delete() async {
     setState(() {
       _busy = true;
@@ -344,8 +365,9 @@ class _DeleteAreaDialogState extends State<DeleteAreaDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _unknown = _unknown || error.outcomeUnknown;
         _error = error.outcomeUnknown
-            ? '${error.message}\nĐóng rồi tải lại danh sách để xem đã xoá chưa.'
+            ? '${error.message}\nĐóng hộp thoại để xem đã xoá chưa.'
             : error.message;
       });
     } catch (error, stack) {
@@ -355,45 +377,50 @@ class _DeleteAreaDialogState extends State<DeleteAreaDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Có lỗi không mong đợi.\nĐóng rồi tải lại danh sách để xem đã xoá chưa.';
+        _unknown = true;
+        _error = 'Có lỗi không mong đợi.\nĐóng hộp thoại để xem đã xoá chưa.';
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Xoá khu vực'),
-    content: SizedBox(
-      width: 360,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Xoá khu vực "${widget.area.name}"? Chỉ xoá được khi chưa có '
-            'khách sạn nào gắn khu vực này.',
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
+    canPop: !_busy,
+    child: AlertDialog(
+      title: const Text('Xoá khu vực'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              _error!,
-              key: const ValueKey('deleteAreaError'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              'Xoá khu vực "${widget.area.name}"? Chỉ xoá được khi chưa có '
+              'khách sạn nào gắn khu vực này.',
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                key: const ValueKey('deleteAreaError'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, _unknown),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirmDeleteArea'),
+          onPressed: _busy ? null : _delete,
+          child: const Text('Xoá'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context, false),
-        child: const Text('Huỷ'),
-      ),
-      FilledButton(
-        key: const ValueKey('confirmDeleteArea'),
-        onPressed: _busy ? null : _delete,
-        child: const Text('Xoá'),
-      ),
-    ],
   );
 }

@@ -69,17 +69,38 @@ void main() {
     expect(switchValue(tester), isFalse);
   });
 
-  testWidgets('mất mạng sau khi máy chủ đã ghi: đọc lại cho đúng', (
+  for (final (name, error) in const [
+    ('mất mạng', ApiException('Mất mạng')),
+    ('proxy trả 502', ApiException('Mất mạng', statusCode: 502)),
+  ]) {
+    testWidgets('$name sau khi máy chủ đã ghi: đọc lại cho đúng', (
+      tester,
+    ) async {
+      final api = await pump(tester, FakeAdminApi()..anonymous = false);
+      api
+        ..failNext = error
+        ..failAfterWrite = true;
+      await tester.tap(find.byKey(const ValueKey('guestAppAnonymous')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('đã được lưu'), findsOneWidget);
+      expect(api.calls.last, 'get privacy');
+      expect(switchValue(tester), isTrue);
+    });
+  }
+
+  testWidgets('504 mà đọc lại vẫn giá trị cũ: ẩn công tắc, chờ thử lại', (
     tester,
   ) async {
     final api = await pump(tester, FakeAdminApi()..anonymous = false);
-    api
-      ..failNext = const ApiException('Mất mạng')
-      ..failAfterWrite = true;
+    api.failNext = const ApiException('Máy chủ đang lỗi', statusCode: 504);
     await tester.tap(find.byKey(const ValueKey('guestAppAnonymous')));
     await tester.pumpAndSettle();
-    expect(find.text('Mất mạng'), findsOneWidget);
-    expect(api.calls.last, 'get privacy');
+    expect(find.byKey(const ValueKey('guestAppAnonymous')), findsNothing);
+    expect(find.textContaining('Chưa rõ đã lưu chưa'), findsOneWidget);
+
+    api.anonymous = true;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
     expect(switchValue(tester), isTrue);
   });
 
@@ -177,7 +198,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls.last, 'get privacy');
     expect(tester.takeException(), isA<TypeError>());
-    expect(find.text('Mất mạng'), findsOneWidget);
+    expect(find.textContaining('Chưa rõ đã lưu chưa'), findsOneWidget);
     expect(find.byKey(const ValueKey('guestAppAnonymous')), findsNothing);
     expect(find.text('Thử lại'), findsOneWidget);
   });

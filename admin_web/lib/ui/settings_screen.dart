@@ -92,11 +92,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (error.outcomeUnknown) {
         try {
           final value = await widget.api.guestAppAnonymous();
-          if (mounted) setState(() => _anonymous = value);
+          if (!mounted) return;
+          setState(() {
+            if (value == anonymous) {
+              _anonymous = value;
+              _error = 'Kết nối trục trặc nhưng cài đặt đã được lưu.';
+            } else {
+              // Vẫn là giá trị cũ: lệnh ghi có thể còn đang chạy ở máy chủ. Hiện công
+              // tắc lúc này có thể sai ngay sau đó, nên để người dùng bấm Thử lại.
+              _anonymous = null;
+              _error =
+                  '${error.message}\nChưa rõ đã lưu chưa. '
+                  'Bấm Thử lại để xem trạng thái thật.';
+            }
+          });
         } catch (readError, stack) {
           if (readError is! ApiException) _report(readError, stack);
           // Không đọc lại được: ẩn công tắc, để hiện nút Thử lại.
-          if (mounted) setState(() => _anonymous = null);
+          if (mounted) {
+            setState(() {
+              _anonymous = null;
+              _error =
+                  '${error.message}\nChưa rõ đã lưu chưa. '
+                  'Bấm Thử lại để xem trạng thái thật.';
+            });
+          }
         }
       }
     } catch (error, stack) {

@@ -20,8 +20,10 @@ class ApiException implements Exception {
   /// thao tác đã tới backend thật hay chưa.
   bool get isInvalidResponse => errorCode == invalidResponseCode;
 
-  /// Không biết thao tác đã được ghi hay chưa: nên tải lại trước khi bấm lại.
-  bool get outcomeUnknown => isNetwork || isInvalidResponse;
+  /// Không biết thao tác đã được ghi hay chưa: nên tải lại trước khi bấm lại. Gồm cả
+  /// 5xx: proxy trả 502/504 khi máy chủ có thể đã ghi xong.
+  bool get outcomeUnknown =>
+      isNetwork || isInvalidResponse || (statusCode ?? 0) >= 500;
 
   static const invalidResponseCode = 'invalid_response';
 

@@ -18,6 +18,9 @@ class HotelsScreen extends StatefulWidget {
 class _HotelsScreenState extends State<HotelsScreen> {
   List<HotelLocation>? _hotels;
   bool _loading = false;
+
+  /// Lần tải sau cùng: danh sách cũ về muộn không đè danh sách mới.
+  int _loadSequence = 0;
   String? _error;
 
   @override
@@ -27,27 +30,29 @@ class _HotelsScreenState extends State<HotelsScreen> {
   }
 
   Future<void> _load() async {
+    final sequence = ++_loadSequence;
+    bool current() => mounted && sequence == _loadSequence;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final hotels = await widget.api.hotels();
-      if (mounted) setState(() => _hotels = hotels);
+      if (current()) setState(() => _hotels = hotels);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (current()) setState(() => _error = error.message);
     } catch (error, stack) {
       // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
-      if (mounted) {
+      if (current()) {
         setState(
           () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
         );
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (current()) setState(() => _loading = false);
     }
   }
 
@@ -56,7 +61,8 @@ class _HotelsScreenState extends State<HotelsScreen> {
       context: context,
       builder: (context) => HotelLocationDialog(api: widget.api, hotel: hotel),
     );
-    if (saved == true && mounted) await _load();
+    // null: bấm ra ngoài hoặc Esc, có thể sau một lần gửi không rõ kết quả.
+    if (saved != false && mounted) await _load();
   }
 
   static String _subtitle(HotelLocation h) => [
@@ -148,6 +154,10 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
   bool _busy = false;
   String? _error;
 
+  /// Đã có lần gửi không rõ kết quả: danh sách đang hiện có thể cũ, nên đóng hộp thoại
+  /// là tải lại, và không dựa vào giá trị cũ để coi là "không đổi gì".
+  bool _unknown = false;
+
   @override
   void dispose() {
     _location.dispose();
@@ -161,7 +171,9 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
         () => _error = 'Toạ độ dạng "vĩ độ, kinh độ", vd. 10.7725, 106.6678.',
       );
     }
-    if (location == widget.hotel.location) return Navigator.pop(context, false);
+    if (!_unknown && location == widget.hotel.location) {
+      return Navigator.pop(context, false);
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -170,6 +182,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     try {
       await widget.api.setHotelLocation(widget.hotel.code, location);
     } on ApiException catch (error) {
+      _unknown = _unknown || error.outcomeUnknown;
       failure = error.outcomeUnknown
           ? '${error.message}\nBấm Lưu lần nữa cũng không sao.'
           : error.message;
@@ -178,6 +191,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
+      _unknown = true;
       failure = 'Có lỗi không mong đợi.\nBấm Lưu lần nữa cũng không sao.';
     }
     if (!mounted) return;
@@ -189,44 +203,48 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Toạ độ ${widget.hotel.name}'),
-    content: SizedBox(
-      width: 360,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('hotelLocation'),
-            controller: _location,
-            enabled: !_busy,
-            decoration: const InputDecoration(
-              labelText: 'Toạ độ (vĩ độ, kinh độ)',
-              helperText: 'Chép từ Google Maps. Để trống là xoá.',
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
+    canPop: !_busy,
+    child: AlertDialog(
+      title: Text('Toạ độ ${widget.hotel.name}'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('hotelLocation'),
+              controller: _location,
+              enabled: !_busy,
+              decoration: const InputDecoration(
+                labelText: 'Toạ độ (vĩ độ, kinh độ)',
+                helperText: 'Chép từ Google Maps. Để trống là xoá.',
+              ),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _error!,
-              key: const ValueKey('hotelLocationError'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                key: const ValueKey('hotelLocationError'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, _unknown),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const ValueKey('saveHotelLocation'),
+          onPressed: _busy ? null : _save,
+          child: const Text('Lưu'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context, false),
-        child: const Text('Huỷ'),
-      ),
-      FilledButton(
-        key: const ValueKey('saveHotelLocation'),
-        onPressed: _busy ? null : _save,
-        child: const Text('Lưu'),
-      ),
-    ],
   );
 }

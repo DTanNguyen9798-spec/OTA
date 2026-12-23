@@ -86,6 +86,8 @@ export class FcmClient implements PushSender {
       }
       if (this.accessToken === cached) this.accessToken = undefined;
     }
+    // Lượt xin dùng hạn của người gọi: người đã hết hạn không được mở lượt cho đơn khác chờ theo.
+    signal.throwIfAborted();
     this.accessToken ??= this.requestAccessToken(signal);
     return (await this.accessToken).value;
   }

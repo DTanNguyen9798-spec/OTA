@@ -71,6 +71,38 @@ describe('readFcmCredentials', () => {
 });
 
 describe('FcmClient', () => {
+  it('may cung don da het han khong de lai luot xin token hong cho don sau', async () => {
+    let tokenCalls = 0;
+    const http = vi.fn((url: string, init?: RequestInit) => {
+      if (!url.startsWith('https://oauth2.googleapis.com/')) {
+        return Promise.resolve(json(200, {}));
+      }
+      const own = init!.signal!;
+      if (own.aborted) return Promise.reject(own.reason as Error);
+      if (++tokenCalls === 1) {
+        // Lần đầu treo tới khi hết hạn.
+        return new Promise<Response>((_, reject) => {
+          own.addEventListener('abort', () => reject(own.reason as Error));
+        });
+      }
+      return Promise.resolve(
+        json(200, { access_token: 'truy-cap-2', expires_in: 3600 }),
+      );
+    });
+    const client = new FcmClient(credentials, http as unknown as typeof fetch);
+    const first = new AbortController();
+    const message = { token: TOKEN, bookingId: BOOKING };
+
+    const a1 = client.send(message, first.signal);
+    const a2 = client.send(message, first.signal);
+    const b = client.send(message, signal());
+    first.abort();
+
+    await expect(b).resolves.toEqual({ outcome: 'sent' });
+    await expect(a1).resolves.toMatchObject({ outcome: 'failed' });
+    await expect(a2).resolves.toMatchObject({ outcome: 'failed' });
+  });
+
   it('ky JWT dung, gui toi dung du an, dung lai access token', async () => {
     const { http, calls } = fakeHttp();
     const client = new FcmClient(credentials, http);

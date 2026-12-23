@@ -102,8 +102,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 78. App Lễ tân: bấm thông báo đơn mới khi ở màn khác thì hiện nút "Xem đơn mới", không tự đóng màn. Đổi ở `home_shell.dart`.
 
 ## Sẵn sàng
-- App Lễ tân: `_restore` cũng so số phiên sau `auth/me` (không chỉ token), để phản hồi về lúc đang đăng xuất không nháy vào app | `apps/partner_app/lib/data/session.dart` | Opus
-- App Lễ tân: đổi mật khẩu lỗi không rõ kết quả đúng lúc đang đăng xuất thì màn đăng nhập vẫn nhắc "mật khẩu có thể đã đổi" | `session.dart` | Opus
 
 ## Bị chặn (không làm)
 - Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.

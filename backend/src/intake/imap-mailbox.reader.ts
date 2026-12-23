@@ -5,6 +5,7 @@ import {
   type MailboxBatch,
   type MailboxCursor,
   type MailboxMessage,
+  MailboxMessageError,
   type MailboxReader,
   pickUids,
   startUid,
@@ -51,7 +52,12 @@ export class ImapMailboxReader implements MailboxReader {
         );
         for await (const message of fetched) {
           // Thiếu header thì báo lỗi để đọc lại lượt sau, không bỏ sót thư.
-          if (!message.headers) throw new Error('IMAP FETCH thieu header');
+          if (!message.headers) {
+            throw new MailboxMessageError(
+              'IMAP FETCH thieu header',
+              message.uid,
+            );
+          }
           messages.push({
             uid: message.uid,
             receivedAt: new Date(message.internalDate ?? Date.now()),

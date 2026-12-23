@@ -117,7 +117,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 - Thêm e2e: chuyển/đổi phòng ra khỏi phòng dùng chung block khi hạng đang thiếu do khách quá giờ thì bị chặn (PR 291) | backend/test/booking-overstay.e2e-spec.ts | Sonnet
-- Xác minh `imapflow` đứt giữa chừng khi FETCH thì ném lỗi, không coi thư thiếu UID là đã xoá rồi dời mốc | backend/src/intake/imap-mailbox.reader.ts | Opus
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

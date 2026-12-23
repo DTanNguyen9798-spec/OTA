@@ -133,20 +133,31 @@ class _HomeShellState extends State<HomeShell> {
   /// giữ người gửi.
   String? _waitingEmails;
 
+  /// Lượt đếm mới nhất: phản hồi của lượt cũ về muộn thì bỏ.
+  int _countSeq = 0;
+
+  /// Nhịp hỏi lại quyền khi app cứ mở suốt, không có `onResume`.
+  static const _permissionsEvery = Duration(minutes: 5);
+
   /// Tải lỗi thì giữ số cũ: lỗi mạng đã báo ở chỗ khác.
   Future<void> _countEmails() async {
     if (!_handlesEmails) return;
+    final seq = ++_countSeq;
     try {
       final (:items, :truncated) = await _inboundEmailsApi.list();
-      if (!mounted) return;
+      if (!mounted || seq != _countSeq) return;
       setState(
         () => _waitingEmails = items.isEmpty
             ? null
             : '${items.length}${truncated ? '+' : ''}',
       );
     } on ApiException catch (e) {
-      // Vừa bị thu quyền: bỏ lời nhắc.
-      if (e.statusCode == 403 && mounted) setState(() => _waitingEmails = null);
+      if (e.statusCode != 403 || !mounted || seq != _countSeq) return;
+      // Vừa bị thu quyền: bỏ lời nhắc, hỏi lại quyền để bỏ cả nút. Chỉ hỏi
+      // khi đang có lời nhắc, để `_onAuth` đếm lại không thành vòng lặp.
+      if (_waitingEmails == null) return;
+      setState(() => _waitingEmails = null);
+      _refreshPermissions();
     }
   }
 
@@ -278,6 +289,7 @@ class _HomeShellState extends State<HomeShell> {
         _refreshAll();
         _retryPush();
       }
+      if (_ticks % _permissionsEvery.inSeconds == 0) _refreshPermissions();
       // Lễ tân tự đóng hộp thoại/form thì bỏ nút.
       if (_openNewBookings != null && _onTop) _hideOpenButton();
       setState(() {});

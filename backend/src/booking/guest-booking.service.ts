@@ -384,7 +384,7 @@ export class GuestBookingService {
         if (!rows[0].open) throw notCancellable();
         await this.bookings.lockRoomTypes(tx, [bookingId]);
         await tx.query(
-          `UPDATE bookings SET status = 'cancelled' WHERE id = $1`,
+          `UPDATE bookings SET status = 'cancelled', cancelled_by = 'guest' WHERE id = $1`,
           [bookingId],
         );
         // Huỷ được tức là còn trong hạn huỷ: cọc (nếu có) cần hoàn đủ.

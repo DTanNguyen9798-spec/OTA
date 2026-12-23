@@ -979,6 +979,64 @@ describe('bổ sung mã đơn của kênh', () => {
   });
 });
 
+describe('bên huỷ đơn (câu 70)', () => {
+  const setBy = (token: string, id: string, cancelledBy: unknown) =>
+    request(app.getHttpServer())
+      .put(`/bookings/${id}/cancelled-by`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ cancelledBy });
+  const cancelledBy = async (id: string) =>
+    ((await get(a.tokens.LT, `/bookings/${id}`)).body as BookingView)
+      .cancelledBy;
+  const log = async () =>
+    (await auditLog())
+      .filter((r) => r.action.startsWith('booking.cancelled'))
+      .map((r) => [r.action, r.details]);
+
+  it('ghi bên huỷ lúc huỷ, sửa được sau đó, có nhật ký; không gửi thì chưa biết', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    expect(await cancelledBy(bookingId)).toBeNull();
+    await setBy(a.tokens.LT, bookingId, 'hotel').expect(409);
+    await post(a.tokens.LT, `/bookings/${bookingId}/cancel`, {
+      cancelledBy: 'hotel',
+    }).expect(200);
+    expect(await cancelledBy(bookingId)).toBe('hotel');
+    // Huỷ lại không ghi đè.
+    await post(a.tokens.LT, `/bookings/${bookingId}/cancel`, {
+      cancelledBy: 'guest',
+    }).expect(200);
+    expect(await cancelledBy(bookingId)).toBe('hotel');
+    await setBy(a.tokens.LT, bookingId, 'guest').expect(200);
+    await setBy(a.tokens.LT, bookingId, 'guest').expect(200);
+    expect(await cancelledBy(bookingId)).toBe('guest');
+    expect(await log()).toEqual([
+      ['booking.cancelled', { fromStatus: 'confirmed', cancelledBy: 'hotel' }],
+      ['booking.cancelled_by_updated', { from: 'hotel', to: 'guest' }],
+    ]);
+
+    const old = await booked(a, 60, 120, { channel: 'g2j' });
+    await post(a.tokens.LT, `/bookings/${old.bookingId}/cancel`).expect(200);
+    expect(await cancelledBy(old.bookingId)).toBeNull();
+  });
+
+  it('kế toán 403, khách sạn khác 404, sai giá trị 400, đơn giữ chỗ không có bên huỷ', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    await post(a.tokens.LT, `/bookings/${bookingId}/cancel`, {
+      cancelledBy: 'kênh',
+    }).expect(400);
+    await post(a.tokens.LT, `/bookings/${bookingId}/cancel`).expect(200);
+    await setBy(a.tokens.KT, bookingId, 'hotel').expect(403);
+    await setBy(b.tokens.CHU, bookingId, 'hotel').expect(404);
+    await setBy(a.tokens.CHU, bookingId, null).expect(400);
+    const held = await hold(a, 60, 120, { channel: 'g2j' });
+    await post(a.tokens.LT, `/bookings/${held}/cancel`, {
+      cancelledBy: 'hotel',
+    }).expect(200);
+    expect(await cancelledBy(held)).toBeNull();
+    await setBy(a.tokens.CHU, held, 'hotel').expect(409);
+  });
+});
+
 describe('đánh dấu đơn không hoàn tiền', () => {
   const mark = (
     token: string,

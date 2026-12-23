@@ -71,6 +71,85 @@ void main() {
     expect(api.calls, ['cancel a']);
   });
 
+  testWidgets('huỷ đơn kênh: hỏi ai huỷ rồi gửi kèm', (tester) async {
+    await open(tester, [
+      booking('a', [stay('a1', at(60), at(180))], channelCode: 'g2j'),
+    ]);
+    await tap(tester, find.text('Huỷ đơn'));
+    await tap(tester, find.text('Quay lại'));
+    expect(api.calls, isEmpty);
+    await tap(tester, find.text('Huỷ đơn'));
+    await tap(tester, key('cancelled-by-hotel'));
+    expect(api.calls, ['cancel a hotel']);
+  });
+
+  testWidgets('huỷ đơn không đến của kỳ đã qua: hỏi lại', (tester) async {
+    await open(tester, [
+      booking('a', [
+        stay('a1', at(-180), at(-60), status: StayStatus.noShow),
+      ], channelCode: 'g2j'),
+    ]);
+    api.endedPeriodMessage = 'Đơn thuộc kỳ đã qua';
+    await tap(tester, find.text('Huỷ đơn'));
+    await tap(tester, key('cancelled-by-hotel'));
+    await tap(tester, key('confirm'));
+    expect(api.calls, ['cancel a hotel', 'cancel a hotel ended']);
+  });
+
+  testWidgets('huỷ đơn app Khách: không hỏi ai huỷ', (tester) async {
+    await open(tester, [
+      booking('a', [stay('a1', at(60), at(180))], channelCode: 'direct'),
+    ]);
+    await tap(tester, find.text('Huỷ đơn'));
+    await tap(tester, key('confirm'));
+    expect(api.calls, ['cancel a']);
+  });
+
+  group('sửa bên huỷ', () {
+    Booking cancelled({DateTime? confirmedAt, CancelledBy? by}) => Booking(
+      id: 'a',
+      code: 'MA-a',
+      channel: 'G2J',
+      channelCode: 'g2j',
+      createdAt: at(0),
+      status: BookingStatus.cancelled,
+      confirmedAt: confirmedAt,
+      cancelledBy: by,
+      stays: [stay('a1', at(30), at(90), status: StayStatus.cancelled)],
+    );
+
+    testWidgets('kỳ đã qua thì hỏi lại rồi gửi kèm xác nhận', (tester) async {
+      await open(tester, [
+        cancelled(confirmedAt: at(0), by: CancelledBy.guest),
+      ], role: 'receptionist');
+      expect(find.text('Đã huỷ (khách huỷ)'), findsOneWidget);
+      api.endedPeriodMessage = 'Đơn thuộc kỳ đã qua';
+      await tap(tester, key('edit-cancelled-by'));
+      await tap(tester, key('cancelled-by-hotel'));
+      await tap(tester, key('confirm'));
+      expect(api.calls, ['cancelled-by a hotel', 'cancelled-by a hotel ended']);
+    });
+
+    testWidgets('chọn lại đúng bên cũ thì không gửi', (tester) async {
+      await open(tester, [
+        cancelled(confirmedAt: at(0), by: CancelledBy.guest),
+      ], role: 'owner');
+      await tap(tester, key('edit-cancelled-by'));
+      await tap(tester, key('cancelled-by-guest'));
+      expect(api.calls, isEmpty);
+    });
+
+    testWidgets('kế toán, đơn chưa từng xác nhận: không có nút', (
+      tester,
+    ) async {
+      await open(tester, [cancelled(confirmedAt: at(0))], role: 'accountant');
+      expect(key('edit-cancelled-by'), findsNothing);
+      await tap(tester, find.byTooltip('Đóng'));
+      await open(tester, [cancelled()], role: 'owner');
+      expect(key('edit-cancelled-by'), findsNothing);
+    });
+  });
+
   testWidgets('đã nhận phòng thì không huỷ đơn được', (tester) async {
     await open(tester, [
       booking('a', [inHouse()]),
@@ -288,37 +367,40 @@ void main() {
     expect(api.calls, ['non-refundable a true']);
   });
 
-  testWidgets('không hiện nút không hoàn tiền: kế toán, chưa rõ vai trò, đơn giữ chỗ, '
-      'đơn huỷ chưa từng xác nhận, app Khách, khách tại quầy', (tester) async {
-    final cases = <(String?, BookingStatus, String, DateTime?)>[
-      ('accountant', BookingStatus.confirmed, 'g2j', null),
-      (null, BookingStatus.confirmed, 'g2j', null),
-      ('owner', BookingStatus.held, 'g2j', null),
-      ('owner', BookingStatus.cancelled, 'g2j', null),
-      ('owner', BookingStatus.confirmed, 'direct', null),
-      ('owner', BookingStatus.confirmed, 'walk_in', null),
-    ];
-    for (final (role, status, code, confirmedAt) in cases) {
-      await open(tester, [
-        Booking(
-          id: 'a',
-          code: 'MA-a',
-          channel: code,
-          channelCode: code,
-          createdAt: at(0),
-          status: status,
-          confirmedAt: confirmedAt,
-          stays: [stay('a1', at(30), at(90))],
-        ),
-      ], role: role);
-      expect(
-        key('toggle-non-refundable'),
-        findsNothing,
-        reason: '$role $status $code',
-      );
-      await tap(tester, find.byTooltip('Đóng'));
-    }
-  });
+  testWidgets(
+    'không hiện nút không hoàn tiền: kế toán, chưa rõ vai trò, đơn giữ chỗ, '
+    'đơn huỷ chưa từng xác nhận, app Khách, khách tại quầy',
+    (tester) async {
+      final cases = <(String?, BookingStatus, String, DateTime?)>[
+        ('accountant', BookingStatus.confirmed, 'g2j', null),
+        (null, BookingStatus.confirmed, 'g2j', null),
+        ('owner', BookingStatus.held, 'g2j', null),
+        ('owner', BookingStatus.cancelled, 'g2j', null),
+        ('owner', BookingStatus.confirmed, 'direct', null),
+        ('owner', BookingStatus.confirmed, 'walk_in', null),
+      ];
+      for (final (role, status, code, confirmedAt) in cases) {
+        await open(tester, [
+          Booking(
+            id: 'a',
+            code: 'MA-a',
+            channel: code,
+            channelCode: code,
+            createdAt: at(0),
+            status: status,
+            confirmedAt: confirmedAt,
+            stays: [stay('a1', at(30), at(90))],
+          ),
+        ], role: role);
+        expect(
+          key('toggle-non-refundable'),
+          findsNothing,
+          reason: '$role $status $code',
+        );
+        await tap(tester, find.byTooltip('Đóng'));
+      }
+    },
+  );
 
   testWidgets('hiện mã của kênh và mã check-in', (tester) async {
     await open(tester, [

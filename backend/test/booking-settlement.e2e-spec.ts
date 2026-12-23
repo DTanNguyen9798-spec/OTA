@@ -256,6 +256,48 @@ describe('huỷ và không đến', () => {
     }
   });
 
+  it('khách sạn tự huỷ đơn không hoàn tiền thì kênh không còn nợ', async () => {
+    const setBy = (id: string, by: string | null) =>
+      pool.query('UPDATE bookings SET cancelled_by = $2 WHERE id = $1', [
+        id,
+        by,
+      ]);
+    const { bookingId } = await order({ nonRefundable: true });
+    await expect(setBy(bookingId, 'hotel')).rejects.toMatchObject({
+      constraint: 'bookings_cancelled_by_status',
+    });
+    // Huỷ sau giờ vào: vẫn không tính, vì bên huỷ là khách sạn.
+    await cancelAt(bookingId, past('19:01'));
+    for (const [by, state] of [
+      ['guest', 'counted'],
+      ['hotel', 'not_counted'],
+      [null, 'counted'],
+    ] as const) {
+      await setBy(bookingId, by);
+      expect((await settlement(bookingId)).state).toBe(state);
+    }
+    // Khách sạn huỷ mà còn giữ tiền khách: người phải xem. Hoàn hết thì không tính.
+    await setBy(bookingId, 'hotel');
+    const paid = await pay(bookingId, 'booking', 170_000);
+    expect(await settlement(bookingId)).toMatchObject({
+      state: 'needs_review',
+      net: null,
+    });
+    await pay(bookingId, 'booking', -170_000, paid);
+    expect((await settlement(bookingId)).state).toBe('not_counted');
+    // Huỷ sớm mà còn giữ tiền: đơn không hoàn tiền vẫn phải xem, đơn thường thì như trước.
+    for (const [nonRefundable, state] of [
+      [true, 'needs_review'],
+      [false, 'not_counted'],
+    ] as const) {
+      const early = await order({ nonRefundable });
+      await pay(early.bookingId, 'booking', 170_000);
+      await cancelAt(early.bookingId, past('10:00'));
+      await setBy(early.bookingId, 'hotel');
+      expect((await settlement(early.bookingId)).state).toBe(state);
+    }
+  });
+
   it('đơn thường mà khách không đến thì chờ người quyết định', async () => {
     const { bookingId, stayId } = await order();
     expect((await settlement(bookingId)).state).toBe('open');

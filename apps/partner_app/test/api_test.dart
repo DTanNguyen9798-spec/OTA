@@ -74,6 +74,20 @@ Matcher apiError(int? status, [String? message]) => throwsA(
 );
 
 void main() {
+  test('bên huỷ đơn: gửi lúc huỷ, sửa sau, đọc lại', () async {
+    final (client, sent) = clientWith((_) => reply(<String, Object?>{}));
+    final api = HttpFrontDeskApi(client);
+    await api.cancel('b1', by: CancelledBy.hotel);
+    await api.setCancelledBy('b1', CancelledBy.guest);
+    await api.setCancelledBy('b1', CancelledBy.guest, confirmEndedPeriod: true);
+    expect(sent[1].url.path, '/bookings/b1/cancelled-by');
+    expect(sent.map((r) => jsonDecode(r.body)), [
+      {'cancelledBy': 'hotel'},
+      {'cancelledBy': 'guest'},
+      {'cancelledBy': 'guest', 'confirmEndedPeriod': true},
+    ]);
+  });
+
   test('gửi token, giờ kèm múi giờ và đúng đường dẫn', () async {
     final (client, sent) = clientWith((_) => reply(null, 204));
     client.token = 'T';

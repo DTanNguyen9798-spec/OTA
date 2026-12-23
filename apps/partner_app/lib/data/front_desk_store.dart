@@ -625,7 +625,40 @@ class FrontDeskStore extends ChangeNotifier {
     return _act(() => api.addExternalCode(booking.id, code));
   }
 
-  Future<void> cancel(Booking booking) => _act(() => api.cancel(booking.id));
+  Future<void> cancel(
+    Booking booking, {
+    CancelledBy? by,
+    bool confirmEndedPeriod = false,
+  }) => _act(
+    () =>
+        api.cancel(booking.id, by: by, confirmEndedPeriod: confirmEndedPeriod),
+  );
+
+  /// Hỏi "Ai huỷ?" khi huỷ đơn đã xác nhận của kênh bán. Đơn app Khách và khách tại quầy
+  /// không có công nợ kênh nên không hỏi.
+  bool asksCancelledBy(Booking booking) =>
+      booking.status == BookingStatus.confirmed &&
+      booking.channelCode != null &&
+      booking.channelCode != 'direct' &&
+      booking.channelCode != 'walk_in';
+
+  /// Sửa được bên huỷ của đơn đã huỷ (cùng quyền và kênh với đánh dấu không hoàn tiền).
+  bool canSetCancelledBy(Booking booking) =>
+      booking.status == BookingStatus.cancelled &&
+      booking.confirmedAt != null &&
+      _mayMarkNonRefundable(booking.channelCode);
+
+  Future<void> setCancelledBy(
+    Booking booking,
+    CancelledBy by, {
+    bool confirmEndedPeriod = false,
+  }) => _act(
+    () => api.setCancelledBy(
+      booking.id,
+      by,
+      confirmEndedPeriod: confirmEndedPeriod,
+    ),
+  );
 
   /// Phòng gợi ý cho lượt chưa xếp phòng: khách cùng tên đang hoặc sắp ở.
   /// Chỉ giữ phòng còn xếp được theo [roomsFor]. Không tải được thì không gợi ý,

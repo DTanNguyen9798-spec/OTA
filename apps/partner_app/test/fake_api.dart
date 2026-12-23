@@ -385,7 +385,39 @@ class FakeApi implements FrontDeskApi {
   }
 
   @override
-  Future<void> cancel(String bookingId) => _record('cancel $bookingId', () {
+  Future<void> setCancelledBy(
+    String bookingId,
+    CancelledBy by, {
+    bool confirmEndedPeriod = false,
+  }) async {
+    calls.add(
+      'cancelled-by $bookingId ${by.name}${confirmEndedPeriod ? ' ended' : ''}',
+    );
+    if (endedPeriodMessage case final message? when !confirmEndedPeriod) {
+      throw ApiException(
+        message,
+        statusCode: 409,
+        errorCode: 'settlement_period_ended',
+      );
+    }
+    if (actionFailure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> cancel(
+    String bookingId, {
+    CancelledBy? by,
+    bool confirmEndedPeriod = false,
+  }) => _record('cancel $bookingId${by == null ? '' : ' ${by.name}'}'
+      '${confirmEndedPeriod ? ' ended' : ''}', () {
+    if (endedPeriodMessage case final message?
+        when by != null && !confirmEndedPeriod) {
+      throw ApiException(
+        message,
+        statusCode: 409,
+        errorCode: 'settlement_period_ended',
+      );
+    }
     if (bookingList.any((b) => b.id == bookingId)) {
       setStatus(bookingId, BookingStatus.cancelled);
     }

@@ -65,6 +65,7 @@ const auditActionLabels = {
   'booking.external_code_added': 'Bổ sung mã đơn của kênh',
   'hotel.non_refundable_channel_updated': 'Bật/tắt kênh không hoàn tiền',
   'booking.non_refundable_updated': 'Đánh dấu đơn không hoàn tiền',
+  'booking.cancelled_by_updated': 'Sửa bên huỷ đơn',
   'settlement.locked': 'Khoá kỳ đối soát',
   'settlement.unlocked': 'Mở khoá kỳ đối soát',
   'alert_contact.created': 'Thêm số nhận tin',

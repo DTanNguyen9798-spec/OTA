@@ -290,6 +290,23 @@ describe('cảnh báo kỳ đã qua', () => {
     });
   });
 
+  it('huỷ đơn đã chốt không đến kèm bên huỷ: hỏi, xác nhận thì nhật ký có kỳ', async () => {
+    const id = await stayed('2026-01-14', 'g2j', { end: 'no_show' });
+    const path = `/bookings/${id}/cancel`;
+    const body = { cancelledBy: 'hotel' };
+    expect(
+      (await send('post', 'LT', path, body).expect(409)).body,
+    ).toMatchObject(ended);
+    await send('post', 'LT', path, {
+      ...body,
+      confirmEndedPeriod: true,
+    }).expect(200);
+    expect(await lastAudit()).toMatchObject({
+      action: 'booking.cancelled',
+      details: { cancelledBy: 'hotel', ...period },
+    });
+  });
+
   it('khách tại quầy và đơn chưa kết thúc: không hỏi', async () => {
     const walkIn = await stayed('2026-01-11', 'walk_in');
     await send('post', 'LT', `/bookings/${walkIn}/payments`, cash()).expect(
@@ -351,6 +368,7 @@ describe('khoá kỳ', () => {
     const id = await stayed('2026-03-10');
     const late = await stayed('2026-03-20', 'g2j', { end: 'no_show' });
     const zalo = await stayed('2026-03-10', 'zalo');
+    const dropped = await stayed('2026-03-11', 'g2j', { end: 'cancelled' });
     await send('post', 'LT', `/bookings/${id}/payments`, {
       ...cash(),
       confirmEndedPeriod: true,
@@ -381,6 +399,15 @@ describe('khoá kỳ', () => {
     for (const call of calls) {
       expect((await call.expect(409)).body).toMatchObject(locked);
     }
+    // Đổi bên huỷ của đơn đã huỷ cũng đổi số.
+    expect(
+      (
+        await send('put', 'CHU', `/bookings/${dropped}/cancelled-by`, {
+          cancelledBy: 'hotel',
+          ...yes,
+        }).expect(409)
+      ).body,
+    ).toMatchObject(locked);
     // Kênh khác và kỳ khác không bị khoá theo.
     await send('put', 'CHU', `/bookings/${zalo}/price`, {
       ...PRICE,

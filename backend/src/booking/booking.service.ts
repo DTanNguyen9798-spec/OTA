@@ -43,6 +43,8 @@ export const BOOKING_STATUSES = [
   'expired',
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+/** Bên huỷ đơn (câu 70). Chưa biết thì để NULL, đối soát như trước khi có cột này. */
+export type CancelledBy = 'guest' | 'hotel';
 export type StayStatus =
   'reserved' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
 
@@ -378,15 +380,99 @@ export class BookingService {
     );
   }
 
-  /** Huỷ và nhả mọi phòng. Gọi lại thì không đổi gì, trả về trạng thái đang có. */
-  async cancel(actor: BookingActor, bookingId: string): Promise<BookingState> {
+  /**
+   * Sửa bên huỷ của đơn đã huỷ sau khi xác nhận (chọn nhầm lúc huỷ, hoặc đơn huỷ trước khi có
+   * câu hỏi này). Chỉ đổi cách đối soát, không đổi cọc. Quyền, kênh và kỳ đã qua như
+   * `setNonRefundable`. Gửi lại đúng giá trị đang có thì không ghi.
+   */
+  async setCancelledBy(
+    actor: BookingActor,
+    bookingId: string,
+    cancelledBy: CancelledBy,
+    confirmEndedPeriod = false,
+  ): Promise<{ bookingId: string; cancelledBy: CancelledBy }> {
+    return translateErrors(() =>
+      this.db.transaction(async (tx) => {
+        const { rows } = await tx.query<{
+          status: BookingStatus;
+          channelCode: string;
+          cancelledBy: CancelledBy | null;
+          wasConfirmed: boolean;
+        }>(
+          `SELECT status, channel_code AS "channelCode", cancelled_by AS "cancelledBy",
+             confirmed_at IS NOT NULL AS "wasConfirmed"
+           FROM bookings WHERE id = $1 AND hotel_id = $2 FOR UPDATE`,
+          [bookingId, actor.hotelId],
+        );
+        if (rows.length === 0) {
+          throw new NotFoundException('Không tìm thấy booking');
+        }
+        const booking = rows[0];
+        if (NON_REFUNDABLE_EXCLUDED_CHANNELS.includes(booking.channelCode)) {
+          throw new BadRequestException('Đơn của kênh này không sửa bên huỷ');
+        }
+        if (booking.status !== 'cancelled' || !booking.wasConfirmed) {
+          throw new ConflictException('Chỉ sửa bên huỷ của đơn đã huỷ');
+        }
+        if (booking.cancelledBy === cancelledBy) {
+          return { bookingId, cancelledBy };
+        }
+        const endedPeriod = checkSettlementPeriod(
+          await readSettlementPeriod(tx, bookingId),
+          confirmEndedPeriod,
+        );
+        await tx.query('UPDATE bookings SET cancelled_by = $2 WHERE id = $1', [
+          bookingId,
+          cancelledBy,
+        ]);
+        await this.audit.record(tx, {
+          hotelId: actor.hotelId,
+          actorId: actor.staffId,
+          action: 'booking.cancelled_by_updated',
+          target: { type: 'booking', id: bookingId },
+          details: {
+            from: booking.cancelledBy,
+            to: cancelledBy,
+            ...endedPeriod,
+          },
+        });
+        return { bookingId, cancelledBy };
+      }),
+    );
+  }
+
+  /**
+   * Huỷ và nhả mọi phòng. Gọi lại thì không đổi gì, trả về trạng thái đang có (bên huỷ gửi
+   * kèm lần sau không ghi đè, muốn sửa thì `setCancelledBy`). Có `cancelledBy` thì đơn đã chốt
+   * không đến thuộc kỳ đối soát đã qua phải xác nhận lại, vì số của kỳ có thể đổi.
+   */
+  async cancel(
+    actor: BookingActor,
+    bookingId: string,
+    cancelledBy?: CancelledBy,
+    confirmEndedPeriod = false,
+  ): Promise<BookingState> {
     return translateErrors(() =>
       this.db.transaction(async (tx) => {
         const booking = await this.lockBooking(tx, actor.hotelId, bookingId);
         if (booking.status === 'cancelled' || booking.status === 'expired') {
           return { bookingId, status: booking.status };
         }
-        return this.cancelLocked(tx, actor, bookingId, booking);
+        const by = booking.status === 'confirmed' ? cancelledBy : undefined;
+        const endedPeriod =
+          by &&
+          checkSettlementPeriod(
+            await readSettlementPeriod(tx, bookingId),
+            confirmEndedPeriod,
+          );
+        return this.cancelLocked(
+          tx,
+          actor,
+          bookingId,
+          booking,
+          by,
+          endedPeriod,
+        );
       }),
     );
   }
@@ -419,18 +505,29 @@ export class BookingService {
    * Ngoại lệ: chỗ giữ của app đã quá 10 phút mà chưa được dọn thì coi như đã hết hạn
    * (`expired`, như `releaseExpiredHolds`), không phải khách sạn huỷ: không đánh dấu hoàn,
    * cọc nằm chờ khách dùng lại cho chỗ giữ mới (`GuestVerifier.move` chỉ nhận `expired`).
+   *
+   * `cancelledBy` chỉ ghi cho đơn đã xác nhận và chỉ đổi đối soát: cọc vẫn hoàn đủ như trước,
+   * kể cả khi quầy huỷ giúp khách.
    */
   private async cancelLocked(
     tx: pg.PoolClient,
     actor: BookingActor,
     bookingId: string,
     booking: LockedBooking,
+    cancelledBy?: CancelledBy,
+    endedPeriod?: object,
   ): Promise<BookingState> {
     const lapsed =
       booking.status === 'held' && booking.overdue && booking.fromApp;
     const status = lapsed ? 'expired' : 'cancelled';
     await this.lockRoomTypes(tx, [bookingId]);
     await this.setStatus(tx, bookingId, status);
+    if (cancelledBy) {
+      await tx.query('UPDATE bookings SET cancelled_by = $2 WHERE id = $1', [
+        bookingId,
+        cancelledBy,
+      ]);
+    }
     if (!lapsed) await markDepositRefund(tx, bookingId, 'hotel_cancelled');
     await this.audit.record(tx, {
       hotelId: actor.hotelId,
@@ -439,7 +536,11 @@ export class BookingService {
       target: { type: 'booking', id: bookingId },
       details: lapsed
         ? { fromStatus: booking.status, toStatus: 'expired' }
-        : { fromStatus: booking.status },
+        : {
+            fromStatus: booking.status,
+            ...(cancelledBy && { cancelledBy }),
+            ...endedPeriod,
+          },
     });
     return { bookingId, status };
   }

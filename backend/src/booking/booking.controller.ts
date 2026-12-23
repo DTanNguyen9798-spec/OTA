@@ -41,6 +41,10 @@ import {
   nonRefundableSchema,
   type WalkIn,
   walkInSchema,
+  type Cancel,
+  cancelSchema,
+  type UpdateCancelledBy,
+  updateCancelledBySchema,
 } from './booking.schemas.js';
 import { type BookingActor, BookingService } from './booking.service.js';
 import { FrontDeskService } from './front-desk.service.js';
@@ -159,8 +163,30 @@ export class BookingController {
   cancel(
     @CurrentUser() user: StaffUser,
     @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: cancelSchema }) body: Cancel,
   ) {
-    return this.bookings.cancel(actorOf(user), id);
+    return this.bookings.cancel(
+      actorOf(user),
+      id,
+      body.cancelledBy,
+      body.confirmEndedPeriod,
+    );
+  }
+
+  /** Sửa bên huỷ khi quầy chọn nhầm, hoặc bổ sung cho đơn huỷ trước đây. */
+  @Put(':id/cancelled-by')
+  @Can(StaffPolicy, 'markNonRefundable')
+  setCancelledBy(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: updateCancelledBySchema }) body: UpdateCancelledBy,
+  ) {
+    return this.bookings.setCancelledBy(
+      actorOf(user),
+      id,
+      body.cancelledBy,
+      body.confirmEndedPeriod,
+    );
   }
 
   /** Bỏ giữ chỗ: chỉ huỷ đơn còn đang giữ, đơn đã xác nhận thì không đổi gì. */

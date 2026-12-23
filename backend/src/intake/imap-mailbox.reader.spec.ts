@@ -94,7 +94,9 @@ describe('ImapMailboxReader', () => {
   });
 
   it('FETCH trả thiếu thư thì ghi UID thiếu ra log, vẫn đi tiếp', async () => {
-    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
     client.search.mockResolvedValue([11, 12]);
     client.fetch.mockReturnValue([
       { uid: 12, internalDate, headers: Buffer.from('To: a') },
@@ -119,5 +121,15 @@ describe('ImapMailboxReader', () => {
       reader.read({ uidValidity: 7, lastUid: 0 }, 5, stop.signal),
     ).rejects.toThrow();
     expect(client.close).toHaveBeenCalled();
+  });
+
+  it('quá hạn khi đang kết nối mà connect() không bao giờ xong thì vẫn báo lỗi', async () => {
+    const stop = new AbortController();
+    client.connect.mockReturnValue(new Promise(() => {}));
+    const reading = reader.read({ uidValidity: 7, lastUid: 0 }, 5, stop.signal);
+    stop.abort();
+    await expect(reading).rejects.toThrow();
+    expect(client.close).toHaveBeenCalled();
+    expect(client.options).toMatchObject({ connectionTimeout: 15_000 });
   });
 });

@@ -332,6 +332,7 @@ class SettlementPeriod {
     required this.counted,
     required this.open,
     required this.needsReview,
+    this.missingTerms = 0,
     required this.lockedAt,
     required this.lockedBy,
   });
@@ -347,6 +348,7 @@ class SettlementPeriod {
       counted: _int(json['counted']),
       open: _int(json['open']),
       needsReview: _int(json['needsReview']),
+      missingTerms: _int(json['missingTerms'] ?? 0),
       lockedAt: lockedAt == null ? null : DateTime.parse(lockedAt).toLocal(),
       lockedBy: json['lockedBy'] as String?,
     );
@@ -368,6 +370,9 @@ class SettlementPeriod {
 
   /// Đơn chưa có quy tắc hoặc thiếu giá: khoá được, không nằm trong tổng.
   final int needsReview;
+
+  /// Đơn mà điều khoản kênh thiếu hoa hồng hoặc phí: khoá được, chưa có công nợ.
+  final int missingTerms;
 
   /// `null` = chưa khoá.
   final DateTime? lockedAt;
@@ -455,11 +460,10 @@ class HttpSettlementsApi implements SettlementsApi {
   }
 
   @override
-  Future<void> lockPeriod(SettlementPeriod period) =>
-      client.post('settlements/locks', {
-        'channelCode': period.channelCode,
-        'from': period.from,
-      });
+  Future<void> lockPeriod(SettlementPeriod period) => client.post(
+    'settlements/locks',
+    {'channelCode': period.channelCode, 'from': period.from},
+  );
 
   @override
   Future<void> unlockPeriod(

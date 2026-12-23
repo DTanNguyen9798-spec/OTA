@@ -35,12 +35,20 @@ export interface SettlementPeriodRow {
   to: string;
   /** Kỳ đã hết: mới khoá được. */
   ended: boolean;
-  /** Đơn trong kỳ có số tính vào đối soát. */
+  /** Đơn trong kỳ có số tính vào đối soát: cùng cách đếm với báo cáo G2J và báo cáo kênh. */
   counted: number;
+  /**
+   * Đơn tính được doanh thu nhưng điều khoản kênh thiếu hoa hồng hoặc phí: chưa có công nợ.
+   * Zalo, Facebook không khai điều khoản thì không có công nợ, nằm ở `counted`.
+   */
+  missingTerms: number;
   /** Đơn đã xác nhận mà chưa kết thúc: còn đơn này thì chưa khoá được. */
   open: number;
   /** Đơn chưa có quy tắc hoặc thiếu giá: khoá được nhưng số không vào tổng. */
   needsReview: number;
+  /** Tổng của các đơn `counted`; `null` khi chưa có đơn nào. Âm là khách sạn nợ kênh. */
+  commissionVnd: number | null;
+  channelNetVnd: number | null;
   lockedAt: Date | null;
   /** Mã nhân viên đã khoá. */
   lockedBy: string | null;

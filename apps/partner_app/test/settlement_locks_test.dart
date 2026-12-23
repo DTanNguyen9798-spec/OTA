@@ -14,6 +14,7 @@ SettlementPeriod _period(
   bool ended = true,
   int open = 0,
   int needsReview = 0,
+  int missingTerms = 0,
   bool locked = false,
 }) => SettlementPeriod(
   channelCode: 'g2j',
@@ -24,6 +25,7 @@ SettlementPeriod _period(
   counted: 3,
   open: open,
   needsReview: needsReview,
+  missingTerms: missingTerms,
   lockedAt: locked ? DateTime(2026, 12, 17) : null,
   lockedBy: locked ? 'KT' : null,
 );
@@ -100,11 +102,7 @@ void main() {
     await _tap(tester, _key('lock-g2j-2026-12-01'));
     expect(find.textContaining('2 đơn cần xem, chưa nằm'), findsOneWidget);
     await _tap(tester, _key('confirm'));
-    expect(api.calls, [
-      'list 2026-12',
-      'lock g2j 2026-12-01',
-      'list 2026-12',
-    ]);
+    expect(api.calls, ['list 2026-12', 'lock g2j 2026-12-01', 'list 2026-12']);
     expect(find.textContaining('Đã khoá 17/12/2026 bởi KT'), findsOneWidget);
   });
 
@@ -161,6 +159,19 @@ void main() {
     await _tap(tester, _key('nextMonth'));
     expect(api.calls.last, 'list 2027-01');
     expect(_key('locksError'), findsNothing);
+  });
+
+  testWidgets('đơn thiếu điều khoản kênh: hiện riêng và nhắc trước khi khoá', (
+    tester,
+  ) async {
+    final api = _Fake([_period('2026-12-01', '2026-12-15', missingTerms: 4)]);
+    await _open(tester, api);
+    expect(find.textContaining('4 đơn thiếu điều khoản kênh'), findsOneWidget);
+    await _tap(tester, _key('lock-g2j-2026-12-01'));
+    expect(
+      find.textContaining('Còn 4 đơn chưa tính được công nợ'),
+      findsOneWidget,
+    );
   });
 
   test('HTTP: đọc kỳ, gửi khoá và mở khoá', () async {

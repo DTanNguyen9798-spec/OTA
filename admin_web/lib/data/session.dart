@@ -69,7 +69,7 @@ class AuthController extends ChangeNotifier {
     required this.storage,
     this.clock = DateTime.now,
   }) {
-    api.onUnauthorized = () => _signOut(sessionExpiredNotice);
+    api.onUnauthorized = () => _clearing = _signOut(sessionExpiredNotice);
   }
 
   final ApiClient api;
@@ -79,6 +79,9 @@ class AuthController extends ChangeNotifier {
   AuthStatus _status = AuthStatus.starting;
   PlatformAdmin? _admin;
   String? _notice;
+
+  /// Việc xoá phiên đã lưu do 401 khởi động.
+  Future<void>? _clearing;
 
   AuthStatus get status => _status;
   PlatformAdmin? get admin => _admin;
@@ -90,7 +93,12 @@ class AuthController extends ChangeNotifier {
     _set(AuthStatus.starting);
     try {
       final saved = await storage.read();
-      if (saved == null) return _set(AuthStatus.signedOut);
+      if (saved == null) {
+        // Tab khác đã xoá phiên: không giữ token cũ trong bộ nhớ.
+        api.token = null;
+        _admin = null;
+        return _set(AuthStatus.signedOut);
+      }
       final json = jsonDecode(saved) as Map<String, Object?>;
       final expiresAt = DateTime.parse(json['expiresAt'] as String);
       if (!expiresAt.isAfter(clock())) {
@@ -104,7 +112,7 @@ class AuthController extends ChangeNotifier {
       _enter(await _me());
     } on ApiException catch (error) {
       // 401 thì `onUnauthorized` đã đưa về màn đăng nhập.
-      if (_status == AuthStatus.signedOut) return;
+      if (_status == AuthStatus.signedOut) return await _clearing;
       _set(AuthStatus.unreachable, notice: error.message);
     }
   }
@@ -156,14 +164,17 @@ class AuthController extends ChangeNotifier {
 
   /// Thu hồi phiên trên máy chủ rồi xoá token khỏi trình duyệt.
   Future<void> logout() async {
-    if (api.token != null) {
+    final token = api.token;
+    if (token != null) {
       try {
         await api.post('platform/logout');
       } on ApiException {
         // Mất mạng vẫn phải thoát được; phiên trên máy chủ tự hết hạn.
       }
+      // Phản hồi muộn: đã đăng nhập phiên khác trong lúc chờ thì để yên.
+      if (api.token != null && api.token != token) return;
     }
-    await _signOut(null);
+    await _signOut(null, token);
   }
 
   /// Máy chủ trả 2xx mà JSON sai dạng thì ném [ApiException] như lỗi mạng:
@@ -190,13 +201,28 @@ class AuthController extends ChangeNotifier {
     _set(AuthStatus.signedIn);
   }
 
-  Future<void> _signOut(String? notice) async {
+  Future<void> _signOut(String? notice, [String? ended]) async {
+    final token = ended ?? api.token;
     api.token = null;
     _admin = null;
     _set(AuthStatus.signedOut, notice: notice);
     try {
+      // Tab khác có thể vừa lưu phiên mới: chỉ xoá phiên vừa kết thúc.
+      if (token != null && await _savedByOtherSession(token)) return;
       await storage.delete();
     } catch (_) {}
+  }
+
+  Future<bool> _savedByOtherSession(String token) async {
+    try {
+      final saved = await storage.read();
+      if (saved == null) return false;
+      final other = (jsonDecode(saved) as Map<String, Object?>)['token'];
+      return other is String && other != token;
+    } catch (_) {
+      // Phiên lưu hỏng hoặc không đọc được: cứ xoá.
+      return false;
+    }
   }
 
   void _set(AuthStatus status, {String? notice}) {

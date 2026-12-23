@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:admin_web/data/admin_api.dart';
 import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/ui/channels_screen.dart';
@@ -41,6 +43,49 @@ Future<void> fill(WidgetTester tester, {String? code, String? name}) async {
 
 Switch switchOf(WidgetTester tester, String code) =>
     tester.widget<Switch>(find.byKey(ValueKey('active-$code')));
+
+/// Ghi được rồi mất mạng trước khi tải lại danh sách.
+class _OfflineAfterToggle extends FakeAdminApi {
+  @override
+  Future<Channel> updateChannel(
+    String code, {
+    String? name,
+    bool? isActive,
+  }) async {
+    final channel = await super.updateChannel(
+      code,
+      name: name,
+      isActive: isActive,
+    );
+    failNext = const ApiException('Không kết nối được máy chủ.');
+    return channel;
+  }
+}
+
+/// Lần tải danh sách thứ hai treo tới khi hoàn thành [reload].
+class _SlowReload extends FakeAdminApi {
+  final reload = Completer<void>();
+  var _lists = 0;
+
+  /// Có giá trị thì lệnh ghi treo tới khi hoàn thành.
+  Completer<void>? write;
+
+  @override
+  Future<Channel> updateChannel(
+    String code, {
+    String? name,
+    bool? isActive,
+  }) async {
+    await write?.future;
+    return super.updateChannel(code, name: name, isActive: isActive);
+  }
+
+  @override
+  Future<List<Channel>> channels() async {
+    if (++_lists == 2) await reload.future;
+    return super.channels();
+  }
+}
 
 void main() {
   testWidgets('danh sách trống', (tester) async {
@@ -261,4 +306,58 @@ void main() {
       });
     }
   }
+
+  testWidgets('tắt kênh đã ghi nhưng tải lại lỗi: công tắc theo máy chủ', (
+    tester,
+  ) async {
+    final api = _OfflineAfterToggle()..channelList.add(g2j);
+    await pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('channelsError')), findsOneWidget);
+    expect(switchOf(tester, 'g2j').value, isFalse);
+  });
+
+  testWidgets('lượt bật/tắt cũ xong muộn không mở khoá lượt đang chạy', (
+    tester,
+  ) async {
+    final api = _SlowReload()
+      ..channelList.addAll(const [
+        g2j,
+        Channel(
+          code: 'ez',
+          name: 'EZ',
+          hasExternalCode: true,
+          isActive: false,
+          system: false,
+        ),
+      ]);
+    await pump(tester, api);
+    await tester.tap(find.byKey(const ValueKey('active-g2j')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmDisable')));
+    await tester.pumpAndSettle();
+    // Lần tải sau khi tắt còn treo; đổi tên kênh tạo một lần tải mới hơn.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('channel-g2j')),
+        matching: find.byTooltip('Đổi tên'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await fill(tester, name: 'G2J mới');
+    api.write = Completer<void>();
+    await tester.tap(find.byKey(const ValueKey('active-ez')));
+    await tester.pump();
+
+    api.reload.complete();
+    await tester.pump();
+
+    expect(switchOf(tester, 'ez').onChanged, isNull);
+    api.write!.complete();
+    await tester.pumpAndSettle();
+  });
 }

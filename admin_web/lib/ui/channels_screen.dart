@@ -98,8 +98,19 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       _error = null;
     });
     try {
-      await widget.api.updateChannel(channel.code, isActive: active);
-      if (mounted) setState(() => _toggling = null);
+      final saved = await widget.api.updateChannel(
+        channel.code,
+        isActive: active,
+      );
+      // Hiện ngay trạng thái máy chủ: tải lại có thể lỗi.
+      if (mounted) {
+        setState(() {
+          _toggling = null;
+          _channels = [
+            for (final c in _channels!) c.code == saved.code ? saved : c,
+          ];
+        });
+      }
       if (mounted) await _load();
     } on ApiException catch (error) {
       if (mounted) {
@@ -120,7 +131,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         );
       }
     } finally {
-      if (mounted && _toggling != null) setState(() => _toggling = null);
+      if (mounted && _toggling == channel.code) setState(() => _toggling = null);
     }
   }
 

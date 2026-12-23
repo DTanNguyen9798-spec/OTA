@@ -180,6 +180,57 @@ class AckStats {
   final AckStatsDay totals;
 }
 
+/// Một đơn nhận sau 60 giây. Giờ là chuỗi `YYYY-MM-DD HH:MM:SS` theo giờ khách sạn.
+class LateAckOrder {
+  const LateAckOrder({
+    required this.bookingCode,
+    required this.waitingSince,
+    required this.acknowledgedAt,
+    required this.waitedSeconds,
+  });
+
+  factory LateAckOrder.fromJson(Map<String, Object?> json) => LateAckOrder(
+    bookingCode: json['bookingCode'] as String,
+    waitingSince: json['waitingSince'] as String,
+    acknowledgedAt: json['acknowledgedAt'] as String,
+    waitedSeconds: json['waitedSeconds'] as int,
+  );
+
+  final String bookingCode;
+  final String waitingSince;
+  final String acknowledgedAt;
+  final int waitedSeconds;
+}
+
+/// Đơn nhận trễ của một nhân viên trong tháng (backend `hotel/ack-stats/late`).
+class LateAckStaff {
+  const LateAckStaff({
+    required this.staffCode,
+    required this.acknowledged,
+    required this.late,
+    required this.lateOrders,
+  });
+
+  factory LateAckStaff.fromJson(Map<String, Object?> json) => LateAckStaff(
+    staffCode: json['staffCode'] as String,
+    acknowledged: json['acknowledged'] as int,
+    late: json['late'] as int,
+    lateOrders: (json['lateOrders'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .map(LateAckOrder.fromJson)
+        .toList(),
+  );
+
+  final String staffCode;
+
+  /// Mọi đơn người này đã nhận trong tháng, kể cả nhận kịp.
+  final int acknowledged;
+  final int late;
+
+  /// Mới nhất trước.
+  final List<LateAckOrder> lateOrders;
+}
+
 /// Ẩn danh thông tin khách (backend `hotel/guest-privacy`). Hai nút độc lập: của khách
 /// sạn ([anonymous], chủ/quản lý đổi ở đây) và của quản trị app Khách
 /// ([guestAppAnonymous], chỉ xem). Đơn đặt qua app Khách chỉ hiện đủ khi cả hai đều tắt.
@@ -273,6 +324,9 @@ abstract interface class HotelSettingsApi {
   /// hôm nay (1 đến 30). Chỉ chủ và quản lý.
   Future<AckStats> ackStats({int days = 7});
 
+  /// [month] dạng `YYYY-MM`. Chỉ chủ, quản lý.
+  Future<List<LateAckStaff>> lateAcks(String month);
+
   /// [phone] gửi thẳng lên máy chủ, không giữ lại ở app.
   Future<void> addAlertContact({required String label, required String phone});
   Future<void> removeAlertContact(String id);
@@ -361,6 +415,17 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
     await client.get('hotel/ack-stats', {'days': '$days'})
         as Map<String, Object?>,
   );
+
+  @override
+  Future<List<LateAckStaff>> lateAcks(String month) async {
+    final json = await client.get('hotel/ack-stats/late', {
+      'month': month,
+    }) as Map<String, Object?>;
+    return (json['staff'] as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .map(LateAckStaff.fromJson)
+        .toList();
+  }
 
   @override
   Future<void> addAlertContact({

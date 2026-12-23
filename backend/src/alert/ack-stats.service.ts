@@ -6,6 +6,11 @@ import {
   type AckStatsDay,
   type AckStatsView,
 } from './ack-stats.js';
+import {
+  LATE_ACKS_SQL,
+  type LateAckStaff,
+  type LateAcksView,
+} from './late-acks.js';
 
 type Row = Omit<AckStatsDay, 'notAcknowledged'>;
 
@@ -15,14 +20,10 @@ export class AckStatsService {
   constructor(private readonly db: DatabaseService) {}
 
   async get(actor: StaffUser, days: number): Promise<AckStatsView> {
-    const [hotel] = await this.db.query<{ timezone: string }>(
-      'SELECT timezone FROM hotels WHERE id = $1',
-      [actor.hotelId],
-    );
-    if (!hotel) throw new NotFoundException('Không tìm thấy khách sạn');
+    const timezone = await this.timezone(actor);
     const rows = await this.db.query<Row>(ACK_STATS_SQL, [
       actor.hotelId,
-      hotel.timezone,
+      timezone,
       days,
     ]);
     const daily = rows.map((r): AckStatsDay => ({
@@ -43,6 +44,26 @@ export class AckStatsService {
       totals.notAcknowledged += d.notAcknowledged;
       totals.messages += d.messages;
     }
-    return { timezone: hotel.timezone, daily, totals };
+    return { timezone, daily, totals };
+  }
+
+  /** Đơn nhận trễ theo từng nhân viên trong tháng `YYYY-MM`, để đánh giá KPI. */
+  async late(actor: StaffUser, month: string): Promise<LateAcksView> {
+    const timezone = await this.timezone(actor);
+    const staff = await this.db.query<LateAckStaff>(LATE_ACKS_SQL, [
+      actor.hotelId,
+      timezone,
+      `${month}-01`,
+    ]);
+    return { month, timezone, staff };
+  }
+
+  private async timezone(actor: StaffUser): Promise<string> {
+    const [hotel] = await this.db.query<{ timezone: string }>(
+      'SELECT timezone FROM hotels WHERE id = $1',
+      [actor.hotelId],
+    );
+    if (!hotel) throw new NotFoundException('Không tìm thấy khách sạn');
+    return hotel.timezone;
   }
 }

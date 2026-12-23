@@ -4,17 +4,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
-import type {
-  StaffPermission,
-  StaffRole,
-  StaffUser,
-} from '../staff/staff.types.js';
+import type { StaffUser } from '../staff/staff.types.js';
 import type { PaymentRow } from './payment.js';
 import {
   type ApprovePayments,
@@ -92,7 +88,7 @@ export class PaymentReviewService {
       );
     }
     return this.db.transaction(async (tx) => {
-      const current = await this.lockActor(tx, actor);
+      const current = await lockActor(tx, actor);
       if (!this.policy.approvePayments(current)) {
         throw new ForbiddenException('Không có quyền duyệt chuyển khoản');
       }
@@ -331,37 +327,5 @@ export class PaymentReviewService {
       [actor.hotelId, paymentIds],
     );
     return new Map(rows.map((r) => [r.paymentId, r]));
-  }
-
-  /**
-   * Đọc lại vai trò và quyền duyệt dưới khoá dòng nhân viên (cùng cách
-   * `StaffService.lockActor`): người vừa bị thu quyền không hoàn tất lượt duyệt đang dở.
-   */
-  private async lockActor(
-    tx: pg.ClientBase,
-    actor: StaffUser,
-  ): Promise<StaffUser> {
-    // Khoá ở câu riêng: gộp vào câu dưới thì quyền và phiên được đọc trước khi chờ khoá, người
-    // vừa bị thu quyền vẫn duyệt được. Câu dưới có snapshot mới, lấy sau khi đã giữ khoá.
-    await tx.query(
-      'SELECT id FROM staff WHERE id = $1 AND hotel_id = $2 FOR SHARE',
-      [actor.id, actor.hotelId],
-    );
-    const { rows } = await tx.query<{
-      role: StaffRole;
-      permissions: StaffPermission[];
-    }>(
-      `SELECT s.role,
-         ARRAY(SELECT sp.permission FROM staff_permissions sp
-               WHERE sp.staff_id = s.id ORDER BY sp.permission) AS permissions
-       FROM staff s JOIN staff_sessions ss ON ss.staff_id = s.id
-       WHERE s.id = $1 AND s.hotel_id = $2 AND s.is_active
-         AND ss.id = $3 AND ss.revoked_at IS NULL AND ss.expires_at > clock_timestamp()`,
-      [actor.id, actor.hotelId, actor.sessionId],
-    );
-    if (!rows[0]) {
-      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ');
-    }
-    return { ...actor, role: rows[0].role, permissions: rows[0].permissions };
   }
 }

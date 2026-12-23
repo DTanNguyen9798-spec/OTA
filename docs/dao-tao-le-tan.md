@@ -72,6 +72,12 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 - Không dùng chung tài khoản: nhật ký và thống kê nhận đơn ghi theo mã nhân viên.
 - Chủ đổi vai trò hoặc cấp quyền duyệt có thể phải đặt lại mật khẩu. Nhận mật khẩu tạm trực tiếp từ Chủ rồi đổi ngay.
 
+## 10. Khoá phòng, số mở bán, sơ đồ, Đã khai
+- **Bán trên app** (nút trên thanh đầu, chỉ hiện với người có quyền): khoá tạm từng phòng, và nhập số phòng mở bán cho từng hạng. Chỉ ảnh hưởng đơn mới từ app Khách. Quầy và kênh vẫn xếp khách được.
+- Chưa nhập số mở bán hôm nay thì app nhắc trên màn chính tới khi nhập xong.
+- **Sơ đồ phòng theo giờ**: chỉ để xem, không kéo thả và không đổi giờ. Muốn đổi giờ thì dùng đơn đó.
+- Khai lưu trú: khai ở nơi khác (quầy, cổng khai), rồi bấm **Đã khai** trong hồ sơ lưu trú của lượt. App không gửi gì đi, nên bấm **Đã khai** khi đã khai xong thật.
+
 ## Chưa chốt
 Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi gặp:
 1. **Không đến:** app cho chốt từ giờ hẹn, nhưng chưa chốt có phải chờ tới giờ ra không (khách được đến bất cứ lúc nào trong khung đã đặt) (nghiep-vu mục 10, câu 17).

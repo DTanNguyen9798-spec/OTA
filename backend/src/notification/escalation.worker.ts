@@ -522,7 +522,7 @@ export class EscalationWorker implements OnModuleDestroy {
            provider_message_id = $3, cost_vnd = $4, error_code = NULL ${where}`,
         [
           ...key,
-          result.providerMessageId?.slice(0, 200) ?? null,
+          cleanMessageId(result.providerMessageId),
           result.costVnd ?? null,
         ],
       );
@@ -633,6 +633,23 @@ function cleanCode(code: string): string {
     return 'unrecognized';
   }
   return lower;
+}
+
+/**
+ * Mã tin của nhà cung cấp có thể nhắc lại số nhận tin: che số Việt Nam (+84, 84, 0084 hoặc
+ * 0, rồi đúng 9 chữ số, có thể có dấu ngăn). Dãy số khác thì giữ để còn đối soát.
+ * Cắt thô trước để regex không chạy trên chuỗi quá dài; 2000 đủ rộng để số bị cắt dở ở đó
+ * không lọt vào 200 ký tự được lưu. Che trước khi cắt 200, để số ở chỗ cắt không lọt một phần.
+ */
+function cleanMessageId(id: string | undefined): string | null {
+  if (id === undefined) return null;
+  return id
+    .slice(0, 2000)
+    .replace(
+      /(?<![0-9])(?:\+84|0084|84|0)(?:[\s.:/_-]{0,2}[0-9]){9}(?![0-9])/g,
+      '[sdt]',
+    )
+    .slice(0, 200);
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

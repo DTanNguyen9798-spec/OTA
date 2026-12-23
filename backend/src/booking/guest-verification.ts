@@ -251,6 +251,19 @@ export const verificationUnavailable = () =>
     errorCode: 'verification_unavailable',
   });
 
+/** Tên và mã lỗi để ghi log: chỉ nhận chuỗi ngắn đúng dạng, không có dãy số dài. */
+function errorCode(error: unknown): string {
+  if (!(error instanceof Error)) return 'không rõ';
+  const { name, code } = error as Error & { code?: unknown };
+  const parts = [name, code].filter(
+    (part): part is string =>
+      typeof part === 'string' &&
+      /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(part) &&
+      !/[0-9]{6,}/.test(part.replace(/_/g, '')),
+  );
+  return parts.join(' ') || 'không rõ';
+}
+
 /** Kết quả bước kiểm, mang vào transaction giữ chỗ. */
 export type ProofCheck =
   | { kind: 'none' }
@@ -382,15 +395,16 @@ export class GuestVerifier {
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             const error = new Error(`quá ${this.timeoutMs} ms không trả lời`);
+            error.name = 'TimeoutError';
             abort.abort(error);
             reject(error);
           }, this.timeoutMs);
         }),
       ]);
     } catch (error) {
-      // Không ghi mã máy hay bằng chứng vào log.
+      // Không ghi mã máy, bằng chứng hay message gốc (có thể chứa số điện thoại) vào log.
       this.logger.warn(
-        `Nhà cung cấp ${config.providerName} lỗi: ${(error as Error).message}`,
+        `Nhà cung cấp ${config.providerName} lỗi: ${errorCode(error)}`,
       );
       // Lỗi phía nhà cung cấp không phải bằng chứng sai: trả lại lần thử (trong trần lỗi).
       await db.query(REFUND_ATTEMPT, [

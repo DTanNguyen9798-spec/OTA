@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type pg from 'pg';
 import { vi } from 'vitest';
 import type { DatabaseService } from '../database/database.service.js';
@@ -266,6 +267,44 @@ describe('cọc/OTP cho máy bị chặn', () => {
           }),
         }),
       );
+    });
+
+    it.each([
+      [
+        Object.assign(new Error('gửi tới 0901234567 lỗi'), {
+          code: 'ECONNRESET',
+        }),
+        'Error ECONNRESET',
+      ],
+      [Object.assign(new Error('x'), { code: 'to_0901_234_567' }), 'Error'],
+      [Object.assign(new Error('x'), { name: 'Lỗi 0901234567' }), 'không rõ'],
+      ['0901234567', 'không rõ'],
+    ])('log lỗi nhà cung cấp chỉ có tên và mã lỗi (%#)', async (error, logged) => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      try {
+        const { verifier, db } = setup(2, 1, () => Promise.reject(error));
+        await verifier.check(db, limit, device, 'h', 'x');
+        expect(warn.mock.calls).toEqual([[`Nhà cung cấp fake lỗi: ${logged}`]]);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('log quá hạn chờ là TimeoutError', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      try {
+        const { verifier, db } = setup(2, 1, () => new Promise(() => {}), 20);
+        await verifier.check(db, limit, device, 'h', 'x');
+        expect(warn.mock.calls).toEqual([
+          ['Nhà cung cấp fake lỗi: TimeoutError'],
+        ]);
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('nhà cung cấp quá hạn chờ: huỷ lời gọi, 503 như lỗi, kết quả về muộn bị bỏ qua', async () => {

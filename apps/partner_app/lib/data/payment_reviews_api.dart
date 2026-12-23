@@ -23,6 +23,12 @@ const reviewStatusLabels = {
 /// Tối đa số khoản trong một lần duyệt (backend `approvePaymentsSchema`).
 const maxReviewBatch = 200;
 
+/// Tối đa số khoản máy chủ trả trong một danh sách (backend `REVIEW_QUEUE_LIMIT`).
+const reviewQueueLimit = 500;
+
+/// Mã lỗi 409 khi khoản đã được duyệt hoặc sửa tiền từ nơi khác.
+const reviewChanged = 'review_changed';
+
 /// Kết quả suy từ thực nhận, như backend `outcomeFromReceived`.
 String outcomeFromReceived(int expectedVnd, int receivedVnd) {
   if (receivedVnd == 0) return 'not_received';
@@ -100,16 +106,28 @@ class ReviewDecision {
     required this.paymentId,
     required this.receivedVnd,
     required this.outcome,
+    required this.expectedReviewedAt,
+    required this.expectedVnd,
   });
 
   final String paymentId;
   final int receivedVnd;
   final String outcome;
 
+  /// Lần duyệt trước (giờ khách sạn) và số phải nhận mà người duyệt đang thấy;
+  /// `null` = chưa duyệt lần nào. Khác máy chủ thì 409 [reviewChanged].
+  final DateTime? expectedReviewedAt;
+  final int expectedVnd;
+
   Map<String, Object?> toJson() => {
     'paymentId': paymentId,
     'receivedVnd': receivedVnd,
     'outcome': outcome,
+    'expectedReviewedAt': switch (expectedReviewedAt) {
+      final at? => hotelInstant(at),
+      null => null,
+    },
+    'expectedVnd': expectedVnd,
   };
 }
 

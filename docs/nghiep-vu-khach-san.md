@@ -74,7 +74,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 
 ### Duyệt chuyển khoản [Có]
 - Áp dụng cho booking có tiền chuyển khoản, theo dõi từ 16/11/2026.
-- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026). API: `GET /payment-reviews` (hàng chờ), `POST /payment-reviews` (duyệt hàng loạt); bảng `payment_reviews` và nhật ký chỉ thêm `payment_review_log` (`backend/src/payment/payment-review.service.ts`). Sửa bớt bằng chuyển khoản mới đổi số phải nhận; hoàn bằng tiền mặt không đưa khoản đã duyệt về chờ duyệt lại.
+- Chốt 15/12/2026: khách **đã check-in** rồi thanh toán thì tiền đi thẳng vào đối soát, không cần chờ duyệt. Các trường hợp khác vào hàng chờ duyệt. Chỉ **Chủ** duyệt (mục 11), hoặc người Chủ cấp quyền `approve_payments` ở màn nhân viên (đã làm khung quyền 16/12/2026). API: `GET /payment-reviews` (hàng chờ), `POST /payment-reviews` (duyệt hàng loạt); bảng `payment_reviews` và nhật ký chỉ thêm `payment_review_log` (`backend/src/payment/payment-review.service.ts`). Sửa bớt bằng chuyển khoản mới đổi số phải nhận; hoàn bằng tiền mặt không đưa khoản đã duyệt về chờ duyệt lại. `status=reviewed` xếp mới duyệt trước; quá 500 khoản thì có header `X-Truncated: true`. Mỗi khoản gửi kèm `expectedReviewedAt`, `expectedVnd` (tuỳ chọn): khoản đã bị người khác duyệt thì `409 review_changed`, không ghi cả lượt.
 - Người duyệt nhập **thực nhận**. Kết quả: `Đã khớp`, `Lệch tiền`, `Chưa thấy tiền`, `Không nhận tiền – Đã hủy booking`.
 - Lễ tân sửa số tiền sau khi đã duyệt thì booking về `Chờ duyệt lại`.
 - Nhật ký chỉ thêm, có mã yêu cầu để bấm hai lần không ghi trùng. Duyệt hàng loạt được.
@@ -96,7 +96,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Tổng theo kênh lọc theo ngày ghi nhận, nhưng công nợ ròng lọc theo ngày check-out. Hai số có thể lệch ở booking vắt qua tháng.
 
 ### Báo cáo theo kênh
-- **Đã làm (chỉ đọc, 22/12/2026):** `GET /settlements/channels?from=YYYY-MM-DD&to=YYYY-MM-DD` (`backend/src/settlement/channel-report*.ts`), quyền `viewSettlements`. Mỗi kênh một dòng: phần **ghi nhận** (số đơn, giá trị, khách sạn thu, thu thêm) lọc theo `confirmed_at`, phần **công nợ** (hoa hồng, phí, ròng) lọc theo ngày check-out, cùng cách tính với đối soát G2J. Không trả tên khách. App Đối tác: nút "Theo kênh" ở màn Đối soát G2J, xem theo tháng.
+- **Đã làm (chỉ đọc, 22/12/2026):** `GET /settlements/channels?from=YYYY-MM-DD&to=YYYY-MM-DD` (`backend/src/settlement/channel-report*.ts`), quyền `viewSettlements`. Mỗi kênh một dòng: phần **ghi nhận** (số đơn, giá trị, khách sạn thu, thu thêm) lọc theo `confirmed_at`, phần **công nợ** (hoa hồng, phí, ròng) lọc theo ngày check-out, cùng cách tính với đối soát G2J. Không trả tên khách. App Đối tác: nút "Theo kênh" ở màn Đối soát G2J, xem theo tháng. Zalo, Facebook chỉ ghi "không có công nợ" khi chưa khai điều khoản.
 - Kênh chưa có điều khoản (EZCloud, câu 1 và 15) hiện công nợ "Chưa biết", không điền 0.
 - **Tự chọn, chưa hỏi chủ dự án:** "ngày ghi nhận" = ngày đơn được xác nhận; `walk_in`, `direct`, `zalo`, `facebook` coi là khách trả thẳng, không hiện công nợ (trừ khi có khai điều khoản).
 
@@ -226,7 +226,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 
 **Ghi giá và khoản thu tại quầy** (làm 16/12/2026, `backend/src/payment/`; app ghi thu `apps/partner_app/lib/ui/payments_dialog.dart`; duyệt chuyển khoản, mục 3):
 - `GET /bookings/:id/payments` → `{ price, payments, collected: { bookingVnd, extraVnd } }`.
-- `PUT /bookings/:id/price` gửi đủ `{ listPriceVnd, hotelDiscountVnd, channelDiscountVnd }` (số nguyên VND hoặc `null` = chưa biết; tổng giảm không quá giá). App không tự chia phần khách sạn giảm, kênh bù (câu 11, 12 mục 10 còn mở). Booking đã huỷ hoặc đã có khoản thu thì chỉ Chủ, Quản lý sửa giá; Lễ tân `403` (`price_locked`), kiểm dưới khoá booking. Nhật ký `booking.price_updated` kèm cũ và mới; không đổi thì không ghi.
+- `PUT /bookings/:id/price` gửi đủ `{ listPriceVnd, hotelDiscountVnd, channelDiscountVnd }` (số nguyên VND hoặc `null` = chưa biết; tổng giảm không quá giá). App không tự chia phần khách sạn giảm, kênh bù (câu 11, 12 mục 10 còn mở). Booking đã huỷ hoặc đã có khoản thu thì chỉ Chủ, Quản lý sửa giá; Lễ tân `403` (`price_locked`), kiểm dưới khoá booking. Nhật ký `booking.price_updated` kèm cũ và mới; không đổi thì không ghi. Gửi kèm `expected` (ba số đang thấy, tuỳ chọn): giá đã bị người khác sửa thì `409 price_changed`.
 - `POST /bookings/:id/payments` `{ requestId, kind: booking|extra, method: cash|banking, amountVnd > 0 }`. Gửi lại cùng `requestId` trả lại khoản cũ, mã đã dùng cho khoản khác thì `409` (`request_id_reused`). Nhật ký `payment.recorded`.
 - `POST /bookings/:id/payments/corrections` `{ requestId, correctsId, method, amountVnd > 0 }`: hoàn/sửa bớt, lưu dòng âm cùng loại với khoản gốc; vượt số đã thu `409` (`over_corrected`). Nhật ký `payment.corrected`.
 - Booking đang giữ chỗ hoặc hết hạn giữ chỗ: `409` (`booking_not_payable`); booking đã huỷ vẫn ghi được. Tiền thu thêm (`extra`) không tính hoa hồng là theo view hiện có, câu 13 mục 10 vẫn chờ xác nhận.

@@ -73,7 +73,11 @@ void main() {
           throwsA(
             isA<ApiException>()
                 .having((e) => e.message, 'message', message)
-                .having((e) => e.outcomeUnknown, 'outcomeUnknown', isFalse),
+                .having(
+                  (e) => e.outcomeUnknown,
+                  'outcomeUnknown',
+                  status >= 500,
+                ),
           ),
         );
       });
@@ -145,7 +149,7 @@ void main() {
   });
 
   group('lưu mà mất mạng: nhắc tải lại trước khi bấm lại', () {
-    const hint = 'Đóng rồi tải lại danh sách để xem đã lưu chưa.';
+    const hint = 'Đóng hộp thoại để xem đã lưu chưa.';
 
     testWidgets('khu vực', (tester) async {
       final api = FakeAdminApi();

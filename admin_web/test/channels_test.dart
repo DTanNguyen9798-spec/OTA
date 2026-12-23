@@ -175,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     await fill(tester, code: 'agoda', name: 'Agoda');
     expect(tester.takeException(), isA<TypeError>());
-    expect(find.textContaining('tải lại danh sách'), findsOneWidget);
+    expect(find.textContaining('Đóng hộp thoại để xem'), findsOneWidget);
     final save = tester.widget<FilledButton>(
       find.byKey(const ValueKey('saveChannel')),
     );
@@ -185,7 +185,7 @@ void main() {
     expect(find.byKey(const ValueKey('saveChannel')), findsNothing);
   });
 
-  testWidgets('bật/tắt bị từ chối: hiện lỗi, công tắc giữ nguyên', (
+  testWidgets('bật/tắt gặp lỗi máy chủ: nhắc tải lại, công tắc giữ nguyên', (
     tester,
   ) async {
     final api = FakeAdminApi()..channelList.add(g2j);
@@ -195,7 +195,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirmDisable')));
     await tester.pumpAndSettle();
-    expect(find.text('Máy chủ đang lỗi'), findsOneWidget);
+    // 5xx: máy chủ có thể đã ghi, phải nhắc tải lại.
+    expect(
+      find.text('Máy chủ đang lỗi\nTải lại danh sách để xem đã lưu chưa.'),
+      findsOneWidget,
+    );
     expect(switchOf(tester, 'g2j').value, isTrue);
   });
 

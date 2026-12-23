@@ -6,7 +6,10 @@ import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { DatabaseService } from '../src/database/database.service.js';
-import { INTAKE_ACCOUNT } from '../src/intake/intake.config.js';
+import {
+  INTAKE_ACCOUNT,
+  INTAKE_MISCONFIGURED,
+} from '../src/intake/intake.config.js';
 import { IntakeService } from '../src/intake/intake.service.js';
 import type {
   MailboxCursor,
@@ -128,6 +131,9 @@ beforeAll(async () => {
       // AppModule không có vòng đọc thư: chỉ để API biết hộp nào đang dùng.
       .overrideProvider(INTAKE_ACCOUNT)
       .useValue({ user: MAILBOX, password: 'khong-dung' })
+      // Cờ cấu hình dở không được phụ thuộc env máy chạy; ca đọc từ env nằm ở dưới.
+      .overrideProvider(INTAKE_MISCONFIGURED)
+      .useValue(false)
       .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile()

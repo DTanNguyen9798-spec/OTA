@@ -640,8 +640,13 @@ function cleanCode(code: string): string {
  * bắt đầu bằng 2 (máy bàn) hoặc 9 chữ số (di động); giữa các chữ số có thể có dấu ngăn, ngoặc.
  * Thử máy bàn trước để không sót chữ số cuối đứng sau dấu ngăn; thà che thừa còn hơn lọt.
  */
-const VN_PHONE =
-  /(?<![0-9])(?:(?:\+84|0084|84)(?:[\s.:/_()-]{0,3}0)?|0)(?:[\s.:/_()-]{0,3}2(?:[\s.:/_()-]{0,3}[0-9]){9}|(?:[\s.:/_()-]{0,3}[0-9]){9})(?![0-9])/g;
+// Tối đa 3 dấu ngăn: khoảng trắng, . : / _ ( ) - , | + và các kiểu gạch ngang dài.
+const SEP = String.raw`[\s.:/_(),|+\u2010-\u2015\u2212-]{0,3}`;
+const VN_PHONE = new RegExp(
+  String.raw`(?<![0-9])(?:(?:\+84|0084|84)(?:${SEP}0)?|0)` +
+    String.raw`(?:${SEP}2(?:${SEP}[0-9]){9}|(?:${SEP}[0-9]){9})(?![0-9])`,
+  'g',
+);
 
 /**
  * Mã tin của nhà cung cấp có thể nhắc lại số nhận tin: che số Việt Nam (xem VN_PHONE).

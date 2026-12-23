@@ -98,18 +98,24 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Khai lưu trú: chỉ ghi "đã khai" kèm hash hồ sơ lúc khai (chưa lưu bản chụp), chưa có nút gỡ, chưa đặt hạn khai hay nhắc trễ.: Đồng ý (22/12, bạn trả lời trong app)
 - 60. Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được.
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
+- 77. App Khách gửi mã máy khi tìm phòng để máy đang giữ phòng cuối vẫn thấy phòng đó (chỉ băm để tra, không lưu, không log). Đổi ở `guest-catalog.controller.ts`.
+- 78. App Lễ tân: bấm thông báo đơn mới khi ở màn khác thì hiện nút "Xem đơn mới", không tự đóng màn. Đổi ở `home_shell.dart`.
 
 ## Sẵn sàng
+- App Lễ tân: `_restore` cũng so số phiên sau `auth/me` (không chỉ token), để phản hồi về lúc đang đăng xuất không nháy vào app | `apps/partner_app/lib/data/session.dart` | Opus
+- App Lễ tân: đổi mật khẩu lỗi không rõ kết quả đúng lúc đang đăng xuất thì màn đăng nhập vẫn nhắc "mật khẩu có thể đã đổi" | `session.dart` | Opus
 
 ## Bị chặn (không làm)
 - Hạng không còn phòng hoạt động mà còn lượt Full Day thì vẫn báo (PR #172): chờ chủ dự án chốt có muốn ẩn không.
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 9; KYNP là nguồn gì: câu 5.
-- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy.
+- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy.
+- Trước khi đặt `OBSERVE_APP_KEY`: kiểm NestJS Observe có gửi ra ngoài header `x-device-key`, body hay tham số SQL không, và che đi.
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường
+- Sau ngày 23/12: cập nhật backend trước app Đối tác (PR 247, app mới gửi trường backend cũ từ chối); chạy `npm run db:migrate` (PR 250).
 - Phiên cloud 22/12 lúc 22:00 UTC: xong PR 213-216, dừng vì luật cũ (6 agent phụ mỗi lượt, chờ bạn quyết câu 67-76); luật mới đã bỏ hai lý do này. Khi cập nhật máy thật: đưa backend lên trước app Khách (PR 213).
 - Cloud (22/12): chạy được e2e bằng PostgreSQL 16 có sẵn + `apt-get install postgresql-16-postgis-3`; chạy được test Flutter khi clone SDK stable; không có KVM nên thử app bằng bản web dựng tạm (profile, proxy cùng nguồn). Đã thử trọn luồng khách giữ chỗ, xác nhận, quầy thấy đơn mới.
 - Thư mục chính D:\Code\OTA đang ở nhánh cũ schema-phong-booking, có sửa chưa commit ở CLAUDE.md và docs/nghiep-vu-khach-san.md (thêm mục "Quy tắc kênh bán" và câu hỏi 9-14). Phiên tự động không đụng. Lưu ý: tài liệu trên main đã đi xa hơn nhánh này (đã có mục 10 và 11 khác), nên khi đưa phần sửa đó lên main phải ghép tay và đánh số lại mục.

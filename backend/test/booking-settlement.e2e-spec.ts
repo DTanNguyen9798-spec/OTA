@@ -285,6 +285,11 @@ describe('huỷ và không đến', () => {
     });
     await pay(bookingId, 'booking', -170_000, paid);
     expect((await settlement(bookingId)).state).toBe('not_counted');
+    // Khoản thu thêm cũng là tiền của khách: không được lặng lẽ biến mất.
+    const extra = await pay(bookingId, 'extra', 50_000);
+    expect((await settlement(bookingId)).state).toBe('needs_review');
+    await pay(bookingId, 'extra', -50_000, extra);
+    expect((await settlement(bookingId)).state).toBe('not_counted');
     // Huỷ sớm mà còn giữ tiền: đơn không hoàn tiền vẫn phải xem, đơn thường thì như trước.
     for (const [nonRefundable, state] of [
       [true, 'needs_review'],

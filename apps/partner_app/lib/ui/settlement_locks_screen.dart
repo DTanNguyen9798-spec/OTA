@@ -103,6 +103,9 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
             'đánh dấu không hoàn tiền nữa. Chỉ Chủ mở khoá được.',
         if (p.needsReview > 0)
           'Còn ${p.needsReview} đơn cần xem, chưa nằm trong tổng.',
+        if (p.missingTerms > 0)
+          'Còn ${p.missingTerms} đơn chưa tính được công nợ vì điều khoản kênh '
+              'thiếu hoa hồng hoặc phí.',
       ].join('\n'),
       action: 'Khoá kỳ',
     );
@@ -141,7 +144,8 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
         [
           _status(p),
           '${p.counted} đơn đã tính'
-              '${p.needsReview > 0 ? ', ${p.needsReview} đơn cần xem' : ''}',
+              '${p.needsReview > 0 ? ', ${p.needsReview} đơn cần xem' : ''}'
+              '${p.missingTerms > 0 ? ', ${p.missingTerms} đơn thiếu điều khoản kênh' : ''}',
         ].join('\n'),
       ),
       trailing: p.locked

@@ -23,7 +23,11 @@ const PERIODS_SQL = `
 WITH bounds AS (
   SELECT $2::date AS first_day, ($2::date + interval '1 month - 1 day')::date AS last_day
 ), lines AS (
-  SELECT s.channel_code, s.settle_on, s.state
+  SELECT s.channel_code, s.settle_on, s.state, s.commission_vnd, s.channel_net_vnd,
+    -- Zalo, Facebook chưa khai điều khoản: khách trả thẳng, không có công nợ để thiếu.
+    s.channel_net_vnd IS NULL AND NOT (s.channel_code IN ('zalo', 'facebook')
+      AND NOT EXISTS (SELECT 1 FROM channel_terms t
+        WHERE t.hotel_id = s.hotel_id AND t.channel_code = s.channel_code)) AS missing_terms
   FROM booking_settlement s JOIN bookings b ON b.id = s.booking_id, bounds
   WHERE s.hotel_id = $1 AND b.confirmed_at IS NOT NULL
     AND s.settle_on BETWEEN first_day AND last_day
@@ -49,12 +53,17 @@ WITH bounds AS (
 SELECT p.channel_code AS "channelCode", c.name AS "channelName",
   p.period_from::text AS "from", p.period_to::text AS "to",
   p.period_to < (clock_timestamp() AT TIME ZONE h.timezone)::date AS ended,
-  n.counted, n.open, n."needsReview", l.locked_at AS "lockedAt", st.code AS "lockedBy"
+  n.counted, n."missingTerms", n.open, n."needsReview",
+  n."commissionVnd", n."channelNetVnd", l.locked_at AS "lockedAt", st.code AS "lockedBy"
 FROM periods p
 JOIN channels c ON c.code = p.channel_code
 JOIN hotels h ON h.id = $1
 CROSS JOIN LATERAL (
-  SELECT count(*) FILTER (WHERE state = 'counted')::int AS counted,
+  SELECT count(*) FILTER (WHERE state = 'counted' AND NOT missing_terms)::int AS counted,
+    count(*) FILTER (WHERE state = 'counted' AND missing_terms)::int AS "missingTerms",
+    sum(commission_vnd) FILTER (WHERE state = 'counted' AND channel_net_vnd IS NOT NULL)::float8
+      AS "commissionVnd",
+    sum(channel_net_vnd) FILTER (WHERE state = 'counted')::float8 AS "channelNetVnd",
     count(*) FILTER (WHERE state = 'open')::int AS open,
     count(*) FILTER (WHERE state = 'needs_review')::int AS "needsReview"
   FROM lines x WHERE x.channel_code = p.channel_code
@@ -119,7 +128,11 @@ export class SettlementLockService {
           from: period.from,
           to: period.to,
           counted: period.counted,
+          missingTerms: period.missingTerms,
           needsReview: period.needsReview,
+          // Số lúc khoá: sau này quy tắc tính có đổi thì còn mốc để so.
+          commissionVnd: period.commissionVnd,
+          channelNetVnd: period.channelNetVnd,
         },
       });
       return this.find(tx, actor, input);

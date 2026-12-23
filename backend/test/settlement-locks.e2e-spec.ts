@@ -344,6 +344,11 @@ describe('khoá kỳ', () => {
         from: '2026-02-01',
         to: '2026-02-15',
         counted: 1,
+        missingTerms: 0,
+        needsReview: 0,
+        // Gốc 190k (giá 200k, khách sạn giảm 10k), hoa hồng 16,2%, khách sạn chưa thu.
+        commissionVnd: 30_780,
+        channelNetVnd: 159_220,
       },
     });
     // Khoá lại thì giữ nguyên người khoá.
@@ -361,6 +366,39 @@ describe('khoá kỳ', () => {
     expect(await lastAudit()).toMatchObject({
       action: 'settlement.unlocked',
       details: { reason: 'Kênh báo sai số' },
+    });
+  });
+
+  it('kênh chưa khai điều khoản: không gộp vào đơn đã tính, khớp báo cáo kênh', async () => {
+    await stayed('2026-02-10', 'ez_agoda');
+    const [period] = await periods('2026-02', 'ez_agoda');
+    expect(period).toMatchObject({
+      counted: 0,
+      missingTerms: 1,
+      needsReview: 0,
+      commissionVnd: null,
+      channelNetVnd: null,
+    });
+    const report = await get('CHU', '/settlements/channels', {
+      from: period.from,
+      to: period.to,
+    }).expect(200);
+    expect(
+      (
+        report.body as { channels: { channelCode: string; settled: object }[] }
+      ).channels.find((c) => c.channelCode === 'ez_agoda')?.settled,
+    ).toMatchObject({ bookings: 0, missingTerms: 1 });
+    await lock('KT', period.from, 'ez_agoda').expect(200);
+    expect((await lastAudit()).details).toMatchObject({
+      counted: 0,
+      missingTerms: 1,
+    });
+    // Khách nhắn tin trả thẳng khách sạn: không có công nợ, không báo thiếu.
+    await stayed('2026-02-10', 'facebook');
+    expect((await periods('2026-02', 'facebook'))[0]).toMatchObject({
+      counted: 1,
+      missingTerms: 0,
+      channelNetVnd: null,
     });
   });
 
@@ -534,7 +572,8 @@ describe('khoá kỳ', () => {
     );
     await stayed('2026-08-20');
     expect(await periods('2026-08')).toMatchObject([
-      { from: '2026-08-01', to: '2026-08-31', counted: 1 },
+      // Dòng điều khoản này không có hoa hồng: đơn chưa tính được công nợ.
+      { from: '2026-08-01', to: '2026-08-31', counted: 0, missingTerms: 1 },
     ]);
     const notes = async () =>
       (

@@ -232,7 +232,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Booking đang giữ chỗ hoặc hết hạn giữ chỗ: `409` (`booking_not_payable`); booking đã huỷ vẫn ghi được. Tiền thu thêm (`extra`) không tính hoa hồng là theo view hiện có, câu 13 mục 10 vẫn chờ xác nhận.
 - Khoản `banking` vào hàng chờ duyệt (mục 3), trừ khi khách đã check-in trước khi thanh toán (`backend/src/payment/payment-review.ts`); màn duyệt ở app Lễ tân (`payment_review_screen.dart`). Sửa giá sau khi đã có tiền chưa đưa booking về "Chờ duyệt lại".
 
-**Khách ở quá giờ chưa trả phòng** (làm 16/12/2026; quy tắc **tự chọn, chưa chốt**, chủ dự án chưa xác nhận). Code: `backend/src/booking/overstay.ts`.
+**Khách ở quá giờ chưa trả phòng** (làm 16/12/2026; chủ dự án chốt giữ 24/12/2026, câu 29). Code: `backend/src/booking/overstay.ts`.
 - Lượt `checked_in` đã qua giờ ra mà quầy chưa bấm trả phòng thì phòng coi như **còn bận tới khi bấm trả phòng**: tính từ bây giờ, giữ trước thêm 30 phút cộng phút dọn của lượt đó, làm tròn lên trọn block 30 phút. Thời gian trôi thì phần giữ trước dịch theo, từng block một.
   - 30 phút là số tự chọn, chỉnh bằng `OVERSTAY_HOLD_MINUTES` (0 đến 1440; 0 = chỉ giữ tới hết block đang chạy cộng phút dọn). Sai dạng thì backend không khởi động.
 - Áp cho tra phòng trống của nhân viên (`GET /bookings/availability`) và app Khách (`roomsLeft`), và chặn mọi thao tác bán thêm của hạng: giữ chỗ (nhân viên, app Khách: `409 sold_out`), khách tại quầy, nhận phòng sớm hoặc vào phòng khác hạng, xếp phòng khác hạng, gia hạn, sửa giờ, chuyển phòng sang hạng khác. Báo lỗi như hết phòng.

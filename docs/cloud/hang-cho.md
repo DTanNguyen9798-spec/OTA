@@ -62,11 +62,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Đã tự chọn (không cần trả lời, muốn đổi thì ghi "TL:" ngay sau dòng)
 - 37. Đổi hạng phòng thì giữ giá đã báo, quầy tự thu chênh.
-  TREO: Cần xem lại (treo 22/12)
+  TL: Giữ như đang làm (24/12, chủ dự án chốt trong chat)
 - 38. Chỗ giữ hết hạn thì cho dùng lại cọc cho chỗ giữ mới của cùng máy.
-  TREO: Cần xem lại (treo 22/12)
+  TL: Giữ như đang làm (24/12, chủ dự án chốt trong chat)
 - 29. Khách ở quá giờ: coi phòng còn bận, giữ thêm từng khối 30 phút tới khi quầy bấm trả.
-  TREO: Cần xem lại (treo 22/12)
+  TL: Giữ như đang làm (24/12, chủ dự án chốt trong chat)
 - 68. Khoá kỳ đối soát: theo từng kênh, dài theo kỳ trong điều khoản kênh (chưa khai thì nửa tháng). Chủ, Kế toán khoá; chỉ Chủ mở khoá, phải ghi lý do. Còn đơn chưa kết thúc thì chưa khoá được. Đổi ở staff.policy.ts và session.dart.
 - 70. Khách sạn tự huỷ đơn kênh thì kênh không còn nợ (kể cả đơn không hoàn tiền), trừ khi còn giữ tiền khách thì để người xem. Quầy chọn bên huỷ lúc huỷ, sửa lại được.
 - 71. Đơn Zalo, Facebook không hoàn tiền mà khách huỷ hay không đến, chưa thu đồng nào: không tính doanh thu. Thu một phần thì vẫn tính cả giá trị đơn.
@@ -83,7 +83,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 14. Chưa chạy 2 bản backend cùng lúc; khi cần thì dùng PostgreSQL báo tin, không thêm Redis.
   TL: Đồng ý (22/12, bạn trả lời trong app)
 - 27. Không cho đổi mã kênh sau khi tạo; cho tắt kênh dù còn đơn. Còn để ngỏ: kênh nhắn tin mới có đối soát giống Zalo/Facebook không.
-  TREO: Cần xem lại (treo 22/12)
+  TL: Giữ như đang làm (24/12, chủ dự án chốt trong chat)
 
 - 51. Duyệt chuyển khoản: hoàn bằng tiền mặt không đổi số phải nhận; chọn "Không nhận tiền, đã huỷ đơn" không tự huỷ đơn; chỉ người có quyền duyệt xem được hàng chờ.
 - 52. Đơn không hoàn tiền: chỉ Chủ, Quản lý đánh dấu hoặc bỏ; không áp cho đơn app Khách và khách vãng lai. Đổi trên đơn cũ làm đổi số đối soát (chưa có khoá kỳ).
@@ -91,7 +91,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 53. Số đo nhận đơn trong 60 giây: chỉ Chủ, Quản lý xem.
   TL: Số đo nhận đơn trong 60 giây chỉ Chủ và Quản lý xem, có tùy chỉnh, có tooltip giải thích khi đưa chuột vào tiêu đề tham số; đơn huỷ không tính; vẫn lưu bản ghi đơn nhận trễ theo lễ tân (chỉ mã đơn, mã lễ tân, thời gian) để đánh giá KPI hằng tháng. (22/12, bạn trả lời trong app)
 - 54. Đơn nhiều phòng: hạng thiếu phòng thì app khoá nút Lưu chứ không tự bớt.
-  TREO: Cần xem lại (treo 22/12)
+  TL: Giữ như đang làm (24/12, chủ dự án chốt trong chat)
 - 55. Danh sách đơn: đơn quá giờ chỉ nằm ở nhóm "Chưa chốt", không còn ở "Sắp đến" hay "Đang ở".
   TL: Danh sách đơn: đơn quá giờ chỉ nằm ở nhóm "Chưa chốt", không còn ở "Sắp đến" hay "Đang ở". Đồng ý (22/12, bạn trả lời trong app)
 - 56. Nhắc khách sắp hết giờ ở quầy: ngưỡng 15 phút (hằng endingSoonWithin trong front_desk_store.dart), chỉ nhắc trên màn hình, không gửi tin cho khách.

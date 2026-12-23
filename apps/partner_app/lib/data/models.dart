@@ -151,6 +151,7 @@ class Booking {
     this.nonRefundable = false,
     this.confirmedAt,
     this.cancelledBy,
+    this.vacated = const [],
   });
 
   factory Booking.fromJson(Map<String, Object?> json) {
@@ -183,6 +184,10 @@ class Booking {
         for (final s in stays)
           if (!movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
       ],
+      vacated: [
+        for (final s in stays)
+          if (movedAway.contains(s['bookingRoomId'])) Stay.fromJson(s),
+      ],
     );
   }
 
@@ -197,6 +202,10 @@ class Booking {
   final DateTime createdAt;
   final BookingStatus status;
   final List<Stay> stays;
+
+  /// Lượt đã chuyển đi phòng khác: không đếm thành phòng của đơn, nhưng phòng cũ
+  /// còn bị chiếm tới hết giờ dọn.
+  final List<Stay> vacated;
   final String? nickname;
 
   /// Họ tên khách. `null` khi đang ẩn danh hoặc đơn không có họ tên.

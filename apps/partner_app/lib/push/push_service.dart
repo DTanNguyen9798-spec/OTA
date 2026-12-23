@@ -12,6 +12,9 @@ abstract interface class PushPlatform {
 
   /// Android 13+ và iOS hỏi người dùng. `false` khi bị từ chối.
   Future<bool> requestPermission();
+
+  /// Đã được phép chưa, không bật hộp hỏi.
+  Future<bool> hasPermission();
   Future<String?> getToken();
   Stream<String> get onTokenRefresh;
 
@@ -42,12 +45,20 @@ class PushService extends ChangeNotifier {
   bool? _ready;
   Future<bool>? _initializing;
   String? _registered;
+
+  /// Token đăng nhập lúc đăng ký được: đổi phiên thì phải đăng ký lại.
+  String? _registeredFor;
+  Future<void>? _registering;
+  String? _registeringFor;
+
+  /// Đã bật hộp xin quyền một lần trong lần chạy app này.
+  bool _asked = false;
   bool _wantsBookings = false;
   final _subscriptions = <StreamSubscription<void>>[];
   StreamSubscription<String>? _refresh;
 
   /// Đã đăng ký được với máy chủ chưa (để test và hiển thị).
-  bool get registered => _registered != null;
+  bool get registered => _registered != null && _registeredFor == api.token;
 
   /// Có thông báo vừa được bấm, giao diện nên mở tab đơn. Đọc bằng
   /// [takeOpenBookings] để chỉ mở một lần.
@@ -72,22 +83,43 @@ class PushService extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Sau khi đăng nhập (đã đổi mật khẩu tạm). Gọi lại nhiều lần vẫn đúng.
-  Future<void> register() async {
+  /// Sau khi đăng nhập (đã đổi mật khẩu tạm), và gọi lại khi chưa [registered].
+  /// Gọi lại nhiều lần vẫn đúng: đang chạy thì dùng lại, hộp xin quyền chỉ bật
+  /// một lần.
+  Future<void> register() {
+    final running = _registering;
+    if (running != null && _registeringFor == api.token) return running;
+    _registeringFor = api.token;
+    late final Future<void> next;
+    next = _register().whenComplete(() {
+      if (identical(_registering, next)) _registering = null;
+    });
+    return _registering = next;
+  }
+
+  Future<void> _register() async {
     if (!await _ensureReady()) return;
     final p = platform!;
     try {
-      if (!await p.requestPermission()) return;
-      final token = await p.getToken();
-      if (token == null || token.isEmpty) return;
-      await _send(token);
+      final bool allowed;
+      if (_asked) {
+        allowed = await p.hasPermission();
+      } else {
+        allowed = await p.requestPermission();
+        _asked = true;
+      }
+      if (!allowed) return;
       // FCM đổi token (cài lại, xoá dữ liệu): báo lại máy chủ khi còn đăng nhập.
+      // Gắn trước lần gửi đầu để lần gửi đó hỏng cũng không lỡ token mới.
       _refresh ??= p.onTokenRefresh.listen((token) {
         if (api.token == null) return;
         _send(token).catchError((Object _) {});
       });
+      final token = await p.getToken();
+      if (token == null || token.isEmpty) return;
+      await _send(token);
     } catch (_) {
-      // Lần đăng nhập sau thử lại.
+      // Lần mở lại app hay nhịp sau thử lại.
     }
   }
 
@@ -103,11 +135,13 @@ class PushService extends ChangeNotifier {
   }
 
   Future<void> _send(String token) async {
+    final session = api.token;
     await api.put('device-tokens/current', {
       'token': token,
       'platform': platformName,
     });
     _registered = token;
+    _registeredFor = session;
   }
 
   void _openBookings() {

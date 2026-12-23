@@ -38,6 +38,10 @@ import 'stay_declaration_screen.dart';
 /// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
 const refreshEvery = Duration(seconds: 20);
 
+/// Tên route của màn chỉ xem (dữ liệu đang nhập chỉ nằm trong hộp thoại): bấm
+/// thông báo đơn mới thì đóng được. Màn khác coi như đang giữ dữ liệu.
+const _closable = RouteSettings(name: 'closable');
+
 /// Một nút trên thanh trên cùng: khoá, nhãn, biểu tượng, việc làm.
 typedef _ShellAction = (String, String, IconData, VoidCallback);
 
@@ -124,6 +128,67 @@ class _HomeShellState extends State<HomeShell> {
     if (widget.push?.takeOpenBookings() ?? false) {
       setState(() => _tab = _bookingsTab);
       unawaited(widget.store.refresh());
+      _showBookings();
+    }
+  }
+
+  /// Nút nổi trên hộp thoại/form đang mở (SnackBar sẽ nằm khuất sau).
+  OverlayEntry? _openNewBookings;
+
+  bool get _onTop => ModalRoute.of(context)?.isCurrent ?? true;
+
+  /// Đóng màn chỉ xem để lộ tab đơn. Còn hộp thoại/form thì giữ nguyên và hiện
+  /// nút "Xem đơn mới".
+  void _showBookings() {
+    Navigator.of(context).popUntil(
+      (route) => route.isFirst || route.settings.name != _closable.name,
+    );
+    if (_onTop) return _hideOpenButton();
+    if (_openNewBookings != null) return;
+    final entry = OverlayEntry(
+      builder: (context) => Align(
+        alignment: Alignment.topCenter,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: FilledButton.icon(
+              key: const ValueKey('openNewBookings'),
+              onPressed: _closeToBookings,
+              icon: const Icon(Icons.notifications_active),
+              label: const Text('Xem đơn mới'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    _openNewBookings = entry;
+  }
+
+  /// Lễ tân bấm nút: đóng các màn đang mở, trừ màn đang gửi dở (`PopScope`
+  /// chặn đóng), lúc đó nút vẫn còn.
+  void _closeToBookings() {
+    setState(() => _tab = _bookingsTab);
+    Navigator.of(context).popUntil(
+      (route) =>
+          route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop,
+    );
+    if (_onTop) _hideOpenButton();
+  }
+
+  void _hideOpenButton() {
+    _openNewBookings
+      ?..remove()
+      ..dispose();
+    _openNewBookings = null;
+  }
+
+  /// Đăng ký thông báo đẩy hỏng thì thử lại.
+  void _retryPush() {
+    final push = widget.push;
+    if (push == null || push.registered) return;
+    if (widget.auth.staff?.receivesBookings ?? false) {
+      unawaited(push.register());
     }
   }
 
@@ -151,6 +216,7 @@ class _HomeShellState extends State<HomeShell> {
       onResume: () {
         _refreshAll();
         _refreshPermissions();
+        _retryPush();
       },
     );
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
@@ -161,7 +227,12 @@ class _HomeShellState extends State<HomeShell> {
       if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
       _lastPending = pending;
       if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
-      if (++_ticks % refreshEvery.inSeconds == 0) _refreshAll();
+      if (++_ticks % refreshEvery.inSeconds == 0) {
+        _refreshAll();
+        _retryPush();
+      }
+      // Lễ tân tự đóng hộp thoại/form thì bỏ nút.
+      if (_openNewBookings != null && _onTop) _hideOpenButton();
       setState(() {});
     });
   }
@@ -170,6 +241,7 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     widget.auth.removeListener(_onAuth);
     widget.push?.removeListener(_onPush);
+    _hideOpenButton();
     _ticker.cancel();
     _lifecycle.dispose();
     _sales.dispose();
@@ -232,6 +304,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openRoomRates() => Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: _closable,
       builder: (_) => RoomRatesScreen(
         api: widget.roomRatesApi ?? HttpRoomRatesApi(widget.auth.api),
         canManage: widget.auth.staff?.canManageHotel ?? false,
@@ -243,6 +316,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openStaff(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: _closable,
       builder: (_) => StaffScreen(api: _staffApi, me: me),
     ),
   );
@@ -257,6 +331,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openSettlements(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: _closable,
       builder: (_) => SettlementScreen(
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
         canLock: me.canLockSettlements,
@@ -277,6 +352,7 @@ class _HomeShellState extends State<HomeShell> {
   void _openDeclarations(StayGuestApi api, Staff me) =>
       Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: _closable,
           builder: (_) => StayDeclarationScreen(
             api: api,
             canViewPast: me.canViewPastGuests,
@@ -286,7 +362,10 @@ class _HomeShellState extends State<HomeShell> {
       );
 
   void _openAuditLog() => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => AuditLogScreen(api: _staffApi)),
+    MaterialPageRoute<void>(
+      settings: _closable,
+      builder: (_) => AuditLogScreen(api: _staffApi),
+    ),
   );
 
   Future<void> _logout() async {

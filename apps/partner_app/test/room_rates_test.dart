@@ -20,6 +20,15 @@ const _rate = RoomRate(
   dayVnd: 500000,
 );
 
+/// `_rate` theo dạng query của lệnh xoá.
+final _seenRate = [
+  _rate.hourFirstHours,
+  _rate.hourFirstVnd,
+  _rate.hourExtraVnd,
+  _rate.nightVnd,
+  _rate.dayVnd,
+].join(',');
+
 class FakeRoomRatesApi implements RoomRatesApi {
   List<RoomTypeRate> rates = [
     const RoomTypeRate(
@@ -79,7 +88,11 @@ class FakeRoomRatesApi implements RoomRatesApi {
   }
 
   @override
-  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async {
+  Future<RoomTypeRate> deleteRoomRate(
+    String roomTypeId, {
+    required RoomRate expected,
+  }) async {
+    sentExpected = expected;
     calls.add('delete $roomTypeId');
     if (failUpdate != null) throw failUpdate!;
     final t = rates.firstWhere((t) => t.roomTypeId == roomTypeId);
@@ -101,9 +114,12 @@ class _SlowDelete extends FakeRoomRatesApi {
   final gate = Completer<void>();
 
   @override
-  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async {
+  Future<RoomTypeRate> deleteRoomRate(
+    String roomTypeId, {
+    required RoomRate expected,
+  }) async {
     await gate.future;
-    return super.deleteRoomRate(roomTypeId);
+    return super.deleteRoomRate(roomTypeId, expected: expected);
   }
 }
 
@@ -193,6 +209,7 @@ void main() {
       Uri.parse('https://api.example/'),
       client: MockClient((request) async {
         seen.add('${request.method} ${request.url.path}');
+        expect(request.url.queryParameters['expected'], _seenRate);
         return http.Response(
           jsonEncode({
             'roomTypeId': 't1',
@@ -205,7 +222,8 @@ void main() {
         );
       }),
     );
-    final deleted = await HttpRoomRatesApi(client).deleteRoomRate('t1');
+    final deleted = await HttpRoomRatesApi(client)
+        .deleteRoomRate('t1', expected: _rate);
     expect(deleted.rate, isNull);
     expect(seen, ['DELETE /hotel/room-rates/t1']);
   });
@@ -510,6 +528,8 @@ class _BrokenListApi implements RoomRatesApi {
   }) => throw UnimplementedError();
 
   @override
-  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) =>
-      throw UnimplementedError();
+  Future<RoomTypeRate> deleteRoomRate(
+    String roomTypeId, {
+    required RoomRate expected,
+  }) => throw UnimplementedError();
 }

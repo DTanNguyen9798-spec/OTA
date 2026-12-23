@@ -113,9 +113,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 81. Thư kênh: hàng "Cần xem tay" xếp thư mới trước (trước là cũ trước) để thư rác cũ không đẩy đơn mới khỏi giới hạn 200. Đổi ở `inbound-email.service.ts`.
 - 82. App Đối tác: màn chính nhắc "N thư kênh cần xem tay" cho người có quyền duyệt đơn kênh, không kêu chuông. Đổi ở `home_shell.dart`.
 - 83. Phiên đã lưu vẫn hết hạn theo giờ máy (máy lệch quá 12 giờ sẽ phải đăng nhập lại mỗi lần mở app). Giữ như thiết kế và test hiện có; muốn để máy chủ quyết thì đổi ở `session.dart` của app Lễ tân và web quản trị.
-- 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Đổi ở `room-rates.service.ts`.
+- 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Xoá giá cũng so giá đang thấy. Đổi ở `room-rates.service.ts`.
 
 ## Sẵn sàng
+- Thêm e2e: chuyển/đổi phòng ra khỏi phòng dùng chung block khi hạng đang thiếu do khách quá giờ thì bị chặn (PR 291) | backend/test/booking-overstay.e2e-spec.ts | Sonnet
+- Xác minh `imapflow` đứt giữa chừng khi FETCH thì ném lỗi, không coi thư thiếu UID là đã xoá rồi dời mốc | backend/src/intake/imap-mailbox.reader.ts | Opus
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

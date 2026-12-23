@@ -1,10 +1,23 @@
-import { Body, Controller, Delete, Get, Param, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { idSchema } from '../staff/staff.schemas.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
-import { type PutRoomRate, putRoomRateSchema } from './room-rates.js';
+import {
+  type DeleteRoomRate,
+  deleteRoomRateSchema,
+  type PutRoomRate,
+  putRoomRateSchema,
+} from './room-rates.js';
 import { RoomRatesService } from './room-rates.service.js';
 
 /** Bảng giá thường theo hạng phòng của khách sạn người đăng nhập. */
@@ -34,7 +47,8 @@ export class RoomRatesController {
   remove(
     @CurrentUser() user: StaffUser,
     @Param('roomTypeId', { schema: idSchema }) roomTypeId: string,
+    @Query({ schema: deleteRoomRateSchema }) query: DeleteRoomRate,
   ) {
-    return this.rates.remove(user, roomTypeId);
+    return this.rates.remove(user, roomTypeId, query.expected);
   }
 }

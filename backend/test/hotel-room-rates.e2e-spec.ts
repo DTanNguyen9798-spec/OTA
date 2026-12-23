@@ -402,10 +402,12 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
         );
         expect(rows).toHaveLength(1);
-      });
+      }, 5_000);
       await other.query('COMMIT');
       expect((await pending).status).toBe(409);
     } finally {
+      // Sau COMMIT thì không làm gì; lỗi giữa chừng thì nhả khoá trước khi trả kết nối.
+      await other.query('ROLLBACK');
       other.release();
     }
     expect(await rateRow(deluxe)).toMatchObject({ night_vnd: 350_000 });

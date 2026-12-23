@@ -191,6 +191,10 @@ class _HomeShellState extends State<HomeShell> {
     MaterialPageRoute<void>(
       builder: (_) => GuestLookupScreen(
         api: widget.guestLookupApi ?? HttpGuestLookupApi(widget.auth.api),
+        // Chỉ để ẩn hiện nút mở hồ sơ; máy chủ kiểm quyền ở mỗi lần xem.
+        stayGuests: widget.auth.staff?.canDeclareStays == true
+            ? widget.store.stayGuests
+            : null,
       ),
     ),
   );

@@ -8,11 +8,14 @@ import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/guest_lookup_api.dart';
 import 'package:partner_app/data/session.dart';
+import 'package:partner_app/data/stay_guest_api.dart';
 import 'package:partner_app/ui/audit_log_screen.dart';
 import 'package:partner_app/ui/guest_lookup_screen.dart';
 import 'package:partner_app/ui/home_shell.dart';
+import 'package:partner_app/ui/stay_guests_dialog.dart';
 
 import 'fake_api.dart';
+import 'stay_guests_test.dart' show FakeStayGuestApi;
 
 class FakeGuestLookupApi implements GuestLookupApi {
   FakeGuestLookupApi(this.reply);
@@ -34,6 +37,7 @@ GuestLookupHit hit(
   String? nickname,
   String? fullName,
   bool anonymous = true,
+  List<String> stayGuestIds = const [],
 }) => GuestLookupHit(
   bookingId: id,
   bookingCode: 'MA$id',
@@ -43,6 +47,7 @@ GuestLookupHit hit(
   lastStayAt: DateTime(2025, 3, 4, 21, 5),
   roomCode: '102',
   matchedBy: const ['document'],
+  stayGuestIds: stayGuestIds,
 );
 
 void main() {
@@ -112,6 +117,89 @@ void main() {
     expect(key('guest-lookup-error'), findsNothing);
   });
 
+  group('mở hồ sơ từ kết quả tra', () {
+    Future<FakeStayGuestApi> openWithGuests(
+      WidgetTester tester,
+      List<GuestLookupHit> hits,
+    ) async {
+      final guests = FakeStayGuestApi()
+        ..saved['g1'] = {for (final f in stayGuestFields) f: null}
+        ..saved['g2'] = {
+          for (final f in stayGuestFields) f: null,
+          'nationality': 'VN',
+        };
+      final api = FakeGuestLookupApi(
+        (_) => GuestLookupResult(results: hits, truncated: false),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GuestLookupScreen(api: api, stayGuests: guests),
+        ),
+      );
+      return guests;
+    }
+
+    testWidgets('bấm mở thì tải hồ sơ (máy chủ ghi nhật ký xem)', (
+      tester,
+    ) async {
+      final guests = await openWithGuests(tester, [
+        hit('1', stayGuestIds: const ['g2']),
+      ]);
+      await search(tester, '079090001234');
+      expect(guests.calls, isEmpty, reason: 'chưa bấm thì không tải hồ sơ');
+      await tester.tap(key('guest-lookup-open-g2'));
+      await tester.pumpAndSettle();
+      expect(guests.calls, ['view g2']);
+      expect(find.byType(StayGuestForm), findsOneWidget);
+      expect(find.text('VN'), findsOneWidget);
+      await tester.tap(key('stay-guest-cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StayGuestForm), findsNothing);
+      expect(find.textContaining('Đơn MA1'), findsOneWidget);
+    });
+
+    testWidgets('nhiều hồ sơ thì mỗi hồ sơ một nút; khớp biệt danh thì không', (
+      tester,
+    ) async {
+      await openWithGuests(tester, [
+        hit('1', stayGuestIds: const ['g1', 'g2']),
+        hit('2'),
+      ]);
+      await search(tester, '0901234567');
+      expect(key('guest-lookup-open-g1'), findsOneWidget);
+      expect(key('guest-lookup-open-g2'), findsOneWidget);
+      expect(find.text('Mở hồ sơ 1'), findsOneWidget);
+      expect(find.text('Mở hồ sơ 2'), findsOneWidget);
+    });
+
+    testWidgets('máy chủ chặn xem thì báo lỗi, giữ kết quả tra', (
+      tester,
+    ) async {
+      final guests = await openWithGuests(tester, [
+        hit('1', stayGuestIds: const ['g1']),
+      ]);
+      guests.viewError = const ApiException('Không có quyền', statusCode: 403);
+      await search(tester, '079090001234');
+      await tester.tap(key('guest-lookup-open-g1'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StayGuestForm), findsNothing);
+      expect(find.text('Không có quyền'), findsOneWidget);
+      expect(find.textContaining('Đơn MA1'), findsOneWidget);
+    });
+
+    testWidgets('không có api hồ sơ thì không hiện nút', (tester) async {
+      await open(
+        tester,
+        (_) => GuestLookupResult(
+          results: [hit('1', stayGuestIds: const ['g1'])],
+          truncated: false,
+        ),
+      );
+      await search(tester, '079090001234');
+      expect(key('guest-lookup-open-g1'), findsNothing);
+    });
+  });
+
   testWidgets('máy chủ từ chối thì báo lỗi, bỏ kết quả cũ', (tester) async {
     final api = await open(
       tester,
@@ -171,6 +259,7 @@ void main() {
       expect(jsonDecode(sent.single.body), {'query': '0901234567'});
       expect(result.results.single.matchedBy, ['phone', 'nickname']);
       expect(result.results.single.displayName, 'Khách ẩn danh');
+      expect(result.results.single.stayGuestIds, ['g1']);
     });
 
     test('phản hồi sai dạng thì ném ApiException', () async {
@@ -187,6 +276,18 @@ void main() {
         {
           'results': [
             {...good, 'lastStayAt': 'hôm qua'},
+          ],
+          'truncated': false,
+        },
+        {
+          'results': [
+            {...good, 'stayGuestIds': 'g1'},
+          ],
+          'truncated': false,
+        },
+        {
+          'results': [
+            {...good, 'stayGuestIds': [1]},
           ],
           'truncated': false,
         },

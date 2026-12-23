@@ -504,6 +504,61 @@ void main() {
     expect(api.calls, ['move a1 r202']);
   });
 
+  group('quá giờ thì chưa chuyển phòng được', () {
+    final move = find.widgetWithText(OutlinedButton, 'Chuyển phòng');
+
+    testWidgets('lượt theo giờ: gợi ý thêm giờ hoặc sửa giờ', (tester) async {
+      await open(tester, [
+        booking('a', [inHouse(from: -180, to: -1)]),
+      ]);
+
+      expect(tester.widget<OutlinedButton>(move).onPressed, isNull);
+      expect(
+        find.text(
+          'Muốn chuyển phòng thì bấm "Thêm giờ" hoặc "Sửa giờ" '
+          'để dời giờ ra trước.',
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, move);
+      expect(find.text('Chuyển sang phòng nào?'), findsNothing);
+    });
+
+    testWidgets('lượt qua đêm: chỉ gợi ý sửa giờ', (tester) async {
+      await open(tester, [
+        booking('a', [
+          Stay(
+            id: 'a1',
+            type: standard,
+            stayType: StayType.night,
+            startsAt: at(-720),
+            endsAt: at(-1),
+            roomId: r101.id,
+            roomCode: r101.code,
+            status: StayStatus.checkedIn,
+            checkedInAt: at(-720),
+          ),
+        ]),
+      ]);
+
+      expect(find.text('Thêm giờ'), findsNothing);
+      expect(tester.widget<OutlinedButton>(move).onPressed, isNull);
+      expect(
+        find.text('Muốn chuyển phòng thì bấm "Sửa giờ" để dời giờ ra trước.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('đúng giờ ra thì chưa quá giờ, không gợi ý', (tester) async {
+      await open(tester, [
+        booking('a', [inHouse(to: 0)]),
+      ]);
+
+      expect(tester.widget<OutlinedButton>(move).onPressed, isNotNull);
+      expect(key('move-overdue-a1'), findsNothing);
+    });
+  });
+
   testWidgets('xếp phòng cho lượt chưa có phòng', (tester) async {
     await open(tester, [
       booking('a', [stay('a1', at(60), at(180))]),

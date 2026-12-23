@@ -576,9 +576,9 @@ class _StaySection extends StatelessWidget {
               ),
             if (stay.status == StayStatus.checkedIn)
               OutlinedButton(
-                onPressed: store.busy
+                onPressed: store.busy || stay.isOverdue(store.now)
                     ? null
-                    : () => _pickRoom(context, PickPurpose.move),
+                    : () => _move(context),
                 child: const Text('Chuyển phòng'),
               ),
             if (stay.status == StayStatus.checkedIn)
@@ -596,9 +596,25 @@ class _StaySection extends StatelessWidget {
               ),
           ],
         ),
+        if (stay.isOverdue(store.now))
+          Text(_overdueMoveHint, key: ValueKey('move-overdue-${stay.id}')),
       ],
     );
   }
+
+  /// Máy chủ không cho chuyển phòng khi khách quá giờ: phải dời giờ ra trước.
+  String get _overdueMoveHint {
+    final actions = [
+      if (store.canExtend(stay)) '"Thêm giờ"',
+      if (store.canAmend(stay)) '"Sửa giờ"',
+    ].join(' hoặc ');
+    return 'Muốn chuyển phòng thì bấm $actions để dời giờ ra trước.';
+  }
+
+  /// Hộp chi tiết có thể chưa vẽ lại từ lúc khách quá giờ, nên xét lại khi bấm.
+  Future<void> _move(BuildContext context) => stay.isOverdue(store.now)
+      ? showDeskError(Navigator.of(context), _overdueMoveHint)
+      : _pickRoom(context, PickPurpose.move);
 
   Future<void> _extend(BuildContext context) {
     // Chốt giờ ra mới lúc mở hộp thoại, đúng giờ lễ tân nhìn thấy.

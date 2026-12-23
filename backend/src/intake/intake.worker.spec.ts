@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { IntakeService } from './intake.service.js';
 import { IntakeWorker } from './intake.worker.js';
-import type { MailboxReader } from './mailbox-reader.js';
+import { MailboxMessageError, type MailboxReader } from './mailbox-reader.js';
 
 const reader: MailboxReader = { read: vi.fn() };
 const account = { user: 'he.thong@gmail.com', password: 'bi-mat' };
@@ -43,6 +43,26 @@ describe('IntakeWorker', () => {
     expect(poll).toHaveBeenCalledTimes(1);
     expect(error.mock.calls).toEqual([
       ['Khong doc duoc hop thu kenh: Error EFAIL'],
+    ]);
+  });
+
+  it('lỗi ở một thư thì log có UID, không có lời lỗi', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const poll = vi
+      .fn()
+      .mockRejectedValue(new MailboxMessageError('khach@example.com', 42));
+    const worker = new IntakeWorker(
+      { poll } as unknown as IntakeService,
+      account,
+      reader,
+    );
+    worker.onApplicationBootstrap();
+    await vi.waitFor(() => expect(error).toHaveBeenCalled());
+    await worker.onModuleDestroy();
+    expect(error.mock.calls).toEqual([
+      ['Khong doc duoc hop thu kenh: MailboxMessageError UID 42'],
     ]);
   });
 });

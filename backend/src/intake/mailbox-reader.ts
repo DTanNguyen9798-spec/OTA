@@ -20,6 +20,18 @@ export interface MailboxBatch {
   messages: MailboxMessage[];
 }
 
+/** Lỗi ở một thư cụ thể. Chỉ mang UID để ghi log, không mang dữ liệu trong thư. */
+export class MailboxMessageError extends Error {
+  override readonly name = 'MailboxMessageError';
+
+  constructor(
+    message: string,
+    readonly uid: number,
+  ) {
+    super(message);
+  }
+}
+
 /** Không lấy Subject: tiêu đề có thể chứa tên khách. */
 export const HEADER_FIELDS = ['message-id', 'from', 'delivered-to', 'to'];
 

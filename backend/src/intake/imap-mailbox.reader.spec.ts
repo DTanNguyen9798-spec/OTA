@@ -85,7 +85,10 @@ describe('ImapMailboxReader', () => {
     await expect(read()).rejects.toThrow();
     client.search.mockResolvedValue([1]);
     client.fetch.mockReturnValue([{ uid: 1, internalDate }]);
-    await expect(read()).rejects.toThrow();
+    await expect(read()).rejects.toMatchObject({
+      name: 'MailboxMessageError',
+      uid: 1,
+    });
     expect(client.close).toHaveBeenCalledTimes(2);
   });
 

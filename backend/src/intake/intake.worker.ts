@@ -7,7 +7,11 @@ import {
 } from '@nestjs/common';
 import { INTAKE_ACCOUNT, type IntakeAccount } from './intake.config.js';
 import { IntakeService } from './intake.service.js';
-import { MAILBOX_READER, type MailboxReader } from './mailbox-reader.js';
+import {
+  MAILBOX_READER,
+  MailboxMessageError,
+  type MailboxReader,
+} from './mailbox-reader.js';
 
 // Chỉ hỏi database đã tới giờ chưa; mỗi phút đọc thư một lần do `inbound_mailboxes` giữ.
 const TICK_MS = 15_000;
@@ -70,6 +74,9 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 /** Không ghi error.message: trả lời của máy chủ thư có thể chứa địa chỉ. */
 function errorCode(error: unknown): string {
   if (!(error instanceof Error)) return 'khong ro';
+  if (error instanceof MailboxMessageError) {
+    return `${error.name} UID ${error.uid}`;
+  }
   const { code, authenticationFailed } = error as Error & {
     code?: unknown;
     authenticationFailed?: unknown;

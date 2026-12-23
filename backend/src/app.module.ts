@@ -6,7 +6,6 @@ import { createObserveModule } from '@nestjs/observe';
 import { AlertModule } from './alert/alert.module.js';
 import { AreaModule } from './area/area.module.js';
 import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { BookingModule } from './booking/booking.module.js';
 import { ChannelModule } from './channel/channel.module.js';
 import { GuestModule } from './booking/guest.module.js';
@@ -57,7 +56,6 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   ],
   controllers: [AppController],
   providers: [
-    AppService,
     { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
   ],
 })

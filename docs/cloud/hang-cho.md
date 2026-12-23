@@ -112,6 +112,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 80. App Lễ tân bù giờ theo máy chủ khi đồng hồ máy quầy lệch từ 1 phút, như app Khách; thêm gói `http_parser` (app Khách đã dùng). Đổi ở `apps/partner_app/lib/data/hotel_time.dart`.
 - 81. Thư kênh: hàng "Cần xem tay" xếp thư mới trước (trước là cũ trước) để thư rác cũ không đẩy đơn mới khỏi giới hạn 200. Đổi ở `inbound-email.service.ts`.
 - 82. App Đối tác: màn chính nhắc "N thư kênh cần xem tay" cho người có quyền duyệt đơn kênh, không kêu chuông. Đổi ở `home_shell.dart`.
+- 83. Phiên đã lưu vẫn hết hạn theo giờ máy (máy lệch quá 12 giờ sẽ phải đăng nhập lại mỗi lần mở app). Giữ như thiết kế và test hiện có; muốn để máy chủ quyết thì đổi ở `session.dart` của app Lễ tân và web quản trị.
 
 ## Sẵn sàng
 

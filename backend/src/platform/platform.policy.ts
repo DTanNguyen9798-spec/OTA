@@ -38,4 +38,12 @@ export class PlatformPolicy {
   manageGuestAppPrivacy(user: PlatformAdmin | null) {
     return isPlatformAdmin(user);
   }
+
+  /**
+   * Mở khoá tay máy khách bị chặn giữ chỗ vì không đến (docs mục 8). Nơi gọi phải ghi
+   * nhật ký hệ thống, chỉ kèm id/mã đơn và số lượt.
+   */
+  resetGuestNoShows(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
 }

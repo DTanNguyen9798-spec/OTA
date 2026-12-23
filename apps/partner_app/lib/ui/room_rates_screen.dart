@@ -177,8 +177,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     }
     if (!mounted) return;
     if (failure == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(done)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
       return;
     }
     if (!outcomeUnknown) {
@@ -232,7 +231,13 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
+    canPop: !_busy,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final rates = _rates;
     final Widget body;
     if (rates == null) {

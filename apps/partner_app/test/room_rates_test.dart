@@ -10,6 +10,8 @@ import 'package:partner_app/data/room_rates_api.dart';
 import 'package:partner_app/ui/format.dart';
 import 'package:partner_app/ui/room_rates_screen.dart';
 
+import 'fake_api.dart' show blocksPop;
+
 const _rate = RoomRate(
   hourFirstHours: 2,
   hourFirstVnd: 150000,
@@ -86,6 +88,16 @@ class FakeRoomRatesApi implements RoomRatesApi {
       throw const ApiException('Không kết nối được máy chủ.');
     }
     return next;
+  }
+}
+
+class _SlowDelete extends FakeRoomRatesApi {
+  final gate = Completer<void>();
+
+  @override
+  Future<RoomTypeRate> deleteRoomRate(String roomTypeId) async {
+    await gate.future;
+    return super.deleteRoomRate(roomTypeId);
   }
 }
 
@@ -430,6 +442,20 @@ void main() {
     await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(find.text('Chưa có hạng phòng nào.'), findsOneWidget);
+  });
+
+  testWidgets('đang lưu thì chặn đóng màn', (tester) async {
+    final api = _SlowDelete();
+    await open(tester, canManage: true, fake: api);
+    await tester.tap(key('delete-t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('rateDeleteConfirm'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(blocksPop(tester, RoomRatesScreen), isTrue);
+    api.gate.complete();
+    await tester.pumpAndSettle();
+    expect(blocksPop(tester, RoomRatesScreen), isFalse);
   });
 }
 

@@ -35,6 +35,9 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
   String? _error;
   bool _busy = false;
 
+  /// Đang gửi lệnh khoá, mở (khác [_busy]: lúc tải vẫn thoát được).
+  bool _sending = false;
+
   /// Đổi tháng liên tục: chỉ nhận phản hồi của lần gọi mới nhất.
   int _seq = 0;
 
@@ -81,12 +84,14 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
 
   /// Lỗi cũng tải lại: gửi lại lệnh khoá, mở là an toàn nên chỉ cần xem kỳ đang ra sao.
   Future<void> _send(Future<void> Function() run) async {
-    setState(() => _busy = true);
+    setState(() => _busy = _sending = true);
     String? error;
     try {
       await run();
     } on ApiException catch (e) {
       error = e.message;
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
     if (mounted) await _load(error: error);
   }
@@ -167,7 +172,13 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
+    canPop: !_sending,
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final periods = _periods;
     return Scaffold(
       appBar: AppBar(

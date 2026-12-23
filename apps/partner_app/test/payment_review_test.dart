@@ -14,6 +14,21 @@ import 'package:partner_app/ui/payment_review_screen.dart';
 
 import 'fake_api.dart';
 
+class _SlowReviews extends _FakeReviews {
+  _SlowReviews(super.items);
+
+  final gate = Completer<void>();
+
+  @override
+  Future<Object?> approve({
+    required String requestId,
+    required List<ReviewDecision> items,
+  }) async {
+    await gate.future;
+    return super.approve(requestId: requestId, items: items);
+  }
+}
+
 ReviewQueueItem _item(
   String id, {
   int expected = 500000,
@@ -139,6 +154,37 @@ String _outcome(WidgetTester tester, String id) =>
     tester.widget<Text>(find.byKey(ValueKey('outcome-$id'))).data!;
 
 void main() {
+  testWidgets('đang gửi hoặc còn lượt treo thì chặn đóng màn', (tester) async {
+    final api = _SlowReviews([_item('1')]);
+    await _pump(tester, api);
+    await _received(tester, '1', '500000');
+    await _select(tester, '1');
+    expect(blocksPop(tester, PaymentReviewScreen), isFalse);
+    await tester.tap(find.byKey(const ValueKey('approve')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(blocksPop(tester, PaymentReviewScreen), isTrue);
+
+    api.failApprove = const ApiException('Mất mạng');
+    api.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
+    expect(blocksPop(tester, PaymentReviewScreen), isTrue);
+
+    // Nút quay lại: hỏi trước khi rời.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Rời màn duyệt?'), findsOneWidget);
+    await tester.tap(find.text('Quay lại'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('drop-pending')));
+    await tester.pump();
+    expect(blocksPop(tester, PaymentReviewScreen), isFalse);
+  });
+
   group('quyền duyệt chuyển khoản', () {
     Staff staff(String role, [List<String> permissions = const []]) => Staff(
       displayName: 'A',

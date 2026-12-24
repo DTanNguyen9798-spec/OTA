@@ -224,6 +224,25 @@ void main() {
     expect(sent.map((r) => r.url.queryParameters['after']), contains('p199'));
   });
 
+  test('tải một đơn theo id; 404 giữ nguyên mã lỗi', () async {
+    final (client, sent) = clientWith((_) => reply(bookingJson('cu')));
+    final booking = await HttpFrontDeskApi(client).bookingById('cu');
+    expect(booking.id, 'cu');
+    expect(sent.single.method, 'GET');
+    expect(sent.single.url.path, endsWith('/bookings/cu'));
+
+    final (missing, _) = clientWith(
+      (_) => http.Response(
+        '{"statusCode":404,"message":"Khong tim thay booking"}',
+        404,
+      ),
+    );
+    await expectLater(
+      HttpFrontDeskApi(missing).bookingById('x'),
+      throwsA(isA<ApiException>().having((e) => e.statusCode, 'mã', 404)),
+    );
+  });
+
   test('nhập đơn kênh: hỏi phòng trống và giữ chỗ đúng dạng máy chủ', () async {
     final (client, sent) = clientWith(
       (request) => request.method == 'GET'

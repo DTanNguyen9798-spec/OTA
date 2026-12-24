@@ -72,6 +72,10 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
   late int _startMinute;
   late int _hours;
 
+  /// Cuộn hàng "Số giờ" tới số đang chọn khi mở bảng.
+  final _hourScroll = ScrollController();
+  final _initialHour = GlobalKey();
+
   DateTime get _today => dateOnly(widget.now);
 
   DateTime get _yesterday =>
@@ -101,6 +105,19 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     _date = w.type == StayType.hour ? dateOnly(w.start) : nightDateOf(w.start);
     _startMinute = w.start.hour * 60 + w.start.minute;
     _hours = w.type == StayType.hour ? min(w.hours, widget.rules.maxHours) : 2;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _initialHour.currentContext?.findRenderObject();
+      if (chip != null && _hourScroll.hasClients) {
+        // Chỉ cuộn hàng ngang, không kéo cả tấm trượt.
+        _hourScroll.position.ensureVisible(chip, alignment: 0.5);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _hourScroll.dispose();
+    super.dispose();
   }
 
   /// Ngày còn chọn được cho loại ở hiện tại.
@@ -166,6 +183,42 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     final window = _window;
     final valid = isBookableWindow(window, widget.now, rules: widget.rules);
     final starts = hourlyStartMinutes(_date, widget.now);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final stacked = MediaQuery.sizeOf(context).width < 360 || scale > 1.15;
+    // Chữ rất to thì 3 cột để giờ không bị cắt.
+    final columns = scale > 1.5 ? 3 : 4;
+    final endDays = dateOnly(window.end)
+        .difference(dateOnly(window.start))
+        .inDays;
+    final summary = Semantics(
+      label: valid
+          ? '${formatWindow(window, widget.now)}, '
+                'thời lượng ${formatUnit(window)}'
+          : null,
+      excludeSemantics: valid,
+      child: Text(
+        valid
+            ? 'Nhận ${formatTime(window.start)} → '
+                  'Trả ${formatTime(window.end)}'
+                  '${endDays > 0 ? ' hôm sau' : ''}'
+            : 'Chưa có khung giờ hợp lệ',
+        key: const Key('stay-summary'),
+        textAlign: stacked ? TextAlign.center : TextAlign.start,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    );
+    final apply = FilledButton(
+      style: FilledButton.styleFrom(minimumSize: const Size(128, 54)),
+      // Bấm hai lần không đóng luôn màn phía dưới.
+      onPressed: valid
+          ? () {
+              if (ModalRoute.of(context)?.isCurrent ?? true) {
+                Navigator.pop(context, window);
+              }
+            }
+          : null,
+      child: const Text('Áp dụng'),
+    );
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -218,17 +271,29 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                     const SizedBox(height: 20),
                     Text('Số giờ', style: t.textTheme.titleSmall),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (var h = minHours; h <= widget.rules.maxHours; h++)
-                          ChoiceChip(
-                            label: Text('$h giờ'),
-                            selected: h == _hours,
-                            onSelected: (_) => setState(() => _hours = h),
-                          ),
-                      ],
+                    SingleChildScrollView(
+                      key: const Key('hour-row'),
+                      controller: _hourScroll,
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (
+                            var h = minHours;
+                            h <= widget.rules.maxHours;
+                            h++
+                          ) ...[
+                            if (h > minHours) const SizedBox(width: 8),
+                            KeyedSubtree(
+                              key: h == _hours ? _initialHour : null,
+                              child: ChoiceChip(
+                                label: Text('$h giờ'),
+                                selected: h == _hours,
+                                onSelected: (_) => setState(() => _hours = h),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 20),
                     Text('Giờ vào', style: t.textTheme.titleSmall),
@@ -257,19 +322,41 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                               ),
                             ),
                           ),
-                          Wrap(
-                            key: Key('starts-${part.label}'),
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final m in starts.where(part.has))
-                                ChoiceChip(
-                                  label: Text(formatMinuteOfDay(m)),
-                                  selected: m == _startMinute,
-                                  onSelected: (_) =>
-                                      setState(() => _startMinute = m),
-                                ),
-                            ],
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final width =
+                                  ((box.maxWidth - 8 * (columns - 1)) / columns)
+                                      .floorToDouble();
+                              return Wrap(
+                                key: Key('starts-${part.label}'),
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final m in starts.where(part.has))
+                                    SizedBox(
+                                      width: width,
+                                      child: ChoiceChip(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                          vertical: 8,
+                                        ),
+                                        labelPadding: EdgeInsets.zero,
+                                        // Phủ hết bề ngang để giờ nằm giữa ô.
+                                        label: SizedBox(
+                                          width: double.infinity,
+                                          child: Text(
+                                            formatMinuteOfDay(m),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
+                                        selected: m == _startMinute,
+                                        onSelected: (_) =>
+                                            setState(() => _startMinute = m),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                   ] else ...[
@@ -286,36 +373,19 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  valid
-                      ? formatWindow(window, widget.now)
-                      : 'Chưa có khung giờ hợp lệ',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                if (valid)
-                  Text(
-                    'Thời lượng: ${formatUnit(window)}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+            child: stacked
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [summary, const SizedBox(height: 10), apply],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: summary),
+                      const SizedBox(width: 12),
+                      apply,
+                    ],
                   ),
-                const SizedBox(height: 10),
-                FilledButton(
-                  // Bấm hai lần không đóng luôn màn phía dưới.
-                  onPressed: valid
-                      ? () {
-                          if (ModalRoute.of(context)?.isCurrent ?? true) {
-                            Navigator.pop(context, window);
-                          }
-                        }
-                      : null,
-                  child: const Text('Áp dụng'),
-                ),
-              ],
-            ),
           ),
         ],
       ),

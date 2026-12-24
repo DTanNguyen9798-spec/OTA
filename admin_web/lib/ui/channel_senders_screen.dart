@@ -129,6 +129,11 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
     final senders = _senders;
     final theme = Theme.of(context);
     final locked = _loading || _busy;
+    // Dòng cũ của kênh app Khách và tại quầy: máy chủ chỉ cho tắt.
+    final systemCodes = {
+      for (final channel in _channels)
+        if (channel.system) channel.code,
+    };
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('addSender'),
@@ -187,6 +192,8 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
                           sender.channelName,
                           'DKIM ${sender.dkimDomain}',
                           if (!sender.isActive) 'đang tắt',
+                          if (systemCodes.contains(sender.channelCode))
+                            'kênh không nhận đơn qua email, chỉ tắt được',
                         ].join(' · '),
                       ),
                       trailing: Row(
@@ -195,11 +202,18 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
                           Tooltip(
                             message: sender.isActive
                                 ? 'Tắt địa chỉ'
+                                : systemCodes.contains(sender.channelCode)
+                                ? 'Kênh không nhận đơn qua email, không bật được'
                                 : 'Bật địa chỉ',
                             child: Switch(
                               key: ValueKey('senderActive-${sender.id}'),
                               value: sender.isActive,
-                              onChanged: locked
+                              onChanged:
+                                  locked ||
+                                      (!sender.isActive &&
+                                          systemCodes.contains(
+                                            sender.channelCode,
+                                          ))
                                   ? null
                                   : (value) => _setActive(sender, value),
                             ),
@@ -207,7 +221,11 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
                           IconButton(
                             key: ValueKey('editSender-${sender.id}'),
                             tooltip: 'Đổi tên miền DKIM',
-                            onPressed: locked ? null : () => _edit(sender),
+                            onPressed:
+                                locked ||
+                                    systemCodes.contains(sender.channelCode)
+                                ? null
+                                : () => _edit(sender),
                             icon: const Icon(Icons.edit_outlined),
                           ),
                         ],

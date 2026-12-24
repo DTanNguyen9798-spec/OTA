@@ -15,8 +15,25 @@ Chủ dự án, 24/12/2026: "Giờ mày có quyền tự quyết tất cả, l�
 - Có câu hỏi mới: chọn theo khuyến nghị và làm luôn, ghi một dòng vào "Đã tự chọn" của hàng chờ (chọn gì, vì sao, đổi lại ở đâu). Ưu tiên cách đổi lại được dễ.
 - Câu cũ ở "Chờ bạn" chưa có `TL:` và không có `TREO:` cũng vậy, kể cả câu ghi "chưa tự làm": được làm theo khuyến nghị.
 - Một việc bị chặn, thiếu công cụ hoặc hỏng 2 lần: ghi một dòng lý do, bỏ qua, làm việc kế.
-- Hết "Sẵn sàng" thì nạp thêm (mục 6). Vẫn hết thì quay vòng: thêm test chỗ thiếu, review code đã merge để tìm lỗi, sửa tài liệu lệch code.
-- **Không được im lặng dừng.** Chỉ kết thúc khi thật sự không còn việc nào làm được, hoặc chạm hạn mức. Khi đó nhắn chủ dự án ngay: đã xong gì, vì sao dừng, cần gì để chạy tiếp. Dừng vì hạn mức thì hẹn giờ tự chạy lại nếu có công cụ hẹn giờ.
+- **Không được im lặng dừng.** Điều kiện dừng ở mục 1b; khi dừng nhắn chủ dự án: đã xong gì, vì sao dừng, cần gì để chạy tiếp.
+
+## 1b. Chạy tới khi hết việc (chủ dự án chốt 24/12/2026)
+Một ca đã bắt đầu thì làm liên tục, bất kể ngày hay đêm.
+
+**Không phải lý do dừng:** xong việc được giao; xong một đợt hay một PR; agent phụ đã trả kết quả; "Sẵn sàng" trống; trời đã sáng; hết giờ của ca; việc còn lại lớn hoặc khó; còn câu chờ chủ dự án.
+
+**Hết việc trong "Sẵn sàng" thì làm lần lượt, có việc nào làm ngay việc đó rồi quay lại đầu:**
+1. Test đỏ, PR hoặc nhánh còn dở, nhánh máy bàn giao.
+2. Nạp thêm việc: so kế hoạch và tài liệu yêu cầu trong `docs/` với code, lấy phần chưa làm.
+3. Chạy toàn bộ test và thử giao diện ở điện thoại dọc, điện thoại ngang, máy tính; sửa lỗi bố cục, lỗi console.
+4. Agent khác người viết review code mới gộp để tìm lỗi, nhất là tiền/chip, đăng nhập, phân quyền, dữ liệu cá nhân.
+5. Thêm test chỗ thiếu; sửa tài liệu lệch code.
+
+**Trước khi ghi `dung`** phải viết vào sổ hoặc hàng chờ: đã làm từng bước 1-5 ra sao, còn việc nào và vì sao không làm được. Thiếu phần này hoặc còn một việc làm được thì không được dừng. Không bịa việc vô ích, không đổi qua đổi lại để cho có.
+
+**Chỉ được dừng khi:** đã đi hết 1-5 mà không ra việc; chạm hạn mức (hẹn chạy lại nếu có công cụ); có cờ `tam-dung`; hoặc phiên khác đang làm (chỉ xét lúc mở phiên).
+
+**Báo còn sống:** ít nhất 30 phút một lần ghi trạng thái `dang-lam` và push phần đã đạt, để ca sau không chạy chồng.
 
 ## 2. Việc không tự làm
 Gặp các việc này thì bỏ qua phần đó và làm việc khác, không dừng cả phiên.
@@ -86,7 +103,7 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - Trước khi kết thúc, ghi trạng thái: `bash docs/cloud/trang-thai.sh <ten-phien> dung "tam dung theo yeu cau"`.
 
 ## 9. Ca hằng ngày 17:00 đến sáng (chủ dự án chốt 23/12/2026)
-- Lịch cloud chạy 2 tiếng một lần, từ 17:00 đến sáng hôm sau (giờ Việt Nam).
+- Lịch cloud tự mở ca định kỳ; giờ ghi trong lịch chỉ là giờ mở ca, không phải giờ kết thúc.
 - Trước hàng chờ, làm nốt việc máy bàn giao: nhánh `ban-giao/*` (đọc commit "Ban giao" để biết còn dở gì). Xong và đã vào PR thì không làm lại.
 - Được tự quyết theo luật này; ghi vào "Đã tự chọn" của hàng chờ để chủ dự án review sáng hôm sau. Mục 2 (việc không tự làm) và mục 8 (tạm dừng) vẫn giữ nguyên.
 - Code đụng tiền (tính tiền, hoàn tiền, đối soát, số dư) được tự sửa và tự merge (chủ dự án chốt 23/12/2026): review bằng agent Opus trước khi merge và ghi vào "Đã tự chọn" để chủ dự án review. Giao dịch tiền thật và khoá thanh toán thật vẫn theo mục 2.

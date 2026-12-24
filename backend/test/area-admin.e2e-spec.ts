@@ -666,6 +666,7 @@ describe('toạ độ khách sạn', () => {
       code: 'KSB',
       name: 'B',
       areaName: 'Khu thử toạ độ',
+      address: null,
       ...spot,
     });
     // Gửi lại đúng số cũ thì không ghi thêm.
@@ -697,6 +698,38 @@ describe('toạ độ khách sạn', () => {
       lngFrom: spot.lng,
       lngTo: null,
     });
+  });
+
+  it('nhập, sửa, xoá địa chỉ; không gửi thì giữ nguyên; nhật ký ghi cũ và mới', async () => {
+    const none = { lat: null, lng: null };
+    const typed = '  12 Đường Mẫu, Quận 1  ';
+    const saved = await put('QTHT', 'KSA', { ...none, address: typed }).expect(
+      200,
+    );
+    expect(saved.body).toMatchObject({ address: '12 Đường Mẫu, Quận 1' });
+    expect((await locationAudit()).map((r) => r.details)).toContainEqual({
+      latFrom: null,
+      latTo: null,
+      lngFrom: null,
+      lngTo: null,
+      addressFrom: null,
+      addressTo: '12 Đường Mẫu, Quận 1',
+    });
+    const count = (await locationAudit()).length;
+    // Bản web cũ chỉ gửi toạ độ: địa chỉ còn nguyên, không ghi thêm.
+    const kept = await put('QTHT', 'KSA', none).expect(200);
+    expect(kept.body).toMatchObject({ address: '12 Đường Mẫu, Quận 1' });
+    expect(await locationAudit()).toHaveLength(count);
+    for (const address of ['x'.repeat(301), 'dòng một\ndòng hai', 5]) {
+      await put('QTHT', 'KSA', { ...none, address }).expect(400);
+    }
+    const cleared = await put('QTHT', 'KSA', { ...none, address: ' ' }).expect(
+      200,
+    );
+    expect(cleared.body).toMatchObject({ address: null });
+    await expect(
+      pool.query("UPDATE hotels SET address = repeat('x', 301)"),
+    ).rejects.toThrow('hotels_address_length');
   });
 
   it('nhân viên khách sạn, kể cả chủ: 401; sai cặp, ngoài khoảng: 400; không có: 404', async () => {

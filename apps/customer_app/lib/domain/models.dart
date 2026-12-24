@@ -35,6 +35,28 @@ class Area {
   final String name;
 }
 
+/// Địa chỉ và toạ độ khách sạn để khách tìm đường. Thiếu gì thì null.
+class HotelPlace {
+  const HotelPlace({this.address, this.lat, this.lng});
+
+  final String? address;
+  final double? lat;
+  final double? lng;
+
+  String? get coordinates => lat == null || lng == null ? null : '$lat,$lng';
+
+  /// Trang chỉ đường của Google Maps: máy mở bằng ứng dụng bản đồ nếu có. Ưu tiên toạ độ,
+  /// không có thì theo địa chỉ; không có cả hai thì null. Không gửi vị trí của khách.
+  Uri? get directionsUrl {
+    final destination = coordinates ?? address;
+    if (destination == null) return null;
+    return Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': destination,
+    });
+  }
+}
+
 class Hotel {
   const Hotel({
     required this.id,
@@ -43,6 +65,7 @@ class Hotel {
     required this.areaName,
     required this.stayTypes,
     this.rules = const BookingRules(),
+    this.place = const HotelPlace(),
   });
 
   final String id;
@@ -53,6 +76,7 @@ class Hotel {
   /// Các loại ở khách sạn này nhận.
   final Set<StayType> stayTypes;
   final BookingRules rules;
+  final HotelPlace place;
 }
 
 /// Một dòng trong danh sách tìm kiếm, tính cho một khung giờ cụ thể.
@@ -105,6 +129,7 @@ class Hold {
     required this.price,
     required this.createdAt,
     required this.expiresAt,
+    this.place = const HotelPlace(),
   });
 
   final String id;
@@ -118,6 +143,7 @@ class Hold {
   /// Thời điểm hết hạn theo đồng hồ của máy này (bản nối API đã bù độ lệch
   /// với giờ máy chủ). Đếm ngược luôn tính từ mốc này.
   final DateTime expiresAt;
+  final HotelPlace place;
 
   Duration remaining(DateTime now) {
     final r = expiresAt.difference(now);
@@ -161,6 +187,7 @@ class Booking {
     required this.checkinCode,
     required this.hotelName,
     this.areaName,
+    this.place = const HotelPlace(),
     required this.roomType,
     required this.window,
     required this.price,
@@ -180,6 +207,7 @@ class Booking {
 
   /// null: máy chủ không trả khu vực trong đơn.
   final String? areaName;
+  final HotelPlace place;
   final RoomType roomType;
   final StayWindow window;
   final int? price;
@@ -227,6 +255,7 @@ class Booking {
     checkinCode: checkinCode,
     hotelName: hotelName,
     areaName: areaName,
+    place: place,
     roomType: roomType,
     window: window,
     price: price,

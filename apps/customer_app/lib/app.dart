@@ -4,6 +4,7 @@ import 'core/clock.dart';
 import 'data/booking_repository.dart';
 import 'screens/shell_screen.dart';
 import 'ui/app_scope.dart';
+import 'ui/open_external.dart';
 import 'ui/theme.dart';
 
 /// Tên hiển thị trung tính của app.
@@ -15,6 +16,7 @@ class CustomerApp extends StatefulWidget {
     required this.repository,
     required this.clock,
     this.clockChanges,
+    this.openUrl = openExternal,
   });
 
   final BookingRepository repository;
@@ -22,6 +24,8 @@ class CustomerApp extends StatefulWidget {
 
   /// Báo khi [clock] được chỉnh theo giờ máy chủ.
   final Listenable? clockChanges;
+
+  final Future<bool> Function(Uri url) openUrl;
 
   @override
   State<CustomerApp> createState() => _CustomerAppState();
@@ -32,6 +36,7 @@ class _CustomerAppState extends State<CustomerApp> {
     repository: widget.repository,
     clock: widget.clock,
     clockChanges: widget.clockChanges,
+    openUrl: widget.openUrl,
   );
 
   @override

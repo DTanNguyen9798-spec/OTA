@@ -70,6 +70,26 @@ void main() {
     expect(api.calls[1], 'locate KSB null,null');
   });
 
+  testWidgets('nhập, giữ nguyên rồi xoá địa chỉ', (tester) async {
+    final api = await pump(tester);
+    Future<void> submit(String address) async {
+      await tester.tap(key('editHotel-KSB'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('hotelAddress'), address);
+      await tester.tap(key('saveHotelLocation'));
+      await tester.pumpAndSettle();
+    }
+
+    await submit('  1 Đường Mẫu ');
+    expect(api.calls[1], 'locate KSB 10.5,106.5 [1 Đường Mẫu]');
+    expect(find.textContaining('· 1 Đường Mẫu'), findsOneWidget);
+    await submit('1 Đường Mẫu');
+    expect(api.calls, hasLength(3));
+    await submit('');
+    expect(api.calls[3], 'locate KSB 10.5,106.5 []');
+    expect(find.textContaining('Đường Mẫu'), findsNothing);
+  });
+
   testWidgets('lỗi: báo trong hộp, lưu lại được', (tester) async {
     final api = await pump(tester);
     await tester.tap(key('editHotel-KSA'));

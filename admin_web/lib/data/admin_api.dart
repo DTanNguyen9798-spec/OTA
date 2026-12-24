@@ -37,6 +37,7 @@ class HotelLocation {
     required this.name,
     required this.areaName,
     this.location = noAreaCenter,
+    this.address,
   });
 
   factory HotelLocation.fromJson(Map<String, Object?> json) => HotelLocation(
@@ -47,6 +48,7 @@ class HotelLocation {
       lat: (json['lat'] as num?)?.toDouble(),
       lng: (json['lng'] as num?)?.toDouble(),
     ),
+    address: json['address'] as String?,
   );
 
   final String code;
@@ -55,7 +57,13 @@ class HotelLocation {
   /// `null` = Chủ chưa gán khu vực, app Khách chưa hiện khách sạn này.
   final String? areaName;
   final AreaCenter location;
+
+  /// Địa chỉ app Khách hiện cho khách. `null` = chưa nhập.
+  final String? address;
 }
+
+/// Độ dài tối đa của địa chỉ khách sạn (backend `HOTEL_ADDRESS_MAX`).
+const hotelAddressMax = 300;
 
 /// Thứ tự khu vực: số nguyên 0..10000 (backend `AREA_SORT_ORDER_MAX`).
 const areaSortOrderMax = 10000;
@@ -431,8 +439,13 @@ abstract interface class AdminApi {
 
   Future<List<HotelLocation>> hotels();
 
-  /// Đặt toạ độ khách sạn; [noAreaCenter] là xoá. Gửi lại cũng an toàn.
-  Future<HotelLocation> setHotelLocation(String hotelCode, AreaCenter location);
+  /// Đặt toạ độ khách sạn; [noAreaCenter] là xoá. [address]: null là giữ nguyên, chuỗi
+  /// rỗng là xoá. Gửi lại cũng an toàn.
+  Future<HotelLocation> setHotelLocation(
+    String hotelCode,
+    AreaCenter location, {
+    String? address,
+  });
 
   Future<List<Channel>> channels();
   Future<Channel> createChannel({
@@ -591,11 +604,12 @@ class HttpAdminApi implements AdminApi {
   @override
   Future<HotelLocation> setHotelLocation(
     String hotelCode,
-    AreaCenter location,
-  ) async => HotelLocation.fromJson(
+    AreaCenter location, {
+    String? address,
+  }) async => HotelLocation.fromJson(
     await client.put(
       'platform/hotels/${Uri.encodeComponent(hotelCode)}/location',
-      {'lat': location.lat, 'lng': location.lng},
+      {'lat': location.lat, 'lng': location.lng, 'address': ?address},
     ) as Map<String, Object?>,
   );
 

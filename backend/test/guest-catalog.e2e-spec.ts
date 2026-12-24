@@ -284,12 +284,33 @@ describe('GET /public/hotels', () => {
       areaId: areas.q1,
       areaName: 'Quận 1',
       distanceKm: null,
+      address: null,
+      lat: null,
+      lng: null,
       stayTypes: ['hour', 'night', 'day'],
       rules: { maxHours: 8, bookableDays: 3, dayLastStartHour: 27 },
       fromPriceVnd: null,
       // 2 Standard + 1 Deluxe; VIP chỉ có phòng ngừng hoạt động.
       roomsLeft: 3,
     });
+  });
+
+  it('trả địa chỉ và toạ độ khách sạn khi đã nhập', async () => {
+    const spot = {
+      address: '1 Đường Mẫu, Quận 1',
+      lat: 10.7725,
+      lng: 106.6678,
+    };
+    const update =
+      'UPDATE hotels SET address = $2, lat = $3, lng = $4 WHERE id = $1';
+    await pool.query(update, [beta.id, spot.address, spot.lat, spot.lng]);
+    try {
+      expect(
+        (await search(areas.q1)).find((h) => h.id === beta.id),
+      ).toMatchObject(spot);
+    } finally {
+      await pool.query(update, [beta.id, null, null, null]);
+    }
   });
 
   it('còn phòng trước, hết phòng sau; khách sạn khu vực khác không lẫn vào', async () => {

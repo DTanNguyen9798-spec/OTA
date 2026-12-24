@@ -68,7 +68,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     'area.created' => 'Thêm khu vực',
     'area.updated' => 'Sửa khu vực',
     'area.deleted' => 'Xoá khu vực',
-    'hotel.location_updated' => 'Sửa toạ độ khách sạn',
+    'hotel.location_updated' => 'Sửa địa chỉ, toạ độ khách sạn',
     'channel.created' => 'Thêm kênh',
     'channel.updated' => 'Sửa kênh',
     'channel_terms.created' => 'Thêm điều khoản kênh',

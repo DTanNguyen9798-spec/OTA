@@ -12,6 +12,7 @@ import type {
   CreateRoomType,
   RoomCreated,
   RoomTypeCreated,
+  UpdateRoomType,
 } from './room-setup.js';
 
 const conflict = (message: string, errorCode: string) =>
@@ -34,8 +35,8 @@ function rethrow(error: unknown): never {
 }
 
 /**
- * Thêm hạng phòng và phòng cho khách sạn người đăng nhập. Không nhận `hotelId` từ client;
- * hạng của khách sạn khác trả 404. Chưa có sửa, ngừng hay đổi hạng phòng.
+ * Thêm hạng phòng và phòng, sửa tên hạng cho khách sạn người đăng nhập. Không nhận `hotelId`
+ * từ client; hạng của khách sạn khác trả 404. Chưa có ngừng phòng hay đổi hạng của phòng.
  */
 @Injectable()
 export class RoomSetupService {
@@ -75,6 +76,40 @@ export class RoomSetupService {
     } catch (error) {
       rethrow(error);
     }
+  }
+
+  /**
+   * Đổi tên hiển thị của hạng. Không đụng phòng, giá, tồn phòng hay đơn đã có.
+   * Tên không đổi thì không ghi, không có nhật ký.
+   */
+  updateRoomType(
+    actor: StaffUser,
+    roomTypeId: string,
+    input: UpdateRoomType,
+  ): Promise<RoomTypeCreated> {
+    return this.db.transaction(async (tx) => {
+      // Khoá rồi mới lấy tên cũ, để nhật ký đúng khi hai người sửa cùng lúc.
+      const { rows } = await tx.query<RoomTypeCreated>(
+        `SELECT id, code, name, sort_order AS "sortOrder" FROM room_types
+         WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,
+        [roomTypeId, actor.hotelId],
+      );
+      const before = rows[0];
+      if (!before) throw new NotFoundException('Không tìm thấy hạng phòng');
+      if (before.name === input.name) return before;
+      await tx.query(
+        `UPDATE room_types SET name = $3 WHERE id = $1 AND hotel_id = $2`,
+        [roomTypeId, actor.hotelId, input.name],
+      );
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'room_type.updated',
+        target: { type: 'room_type', id: roomTypeId },
+        details: { nameFrom: before.name, nameTo: input.name },
+      });
+      return { ...before, name: input.name };
+    });
   }
 
   /**

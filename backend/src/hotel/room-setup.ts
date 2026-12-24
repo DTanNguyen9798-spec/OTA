@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { displayNameSchema, idSchema } from '../staff/staff.schemas.js';
 
-/** Hạng phòng vừa thêm. */
+/** Hạng phòng vừa thêm hoặc vừa sửa. */
 export interface RoomTypeCreated {
   id: string;
   code: string;
@@ -31,6 +31,12 @@ export const createRoomTypeSchema = z.strictObject({
   name: displayNameSchema,
 });
 export type CreateRoomType = z.infer<typeof createRoomTypeSchema>;
+
+// Chỉ sửa tên. Mã hạng không đổi sau khi tạo: màn map hạng theo kênh tìm hạng bằng mã.
+export const updateRoomTypeSchema = z.strictObject({
+  name: displayNameSchema,
+});
+export type UpdateRoomType = z.infer<typeof updateRoomTypeSchema>;
 
 export const createRoomSchema = z.strictObject({
   roomTypeId: idSchema,

@@ -30,7 +30,7 @@ class Area {
   final AreaCenter center;
 }
 
-/// Khách sạn và toạ độ (`GET /platform/hotels`), xếp theo tên.
+/// Khách sạn, toạ độ, địa chỉ, số điện thoại (`GET /platform/hotels`), xếp theo tên.
 class HotelLocation {
   const HotelLocation({
     required this.code,
@@ -38,6 +38,7 @@ class HotelLocation {
     required this.areaName,
     this.location = noAreaCenter,
     this.address,
+    this.phone,
   });
 
   factory HotelLocation.fromJson(Map<String, Object?> json) => HotelLocation(
@@ -49,6 +50,8 @@ class HotelLocation {
       lng: (json['lng'] as num?)?.toDouble(),
     ),
     address: json['address'] as String?,
+    // Máy chủ cũ không trả: null.
+    phone: json['phone'] as String?,
   );
 
   final String code;
@@ -60,6 +63,9 @@ class HotelLocation {
 
   /// Địa chỉ app Khách hiện cho khách. `null` = chưa nhập.
   final String? address;
+
+  /// Số công khai cho nút Gọi ở app Khách, chỉ gồm chữ số. `null` = chưa nhập.
+  final String? phone;
 }
 
 /// Độ dài tối đa của địa chỉ khách sạn (backend `HOTEL_ADDRESS_MAX`).
@@ -439,12 +445,13 @@ abstract interface class AdminApi {
 
   Future<List<HotelLocation>> hotels();
 
-  /// Đặt toạ độ khách sạn; null là giữ nguyên, [noAreaCenter] là xoá. [address]: null là
-  /// giữ nguyên, chuỗi rỗng là xoá. Gửi lại cũng an toàn.
+  /// Đặt toạ độ khách sạn; null là giữ nguyên, [noAreaCenter] là xoá. [address],
+  /// [phone]: null là giữ nguyên, chuỗi rỗng là xoá. Gửi lại cũng an toàn.
   Future<HotelLocation> setHotelLocation(
     String hotelCode,
     AreaCenter? location, {
     String? address,
+    String? phone,
   });
 
   Future<List<Channel>> channels();
@@ -606,6 +613,7 @@ class HttpAdminApi implements AdminApi {
     String hotelCode,
     AreaCenter? location, {
     String? address,
+    String? phone,
   }) async => HotelLocation.fromJson(
     await client.put(
       'platform/hotels/${Uri.encodeComponent(hotelCode)}/location',
@@ -613,6 +621,7 @@ class HttpAdminApi implements AdminApi {
         // Không dùng `?location?.lat`: null phải được gửi đi, nghĩa là xoá.
         if (location != null) ...{'lat': location.lat, 'lng': location.lng},
         'address': ?address,
+        'phone': ?phone,
       },
     ) as Map<String, Object?>,
   );

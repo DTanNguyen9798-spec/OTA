@@ -53,12 +53,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A, vì đây là đụng tiền và chưa rõ khách sạn muốn tính theo giờ nào. Đã tự chọn A, không đổi code. Muốn B thì ghi "TL: B".
 - TL: A (23/12, chủ dự án chốt trong chat: giữ cách tính hiện tại)
 
-### 93. Lễ tân và khách liên lạc bằng gì? (ghi 24/12, từ đối chiếu Go2Joy)
-- Hiện giờ: app Khách bảo "liên hệ khách sạn" mà không có số điện thoại khách sạn.
-- A: thêm số điện thoại khách sạn (nhập ở web quản trị) và nút Gọi ở trang khách sạn, chi tiết đơn. B: chưa làm.
-- Khuyến nghị: A (đổi lại được; cần migration).
-- TL:
-
 ### 94. App Khách có nhớ biệt danh trên máy để điền sẵn không? (ghi 24/12)
 - Lợi: đặt lần sau đỡ gõ. Hại: người khác cầm máy thấy biệt danh cũ.
 - A: không nhớ (như hiện giờ). B: nhớ, có nút xoá.
@@ -135,6 +129,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 90. Giới hạn tần suất route app Khách theo IP: nhả, xác nhận, huỷ 120/phút; danh sách 300/phút; giữ chỗ vẫn 20/phút (khách chung IP di động có thể chạm, theo dõi sau khi chạy thật). Đổi ở `guest.controller.ts`.
 - 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác vẫn không cho nhập giờ đã qua, nên chưa nhập bù được ngay trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
 - 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
+- 93. Khách gọi khách sạn: quản trị toàn hệ thống nhập số điện thoại công khai ở web quản trị (mục Khách sạn), app Khách có nút Gọi ở trang khách sạn và chi tiết đơn; chưa có số thì ẩn nút. Chỉ nhận số Việt Nam (di động, máy bàn, 1800/1900). Cần chạy migration; đưa backend lên trước web quản trị. Đổi ở `hotel-location.schemas.ts`, `hotel_call.dart`; xoá số ở web quản trị là tắt nút.
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

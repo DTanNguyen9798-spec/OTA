@@ -300,6 +300,10 @@ export class StayGuestService {
     expectedUpdatedAt?: string,
   ): Promise<StayGuestSummary> {
     return this.db.transaction(async (tx) => {
+      const current = await lockActor(tx, actor);
+      if (!this.policy.declareStayGuests(current)) {
+        throw new ForbiddenException('Không có quyền đánh dấu đã khai');
+      }
       const { row, state } = await this.load(tx, actor, id, true);
       await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
       if (!DECLARABLE.has(state.status)) {
@@ -317,7 +321,7 @@ export class StayGuestService {
               },
         );
       }
-      await this.authorizeStay(actor, state);
+      await this.authorizeStay(current, state);
       assertUnchanged(row, expectedUpdatedAt);
       if (row.declarationStatus === 'declared') return summaryOf(row);
       await tx.query(
@@ -409,8 +413,9 @@ export class StayGuestService {
   }
 
   /**
-   * Đầu transaction ghi, trước mọi khoá khác: đọc lại quyền, người vừa bị khoá, hạ quyền hay
-   * đăng xuất không ghi nốt được. Khách cũ thì `authorizeStay` kiểm thêm trên kết quả này.
+   * Đầu transaction ghi, trước mọi khoá khác: đọc lại quyền và phiên, người vừa bị khoá hay
+   * hạ quyền không ghi nốt được (tự đăng xuất: xem `lockActor`). Khách cũ thì
+   * `authorizeStay` kiểm thêm trên kết quả này.
    */
   private async lockWriter(
     tx: pg.ClientBase,

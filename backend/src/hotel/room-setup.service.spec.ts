@@ -1,0 +1,177 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import pg from 'pg';
+import type { AuditService } from '../audit/audit.service.js';
+import type { DatabaseService } from '../database/database.service.js';
+import type { StaffUser } from '../staff/staff.types.js';
+import { createRoomSchema, createRoomTypeSchema } from './room-setup.js';
+import { RoomSetupService } from './room-setup.service.js';
+
+const actor = { id: 'staff-1', hotelId: 'hotel-1' } as StaffUser;
+const TYPE_ID = '00000000-0000-4000-8000-000000000001';
+
+const duplicate = (constraint: string) =>
+  Object.assign(new pg.DatabaseError('duplicate key', 0, 'error'), {
+    code: '23505',
+    constraint,
+  });
+
+function setup(...answers: (object | Error)[]) {
+  const txQuery = vi.fn();
+  for (const answer of answers) {
+    if (answer instanceof Error) txQuery.mockRejectedValueOnce(answer);
+    else txQuery.mockResolvedValueOnce(answer);
+  }
+  const tx = { query: txQuery };
+  const db = {
+    transaction: vi.fn((work: (t: unknown) => unknown) => work(tx)),
+  } as unknown as DatabaseService;
+  const record = vi.fn().mockResolvedValue(undefined);
+  const service = new RoomSetupService(db, {
+    record,
+  } as unknown as AuditService);
+  return { service, txQuery, record, tx };
+}
+
+describe('createRoomTypeSchema', () => {
+  it('cắt khoảng trắng, viết hoa mã', () => {
+    expect(
+      createRoomTypeSchema.parse({ code: ' vip_1 ', name: ' Phòng VIP ' }),
+    ).toEqual({ code: 'VIP_1', name: 'Phòng VIP' });
+  });
+
+  it.each([
+    {},
+    { code: 'VIP' },
+    { code: '', name: 'VIP' },
+    { code: '1VIP', name: 'VIP' },
+    { code: 'VIP-1', name: 'VIP' },
+    { code: 'A'.repeat(33), name: 'VIP' },
+    { code: 'VIP', name: '   ' },
+    { code: 'VIP', name: 'a'.repeat(101) },
+    { code: 'VIP', name: 'VIP', hotelId: 'hotel-2' },
+  ])('từ chối %j', (body) => {
+    expect(createRoomTypeSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('createRoomSchema', () => {
+  it('cắt khoảng trắng, viết hoa mã', () => {
+    expect(
+      createRoomSchema.parse({ roomTypeId: TYPE_ID, code: ' 1a-02 ' }),
+    ).toEqual({ roomTypeId: TYPE_ID, code: '1A-02' });
+  });
+
+  it.each([
+    {},
+    { roomTypeId: TYPE_ID },
+    { roomTypeId: 'x', code: '102' },
+    { roomTypeId: TYPE_ID, code: 102 },
+    { roomTypeId: TYPE_ID, code: '' },
+    { roomTypeId: TYPE_ID, code: '-' },
+    { roomTypeId: TYPE_ID, code: '10 2' },
+    { roomTypeId: TYPE_ID, code: '102,202' },
+    { roomTypeId: TYPE_ID, code: '1'.repeat(17) },
+    { roomTypeId: TYPE_ID, code: '102', isActive: false },
+  ])('từ chối %j', (body) => {
+    expect(createRoomSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('RoomSetupService.createRoomType', () => {
+  const input = { code: 'VIP', name: 'VIP' };
+  const created = { id: 'rt-1', ...input, sortOrder: 4 };
+
+  it('khoá khách sạn, thêm hạng, ghi nhật ký trong cùng transaction', async () => {
+    const { service, txQuery, record, tx } = setup({}, { rows: [created] });
+    await expect(service.createRoomType(actor, input)).resolves.toEqual(
+      created,
+    );
+    expect(txQuery.mock.calls[0]).toEqual([
+      expect.stringContaining('FROM hotels WHERE id = $1 FOR NO KEY UPDATE'),
+      ['hotel-1'],
+    ]);
+    expect(txQuery.mock.calls[1][1]).toEqual(['hotel-1', 'VIP', 'VIP']);
+    expect(record).toHaveBeenCalledWith(tx, {
+      hotelId: 'hotel-1',
+      actorId: 'staff-1',
+      action: 'room_type.created',
+      target: { type: 'room_type', id: 'rt-1' },
+      details: { code: 'VIP', name: 'VIP' },
+    });
+  });
+
+  it('trùng mã thì 409 room_type_code_taken, không ghi nhật ký', async () => {
+    const { service, record } = setup(
+      {},
+      duplicate('room_types_hotel_id_code_key'),
+    );
+    const error: unknown = await service
+      .createRoomType(actor, input)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      errorCode: 'room_type_code_taken',
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('lỗi database khác thì giữ nguyên', async () => {
+    const other = duplicate('khac');
+    const { service } = setup({}, other);
+    await expect(service.createRoomType(actor, input)).rejects.toBe(other);
+  });
+});
+
+describe('RoomSetupService.createRoom', () => {
+  const input = { roomTypeId: TYPE_ID, code: '105' };
+  const created = { id: 'r-1', ...input, isActive: true };
+
+  it('khoá hạng của khách sạn mình trước, rồi mới thêm phòng và ghi nhật ký', async () => {
+    const { service, txQuery, record, tx } = setup(
+      { rowCount: 1 },
+      { rows: [created] },
+    );
+    await expect(service.createRoom(actor, input)).resolves.toEqual(created);
+    expect(txQuery.mock.calls[0]).toEqual([
+      expect.stringContaining('FOR NO KEY UPDATE'),
+      [TYPE_ID, 'hotel-1'],
+    ]);
+    expect(txQuery.mock.calls[1]).toEqual([
+      expect.stringContaining('INSERT INTO rooms'),
+      ['hotel-1', TYPE_ID, '105'],
+    ]);
+    // Tồn phòng do trigger rooms_refresh_totals tính, code không tự ghi.
+    expect(txQuery).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledWith(tx, {
+      hotelId: 'hotel-1',
+      actorId: 'staff-1',
+      action: 'room.created',
+      target: { type: 'room', id: 'r-1' },
+      details: { code: '105', roomTypeId: TYPE_ID },
+    });
+  });
+
+  it('hạng không có hoặc của khách sạn khác thì 404, không thêm gì', async () => {
+    const { service, txQuery, record } = setup({ rowCount: 0 });
+    await expect(service.createRoom(actor, input)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(txQuery).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('trùng mã phòng thì 409 room_code_taken, không ghi nhật ký', async () => {
+    const { service, record } = setup(
+      { rowCount: 1 },
+      duplicate('rooms_hotel_id_code_key'),
+    );
+    const error: unknown = await service
+      .createRoom(actor, input)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      errorCode: 'room_code_taken',
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+});

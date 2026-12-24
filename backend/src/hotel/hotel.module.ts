@@ -15,6 +15,8 @@ import { RateRulesController } from './rate-rules.controller.js';
 import { RateRulesService } from './rate-rules.service.js';
 import { RoomRatesController } from './room-rates.controller.js';
 import { RoomRatesService } from './room-rates.service.js';
+import { RoomSetupController } from './room-setup.controller.js';
+import { RoomSetupService } from './room-setup.service.js';
 
 /** Cài đặt của khách sạn do nhân viên sửa. */
 @Module({
@@ -27,6 +29,7 @@ import { RoomRatesService } from './room-rates.service.js';
     NonRefundableChannelsController,
     RateRulesController,
     RoomRatesController,
+    RoomSetupController,
   ],
   providers: [
     BookingRulesService,
@@ -35,6 +38,7 @@ import { RoomRatesService } from './room-rates.service.js';
     NonRefundableChannelsService,
     RateRulesService,
     RoomRatesService,
+    RoomSetupService,
   ],
 })
 export class HotelModule {}

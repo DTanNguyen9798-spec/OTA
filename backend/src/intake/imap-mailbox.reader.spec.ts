@@ -23,6 +23,7 @@ const message = (uid: number) => ({
   uid,
   internalDate,
   headers: Buffer.from('To: a'),
+  source: Buffer.from('thu goc'),
 });
 const never = () => new Promise<never>(() => {});
 /** Trả lần lượt từng thư; `hang` thì sau đó treo mãi, kể cả khi đã đóng kết nối. */
@@ -49,7 +50,7 @@ beforeEach(() => {
 });
 
 describe('ImapMailboxReader', () => {
-  it('mở chế độ chỉ đọc, chỉ lấy header cần dùng, không log', async () => {
+  it('mở chế độ chỉ đọc, lấy header cần dùng và thư gốc có giới hạn, không log', async () => {
     client.search.mockResolvedValue([12, 11]);
     const batch = await reader.read(
       { uidValidity: 7, lastUid: 10 },
@@ -67,9 +68,11 @@ describe('ImapMailboxReader', () => {
         uid: true,
         internalDate: true,
         headers: ['message-id', 'from', 'delivered-to', 'to'],
+        source: { maxLength: 262_144 },
       },
       { uid: true },
     );
+    expect(batch.messages[0].raw).toEqual(Buffer.from('thu goc'));
     expect(batch).toMatchObject({ uidValidity: 7, lastUid: 12 });
     expect(batch.messages.map((m) => m.uid)).toEqual([11, 12]);
     expect(client.close).toHaveBeenCalled();

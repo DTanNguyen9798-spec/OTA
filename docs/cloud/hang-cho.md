@@ -119,9 +119,20 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 86. Kênh nhắn tin (cột `channels.is_messaging`): chỉ chọn lúc tạo kênh, không đổi sau, vì đổi sau làm lệch số đối soát của đơn cũ. Zalo, Facebook đặt sẵn, kênh có trước giữ nguyên. Muốn cho đổi thì bỏ chặn trong trigger `channels_guard` (migration mới) và thêm trường vào `updateChannelSchema`.
 
 ## Sẵn sàng
+Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/thiet-ke-giao-dien.md` trước. G1, G5, G8 làm trước trong app của mình, sau đó các việc còn lại chạy song song được. Khách mục tiêu 18–50 tuổi, không hướng tới người dưới 18.
+- G1. App Khách, phần nền: bảng màu mới, cỡ chữ, nút, thẻ; hiệu ứng theo mục 4 | `customer_app/lib/ui/{theme,motion,widgets,room_photo}.dart` | Sonnet
+- G2. App Khách: trang chủ, tìm và danh sách khách sạn, chọn giờ | `home_screen.dart`, `shell_screen.dart`, `stay_picker_sheet.dart` | Sonnet
+- G3. App Khách: chi tiết khách sạn, nút đặt dính đáy | `hotel_detail_screen.dart` | Sonnet
+- G4. App Khách: giữ chỗ, xác nhận, đơn của tôi; chỉ đổi trình bày, không đổi luồng giữ chỗ | `hold_screen.dart`, `booking_detail_screen.dart`, `bookings_screen.dart` | Sonnet, review Opus
+- G5. App Đối tác, phần nền: theme, giảm chuyển động, menu có chữ theo nhóm thay hàng biểu tượng; giữ nguyên quyền xem từng mục | `partner_app/lib/ui/{theme,home_shell}.dart` | Sonnet, review Opus
+- G6. App Đối tác: sơ đồ phòng (lọc, giờ còn lại, cỡ ô), lịch theo giờ, danh sách đơn | `room_board.dart`, `room_timeline.dart`, `booking_list.dart` | Sonnet
+- G7. App Đối tác: chi tiết đơn, thu tiền, duyệt tiền, đối soát; chỉ đổi trình bày, không đổi phép tính | `booking_detail.dart`, `payments_dialog.dart`, `payment_review_screen.dart`, `settlement*.dart`, `channel_report_screen.dart` | Sonnet, review Opus
+- G8. Web quản trị: thanh bên có chữ, bảng có tìm kiếm, trạng thái rỗng/lỗi | `admin_web/lib/ui/` | Sonnet
+- G9. Rà độ mượt và chống treo cả ba app theo mục 4 (thời hạn mạng, bấm hai lần, danh sách dài, vẽ lại thừa) | sau G1–G8 | Sonnet
+- G10. So nghiệp vụ PMS chuẩn với app (mục 5 của tài liệu, `docs/nghiep-vu-khach-san.md`): việc đã có thiết kế mà còn thiếu thì đưa vào hàng chờ; phần chờ tài liệu thì ghi lại, không tự đặt quy tắc | docs | Sonnet
 
 ## Bị chặn (không làm)
-- Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.
+- Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 18 (mẫu `.eml`); KYNP là nguồn gì: câu 5.
 - Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: `providerMessageId` mới cắt 200 ký tự, chưa lọc số điện thoại (`escalation.worker.ts`). Khi biết dạng mã tin thật thì đối chiếu thêm các dấu ngăn chưa che (`*`, `#`, `;`, `=`, `~`, `·`, ký tự rộng bằng 0, `%20`, hơn 3 dấu liền).

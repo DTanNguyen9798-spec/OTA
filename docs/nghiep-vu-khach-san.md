@@ -413,7 +413,7 @@ Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md
 13. Tiền ở thêm thu tại quầy của booking G2J có bị tính hoa hồng 16,2% không? (App đang tính là **không**, chờ Richard xác nhận)
 14. Booking trả trước thông thường (không thuộc loại không hoàn tiền) mà khách không đến: có tính công nợ không? Huỷ sau hạn miễn phí thì thu bao nhiêu? (App đang để `needs_review`)
 15. Hoa hồng và chính sách huỷ cụ thể của Agoda, Trip, Traveloka? Mẫu email huỷ, đổi giờ, "trả tại khách sạn" của từng kênh?
-16. App mới thay Google Sheet, PMS (thẻ phòng) hay ezCloud, hay chạy song song với cái nào?
+16. ~~App mới thay Google Sheet, PMS (thẻ phòng) hay ezCloud, hay chạy song song với cái nào?~~ Chốt 24/12/2026: giai đoạn đầu chạy song song, sau thay Google Sheet; vẫn dựa một phần vào ezCloud (nhận đơn từ kênh; việc quầy như thẻ phòng, phiếu thu, hoá đơn). Giảm phòng trống trên kênh khi app bán phòng: app tự đẩy, lễ tân hoặc ezCloud đều được, hướng phát triển là app và lễ tân (đã có nhắc đóng kênh; tự đẩy chưa làm, chưa biết kênh nào cho kết nối).
 17. ~~Khách không đến: lễ tân được chốt no-show từ giờ hẹn (như app đang làm) hay phải chờ qua giờ ra? Mục 12 nói khách được đến bất cứ lúc nào trong khung đã đặt.~~ Chốt 24/12/2026: chốt từ giờ hẹn, như app đang làm.
 18. Nhận đơn qua email (thiết kế mục 10): gửi 2–3 email G2J dạng `.eml` (đơn mới, huỷ, đổi giờ; đã thay tên và số điện thoại khách) và địa chỉ người gửi của G2J.
 19. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?

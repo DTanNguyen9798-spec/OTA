@@ -114,13 +114,14 @@ void main() {
       home: Scaffold(body: child),
     );
 
-    testWidgets('chưa có ảnh: hiện nền gradient và biểu tượng', (tester) async {
+    testWidgets('chưa có ảnh: khối thấp, không biểu tượng', (tester) async {
       await tester.pumpWidget(
         host(const RoomPhoto(seed: 'Standard', heroTag: 'x')),
       );
       expect(find.byType(Image), findsNothing);
       expect(find.byType(Hero), findsNothing);
-      expect(find.byIcon(Icons.king_bed_outlined), findsOneWidget);
+      expect(find.byType(Icon), findsNothing);
+      expect(tester.getSize(find.byType(RoomPhoto)).height, 88);
     });
 
     testWidgets('có URL: dựng ảnh kèm Hero, lỗi tải thì về nền cũ', (
@@ -139,7 +140,9 @@ void main() {
       expect(find.byType(Hero), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byIcon(Icons.king_bed_outlined), findsOneWidget);
+      // Ảnh lỗi: giữ chiều cao của ảnh, chỉ còn nền.
+      expect(find.byType(Icon), findsNothing);
+      expect(tester.getSize(find.byType(RoomPhoto)).height, 132);
     });
   });
 
@@ -211,7 +214,7 @@ void main() {
       await tapText(tester, 'Sắc Lam');
       await tapText(tester, 'Giữ chỗ 10 phút');
       expect(find.text('10:00'), findsOneWidget);
-      expect(find.text('phút : giây'), findsOneWidget);
+      expect(find.bySemanticsLabel('Còn 10 phút 0 giây'), findsOneWidget);
       expect(find.text('Sắp hết giờ, hãy xác nhận ngay.'), findsNothing);
 
       clock.advance(const Duration(minutes: 9, seconds: 20));

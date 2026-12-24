@@ -1,5 +1,7 @@
 import 'package:customer_app/app.dart';
 import 'package:customer_app/data/fake_booking_repository.dart';
+import 'package:customer_app/domain/models.dart';
+import 'package:customer_app/domain/stay_window.dart';
 import 'package:customer_app/screens/hotel_detail_screen.dart';
 import 'package:customer_app/ui/motion.dart';
 import 'package:customer_app/ui/stay_picker_sheet.dart';
@@ -7,6 +9,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support.dart';
+
+class _EmptyRepository extends FakeBookingRepository {
+  _EmptyRepository(FakeClock clock)
+    : super(clock: clock.call, seedDemoBookings: false);
+
+  @override
+  Future<List<HotelListing>> searchHotels({
+    required String areaId,
+    required StayWindow window,
+  }) async => const [];
+}
 
 void main() {
   late FakeClock clock;
@@ -52,7 +65,7 @@ void main() {
     Navigator.of(tester.element(find.text('Chọn khu vực'))).pop();
     await settle(tester);
     await tapText(tester, 'Khung giờ');
-    expect(find.text('Thời lượng: 2 giờ'), findsOneWidget);
+    expect(find.text('Nhận 20:30 → Trả 22:30'), findsOneWidget);
     expectNoOverflow(tester);
   });
 
@@ -145,5 +158,19 @@ void main() {
     expect(find.byType(HotelListSkeleton, skipOffstage: false), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('thẻ khách sạn có địa chỉ', (tester) async {
+    await pumpNarrow(tester);
+    await scrollToText(tester, 'Sắc Lam');
+    expect(find.textContaining('Đường Mẫu'), findsWidgets);
+    expectNoOverflow(tester);
+  });
+
+  testWidgets('không có khách sạn: có nút đổi khu vực', (tester) async {
+    await pumpNarrow(tester, _EmptyRepository(clock));
+    await tapText(tester, 'Đổi khu vực');
+    expect(find.text('Chọn khu vực'), findsOneWidget);
+    expectNoOverflow(tester);
   });
 }

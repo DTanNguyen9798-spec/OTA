@@ -32,6 +32,59 @@ void main() {
       expect(t.textTheme.bodyMedium!.fontSize, 16);
       expect(t.textTheme.bodySmall!.fontSize, 13);
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('thanh tab và ô chọn đổi màu khi chọn (${brightness.name})', (
+        tester,
+      ) async {
+        final theme = buildTheme(brightness);
+        final c = theme.colorScheme;
+        final icon = theme.navigationBarTheme.iconTheme!;
+        expect(
+          icon.resolve({WidgetState.selected})!.color,
+          c.onPrimaryContainer,
+        );
+        expect(icon.resolve({})!.color, c.onSurfaceVariant);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  ChoiceChip(
+                    label: const Text('chọn'),
+                    selected: true,
+                    onSelected: (_) {},
+                  ),
+                  ChoiceChip(
+                    label: const Text('thường'),
+                    selected: false,
+                    onSelected: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        TextStyle style(String text) => tester
+            .widget<RichText>(
+              find.descendant(
+                of: find.text(text),
+                matching: find.byType(RichText),
+              ),
+            )
+            .text
+            .style!;
+        expect(style('chọn').color, c.onPrimaryContainer);
+        expect(style('chọn').fontWeight, FontWeight.w700);
+        expect(style('thường').color, c.onSurface);
+        final side = theme.chipTheme.side! as WidgetStateBorderSide;
+        final on = side.resolve({WidgetState.selected})!;
+        expect((on.color, on.width), (c.primary, 1.5));
+        final off = side.resolve({})!;
+        expect((off.color, off.width), (c.outlineVariant, 1.0));
+      });
+    }
   });
 
   for (final brightness in Brightness.values) {

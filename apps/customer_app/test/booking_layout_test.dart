@@ -65,18 +65,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('không cần tên thật'), findsNothing);
-      // Cỡ thường: thấy ngay, không phải cuộn trong thanh đáy. Chữ rất to thì
-      // phần chữ của thanh cuộn được.
-      if (scale < 2) {
-        final area = find.descendant(
-          of: bar,
-          matching: find.byType(SingleChildScrollView),
-        );
-        expect(
-          tester.getRect(find.text(noAccount)).bottom,
-          lessThanOrEqualTo(tester.getRect(area).bottom),
-        );
-      }
+      // Nằm ngoài phần cuộn nên cỡ chữ nào cũng thấy ngay, đúng một dòng.
+      expect(find.text(noAccount).hitTestable(), findsOneWidget);
+      expect(tester.widget<Text>(find.text(noAccount)).maxLines, 1);
+      expect(
+        tester.getRect(find.text(noAccount)).bottom,
+        lessThanOrEqualTo(tester.getRect(bar).bottom),
+      );
       final list = find.byType(ListView).last;
       expect(
         tester.getRect(list).bottom,
@@ -168,7 +163,7 @@ void main() {
       );
       shown.addAll([
         for (final chip in tester.widgetList<ChoiceChip>(chips))
-          (chip.label as Text).data!,
+          ((chip.label as SizedBox).child! as Text).data!,
       ]);
     }
     expect(shown, [
@@ -189,5 +184,87 @@ void main() {
     for (final part in ['Đêm', 'Sáng', 'Chiều']) {
       expect(find.text(part), findsNothing);
     }
+  });
+
+  testWidgets('giờ vào xếp 4 cột đều, chọn giờ rồi đổi số giờ vẫn giữ giờ', (
+    tester,
+  ) async {
+    await open(tester, textScale: 1);
+    await tapText(tester, 'Khung giờ');
+    final grid = find.descendant(
+      of: find.byKey(const Key('starts-Tối')),
+      matching: find.byType(ChoiceChip),
+    );
+    final first = tester.getRect(grid.at(0));
+    for (var i = 1; i < 4; i++) {
+      expect(tester.getRect(grid.at(i)).top, first.top);
+      expect(tester.getRect(grid.at(i)).width, first.width);
+    }
+    expect(tester.getRect(grid.at(4)).top, greaterThan(first.top));
+    // Số giờ nằm một hàng.
+    final hours = find.descendant(
+      of: find.byKey(const Key('hour-row')),
+      matching: find.byType(ChoiceChip),
+    );
+    expect(
+      {for (var i = 0; i < hours.evaluate().length; i++) i}
+          .map((i) => tester.getTopLeft(hours.at(i)).dy)
+          .toSet(),
+      hasLength(1),
+    );
+
+    await tapText(tester, '21:00');
+    await tapText(tester, '4 giờ');
+    expect(find.text('Nhận 21:00 → Trả 01:00 hôm sau'), findsOneWidget);
+    expectNoOverflow(tester);
+  });
+
+  for (final (width, stacked) in [(320.0, true), (400.0, false)]) {
+    testWidgets('đáy bảng chọn giờ rộng $width: xếp dọc = $stacked', (
+      tester,
+    ) async {
+      await open(tester, textScale: 1);
+      tester.view.physicalSize = Size(width, 700);
+      await settle(tester);
+      await tapText(tester, 'Khung giờ');
+      final summary = tester.getRect(find.byKey(const Key('stay-summary')));
+      final apply = tester.getRect(
+        find.widgetWithText(FilledButton, 'Áp dụng'),
+      );
+      if (stacked) {
+        expect(apply.top, greaterThanOrEqualTo(summary.bottom));
+      } else {
+        expect(apply.left, greaterThanOrEqualTo(summary.right));
+      }
+      expectNoOverflow(tester);
+    });
+  }
+
+  testWidgets('thanh đáy: giá và hạn huỷ bên trái, nút bên phải', (
+    tester,
+  ) async {
+    await open(tester, textScale: 1);
+    await tapText(tester, 'Sắc Lam');
+    final bar = find.byKey(const Key('book-bar'));
+    final price = find.descendant(
+      of: bar,
+      matching: find.textContaining('đ / 2 giờ'),
+    );
+    final button = find.descendant(
+      of: bar,
+      matching: find.byType(FilledButton),
+    );
+    expect(
+      tester.getRect(button).left,
+      greaterThanOrEqualTo(tester.getRect(price).right),
+    );
+    expect(
+      find.descendant(
+        of: bar,
+        matching: find.textContaining('Huỷ đơn được trước 22:30'),
+      ),
+      findsOneWidget,
+    );
+    expectNoOverflow(tester);
   });
 }

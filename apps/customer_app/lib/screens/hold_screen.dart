@@ -9,6 +9,7 @@ import '../domain/nickname.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
 import '../ui/motion.dart';
+import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../widgets/nickname_length_formatter.dart';
 import 'booking_detail_screen.dart';
@@ -217,13 +218,6 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     final c = t.colorScheme;
     final total = hold.expiresAt.difference(hold.createdAt);
     final windowLabel = _windowLabel = formatWindow(hold.window, now);
-    // Màn thấp (xoay ngang, chữ rất to) thì thanh đáy chỉ còn nút, để không che
-    // mất ô biệt danh.
-    final summaryInBar =
-        !_expired &&
-        MediaQuery.sizeOf(context).height /
-                MediaQuery.textScalerOf(context).scale(1) >=
-            420;
     final price = SamplePrice(
       price: hold.price,
       suffix: '/ ${formatUnit(hold.window)}',
@@ -237,29 +231,12 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (summaryInBar) ...[
-                      Text(
-                        windowLabel,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      price,
-                      const SizedBox(height: Space.s),
-                    ],
-                    FilledButton(
-                      onPressed: _submitting ? null : _confirm,
-                      child: Text(
-                        _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
+                child: FilledButton(
+                  onPressed: _submitting ? null : _confirm,
+                  child: Text(
+                    _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             ),
@@ -305,19 +282,12 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      hold.hotelName,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    Text(hold.hotelName, style: cardTitleStyle),
                     const SizedBox(height: 8),
                     InfoRow('Khu vực', hold.areaName),
                     InfoRow('Hạng phòng', hold.roomType.name),
                     InfoRow('Khung giờ', windowLabel),
                     const SizedBox(height: 6),
-                    // Bàn phím che thanh đáy: giá vẫn phải cuộn tới được.
                     price,
                   ],
                 ),
@@ -379,7 +349,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   }
 }
 
-/// Đếm ngược giữ chỗ: số to, nhãn phút/giây, thanh tiến độ mượt, đổi màu và
+/// Đếm ngược giữ chỗ: số to, thanh tiến độ mượt, đổi màu và
 /// thêm câu nhắc khi còn dưới 1 phút (không chỉ dựa vào màu).
 class _CountdownCard extends StatelessWidget {
   const _CountdownCard({
@@ -401,7 +371,7 @@ class _CountdownCard extends StatelessWidget {
         : (remaining.inSeconds / total.inSeconds).clamp(0.0, 1.0);
     return AnimatedContainer(
       duration: motionDuration(context, Motion.state),
-      padding: const EdgeInsets.all(Space.xl),
+      padding: const EdgeInsets.all(Space.l),
       decoration: BoxDecoration(
         color: urgent ? c.tertiaryContainer : c.primaryContainer,
         borderRadius: BorderRadius.circular(20),
@@ -425,22 +395,21 @@ class _CountdownCard extends StatelessWidget {
                 formatCountdown(remaining),
                 key: const Key('countdown'),
                 style: TextStyle(
-                  fontSize: 56,
+                  fontSize: 40,
                   height: 1.1,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()],
                   color: fg,
                 ),
               ),
             ),
           ),
-          Text('phút : giây', style: TextStyle(color: fg, fontSize: 13)),
-          const SizedBox(height: Space.m),
+          const SizedBox(height: Space.s),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: value,
-              minHeight: 8,
+              minHeight: 4,
               backgroundColor: c.surface.withValues(alpha: 0.6),
               color: urgent ? c.tertiary : c.primary,
             ),
@@ -490,7 +459,7 @@ class _ExpiredCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 20,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: c.onErrorContainer,
               ),
             ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:customer_app/data/fake_booking_repository.dart';
 import 'package:customer_app/domain/models.dart';
 import 'package:customer_app/domain/stay_window.dart';
+import 'package:customer_app/screens/hold_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,7 +75,14 @@ void main() {
     const deadline =
         'Huỷ đơn được trước 22:30 ngày 14/12, nếu bạn chưa nhận phòng và khách '
         'sạn chưa ghi bạn không đến.';
-    expect(find.text(deadline, skipOffstage: false), findsOneWidget);
+    // Trang khách sạn bên dưới cũng ghi hạn huỷ: chỉ xét màn giữ chỗ.
+    expect(
+      find.descendant(
+        of: find.byType(HoldScreen),
+        matching: find.text(deadline, skipOffstage: false),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.text('App chưa thu tiền khi bạn đặt phòng.', skipOffstage: false),
       findsOneWidget,

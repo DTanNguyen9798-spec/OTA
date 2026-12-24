@@ -17,6 +17,13 @@ ThemeData buildTheme() {
     ),
     inputDecorationTheme: const InputDecorationThemeData(
       border: OutlineInputBorder(),
+      // Mặc định một dòng: trên điện thoại chữ hướng dẫn bị cắt "...".
+      helperMaxLines: 4,
+      errorMaxLines: 4,
+    ),
+    // Lề mặc định 40 px mỗi bên làm nhãn ô nhập bị cắt trên điện thoại.
+    dialogTheme: const DialogThemeData(
+      insetPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),

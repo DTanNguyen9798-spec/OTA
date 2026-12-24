@@ -47,6 +47,13 @@ String formatWindow(StayWindow w, DateTime now) {
       '${formatTime(w.end)}$endDay';
 }
 
+/// Hạn khách tự huỷ, đúng điều kiện máy chủ áp dụng: chưa nhận phòng, chưa bị
+/// chốt không đến và chưa qua giờ ra.
+String cancelDeadlineNote(StayWindow w) =>
+    'Huỷ đơn được trước ${formatTime(w.end)} ngày '
+    '${two(w.end.day)}/${two(w.end.month)}, nếu bạn chưa nhận phòng và khách sạn '
+    'chưa ghi bạn không đến.';
+
 /// Báo khung giờ khách chọn đã bị dời vì không còn đặt được.
 String windowMovedMessage(StayWindow w, DateTime now) =>
     'Giờ vào đã chọn không còn đặt được. Đã đổi sang ${formatWindow(w, now)}.';

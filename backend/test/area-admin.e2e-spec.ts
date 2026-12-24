@@ -700,6 +700,24 @@ describe('toạ độ khách sạn', () => {
     });
   });
 
+  it('không gửi toạ độ thì giữ toạ độ người khác vừa đặt', async () => {
+    const spot = { lat: 10.1, lng: 106.1 };
+    await put('QTHT', 'KSA', spot).expect(200);
+    const saved = await put('QTHT', 'KSA', { address: '1 Đường Thử' }).expect(
+      200,
+    );
+    expect(saved.body).toMatchObject({ ...spot, address: '1 Đường Thử' });
+    const { rows } = await pool.query(
+      "SELECT lat, lng FROM hotels WHERE code = 'KSA'",
+    );
+    expect(rows).toEqual([spot]);
+    await put('QTHT', 'KSA', { lat: 10.1 }).expect(400);
+    // Trả lại như cũ cho các bài sau.
+    await put('QTHT', 'KSA', { lat: null, lng: null, address: null }).expect(
+      200,
+    );
+  });
+
   it('nhập, sửa, xoá địa chỉ; không gửi thì giữ nguyên; nhật ký ghi cũ và mới', async () => {
     const none = { lat: null, lng: null };
     const typed = '  12 Đường Mẫu, Quận 1  ';

@@ -59,11 +59,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (riêng tư).
 - TL:
 
-### 95. Khách chưa nhận phòng được huỷ tới lúc nào? (ghi 24/12, thấy khi thử trên giả lập)
-- Hiện giờ: đơn 17:30–19:30 ghi "Huỷ đơn được trước 19:30", tức huỷ được tới hết giờ thuê.
-- Khuyến nghị: giữ nguyên cho tới khi chủ dự án chốt chính sách; không tự đổi.
-- TL:
-
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.

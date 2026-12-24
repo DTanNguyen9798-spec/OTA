@@ -33,6 +33,12 @@ Không có `API_BASE_URL` thì web chỉ hiện thông báo thiếu cấu hình.
 flutter build web --dart-define=API_BASE_URL=/api/
 ```
 
+Bản xem thử không cần máy chủ (dữ liệu bịa trong bộ nhớ), ghi ra thư mục riêng để không đăng nhầm:
+
+```powershell
+flutter build web --release --no-web-resources-cdn -t lib/main_demo.dart -o build/demo
+```
+
 Kiểm tra:
 
 ```powershell

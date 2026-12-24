@@ -636,15 +636,28 @@ function cleanCode(code: string): string {
 }
 
 /**
+ * Ngày 20260824, 2026-08-24, có thể kèm giờ 08:45:10. Giờ viết liền (084510) không tính vào:
+ * "090123-4567" sau ngày có thể là số điện thoại. Hai dấu ngăn phải giống nhau, nếu không
+ * "2026-0901-234-567" bị coi là ngày và lọt số.
+ */
+const DATE_STAMP =
+  String.raw`20[0-9]{2}(?<dateSep>[-/.]?)(?:0[1-9]|1[0-2])\k<dateSep>(?:0[1-9]|[12][0-9]|3[01])` +
+  String.raw`(?:[T\s_-](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?!:?[0-9]))?`;
+
+/**
  * Số Việt Nam: đầu +84, 84, 0084 (có thể thừa số 0 như "+84 (0)28") hoặc 0, rồi 10 chữ số
- * bắt đầu bằng 2 (máy bàn) hoặc 9 chữ số (di động); giữa các chữ số có thể có dấu ngăn, ngoặc.
- * Thử máy bàn trước để không sót chữ số cuối đứng sau dấu ngăn; thà che thừa còn hơn lọt.
+ * bắt đầu bằng 2 (máy bàn) hoặc 9 chữ số bắt đầu bằng 3, 5-9 (di động, 06x); giữa các chữ
+ * số có thể có dấu ngăn, ngoặc. Máy bàn thiếu một chữ số (2 + 8 số) cũng che. Đầu 0, 1, 4
+ * không phải số đang dùng nên giữ lại. Thử máy bàn trước để không sót chữ số cuối đứng sau
+ * dấu ngăn; thà che thừa còn hơn lọt.
+ * Nhóm 1 là ngày giờ, phải giữ nguyên: không bắt trước thì "08-24 08:45:10" trong
+ * "2026-08-24 08:45:10" trông như số điện thoại, hoặc ghép vào số đứng sau làm lọt phần đuôi.
  */
 function vnPhone(separators: string): RegExp {
   const sep = `[${separators}]{0,3}`;
   return new RegExp(
-    String.raw`(?<![0-9])(?:(?:\+84|0084|84)(?:${sep}0)?|0)` +
-      String.raw`(?:${sep}2(?:${sep}[0-9]){9}|(?:${sep}[0-9]){9})(?![0-9])`,
+    String.raw`(?<![0-9])(?:(${DATE_STAMP})|(?:(?:\+84|0084|84)(?:${sep}0)?|0)` +
+      String.raw`(?:${sep}2(?:${sep}[0-9]){9}|${sep}[2356789](?:${sep}[0-9]){8}))(?![0-9])`,
     'g',
   );
 }
@@ -667,7 +680,8 @@ const VN_PHONE_PASSES = [
 function cleanMessageId(id: string | undefined): string | null {
   if (id === undefined) return null;
   return VN_PHONE_PASSES.reduce(
-    (text, phone) => text.replace(phone, '[sdt]'),
+    (text, phone) =>
+      text.replace(phone, (_match, stamp?: string) => stamp ?? '[sdt]'),
     id.slice(0, 2000),
   ).slice(0, 200);
 }

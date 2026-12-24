@@ -20,6 +20,8 @@ Chủ dự án, 24/12/2026: "Giờ mày có quyền tự quyết tất cả, l�
 ## 1b. Chạy tới khi hết việc (chủ dự án chốt 24/12/2026)
 Một ca đã bắt đầu thì làm liên tục, bất kể ngày hay đêm.
 
+**Số agent phụ (chủ dự án chốt 24/12/2026).** Đến hết ngày 03/01/2027: càng nhiều càng tốt, từ 12 agent cùng lúc trở lên khi đủ việc không đụng cùng file; con số tối đa ghi ở mục khác trong file này không áp dụng. Từ 04/01/2027: tối đa 4 agent cùng lúc.
+
 **Điều phối phải nhìn trước (chủ dự án chốt 24/12/2026).** Lúc mở ca, và mỗi khi một việc hay một agent xong, phiên điều phối phân tích lại:
 - Việc hiện tại: đang dở, đang chờ, bị chặn, lỗi còn mở.
 - Việc tương lai: phần chưa làm trong kế hoạch và yêu cầu, rủi ro, việc sẽ phát sinh sau các việc đang làm.
@@ -73,7 +75,7 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - `git fetch` và xem PR mới trước mỗi việc: có thể có phiên khác cùng làm. Đã có trên `main` thì xoá khỏi hàng chờ.
 - Mỗi việc một nhánh, một PR. Không xếp chồng lên nhánh chưa merge quá 2 tầng. Commit và push sau mỗi bước, để phiên bị ngắt thì phiên sau làm tiếp được.
 - Thứ tự: test đỏ trên `main`, câu vừa có `TL:`, PR hoặc nhánh dở, "Sẵn sàng".
-- Chạy càng nhiều agent phụ song song càng tốt (tối đa 8 cùng lúc), không giới hạn tổng số. Chỉ chạy song song các việc không đụng cùng file; migration mỗi lúc một việc. Agent phụ đọc, sửa, review; git và `gh` do phiên chính chạy.
+- Chạy càng nhiều agent phụ song song càng tốt (số cùng lúc theo mục 1b), không giới hạn tổng số. Chỉ chạy song song các việc không đụng cùng file; migration mỗi lúc một việc. Agent phụ đọc, sửa, review; git và `gh` do phiên chính chạy.
 - Lúc sửa chỉ chạy test liên quan, trước khi merge mới chạy toàn bộ. Test dùng chung database hoặc cổng thì chạy lần lượt. Không chạy lại một test quá 3 lần để "tái hiện" lỗi.
 - E2e trên cloud không cần Docker: dùng PostgreSQL 16 + PostGIS cài sẵn, dựng một cụm tạm, chạy `infra/db-init/01-extensions.sql`, đặt `DATABASE_URL` rồi `npm run test:e2e`. Thiếu PostGIS thì `apt-get install postgresql-16-postgis-3`.
 

@@ -165,7 +165,73 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE inbound_emails, inbound_mailboxes');
+  await pool.query(
+    'TRUNCATE inbound_email_raw, inbound_emails, inbound_mailboxes',
+  );
+});
+
+describe('thư gốc', () => {
+  const DAY = 24 * 60 * 60_000;
+  const content = Buffer.from([0x00, 0xff, 0x41]);
+  /** Đọc các thư [mã khách sạn, mã thư, tuổi theo ngày]. */
+  const read = async (...mails: [string, string, number][]) => {
+    await due();
+    return intake.poll(MAILBOX, {
+      read: () =>
+        Promise.resolve({
+          uidValidity: 1,
+          lastUid: mails.length,
+          messages: mails.map(([code, id, days], i) => ({
+            uid: i + 1,
+            receivedAt: new Date(Date.now() - days * DAY),
+            headers: Buffer.from(mail(`he.thong+${code}@gmail.com`, id)),
+            raw: content,
+          })),
+        }),
+    });
+  };
+  const kept = async () =>
+    (
+      await pool.query<{ id: string; content: Buffer; days: number }>(
+        `SELECT e.message_id AS id, r.content,
+                round(extract(epoch FROM r.raw_expires_at - e.received_at) / 86400)::int AS days
+         FROM inbound_email_raw r JOIN inbound_emails e ON e.id = r.email_id
+         ORDER BY e.message_id`,
+      )
+    ).rows;
+
+  it('lưu nguyên byte, hạn 30 ngày từ lúc thư về; không lưu thư quá hạn, không rõ khách sạn, trùng', async () => {
+    expect(
+      await read(
+        ['KSA', '<a@x>', 1],
+        ['KSA', '<cu@x>', 31],
+        ['KHONGCO', '<la@x>', 1],
+        ['KSA', '<a@x>', 1],
+      ),
+    ).toEqual({ saved: 3 });
+    expect(await kept()).toEqual([{ id: '<a@x>', content, days: 30 }]);
+  });
+
+  it('chỉ xoá thư gốc quá hạn, giữ dòng trong hàng chờ', async () => {
+    await read(['KSA', '<a@x>', 1], ['KSA', '<b@x>', 1]);
+    expect(await intake.purgeExpiredRaw()).toBe(0);
+    await pool.query(
+      `UPDATE inbound_email_raw SET raw_expires_at = now() - interval '1s'
+       WHERE email_id = (SELECT id FROM inbound_emails WHERE message_id = '<a@x>')`,
+    );
+    expect(await intake.purgeExpiredRaw()).toBe(1);
+    expect((await kept()).map((r) => r.id)).toEqual(['<b@x>']);
+    expect((await list('CHUA')).length).toBe(2);
+  });
+
+  it('database chặn hạn dài hơn 30 ngày', async () => {
+    await read(['KSA', '<a@x>', 1]);
+    await expect(
+      pool.query(
+        `UPDATE inbound_email_raw SET raw_expires_at = now() + interval '31 days'`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'inbound_email_raw_max_age' });
+  });
 });
 
 describe('đọc hộp thư', () => {

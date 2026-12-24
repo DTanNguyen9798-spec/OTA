@@ -9,6 +9,7 @@ import {
   MailboxMessageError,
   type MailboxReader,
   pickUids,
+  RAW_MAX_BYTES,
   startUid,
 } from './mailbox-reader.js';
 
@@ -162,7 +163,7 @@ export class ImapMailboxReader implements MailboxReader {
   }
 
   /**
-   * Lấy header, trả về những thư đã nhận kể cả khi FETCH đứng hoặc lỗi giữa chừng (`failed`,
+   * Lấy header và thư gốc, trả về những thư đã nhận kể cả khi FETCH đứng hoặc lỗi giữa chừng (`failed`,
    * kèm `error`): để người gọi giữ phần đã nhận.
    */
   private async fetch(
@@ -180,7 +181,12 @@ export class ImapMailboxReader implements MailboxReader {
     // generator đang treo thì cũng treo theo.
     const fetched = client.fetch(
       uids,
-      { uid: true, internalDate: true, headers: HEADER_FIELDS },
+      {
+        uid: true,
+        internalDate: true,
+        headers: HEADER_FIELDS,
+        source: { maxLength: RAW_MAX_BYTES },
+      },
       { uid: true },
     );
     for (;;) {
@@ -192,13 +198,14 @@ export class ImapMailboxReader implements MailboxReader {
         const next = await Promise.race([fetched.next(), stalled, aborted]);
         if (next === 'stalled') return { got, end: 'stalled' };
         if (next.done) return { got, end: 'done' };
-        const { uid, internalDate, headers } = next.value;
+        const { uid, internalDate, headers, source } = next.value;
         // Thiếu header thì coi như chưa nhận được thư.
         if (headers) {
           got.set(uid, {
             uid,
             receivedAt: new Date(internalDate ?? Date.now()),
             headers,
+            raw: source,
           });
         }
       } catch (error) {

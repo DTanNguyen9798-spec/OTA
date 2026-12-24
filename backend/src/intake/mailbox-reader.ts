@@ -11,7 +11,15 @@ export interface MailboxMessage {
   receivedAt: Date;
   /** Khối header thô (chỉ các trường trong `HEADER_FIELDS`), không có nội dung thư. */
   headers: Buffer;
+  /**
+   * Thư gốc, tối đa `RAW_MAX_BYTES` byte đầu. Có tên, số điện thoại khách: chỉ được ghi vào
+   * `inbound_email_raw`, không ghi log.
+   */
+  raw?: Buffer;
 }
+
+/** Khớp ràng buộc `inbound_email_raw_size`. Thư đặt phòng nhỏ hơn nhiều; chặn thư kèm tệp lớn. */
+export const RAW_MAX_BYTES = 262_144;
 
 export interface MailboxBatch {
   uidValidity: number;

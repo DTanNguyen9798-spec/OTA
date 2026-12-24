@@ -13,21 +13,128 @@ Future<void> showBookingDetail(
   BuildContext context,
   FrontDeskStore store,
   String bookingId,
-) => showDialog<void>(
-  context: context,
-  builder: (_) => Dialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: ListenableBuilder(
-        listenable: store,
-        // Tra lại theo id: mỗi lần tải là một bộ dữ liệu mới.
-        builder: (_, _) =>
-            _BookingDetail(store: store, booking: store.booking(bookingId)),
-      ),
-    ),
+) => _showDetail(
+  context,
+  ListenableBuilder(
+    listenable: store,
+    // Tra lại theo id: mỗi lần tải là một bộ dữ liệu mới.
+    builder: (_, _) =>
+        _BookingDetail(store: store, booking: store.booking(bookingId)),
   ),
 );
+
+/// Như [showBookingDetail] nhưng tải riêng đơn này từ máy chủ, cho đơn cũ không có
+/// trong danh sách của quầy (mở từ màn đối soát).
+Future<void> showFetchedBookingDetail(
+  BuildContext context,
+  FrontDeskStore store,
+  String bookingId,
+) => _showDetail(context, _FetchedDetail(store: store, bookingId: bookingId));
+
+Future<void> _showDetail(BuildContext context, Widget child) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: child,
+        ),
+      ),
+    );
+
+/// Giữ đơn nạp riêng trong [store] đúng bằng thời gian hộp này còn mở.
+class _FetchedDetail extends StatefulWidget {
+  const _FetchedDetail({required this.store, required this.bookingId});
+
+  final FrontDeskStore store;
+  final String bookingId;
+
+  @override
+  State<_FetchedDetail> createState() => _FetchedDetailState();
+}
+
+class _FetchedDetailState extends State<_FetchedDetail> {
+  late final OpenedBooking _opened;
+
+  @override
+  void initState() {
+    super.initState();
+    _opened = widget.store.openBooking(widget.bookingId);
+  }
+
+  @override
+  void dispose() {
+    widget.store.closeBooking(_opened);
+    super.dispose();
+  }
+
+  Widget _errorLine(String error) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        error,
+        key: const ValueKey('booking-load-error'),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+      if (!_opened.notFound)
+        TextButton(
+          key: const ValueKey('booking-reload'),
+          onPressed: _opened.loading
+              ? null
+              : () => widget.store.reloadOpened(_opened),
+          child: const Text('Thử lại'),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.store,
+    builder: (context, _) {
+      final booking = _opened.booking;
+      final error = _opened.notFound
+          ? 'Không tìm thấy đơn này trên máy chủ.'
+          : _opened.error;
+      if (booking != null) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: _errorLine('Đơn bên dưới có thể đã cũ. $error'),
+              ),
+            Flexible(
+              child: _BookingDetail(store: widget.store, booking: booking),
+            ),
+          ],
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            if (error == null)
+              const CircularProgressIndicator(
+                key: ValueKey('booking-loading'),
+                semanticsLabel: 'Đang tải đơn',
+              )
+            else
+              _errorLine(error),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
 
 /// Một việc phụ trong menu "⋯".
 class _Action {
@@ -347,7 +454,14 @@ class _BookingDetail extends StatelessWidget {
   }
 
   /// Chạy [action]; đơn thuộc kỳ đối soát đã qua thì hỏi lại rồi gửi kèm xác nhận.
+  /// Hộp chi tiết có thể đã đóng khi đang hỏi: màn đối soát chờ hết chuỗi này
+  /// ([FrontDeskStore.whenIdle]) mới tải lại số.
   Future<void> _runEndedPeriod(
+    BuildContext context,
+    Future<void> Function(bool confirmEndedPeriod) action,
+  ) => store.untilDone(() => _askEndedPeriod(context, action));
+
+  Future<void> _askEndedPeriod(
     BuildContext context,
     Future<void> Function(bool confirmEndedPeriod) action,
   ) async {

@@ -22,6 +22,7 @@ import '../data/stay_guest_api.dart';
 import '../push/push_service.dart';
 import 'audit_log_screen.dart';
 import 'desk_action.dart' show confirmAction;
+import 'booking_detail.dart';
 import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
 import 'channel_close_notice.dart';
@@ -34,6 +35,7 @@ import 'inbound_emails_screen.dart';
 import 'motion.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
+import 'payments_dialog.dart';
 import 'pop_block.dart';
 import 'reminders.dart';
 import 'room_board.dart';
@@ -49,6 +51,9 @@ import 'stay_declaration_screen.dart';
 /// Nhịp tự tải lại, dự phòng khi kênh báo đơn đứt. Nhận phòng, trả phòng,
 /// chuyển phòng ở máy khác cũng chỉ thấy qua nhịp này.
 const refreshEvery = Duration(seconds: 20);
+
+/// Phiên còn từ mức này trở xuống thì nhắc đăng nhập lại.
+const _sessionWarnFrom = Duration(minutes: 30);
 
 /// Ba màn chính, theo thứ tự trong [IndexedStack]: khoá, nhãn, biểu tượng.
 const _tabs = [
@@ -341,6 +346,7 @@ class _HomeShellState extends State<HomeShell> {
         _refreshAll();
         _refreshPermissions();
         _retryPush();
+        unawaited(widget.push?.checkPermission());
       },
     );
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
@@ -526,9 +532,35 @@ class _HomeShellState extends State<HomeShell> {
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
         canLock: me.canLockSettlements,
         canUnlock: me.canUnlockSettlements,
+        openLine: _settlementLineOpener(me),
       ),
     ),
   );
+
+  /// Bấm dòng đối soát: người vận hành đơn mở chi tiết đơn; Kế toán máy chủ không cho
+  /// xem đơn (`operateBookings`) nên chỉ mở phần giá và khoản thu, để xem.
+  Future<void> Function(BuildContext, G2jLine)? _settlementLineOpener(
+    Staff me,
+  ) {
+    final store = widget.store;
+    if (me.receivesBookings) {
+      return (context, line) async {
+        await showFetchedBookingDetail(context, store, line.bookingId);
+        // Đóng hộp khi đang gửi: chờ ghi xong mới tải lại số đối soát.
+        await store.whenIdle();
+      };
+    }
+    final payments = store.payments;
+    if (payments == null || !canViewPayments(me.role)) return null;
+    return (context, line) => showPayments(
+      context,
+      payments,
+      line.bookingId,
+      canRecord: canRecordPayments(me.role),
+      canEditLockedPrice: canEditLockedPrice(me.role),
+      cancelled: line.bookingStatus == 'cancelled',
+    );
+  }
 
   void _openGuestLookup() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -554,14 +586,65 @@ class _HomeShellState extends State<HomeShell> {
     MaterialPageRoute<void>(builder: (_) => AuditLogScreen(api: _staffApi)),
   );
 
-  Future<void> _logout() async {
+  /// [again]: đăng nhập lại vì phiên sắp hết, vẫn là đăng xuất rồi vào lại.
+  Future<void> _logout({bool again = false}) async {
     final ok = await confirmAction(
       context,
-      title: 'Đăng xuất?',
-      body: 'Ca sau đăng nhập bằng mã của mình.',
-      action: 'Đăng xuất',
+      title: again ? 'Đăng nhập lại?' : 'Đăng xuất?',
+      body: again
+          ? 'App về màn đăng nhập, cần mật khẩu của bạn. Đơn mới không kêu tới '
+                'khi đăng nhập xong.'
+          : 'Ca sau đăng nhập bằng mã của mình.',
+      action: again ? 'Đăng nhập lại' : 'Đăng xuất',
     );
     if (ok) await widget.auth.logout();
+  }
+
+  /// Hết phiên là về màn đăng nhập, chuông đơn mới tắt theo: nhắc trước để đăng
+  /// nhập lại lúc quầy rảnh. Quá hạn hơn một phút mà máy chủ vẫn nhận thì là đồng
+  /// hồ máy sai (hết hạn thật đã bị đưa ra ở nhịp tải lại), không nhắc nữa.
+  Widget? _sessionNotice(FrontDeskStore store) {
+    final left = widget.auth.sessionLeft;
+    if (left == null ||
+        left > _sessionWarnFrom ||
+        left < const Duration(minutes: -1)) {
+      return null;
+    }
+    return WarningRow(
+      key: const ValueKey('sessionEnding'),
+      icon: Icons.timer_outlined,
+      title: left.inMinutes < 1
+          ? 'Phiên đăng nhập sắp hết'
+          : 'Phiên đăng nhập còn ${formatDuration(left)}',
+      subtitle:
+          'Hết phiên thì đơn mới không kêu. Hãy đăng nhập lại trước khi hết.',
+      // Đang mất mạng mà thoát ra thì không đăng nhập lại được.
+      trailing: store.loadError != null
+          ? null
+          : TextButton(
+              key: const ValueKey('signInAgain'),
+              onPressed: () => _logout(again: true),
+              child: const Text('Đăng nhập lại'),
+            ),
+    );
+  }
+
+  Widget? _pushNotice() {
+    final problem = widget.push?.problem;
+    if (problem == null) return null;
+    return WarningRow(
+      key: const ValueKey('pushProblem'),
+      icon: Icons.phonelink_erase,
+      title: 'Máy này không nhận thông báo khi tắt màn hình',
+      subtitle: switch (problem) {
+        PushProblem.denied =>
+          'Mở cài đặt của điện thoại, tìm app này, mục Thông báo, bật cho phép '
+              'rồi mở lại app.',
+        PushProblem.failed =>
+          'App đang tự thử lại. Vẫn còn dòng này thì kiểm tra mạng, đóng hẳn '
+              'app rồi mở lại. Trong lúc đó giữ màn hình sáng.',
+      },
+    );
   }
 
   /// Thân luôn nằm cùng một chỗ trong cây: xoay máy không mất chữ đang gõ.
@@ -883,6 +966,7 @@ class _HomeShellState extends State<HomeShell> {
                                 icon: Icons.notifications_off,
                                 title: 'Chuông đang tắt. Chạm vào màn hình để bật.',
                               ),
+                            ?_sessionNotice(store),
                             if (store.loadedAt != null &&
                                 store.loadError != null)
                               WarningRow(
@@ -910,6 +994,7 @@ class _HomeShellState extends State<HomeShell> {
                                 title: 'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
                                 subtitle: 'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
                               ),
+                            ?_pushNotice(),
                             Reminders(
                               key: const ValueKey('reminderStrip'),
                               items: _reminders(store, me),

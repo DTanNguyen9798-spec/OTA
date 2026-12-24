@@ -12,11 +12,13 @@ export interface HotelLocationView {
   lat: number | null;
   lng: number | null;
   address: string | null;
+  /** Số công khai của khách sạn, chỉ gồm chữ số. */
+  phone: string | null;
 }
 
 /**
- * Vị trí khách sạn (`hotels.lat/lng/address`): app Khách tính khoảng cách từ tâm khu vực
- * tới toạ độ, hiện địa chỉ và mở chỉ đường.
+ * Vị trí và số điện thoại khách sạn (`hotels.lat/lng/address/phone`): app Khách tính khoảng
+ * cách từ tâm khu vực tới toạ độ, hiện địa chỉ, mở chỉ đường và nút Gọi.
  * Chỉ quản trị toàn hệ thống sửa, ghi `platform_audit_log`.
  */
 @Injectable()
@@ -28,7 +30,7 @@ export class HotelLocationService {
 
   list(): Promise<HotelLocationView[]> {
     return this.db.query<HotelLocationView>(
-      `SELECT h.code, h.name, a.name AS "areaName", h.lat, h.lng, h.address
+      `SELECT h.code, h.name, a.name AS "areaName", h.lat, h.lng, h.address, h.phone
        FROM hotels h LEFT JOIN areas a ON a.id = h.area_id
        WHERE h.code IS NOT NULL ORDER BY lower(h.name), h.code`,
     );
@@ -42,7 +44,7 @@ export class HotelLocationService {
   ): Promise<HotelLocationView> {
     return this.db.transaction(async (tx) => {
       const { rows } = await tx.query<HotelLocationView & { id: string }>(
-        `SELECT h.id, h.code, h.name, h.lat, h.lng, h.address,
+        `SELECT h.id, h.code, h.name, h.lat, h.lng, h.address, h.phone,
            (SELECT a.name FROM areas a WHERE a.id = h.area_id) AS "areaName"
          FROM hotels h WHERE h.code = $1 FOR NO KEY UPDATE`,
         [code],
@@ -55,13 +57,15 @@ export class HotelLocationService {
         lat: input.lat === undefined ? before.lat : input.lat,
         lng: input.lng === undefined ? before.lng : input.lng,
         address: input.address === undefined ? before.address : input.address,
+        phone: input.phone === undefined ? before.phone : input.phone,
       };
       const moved = before.lat !== after.lat || before.lng !== after.lng;
       const renamed = before.address !== after.address;
-      if (!moved && !renamed) return before;
+      const rephoned = before.phone !== after.phone;
+      if (!moved && !renamed && !rephoned) return before;
       await tx.query(
-        'UPDATE hotels SET lat = $2, lng = $3, address = $4 WHERE id = $1',
-        [id, after.lat, after.lng, after.address],
+        'UPDATE hotels SET lat = $2, lng = $3, address = $4, phone = $5 WHERE id = $1',
+        [id, after.lat, after.lng, after.address, after.phone],
       );
       await this.platformAudit.record(tx, {
         actorId: actor.id,
@@ -75,6 +79,10 @@ export class HotelLocationService {
           ...(renamed && {
             addressFrom: before.address,
             addressTo: after.address,
+          }),
+          ...(rephoned && {
+            phoneFrom: before.phone,
+            phoneTo: after.phone,
           }),
         },
       });

@@ -56,6 +56,31 @@ class FrontDeskException implements Exception {
   final bool outcomeUnknown;
 }
 
+/// Một đơn nạp riêng để xem chi tiết (`GET /bookings/:id`), thường là đơn cũ mở từ
+/// màn đối soát. Không nằm trong [FrontDeskStore.bookings] nên không vào danh sách,
+/// số đếm, chuông hay sơ đồ phòng.
+class OpenedBooking {
+  OpenedBooking._(this.id);
+
+  final String id;
+  Booking? _booking;
+  String? _error;
+  bool _notFound = false;
+  int _sequence = 0;
+  int _applied = 0;
+
+  /// `null` khi chưa tải được, hoặc không còn xem được.
+  Booking? get booking => _booking;
+
+  /// Lỗi của lần tải gần nhất; lỗi mạng thì [booking] cũ vẫn giữ.
+  String? get error => _error;
+
+  /// Máy chủ báo không có đơn này: tải lại cũng vô ích.
+  bool get notFound => _notFound;
+
+  bool get loading => _sequence > _applied;
+}
+
 /// Trạng thái quầy lễ tân, đọc từ máy chủ.
 ///
 /// Mọi thao tác gửi lên máy chủ rồi tải lại; PostgreSQL là nơi chặn trùng. Các
@@ -97,6 +122,13 @@ class FrontDeskStore extends ChangeNotifier {
 
   /// Máy chủ đã trả 200 cho "Nhận đơn". Tải lại có hỏng cũng không reo tiếp.
   final Set<String> _acknowledged = {};
+
+  /// Đơn đang mở nạp riêng, theo id. Xem [openBooking].
+  final Map<String, OpenedBooking> _opened = {};
+
+  /// Số thao tác chưa xong hẳn; [_idle] khác `null` khi còn. Xem [untilDone].
+  int _unfinished = 0;
+  Completer<void>? _idle;
   int _refreshSequence = 0;
   int _appliedSequence = 0;
   bool _disposed = false;
@@ -150,7 +182,76 @@ class FrontDeskStore extends ChangeNotifier {
   /// Đang gửi một thao tác, khoá nút để không gửi hai lần.
   bool get busy => _busy;
 
-  Booking? booking(String id) => _bookings.where((b) => b.id == id).firstOrNull;
+  /// Chờ thao tác đang dở (nếu có) xong, kể cả lần tải lại sau đó và mọi bước bọc
+  /// trong [untilDone].
+  Future<void> whenIdle() => _idle?.future ?? Future.value();
+
+  /// Chạy [run] và tính cả chuỗi là một thao tác cho [whenIdle]: gửi, máy chủ đòi xác
+  /// nhận, hỏi người dùng, gửi lại.
+  Future<void> untilDone(Future<void> Function() run) async {
+    _unfinished++;
+    final idle = _idle ??= Completer<void>();
+    try {
+      await run();
+    } finally {
+      if (--_unfinished == 0) {
+        _idle = null;
+        idle.complete();
+      }
+    }
+  }
+
+  /// Đơn đang mở nạp riêng thì lấy bản đó, không thì tìm trong [bookings].
+  Booking? booking(String id) =>
+      _opened[id]?.booking ?? _bookings.where((b) => b.id == id).firstOrNull;
+
+  /// Mở một đơn không cần có trong [bookings]. Đơn được tải lại cùng nhịp với danh
+  /// sách và sau mỗi thao tác, tới khi [closeBooking]. Không báo [notifyListeners]
+  /// ngay, chỉ báo khi tải xong, nên gọi được trong `initState`.
+  OpenedBooking openBooking(String id) {
+    final opened = _opened[id] = OpenedBooking._(id);
+    unawaited(_loadOpened(opened));
+    return opened;
+  }
+
+  /// Người khác đã mở lại cùng đơn thì giữ bản của họ.
+  void closeBooking(OpenedBooking opened) {
+    if (identical(_opened[opened.id], opened)) _opened.remove(opened.id);
+  }
+
+  Future<void> reloadOpened(OpenedBooking opened) {
+    final done = _loadOpened(opened);
+    notifyListeners();
+    return done;
+  }
+
+  Future<void> _refreshOpened() =>
+      Future.wait([for (final o in _opened.values) _loadOpened(o)]);
+
+  Future<void> _loadOpened(OpenedBooking opened) async {
+    if (_disposed) return;
+    final sequence = ++opened._sequence;
+    Booking? booking;
+    String? error;
+    int? status;
+    try {
+      booking = await api.bookingById(opened.id);
+    } catch (e) {
+      error = _describe(e);
+      if (e is ApiException) status = e.statusCode;
+    }
+    // Lần tải cũ về muộn không được đè lên lần mới.
+    if (_disposed || sequence < opened._applied) return;
+    opened
+      .._applied = sequence
+      .._error = error
+      .._notFound = status == 404;
+    // Lỗi mạng thì giữ bản cũ. Đơn không còn hoặc vừa mất quyền xem thì bỏ.
+    if (booking != null || status == 404 || status == 403) {
+      opened._booking = booking;
+    }
+    if (identical(_opened[opened.id], opened)) notifyListeners();
+  }
 
   /// Đơn chạm khoảng [from, to), chỉ để xem (sơ đồ ngày đã qua). Không đổi danh
   /// sách đơn của quầy, không báo [notifyListeners].
@@ -167,7 +268,7 @@ class FrontDeskStore extends ChangeNotifier {
     if (_disposed) return;
     // Tải riêng: danh sách kênh hỏng không được làm hỏng sơ đồ phòng và danh sách đơn.
     final side = (_refreshChannels(), _refreshAlertStatus()).wait;
-    await _refreshDesk();
+    await (_refreshDesk(), _refreshOpened()).wait;
     await side;
   }
 
@@ -395,8 +496,15 @@ class FrontDeskStore extends ChangeNotifier {
   }
 
   Booking bookingOf(Stay stay) =>
+      _openedOf(stay) ??
       (_stayBookings ??= _indexStays())[stay.id] ??
       (throw StateError('Không có đơn của lượt ở'));
+
+  Booking? _openedOf(Stay stay) => _opened.values
+      .map((o) => o.booking)
+      .nonNulls
+      .where((b) => b.stays.any((s) => s.id == stay.id))
+      .firstOrNull;
 
   Map<String, Booking> _indexStays() {
     final index = <String, Booking>{};
@@ -806,7 +914,10 @@ class FrontDeskStore extends ChangeNotifier {
     );
   }
 
-  Future<void> _act(Future<void> Function() work) async {
+  Future<void> _act(Future<void> Function() work) =>
+      untilDone(() => _send(work));
+
+  Future<void> _send(Future<void> Function() work) async {
     if (_busy) throw const FrontDeskException('Đang gửi thao tác trước.');
     _busy = true;
     notifyListeners();
@@ -828,7 +939,7 @@ class FrontDeskStore extends ChangeNotifier {
         unawaited(_refreshChannels());
         unawaited(_refreshAlertStatus());
       }
-      await _refreshDesk();
+      await (_refreshDesk(), _refreshOpened()).wait;
       _busy = false;
       notifyListeners();
     }

@@ -53,16 +53,16 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A, vì đây là đụng tiền và chưa rõ khách sạn muốn tính theo giờ nào. Đã tự chọn A, không đổi code. Muốn B thì ghi "TL: B".
 - TL: A (23/12, chủ dự án chốt trong chat: giữ cách tính hiện tại)
 
-### 93. Lễ tân và khách liên lạc bằng gì? (ghi 24/12, từ đối chiếu Go2Joy)
-- Hiện giờ: app Khách bảo "liên hệ khách sạn" mà không có số điện thoại khách sạn.
-- A: thêm số điện thoại khách sạn (nhập ở web quản trị) và nút Gọi ở trang khách sạn, chi tiết đơn. B: chưa làm.
-- Khuyến nghị: A (đổi lại được; cần migration).
-- TL:
-
 ### 94. App Khách có nhớ biệt danh trên máy để điền sẵn không? (ghi 24/12)
 - Lợi: đặt lần sau đỡ gõ. Hại: người khác cầm máy thấy biệt danh cũ.
 - A: không nhớ (như hiện giờ). B: nhớ, có nút xoá.
 - Khuyến nghị: A (riêng tư).
+- TL:
+
+### 98. Khách đã ở xong mà quầy quên bấm nhận phòng (hoặc nhập bù đơn cũ) thì chốt đơn thế nào? (ghi 24/12)
+- Hiện giờ: quá giờ ra thì không bấm "Nhận phòng" được nữa, chỉ còn huỷ hoặc "không đến". Đơn kênh chốt "không đến" không vào công nợ kênh, nên báo cáo thiếu tiền kênh phải trả (vd. đơn G2J 300.000đ thiếu 255.000đ).
+- A: thêm nút "Khách đã ở xong" cho Chủ, Quản lý: chọn phòng, ghi lý do, giờ vào/ra lấy theo đơn, tính vào kỳ của giờ ra; kỳ đã khoá thì chặn. B: như A nhưng tính vào kỳ của ngày bấm nút (giống câu 80). C: giữ như hiện giờ.
+- Khuyến nghị: A. Chưa tự làm vì gần với câu 80 bạn đã chốt (kỳ tính theo giờ quầy bấm trả). Cách tạm: đánh dấu "không hoàn tiền" trước khi chốt.
 - TL:
 
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
@@ -133,8 +133,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 88. Đơn mới ở app Đối tác: ghim đầu danh sách ở mọi nhóm; có đơn mới thì tự đóng ngăn kéo. Đổi ở `booking_list.dart`, `home_shell.dart`.
 - 89. Sơ đồ giờ: chạm ô trống ở khối 30 phút hiện tại mở nhận khách vãng lai, ở khối sau mở nhập đơn kênh (điền sẵn giờ và hạng, không giữ đúng phòng vì đơn kênh đặt theo hạng). Đổi ở `room_timeline.dart`.
 - 90. Giới hạn tần suất route app Khách theo IP: nhả, xác nhận, huỷ 120/phút; danh sách 300/phút; giữ chỗ vẫn 20/phút (khách chung IP di động có thể chạm, theo dõi sau khi chạy thật). Đổi ở `guest.controller.ts`.
-- 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác vẫn không cho nhập giờ đã qua, nên chưa nhập bù được ngay trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
+- 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác cho nhập khi giờ vào đã qua mà giờ ra chưa tới (câu 96), giờ ra đã qua thì vẫn chưa nhập bù được trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
 - 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
+- 93. Khách gọi khách sạn: quản trị toàn hệ thống nhập số điện thoại công khai ở web quản trị (mục Khách sạn), app Khách có nút Gọi ở trang khách sạn và chi tiết đơn; chưa có số thì ẩn nút. Chỉ nhận số Việt Nam (di động, máy bàn, 1800/1900). Cần chạy migration; đưa backend lên trước web quản trị. Đổi ở `hotel-location.schemas.ts`, `hotel_call.dart`; xoá số ở web quản trị là tắt nút.
+- 96. App Đối tác cho nhập đơn kênh khi giờ vào đã qua mà giờ ra còn ở phía trước, có cảnh báo trong form, vì khoảng 18% đơn thật nhập sau giờ vào; giờ ra đã qua thì vẫn chặn. Ngày vào lùi được 1 ngày, theo ngày thì bằng số đêm. Đổi ở `channel_booking_dialog.dart` (`_windowError`, `_lateWarning`, `_firstDate`).
+- 97. App Đối tác, phiên 12 giờ hết giữa ca: nhắc từ 30 phút cuối, nút "Đăng nhập lại" là đăng xuất rồi vào lại (ẩn khi mất mạng). Phiên tự hết thì màn đăng nhập reo mỗi 3 giây tới khi chạm; chạm rồi mà không đăng nhập thì không reo lại, chỉ còn dòng chữ. Kế toán không nhắc, không reo. Máy không nhận được thông báo đẩy thì màn chính báo kèm cách sửa. Đổi ở `session.dart`, `login_screen.dart`, `home_shell.dart`, `push_service.dart`.
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

@@ -550,6 +550,8 @@ class DemoBackend {
           DateTime.parse(query['startsAt']!),
           DateTime.parse(query['endsAt']!),
         );
+      case ('GET', [final id]):
+        return _bookingView(_booking(id));
       case ('POST', []):
         return _hold(body);
       case ('POST', ['walk-in']):
@@ -637,12 +639,14 @@ class DemoBackend {
 
     return [
       for (final b in _bookings)
-        if (matches(b))
-          {...b}
-            ..remove('price')
-            ..remove('payments'),
+        if (matches(b)) _bookingView(b),
     ];
   }
+
+  /// Đơn như máy chủ trả: giá thật và khoản thu ở route riêng.
+  Json _bookingView(Json booking) => {...booking}
+    ..remove('price')
+    ..remove('payments');
 
   List<Json> _availability(DateTime from, DateTime to) => [
     for (final t in _types)

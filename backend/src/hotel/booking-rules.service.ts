@@ -1,6 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { BOOKING_RULES_SELECT, type BookingRules } from './booking-rules.js';
 import type { UpdateBookingRules } from './booking-rules.schemas.js';
@@ -17,6 +24,15 @@ export class BookingRulesService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageBookingRules(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa quy tắc nhận khách');
+    }
+  }
+
   async get(actor: StaffUser): Promise<BookingRules> {
     const [row] = await this.db.query<{ rules: BookingRules }>(
       `SELECT ${BOOKING_RULES_SELECT} AS rules FROM hotels h WHERE h.id = $1`,
@@ -29,6 +45,7 @@ export class BookingRulesService {
   /** Chỉ ghi nhật ký khi có giá trị đổi thật, kèm giá trị cũ và mới. */
   update(actor: StaffUser, input: UpdateBookingRules): Promise<BookingRules> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const { rows: before } = await tx.query<{ rules: BookingRules }>(
         `SELECT ${BOOKING_RULES_SELECT} AS rules FROM hotels h
          WHERE h.id = $1 FOR NO KEY UPDATE`,

@@ -1,10 +1,13 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type {
   NonRefundableChannel,
@@ -29,6 +32,8 @@ export class NonRefundableChannelsService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   /** Kênh đang bật trước, rồi theo tên. */
   list(actor: StaffUser): Promise<NonRefundableChannel[]> {
     return this.db.query<NonRefundableChannel>(
@@ -50,6 +55,12 @@ export class NonRefundableChannelsService {
       );
     }
     return this.db.transaction(async (tx) => {
+      // Khoá nhân viên trước mọi khoá khác, xem `lockActor`.
+      if (
+        !this.policy.manageNonRefundableChannels(await lockActor(tx, actor))
+      ) {
+        throw new ForbiddenException('Chỉ Chủ được chọn kênh không hoàn tiền');
+      }
       // Cùng khoá với trigger `bookings_non_refundable_channel`: chờ các lượt đánh dấu đang
       // dở, và hai lần đổi cùng lúc không ghi nhật ký sai giá trị cũ. Khoá trước khi đọc.
       await tx.query(

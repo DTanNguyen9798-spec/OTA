@@ -390,6 +390,31 @@ void main() {
     },
   );
 
+  testWidgets('hết phiên trong lúc bỏ đơn: không gỡ nhầm màn bên dưới', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester, channel: 'g2j');
+    api.confirmFailure = conflict;
+    await tap(tester, key('save'));
+    await tap(tester, find.text('Đã hiểu'));
+    final gate = api.releaseGate = Completer<void>();
+    await tester.ensureVisible(key('close'));
+    await tester.tap(key('close'));
+    await tester.pump();
+    // Như main.dart khi phiên hết: gỡ hộp thoại, hiệu ứng đóng còn đang chạy.
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .popUntil((route) => route.isFirst);
+    gate.complete();
+    await tester.pump();
+    expect(find.byType(ChannelBookingDialog), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+    expect(key('open'), findsOneWidget);
+  });
+
   testWidgets('xác nhận bị từ chối rõ ràng thì "Bỏ đơn" nhả giữ chỗ', (
     tester,
   ) async {
@@ -421,18 +446,197 @@ void main() {
     },
   );
 
-  testWidgets('giờ vào đã qua: kiểm lúc bấm gửi, không giữ chỗ', (
+  /// Chọn ngày (và giờ) vào như lễ tân gõ tay.
+  Future<void> pickStart(WidgetTester tester, DateTime start) async {
+    await tap(tester, key('pickDate'));
+    await tap(tester, find.byTooltip('Chuyển sang chế độ nhập'));
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == 'ngày/tháng/năm',
+      ),
+      '${start.day}/${start.month}/${start.year}',
+    );
+    await tap(tester, find.text('OK'));
+    await tap(tester, key('pickTime'));
+    // Hộp giờ kiểu mặt đồng hồ: trả thẳng giờ như khi bấm OK.
+    Navigator.of(tester.element(find.byType(TimePickerDialog)))
+        .pop(TimeOfDay.fromDateTime(start));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('giờ vào vừa qua 1 phút, giờ ra còn: cảnh báo, vẫn lưu được', (
     tester,
   ) async {
     await open(tester);
     await fill(tester);
-    // Màn mở lâu, giờ vào 15:30 đã qua.
-    current = DateTime.utc(2026, 12, 12, 15, 45);
+    // Đúng phút giờ vào 15:30 thì chưa tính là qua.
+    current = DateTime.utc(2026, 12, 12, 15, 30, 59);
+    await tester.pump(const Duration(seconds: 30));
+    expect(key('lateEntry'), findsNothing);
+    // Màn mở lâu: cảnh báo tự hiện, không cần chạm.
+    current = DateTime.utc(2026, 12, 12, 15, 31);
+    await tester.pump(const Duration(seconds: 30));
+    expect(
+      find.textContaining('Giờ vào đã qua (15:30), vẫn lưu được'),
+      findsOneWidget,
+    );
     await tap(tester, key('save'));
-    expect(find.textContaining('Giờ vào đã qua'), findsWidgets);
+    expect(writes(), ['hold zalo rt-std hour $window null', 'confirm h1 null']);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+  });
+
+  testWidgets('giờ ra vừa qua: kiểm lúc bấm gửi, không giữ chỗ', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester);
+    current = DateTime.utc(2026, 12, 12, 17, 29);
+    await tester.pump(const Duration(seconds: 30));
+    expect(key('windowError'), findsNothing);
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNotNull);
+
+    // Đúng giờ ra 17:30 là hết giờ, như máy chủ lúc nhận phòng.
+    current = DateTime.utc(2026, 12, 12, 17, 30);
+    await tap(tester, key('save'));
+    expect(find.textContaining('Giờ ra 17:30 đã qua'), findsWidgets);
     expect(writes(), isEmpty);
     await tap(tester, find.text('Đã hiểu'));
+    expect(key('lateEntry'), findsNothing);
     expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+  });
+
+  testWidgets('qua đêm vào tối hôm qua, ra trưa nay: chọn được và lưu được', (
+    tester,
+  ) async {
+    await open(tester, clock: DateTime.utc(2026, 12, 13, 8));
+    await fill(tester);
+    await tap(tester, find.text('Qua đêm'));
+    await pickStart(tester, DateTime.utc(2026, 12, 12, 22));
+    expect(
+      find.textContaining('Giờ vào đã qua (22:00 12/12), vẫn lưu được'),
+      findsOneWidget,
+    );
+    expect(key('shortStay'), findsNothing);
+    await tap(tester, key('save'));
+    expect(writes(), [
+      'hold zalo rt-std night '
+          '2026-12-12T22:00:00.000Z 2026-12-13T12:00:00.000Z null',
+      'confirm h1 null',
+    ]);
+  });
+
+  testWidgets('theo giờ vào tối hôm qua, đã ra: chặn và nói rõ giờ ra', (
+    tester,
+  ) async {
+    await open(tester, clock: DateTime.utc(2026, 12, 13, 8));
+    await fill(tester);
+    await pickStart(tester, DateTime.utc(2026, 12, 12, 22));
+    expect(find.textContaining('Giờ ra 00:00 đã qua'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+  });
+
+  testWidgets('theo ngày: lùi ngày vào được bằng số đêm', (tester) async {
+    await open(tester);
+    await tap(tester, find.text('Theo ngày'));
+    await tap(tester, key('moreNights'));
+    await tap(tester, key('pickDate'));
+    expect(
+      tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).firstDate,
+      DateUtils.dateOnly(now.subtract(const Duration(days: 2))),
+    );
+  });
+
+  testWidgets(
+    'bớt số đêm sau khi lùi ngày: báo giờ ra đã qua, vẫn mở được lịch',
+    (tester) async {
+      await open(tester, clock: DateTime.utc(2026, 12, 12, 8));
+      await fill(tester);
+      await tap(tester, find.text('Theo ngày'));
+      await tap(tester, key('moreNights'));
+      await pickStart(tester, DateTime.utc(2026, 12, 10, 14));
+      expect(key('lateEntry'), findsOneWidget);
+      expect(tester.widget<FilledButton>(key('save')).onPressed, isNotNull);
+
+      await tap(tester, key('fewerNights'));
+      expect(find.textContaining('Giờ ra 12:00 11/12 đã qua'), findsOneWidget);
+      expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+      // Ngày vào 10/12 nay sớm hơn ngày chọn được: lịch mở ở ngày sớm nhất, không vỡ.
+      await tap(tester, key('pickDate'));
+      final picker = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(picker.firstDate, DateTime(2026, 12, 11));
+      expect(picker.initialDate, DateTime(2026, 12, 11));
+    },
+  );
+
+  testWidgets('sau nửa đêm, qua đêm vào 23:00: gợi ý tối qua, không tự đổi', (
+    tester,
+  ) async {
+    await open(tester, clock: DateTime.utc(2026, 12, 13, 0, 10));
+    await fill(tester);
+    await tap(tester, find.text('Qua đêm'));
+    // Giờ vào mặc định 00:30 đã đúng đêm nay, không gợi ý.
+    expect(key('lastNight'), findsNothing);
+
+    await pickStart(tester, DateTime.utc(2026, 12, 13, 23));
+    expect(key('lastNight'), findsOneWidget);
+    expect(find.text('13/12/2026'), findsOneWidget);
+    // Theo giờ thì không gợi ý.
+    await tap(tester, find.text('Theo giờ'));
+    expect(key('lastNight'), findsNothing);
+    await tap(tester, find.text('Qua đêm'));
+
+    await tap(tester, key('pickLastNight'));
+    expect(key('lastNight'), findsNothing);
+    expect(find.text('12/12/2026'), findsOneWidget);
+    expect(api.availabilityAsked.last, (
+      DateTime.utc(2026, 12, 12, 23),
+      DateTime.utc(2026, 12, 13, 12),
+    ));
+    await tap(tester, key('save'));
+    expect(
+      writes().first,
+      'hold zalo rt-std night '
+      '2026-12-12T23:00:00.000Z 2026-12-13T12:00:00.000Z null',
+    );
+  });
+
+  testWidgets('từ 6 giờ sáng: qua đêm vào tối nay thì không gợi ý tối qua', (
+    tester,
+  ) async {
+    await open(tester, clock: DateTime.utc(2026, 12, 13, 5, 59));
+    await tap(tester, find.text('Qua đêm'));
+    await pickStart(tester, DateTime.utc(2026, 12, 13, 23));
+    expect(key('lastNight'), findsOneWidget);
+    current = DateTime.utc(2026, 12, 13, 6);
+    await tester.pump(const Duration(seconds: 30));
+    expect(key('lastNight'), findsNothing);
+  });
+
+  testWidgets('đang giữ chỗ mà giờ ra đã qua: chặn xác nhận, vẫn bỏ được đơn', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester, channel: 'g2j');
+    api.confirmFailure = conflict;
+    await tap(tester, key('save'));
+    await tap(tester, find.text('Đã hiểu'));
+    api.confirmFailure = null;
+    final before = writes().length;
+
+    // Bấm đúng lúc vừa hết giờ, màn chưa kịp vẽ lại.
+    current = DateTime.utc(2026, 12, 12, 17, 30);
+    await tap(tester, key('save'));
+    expect(find.textContaining('Bấm "Bỏ đơn" để nhả phòng'), findsWidgets);
+    expect(writes(), hasLength(before));
+    await tap(tester, find.text('Đã hiểu'));
+    expect(key('windowError'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+
+    await tap(tester, key('close'));
+    expect(writes().last, 'release h1');
+    expect(find.byType(ChannelBookingDialog), findsNothing);
   });
 
   testWidgets(
@@ -459,7 +663,11 @@ void main() {
     final picker = tester.widget<DatePickerDialog>(
       find.byType(DatePickerDialog),
     );
-    expect(picker.firstDate, DateUtils.dateOnly(now));
+    // Lùi được một ngày cho khách vào từ tối hôm trước.
+    expect(
+      picker.firstDate,
+      DateUtils.dateOnly(now.subtract(const Duration(days: 1))),
+    );
     expect(
       picker.lastDate,
       DateUtils.dateOnly(

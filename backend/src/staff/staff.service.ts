@@ -377,7 +377,10 @@ export class StaffService {
    * Gọi đầu transaction. Khoá người thao tác (và người bị thao tác) rồi đọc lại vai trò và
    * quyền duyệt: người vừa bị khoá, hạ quyền hay thu quyền không hoàn tất được thao tác
    * đang dở.
-   * Khoá theo thứ tự id để hai người sửa nhau cùng lúc không deadlock.
+   * Khoá theo thứ tự id để hai người sửa nhau cùng lúc không deadlock. `NO KEY`: vẫn loại trừ
+   * `lockActor` dùng chung (`FOR SHARE`), nhưng không chặn khoá ngoại của nhật ký, đơn, tiền.
+   * Chặn thì deadlock: thao tác đơn đang giữ booking chờ ghi nhật ký, mà ở đây lại chờ người
+   * ghi tiền đang chờ chính booking đó.
    */
   private async lockActor(
     tx: pg.ClientBase,
@@ -386,13 +389,12 @@ export class StaffService {
   ): Promise<StaffUser> {
     await tx.query(
       `SELECT id FROM staff WHERE hotel_id = $1 AND id = ANY($2::uuid[])
-       ORDER BY id FOR UPDATE`,
+       ORDER BY id FOR NO KEY UPDATE`,
       [actor.hotelId, [actor.id, targetId]],
     );
     // clock_timestamp() chứ không phải now(): now() đứng yên từ đầu transaction, phiên hết
     // hạn trong lúc chờ khoá ở trên sẽ lọt.
-    // Đọc lại cả quyền duyệt: dòng staff đã khoá ở trên nên không ai cấp, thu xen vào được
-    // (bảng staff_permissions trỏ khoá ngoại tới dòng này).
+    // Đọc lại cả quyền duyệt: mọi chỗ cấp, thu đều qua hàm này nên không ai xen vào được.
     const { rows } = await tx.query<{
       role: StaffRole;
       permissions: StaffPermission[];
@@ -473,10 +475,16 @@ export class StaffService {
        WHERE id = $1`,
       [staffId, passwordHash, byOwner],
     );
-    // Gỡ mọi tạm khoá vì sai mật khẩu.
-    await tx.query('DELETE FROM staff_login_counters WHERE staff_id = $1', [
-      staffId,
-    ]);
+    // Gỡ mọi tạm khoá vì sai mật khẩu. Dòng 'account' sau cùng, cùng thứ tự với
+    // `staff_login_try` (chạy song song được) để không deadlock.
+    await tx.query(
+      `DELETE FROM staff_login_counters WHERE staff_id = $1 AND source <> 'account'`,
+      [staffId],
+    );
+    await tx.query(
+      `DELETE FROM staff_login_counters WHERE staff_id = $1 AND source = 'account'`,
+      [staffId],
+    );
     await this.sessions.revokeAll(tx, staffId);
   }
 }

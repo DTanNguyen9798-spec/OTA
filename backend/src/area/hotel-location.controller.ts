@@ -11,7 +11,7 @@ import {
 } from './hotel-location.schemas.js';
 import { HotelLocationService } from './hotel-location.service.js';
 
-/** Danh sách khách sạn và toạ độ của từng khách sạn: chỉ quản trị toàn hệ thống. */
+/** Danh sách khách sạn kèm toạ độ, địa chỉ, số điện thoại của từng khách sạn: chỉ quản trị toàn hệ thống. */
 @Controller('platform/hotels')
 @PlatformAdminRoute()
 @Can(PlatformPolicy, 'manageHotelLocations')

@@ -287,6 +287,7 @@ describe('GET /public/hotels', () => {
       address: null,
       lat: null,
       lng: null,
+      phone: null,
       stayTypes: ['hour', 'night', 'day'],
       rules: { maxHours: 8, bookableDays: 3, dayLastStartHour: 27 },
       fromPriceVnd: null,
@@ -295,21 +296,28 @@ describe('GET /public/hotels', () => {
     });
   });
 
-  it('trả địa chỉ và toạ độ khách sạn khi đã nhập', async () => {
+  it('trả địa chỉ, toạ độ và số điện thoại khách sạn khi đã nhập', async () => {
     const spot = {
       address: '1 Đường Mẫu, Quận 1',
       lat: 10.7725,
       lng: 106.6678,
+      phone: '02800000011',
     };
     const update =
-      'UPDATE hotels SET address = $2, lat = $3, lng = $4 WHERE id = $1';
-    await pool.query(update, [beta.id, spot.address, spot.lat, spot.lng]);
+      'UPDATE hotels SET address = $2, lat = $3, lng = $4, phone = $5 WHERE id = $1';
+    await pool.query(update, [
+      beta.id,
+      spot.address,
+      spot.lat,
+      spot.lng,
+      spot.phone,
+    ]);
     try {
       expect(
         (await search(areas.q1)).find((h) => h.id === beta.id),
       ).toMatchObject(spot);
     } finally {
-      await pool.query(update, [beta.id, null, null, null]);
+      await pool.query(update, [beta.id, null, null, null, null]);
     }
   });
 

@@ -63,7 +63,7 @@ Số đo tham khảo: chữ 12/14/16/22; khoảng cách 4/8/12/16/24; bo 12 cho 
 
 ### 5.2 App Đối tác
 1. Chip trạng thái phòng có số lượng, bấm để lọc; nhóm theo tầng [QS KiotViet].
-2. Chi tiết đơn có một nút chính đổi theo giai đoạn (Nhận đơn, Check-in, Trả phòng); việc phụ vào "⋯", "Huỷ" tách riêng [QS Cloudbeds]. Màn rộng mở ở khung bên phải, sơ đồ phòng vẫn thấy.
+2. Chi tiết đơn có một nút chính đổi theo giai đoạn (Nhận đơn, Check-in, Trả phòng); việc phụ vào "⋯", "Huỷ" tách riêng [QS Cloudbeds]. Màn rộng mở ở khung bên phải, sơ đồ phòng vẫn thấy (đã làm phần khung bên phải trong `booking_detail.dart`: từ 1000 px, rộng 420 px; hẹp hơn vẫn là hộp giữa màn, bấm ra ngoài thì đóng, có đơn mới khác thì nhắc kèm nút "Nhận đơn" trên đầu khung).
 3. Màu theo mức cần làm: quá giờ nổi nhất, khách trễ màu hổ phách, đang ở dịu hơn; luôn kèm chữ hoặc biểu tượng [QS Mews].
 4. Ô phòng: tên hiện theo quy tắc ẩn danh, giờ ra, thời gian còn lại [QS KiotViet].
 5. Lịch giờ: vạch "bây giờ", nút về hiện tại, sọc chéo cho phòng khoá, chạm ô trống để tạo đơn điền sẵn phòng và giờ [QS Cloudbeds, Mews].

@@ -1,0 +1,61 @@
+import 'api_client.dart';
+
+/// Hạng phòng của khách sạn, để thêm phòng vào đúng hạng.
+class SetupRoomType {
+  const SetupRoomType({
+    required this.id,
+    required this.code,
+    required this.name,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+}
+
+/// Thêm hạng phòng và phòng (backend `hotel/room-types`, `hotel/rooms`; quyền
+/// `manageRooms`). Lỗi ném [ApiException]; trùng mã là 409
+/// `room_type_code_taken`, `room_code_taken`.
+abstract interface class RoomSetupApi {
+  /// Mọi hạng của khách sạn, theo thứ tự hiện, kể cả hạng chưa có phòng.
+  Future<List<SetupRoomType>> roomTypes();
+
+  Future<void> createRoomType({required String code, required String name});
+
+  Future<void> createRoom({required String roomTypeId, required String code});
+}
+
+class HttpRoomSetupApi implements RoomSetupApi {
+  HttpRoomSetupApi(this.client);
+
+  final ApiClient client;
+
+  /// Không có route riêng liệt kê hạng: `hotel/room-rates` trả đủ mọi hạng.
+  @override
+  Future<List<SetupRoomType>> roomTypes() async => [
+    for (final json in (await client.get(
+      'hotel/room-rates',
+    ) as List<Object?>).cast<Map<String, Object?>>())
+      SetupRoomType(
+        id: json['roomTypeId'] as String,
+        code: json['code'] as String,
+        name: json['name'] as String,
+      ),
+  ];
+
+  @override
+  Future<void> createRoomType({
+    required String code,
+    required String name,
+  }) async {
+    await client.post('hotel/room-types', {'code': code, 'name': name});
+  }
+
+  @override
+  Future<void> createRoom({
+    required String roomTypeId,
+    required String code,
+  }) async {
+    await client.post('hotel/rooms', {'roomTypeId': roomTypeId, 'code': code});
+  }
+}

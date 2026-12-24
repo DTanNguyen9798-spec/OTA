@@ -7,6 +7,7 @@ import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'booking_detail.dart';
 import 'format.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 const _hourWidth = 56.0;
@@ -113,6 +114,27 @@ class _RoomTimelineState extends State<RoomTimeline> {
 
   void _sync() {
     if (_header.hasClients) _header.jumpTo(_body.offset);
+  }
+
+  /// Về hôm nay, cuộn tới quanh giờ hiện tại.
+  void _goToNow() {
+    setState(() => _ahead = 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_body.hasClients) return;
+      final offset = min(
+        max(0, widget.store.now.hour - 2) * _hourWidth,
+        _body.position.maxScrollExtent,
+      );
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _body.jumpTo(offset);
+      } else {
+        _body.animateTo(
+          offset,
+          duration: stateChangeDuration,
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   /// Tải đơn của một ngày đã qua. Lần tải cũ về muộn không đè lên ngày đang xem.
@@ -228,6 +250,9 @@ class _RoomTimelineState extends State<RoomTimeline> {
     final line = BorderSide(
       color: Theme.of(context).colorScheme.outlineVariant,
     );
+    // Phóng chữ thì hàng cao theo, chữ không bị cắt.
+    final scaler = MediaQuery.textScalerOf(context);
+    final rowHeight = scaler.scale(_rowHeight);
 
     return Column(
       children: [
@@ -242,11 +267,18 @@ class _RoomTimelineState extends State<RoomTimeline> {
                 physics: const NeverScrollableScrollPhysics(),
                 child: SizedBox(
                   width: _dayWidth,
-                  height: _headerHeight,
+                  height: scaler.scale(_headerHeight),
                   child: Row(
                     children: [
                       for (var hour = 0; hour < 24; hour++)
-                        SizedBox(width: _hourWidth, child: Text('$hour giờ')),
+                        SizedBox(
+                          width: _hourWidth,
+                          child: Text(
+                            '$hour giờ',
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -265,12 +297,12 @@ class _RoomTimelineState extends State<RoomTimeline> {
                     children: [
                       for (final (label, _) in rows)
                         Container(
-                          height: _rowHeight,
+                          height: rowHeight,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             border: Border(bottom: line),
                           ),
-                          child: label,
+                          child: FittedBox(fit: BoxFit.scaleDown, child: label),
                         ),
                     ],
                   ),
@@ -294,7 +326,9 @@ class _RoomTimelineState extends State<RoomTimeline> {
                           child: Column(
                             children: [
                               for (final (_, bars) in rows)
-                                _row(bars, day, now, line),
+                                RepaintBoundary(
+                                  child: _row(bars, day, now, line, rowHeight),
+                                ),
                             ],
                           ),
                         ),
@@ -323,16 +357,28 @@ class _RoomTimelineState extends State<RoomTimeline> {
           onPressed: () => setState(() => _ahead--),
           icon: const Icon(Icons.chevron_left),
         ),
-        Text(switch (_ahead) {
-          0 => 'Hôm nay $date',
-          < 0 => '$date · Đã qua, chỉ xem',
-          _ => date,
-        }, style: Theme.of(context).textTheme.titleSmall),
+        Flexible(
+          child: Text(
+            switch (_ahead) {
+              0 => 'Hôm nay $date',
+              < 0 => '$date · Đã qua, chỉ xem',
+              _ => date,
+            },
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
         IconButton(
           key: const ValueKey('timelineNext'),
           tooltip: 'Ngày sau',
           onPressed: () => setState(() => _ahead++),
           icon: const Icon(Icons.chevron_right),
+        ),
+        IconButton(
+          key: const ValueKey('timelineNow'),
+          tooltip: 'Về giờ hiện tại',
+          onPressed: _goToNow,
+          icon: const Icon(Icons.schedule),
         ),
       ],
     );
@@ -349,12 +395,18 @@ class _RoomTimelineState extends State<RoomTimeline> {
     ],
   );
 
-  Widget _row(List<_Bar> bars, DateTime day, DateTime now, BorderSide line) {
+  Widget _row(
+    List<_Bar> bars,
+    DateTime day,
+    DateTime now,
+    BorderSide line,
+    double height,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     double x(DateTime t) =>
         (t.difference(day).inMinutes / 60 * _hourWidth).clamp(0, _dayWidth);
     return Container(
-      height: _rowHeight,
+      height: height,
       decoration: BoxDecoration(border: Border(bottom: line)),
       child: Stack(
         children: [

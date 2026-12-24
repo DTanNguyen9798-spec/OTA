@@ -14,6 +14,7 @@ import '../data/payment_reviews_api.dart';
 import '../data/room_rates_api.dart';
 import '../data/room_sales_api.dart';
 import '../data/room_sales_store.dart';
+import '../data/room_setup_api.dart';
 import '../data/session.dart';
 import '../data/settlements_api.dart';
 import '../data/staff_api.dart';
@@ -37,6 +38,7 @@ import 'pop_block.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
 import 'room_sales_screen.dart';
+import 'room_setup_screen.dart';
 import 'room_timeline.dart';
 import 'settlement_screen.dart';
 import 'shell_menu.dart';
@@ -67,6 +69,7 @@ class HomeShell extends StatefulWidget {
     this.staffApi,
     this.roomRatesApi,
     this.roomSalesApi,
+    this.roomSetupApi,
     this.paymentReviewsApi,
     this.settlementsApi,
     this.guestLookupApi,
@@ -90,6 +93,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho khoá tạm phòng và số phòng mở bán.
   final RoomSalesApi? roomSalesApi;
+
+  /// Như [settingsApi], cho màn thêm hạng phòng và phòng.
+  final RoomSetupApi? roomSetupApi;
 
   /// Như [settingsApi], cho màn duyệt chuyển khoản.
   final PaymentReviewsApi? paymentReviewsApi;
@@ -432,6 +438,21 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  Future<void> _openRoomSetup() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RoomSetupScreen(
+          api: widget.roomSetupApi ?? HttpRoomSetupApi(widget.auth.api),
+          desk: widget.store,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // Hạng, phòng mới đổi số mở bán và lời nhắc đóng kênh.
+    _loadSales();
+    unawaited(_loadCloseAlerts());
+  }
+
   StaffApi get _staffApi => widget.staffApi ?? HttpStaffApi(widget.auth.api);
 
   void _openStaff(Staff me) => Navigator.of(context).push(
@@ -453,6 +474,7 @@ class _HomeShellState extends State<HomeShell> {
       MaterialPageRoute<void>(
         builder: (_) => InboundEmailsScreen(
           api: _inboundEmailsApi,
+          canViewRaw: me.canViewRawEmails,
           onEnterBooking: me.receivesBookings
               ? (context) => showChannelBookingDialog(context, widget.store)
               : null,
@@ -675,6 +697,14 @@ class _HomeShellState extends State<HomeShell> {
         'Nhân viên',
         Icons.badge_outlined,
         () => _openStaff(me),
+        group: ShellGroup.manage,
+      ),
+    if (me != null && me.canManageRooms)
+      ShellItem(
+        'roomSetup',
+        'Hạng phòng và phòng',
+        Icons.meeting_room_outlined,
+        _openRoomSetup,
         group: ShellGroup.manage,
       ),
     ShellItem(

@@ -1,48 +1,237 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'booking_detail.dart';
 import 'format.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'walk_in_dialog.dart';
 
-class RoomBoard extends StatelessWidget {
+/// Sơ đồ phòng theo tầng, lọc được theo tầng, hạng, trạng thái. Lọc và cỡ ô chỉ
+/// đổi cách xem, không đổi trạng thái phòng hay đơn.
+class RoomBoard extends StatefulWidget {
   const RoomBoard({super.key, required this.store});
 
   final FrontDeskStore store;
 
   @override
+  State<RoomBoard> createState() => _RoomBoardState();
+}
+
+class _RoomBoardState extends State<RoomBoard> {
+  int? _floor;
+  RoomType? _type;
+  RoomState? _state;
+  bool _compact = false;
+
+  /// Lọc tầng, hạng và cỡ ô gập lại để phòng lên gần đầu màn.
+  bool _more = false;
+
+  @override
   Widget build(BuildContext context) {
+    final store = widget.store;
     if (store.rooms.isEmpty) {
       return const Center(child: Text('Khách sạn chưa có phòng nào'));
     }
     final floors = store.rooms.map((r) => r.floor).toSet().toList()
       ..sort((a, b) => b.compareTo(a));
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        _FreeSummary(store: store),
-        const SizedBox(height: 12),
-        for (final floor in floors)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  for (final room in store.rooms.where((r) => r.floor == floor))
-                    Expanded(
-                      child: _RoomTile(store: store, room: room),
-                    ),
-                ],
-              ),
-            ),
+    final types = {for (final r in store.rooms) r.type}.toList();
+    final states = {for (final r in store.rooms) r: store.stateOf(r)};
+    // Lựa chọn không còn trong dữ liệu thì bỏ qua, không để sơ đồ trống mãi.
+    final floor = floors.length > 1 && floors.contains(_floor) ? _floor : null;
+    final type = types.length > 1 && types.contains(_type) ? _type : null;
+    final state = _state;
+    // Phòng có đơn mới chờ nhận thì bộ lọc nào cũng không được giấu.
+    final newRooms = {
+      for (final booking in store.newBookings)
+        for (final stay in booking.stays)
+          if (stay.status == StayStatus.reserved) ?stay.roomId,
+    };
+    final visible = store.rooms
+        .where(
+          (r) =>
+              newRooms.contains(r.id) ||
+              (floor == null || r.floor == floor) &&
+                  (type == null || r.type == type) &&
+                  (state == null || states[r] == state),
+        )
+        .toList();
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final minTile = (_compact ? 68.0 : 84.0) * scale;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final columns = max(
+          1,
+          (constraints.maxWidth - 24 + gap) ~/ (minTile + gap),
+        );
+        final rows = <List<Room>>[];
+        for (final floor in floors) {
+          final onFloor = visible.where((r) => r.floor == floor).toList();
+          for (var i = 0; i < onFloor.length; i += columns) {
+            rows.add(onFloor.sublist(i, min(i + columns, onFloor.length)));
+          }
+        }
+        // Tầng ít phòng hơn số cột thì ô giãn ra, không chừa chỗ trống.
+        final widest = floors
+            .map((f) => visible.where((r) => r.floor == f).length)
+            .fold(1, max);
+        final perRow = min(columns, widest);
+        return FadeOnChange(
+          value: (floor, type, state, _compact),
+          child: ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: 1 + max(1, rows.length),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return _header(context, floors, types, states, floor, type);
+              }
+              if (rows.isEmpty) return _noMatch();
+              final row = rows[index - 1];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: gap),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: gap,
+                    children: [
+                      for (final room in row)
+                        Expanded(
+                          child: RepaintBoundary(
+                            child: _RoomTile(
+                              store: store,
+                              room: room,
+                              compact: _compact,
+                              isNew: newRooms.contains(room.id),
+                            ),
+                          ),
+                        ),
+                      // Hàng lẻ cuối tầng giữ cỡ ô như hàng trên.
+                      for (var i = row.length; i < perRow; i++) const Spacer(),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
+        );
+      },
+    );
+  }
+
+  Widget _noMatch() => Column(
+    children: [
+      const Text('Không có phòng khớp bộ lọc', textAlign: TextAlign.center),
+      TextButton(
+        key: const ValueKey('room-filter-clear'),
+        onPressed: () => setState(() {
+          _floor = null;
+          _type = null;
+          _state = null;
+        }),
+        child: const Text('Bỏ lọc'),
+      ),
+    ],
+  );
+
+  Widget _header(
+    BuildContext context,
+    List<int> floors,
+    List<RoomType> types,
+    Map<Room, RoomState> states,
+    int? floor,
+    RoomType? type,
+  ) {
+    Widget chips(List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Wrap(spacing: 8, runSpacing: 4, children: children),
+    );
+    // Bấm lại chip đang chọn là bỏ lọc.
+    Widget chip(String key, String label, bool selected, VoidCallback onTap) =>
+        ChoiceChip(
+          key: ValueKey(key),
+          label: Text(label),
+          selected: selected,
+          onSelected: (_) => setState(onTap),
+        );
+    int count(bool Function(Room) test) =>
+        widget.store.rooms.where(test).length;
+
+    // Đang lọc tầng hay hạng thì nút ghi ra, gập lại vẫn biết.
+    final active = [
+      if (floor != null) _floorLabel(floor),
+      if (type != null) type.label,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _FreeSummary(store: widget.store),
+        const SizedBox(height: 4),
+        // Một hàng cuộn ngang: phòng không bị đẩy xuống trên điện thoại.
+        SingleChildScrollView(
+          key: const ValueKey('room-status-filters'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            spacing: 8,
+            children: [
+              FilterChip(
+                key: const ValueKey('room-filter-more'),
+                avatar: const Icon(Icons.tune, size: 18),
+                showCheckmark: false,
+                label: Text(active.isEmpty ? 'Lọc, cỡ ô' : active.join(', ')),
+                selected: _more || active.isNotEmpty,
+                onSelected: (_) => setState(() => _more = !_more),
+              ),
+              for (final s in RoomState.values)
+                if (_state == s || states.containsValue(s))
+                  chip(
+                    'state-${s.name}',
+                    '${s.label} (${states.values.where((v) => v == s).length})',
+                    _state == s,
+                    () => _state = _state == s ? null : s,
+                  ),
+            ],
+          ),
+        ),
+        if (_more) ...[
+          if (floors.length > 1)
+            chips([
+              for (final f in floors)
+                chip(
+                  'floor-$f',
+                  '${_floorLabel(f)} (${count((r) => r.floor == f)})',
+                  floor == f,
+                  () => _floor = floor == f ? null : f,
+                ),
+            ]),
+          if (types.length > 1)
+            chips([
+              for (final t in types)
+                chip(
+                  'type-${t.code}',
+                  '${t.label} (${count((r) => r.type == t)})',
+                  type == t,
+                  () => _type = type == t ? null : t,
+                ),
+            ]),
+          chips([
+            chip('cell-compact', 'Ô gọn', _compact, () => _compact = true),
+            chip('cell-medium', 'Ô vừa', !_compact, () => _compact = false),
+          ]),
+        ],
+        const SizedBox(height: 4),
       ],
     );
   }
+
+  /// Mã phòng không theo kiểu số thì không biết tầng.
+  static String _floorLabel(int floor) =>
+      floor == 0 ? 'Không rõ tầng' : 'Tầng $floor';
 }
 
 class _FreeSummary extends StatelessWidget {
@@ -71,10 +260,21 @@ class _FreeSummary extends StatelessWidget {
 }
 
 class _RoomTile extends StatelessWidget {
-  const _RoomTile({required this.store, required this.room});
+  const _RoomTile({
+    required this.store,
+    required this.room,
+    required this.compact,
+    required this.isNew,
+  });
 
   final FrontDeskStore store;
   final Room room;
+
+  /// Ô gọn bỏ hạng và khách kế tiếp.
+  final bool compact;
+
+  /// Phòng đã xếp cho một đơn mới chưa nhận.
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +301,12 @@ class _RoomTile extends StatelessWidget {
         'Còn ${formatDuration(cleaning!.occupiedUntil!.difference(now))}',
       RoomState.free || RoomState.inactive => null,
     };
+    // Giờ ra của khách đang trong phòng.
+    final checkout = current == null
+        ? null
+        : 'Ra ${formatMoment(current.endsAt, now)}';
     // Với phòng đang ở hoặc trống, báo trước khách kế tiếp.
-    final upcoming = state == RoomState.awaiting ? null : next;
+    final upcoming = state == RoomState.awaiting || compact ? null : next;
 
     return Material(
       color: background,
@@ -128,31 +332,43 @@ class _RoomTile extends StatelessWidget {
           ),
         },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 92),
+          constraints: BoxConstraints(minHeight: compact ? 72 : 92),
           child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: EdgeInsets.all(compact ? 8 : 10),
             child: DefaultTextStyle(
-              style: text.bodyMedium!.copyWith(color: foreground),
+              style: text.bodyMedium!.copyWith(
+                color: foreground,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     room.code,
-                    style: text.titleLarge!.copyWith(
-                      color: foreground,
-                      fontWeight: FontWeight.w700,
+                    style: (compact ? text.titleMedium! : text.titleLarge!)
+                        .copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  if (!compact) ...[
+                    Text(
+                      room.type.label,
+                      style: text.bodySmall!.copyWith(color: foreground),
                     ),
-                  ),
-                  Text(
-                    room.type.label,
-                    style: text.bodySmall!.copyWith(color: foreground),
-                  ),
-                  const SizedBox(height: 4),
+                    const SizedBox(height: 4),
+                  ],
+                  if (isNew)
+                    const Text(
+                      'Đơn mới',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   Text(
                     endingSoon ? 'Sắp hết giờ' : state.label,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   if (timing != null) Text(timing),
+                  if (checkout != null) Text(checkout),
                   if (upcoming != null)
                     Text('Kế tiếp ${formatMoment(upcoming.startsAt, now)}'),
                 ],

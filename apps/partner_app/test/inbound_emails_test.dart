@@ -30,6 +30,14 @@ class _FakeEmails implements InboundEmailsApi {
   ApiException? failMark;
 
   ApiException? failList;
+  final rawCalls = <String>[];
+  Future<RawInboundEmail> Function()? onRaw;
+
+  @override
+  Future<RawInboundEmail> raw(String id) {
+    rawCalls.add(id);
+    return onRaw!();
+  }
 
   @override
   Future<InboundEmailList> list({bool handled = false}) async {
@@ -126,6 +134,92 @@ void main() {
       'GET /inbound-emails?status=handled',
       'POST /inbound-emails/e1/handled?',
     ]);
+  });
+
+  test('đọc thư gốc: đúng đường dẫn, phản hồi sai dạng thì báo lỗi', () async {
+    Object? body = {
+      'id': 'e1',
+      'content': 'Chào <b>',
+      'truncated': true,
+      'expiresAt': '2026-12-23T02:00:00.000Z',
+    };
+    final paths = <String>[];
+    final api = HttpInboundEmailsApi(
+      ApiClient(
+        Uri.parse('http://test/'),
+        client: MockClient((request) async {
+          paths.add('${request.method} ${request.url.path}');
+          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+        }),
+      ),
+    );
+    final raw = await api.raw('e1');
+    expect(paths, ['GET /inbound-emails/e1/raw']);
+    expect(raw.content, 'Chào <b>');
+    expect(raw.truncated, isTrue);
+    expect(raw.expiresAt, DateTime.utc(2026, 12, 23, 9));
+    body = {'id': 'e1'};
+    await expectLater(api.raw('e1'), throwsA(isA<ApiException>()));
+  });
+
+  test('chỉ Chủ đọc thư gốc, quyền cấp riêng không mở', () {
+    bool can(String role) => Staff(
+      displayName: 'A',
+      mustChangePassword: false,
+      role: role,
+      permissions: const ['approve_channel_bookings'],
+    ).canViewRawEmails;
+    expect(can('owner'), isTrue);
+    for (final role in ['manager', 'receptionist', 'accountant']) {
+      expect(can(role), isFalse, reason: role);
+    }
+  });
+
+  testWidgets('không phải Chủ thì không có nút đọc thư gốc', (tester) async {
+    await _open(tester, _FakeEmails());
+    expect(find.byKey(const ValueKey('email-e1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('raw-e1')), findsNothing);
+  });
+
+  testWidgets('đọc thư gốc: chờ, lỗi, thử lại, hiện nguyên chữ HTML', (
+    tester,
+  ) async {
+    var answer = Completer<RawInboundEmail>();
+    final api = _FakeEmails()..onRaw = () => answer.future;
+    await tester.pumpWidget(
+      MaterialApp(home: InboundEmailsScreen(api: api, canViewRaw: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('raw-e1')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    answer.completeError(const ApiException('Mất mạng'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mất mạng'), findsOneWidget);
+
+    answer = Completer();
+    await tester.tap(find.byKey(const ValueKey('rawRetry')));
+    await tester.pump();
+    expect(find.text('Mất mạng'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    const content = '<h1>Đơn mới</h1><a href="https://x.test">bấm</a>';
+    answer.complete(
+      RawInboundEmail(
+        content: content,
+        truncated: true,
+        expiresAt: DateTime.utc(2027, 1, 22, 9),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester.widget<SelectableText>(
+      find.byKey(const ValueKey('rawContent')),
+    );
+    expect(text.data, content);
+    expect(find.byKey(const ValueKey('rawTruncated')), findsOneWidget);
+    expect(api.rawCalls, ['e1', 'e1']);
   });
 
   testWidgets('hiện lý do, đánh dấu đã xử lý sau khi xác nhận', (tester) async {
@@ -255,6 +349,14 @@ void main() {
     api.pending[0].complete((items: [_email('e1')], truncated: false));
     await tester.pump();
     expect(notice, findsNothing);
+  });
+
+  testWidgets('Chủ mở từ màn chính thì có nút đọc thư gốc', (tester) async {
+    await openShell(tester, _FakeEmails());
+    await tester.pump();
+    await tester.tap(notice);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('raw-e1')), findsOneWidget);
   });
 
   testWidgets('không có quyền thì không tải thư', (tester) async {

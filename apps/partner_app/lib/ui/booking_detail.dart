@@ -16,6 +16,7 @@ Future<void> showBookingDetail(
 ) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
       child: ListenableBuilder(
@@ -28,11 +29,104 @@ Future<void> showBookingDetail(
   ),
 );
 
+/// Một việc phụ trong menu "⋯".
+class _Action {
+  const _Action(
+    this.id,
+    this.label,
+    this.run, {
+    this.enabled = true,
+    this.needsIdle = true,
+  });
+
+  /// Cũng là khoá của mục menu.
+  final String id;
+  final String label;
+  final void Function(BuildContext context) run;
+  final bool enabled;
+
+  /// Không chạy khi quầy đang gửi thao tác khác.
+  final bool needsIdle;
+}
+
+/// Menu việc phụ. Danh sách được tính lại cả lúc mở lẫn lúc chọn: trong khi
+/// menu mở, đơn có thể đã tải lại và việc đó không còn được phép.
+class _MoreMenu extends StatelessWidget {
+  const _MoreMenu({
+    super.key,
+    required this.store,
+    required this.tooltip,
+    required this.actions,
+  });
+
+  final FrontDeskStore store;
+  final String tooltip;
+  final List<_Action> Function() actions;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: tooltip,
+    icon: const Icon(Icons.more_horiz),
+    itemBuilder: (_) => [
+      for (final a in actions())
+        PopupMenuItem<String>(
+          key: ValueKey(a.id),
+          value: a.id,
+          enabled: a.enabled,
+          child: Text(a.label),
+        ),
+    ],
+    onSelected: (id) {
+      final action = actions().where((a) => a.id == id).firstOrNull;
+      if (action == null || (action.needsIdle && store.busy)) return;
+      action.run(context);
+    },
+  );
+}
+
 class _BookingDetail extends StatelessWidget {
   const _BookingDetail({required this.store, required this.booking});
 
   final FrontDeskStore store;
   final Booking? booking;
+
+  /// Việc phụ của cả đơn. "Huỷ đơn" đứng riêng cuối hộp, không nằm ở đây.
+  List<_Action> _menuActions(Booking booking) => [
+    if (store.payments case final api? when canViewPayments(store.role?.call()))
+      _Action(
+        'payments-${booking.id}',
+        'Giá và khoản thu',
+        needsIdle: false,
+        enabled: true,
+        (context) => showPayments(
+          context,
+          api,
+          booking.id,
+          canRecord: canRecordPayments(store.role?.call()),
+          canEditLockedPrice: canEditLockedPrice(store.role?.call()),
+          cancelled: booking.status == BookingStatus.cancelled,
+          neverConfirmed:
+              booking.status == BookingStatus.cancelled &&
+              booking.confirmedAt == null,
+        ),
+      ),
+    if (store.canMarkNonRefundable(booking))
+      _Action(
+        'toggle-non-refundable',
+        booking.nonRefundable
+            ? 'Bỏ đánh dấu không hoàn tiền'
+            : 'Đánh dấu không hoàn tiền',
+        enabled: !store.busy,
+        (context) => _toggleNonRefundable(context, booking),
+      ),
+    if (store.canSetCancelledBy(booking))
+      _Action(
+        'edit-cancelled-by',
+        booking.cancelledBy == null ? 'Ghi bên huỷ' : 'Sửa bên huỷ',
+        enabled: !store.busy,
+        (context) => _editCancelledBy(context, booking),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +158,18 @@ class _BookingDetail extends StatelessWidget {
       },
       BookingStatus.expired => 'Hết hạn giữ chỗ',
     };
+    final isNew = store.isNew(booking);
+    final canConfirm = store.canConfirm(booking);
+    // Cả hộp chỉ một nút chính: nhận/xác nhận đơn, không thì việc của lượt đầu
+    // tiên đang chờ check-in hoặc trả phòng.
+    final primaryStayId = isNew || canConfirm
+        ? null
+        : booking.stays
+              .where(
+                (s) => store.canCheckIn(s) || s.status == StayStatus.checkedIn,
+              )
+              .firstOrNull
+              ?.id;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -71,10 +177,21 @@ class _BookingDetail extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Text(booking.guestLabel, style: text.headlineSmall),
               ),
+              if (_menuActions(booking).isNotEmpty)
+                _MoreMenu(
+                  key: const ValueKey('booking-menu'),
+                  store: store,
+                  tooltip: 'Việc khác của đơn',
+                  actions: () => switch (store.booking(booking.id)) {
+                    final current? => _menuActions(current),
+                    null => const [],
+                  },
+                ),
               IconButton(
                 tooltip: 'Đóng',
                 onPressed: () => Navigator.pop(context),
@@ -94,7 +211,7 @@ class _BookingDetail extends StatelessWidget {
               style: text.titleMedium,
             ),
           if (booking.quotedPriceVnd case final price?)
-            Text('Giá đã báo khách: ${formatVnd(price)}'),
+            MoneyRow('Giá đã báo khách', formatVnd(price)),
           if (booking.nonRefundable)
             Text(
               booking.paysHotel
@@ -105,79 +222,51 @@ class _BookingDetail extends StatelessWidget {
               style: text.titleSmall,
             ),
           if (statusText != null) Text(statusText, style: text.titleSmall),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (store.payments case final api?
-                  when canViewPayments(store.role?.call()))
-                OutlinedButton(
-                  key: ValueKey('payments-${booking.id}'),
-                  onPressed: () => showPayments(
-                    context,
-                    api,
-                    booking.id,
-                    canRecord: canRecordPayments(store.role?.call()),
-                    canEditLockedPrice: canEditLockedPrice(store.role?.call()),
-                    cancelled: booking.status == BookingStatus.cancelled,
-                    neverConfirmed:
-                        booking.status == BookingStatus.cancelled &&
-                        booking.confirmedAt == null,
-                  ),
-                  child: const Text('Giá và khoản thu'),
-                ),
-              if (store.isNew(booking))
-                FilledButton(
-                  onPressed: store.busy
-                      ? null
-                      : () => runDeskAction(
-                          context,
-                          () => store.acknowledge(booking),
-                        ),
-                  child: const Text('Nhận đơn'),
-                ),
-              if (store.canConfirm(booking))
-                FilledButton(
-                  onPressed: store.busy
-                      ? null
-                      : () => _confirmHold(context, booking),
-                  child: const Text('Xác nhận đơn'),
-                ),
-              if (store.canMarkNonRefundable(booking))
-                OutlinedButton(
-                  key: const ValueKey('toggle-non-refundable'),
-                  onPressed: store.busy
-                      ? null
-                      : () => _toggleNonRefundable(context, booking),
-                  child: Text(
-                    booking.nonRefundable
-                        ? 'Bỏ đánh dấu không hoàn tiền'
-                        : 'Đánh dấu không hoàn tiền',
-                  ),
-                ),
-              if (store.canSetCancelledBy(booking))
-                OutlinedButton(
-                  key: const ValueKey('edit-cancelled-by'),
-                  onPressed: store.busy
-                      ? null
-                      : () => _editCancelledBy(context, booking),
-                  child: Text(
-                    booking.cancelledBy == null ? 'Ghi bên huỷ' : 'Sửa bên huỷ',
-                  ),
-                ),
-              if (store.canCancel(booking))
-                TextButton(
-                  onPressed: store.busy
-                      ? null
-                      : () => _cancel(context, booking),
-                  child: const Text('Huỷ đơn'),
-                ),
-            ],
-          ),
+          if (isNew || canConfirm) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: store.busy
+                    ? null
+                    : isNew
+                    ? () => runDeskAction(
+                        context,
+                        () => store.acknowledge(booking),
+                      )
+                    : () => _confirmHold(context, booking),
+                child: Text(isNew ? 'Nhận đơn' : 'Xác nhận đơn'),
+              ),
+            ),
+          ],
+          // Hiếm khi cùng lúc: đơn đang giữ mà còn chờ nhận.
+          if (isNew && canConfirm)
+            FilledButton.tonal(
+              onPressed: store.busy
+                  ? null
+                  : () => _confirmHold(context, booking),
+              child: const Text('Xác nhận đơn'),
+            ),
           for (final stay in booking.stays) ...[
             const Divider(height: 32),
-            _StaySection(store: store, stay: stay),
+            _StaySection(
+              store: store,
+              bookingId: booking.id,
+              stay: stay,
+              primary: stay.id == primaryStayId,
+            ),
+          ],
+          if (store.canCancel(booking)) ...[
+            const Divider(height: 32),
+            OutlinedButton(
+              key: const ValueKey('cancel-booking'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                minimumSize: const Size(64, 48),
+              ),
+              onPressed: store.busy ? null : () => _cancel(context, booking),
+              child: const Text('Huỷ đơn'),
+            ),
           ],
         ],
       ),
@@ -381,19 +470,18 @@ class _AddExternalCodeState extends State<_AddExternalCode> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
       spacing: 8,
       children: [
-        Expanded(
-          child: TextField(
-            key: const ValueKey('add-external-code'),
-            controller: _code,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'Mã đơn của kênh',
-              helperText: 'Đơn chưa có mã kênh ${widget.booking.channel} cấp',
-            ),
+        TextField(
+          key: const ValueKey('add-external-code'),
+          controller: _code,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: 'Mã đơn của kênh',
+            helperText: 'Đơn chưa có mã kênh ${widget.booking.channel} cấp',
+            helperMaxLines: 3,
           ),
         ),
         ListenableBuilder(
@@ -457,10 +545,99 @@ class _ConfirmHoldDialogState extends State<_ConfirmHoldDialog> {
 }
 
 class _StaySection extends StatelessWidget {
-  const _StaySection({required this.store, required this.stay});
+  const _StaySection({
+    required this.store,
+    required this.bookingId,
+    required this.stay,
+    this.primary = false,
+  });
 
   final FrontDeskStore store;
+  final String bookingId;
   final Stay stay;
+
+  /// Nút check-in/trả phòng của lượt này là nút chính của hộp.
+  final bool primary;
+
+  /// Việc phụ của lượt ở.
+  List<_Action> get _menuActions => [
+    if (store.stayGuests case final api?
+        when stay.status != StayStatus.cancelled &&
+            stay.status != StayStatus.noShow)
+      _Action(
+        'stay-guests-${stay.id}',
+        'Hồ sơ lưu trú',
+        needsIdle: false,
+        (context) => showStayGuests(
+          context,
+          api,
+          stay.id,
+          stay.roomCode == null ? stay.type.label : 'Phòng ${stay.roomCode}',
+          canDelete: store.canDeleteStayGuests,
+        ),
+      ),
+    if (store.canAssign(stay))
+      _Action(
+        'assign-${stay.id}',
+        stay.roomCode == null ? 'Xếp phòng' : 'Đổi phòng',
+        enabled: !store.busy,
+        (context) => _pickRoom(context, PickPurpose.assign),
+      ),
+    if (store.canExtend(stay))
+      _Action('extend-${stay.id}', 'Thêm giờ', enabled: !store.busy, _extend),
+    if (store.canAmend(stay))
+      _Action(
+        'amend-${stay.id}',
+        'Sửa giờ',
+        enabled: !store.busy,
+        (context) => showDialog<void>(
+          context: context,
+          builder: (_) => _AmendStayDialog(store: store, stay: stay),
+        ),
+      ),
+    if (stay.status == StayStatus.checkedIn)
+      _Action(
+        'move-${stay.id}',
+        'Chuyển phòng',
+        enabled: !store.busy && !stay.isOverdue(store.now),
+        _move,
+      ),
+    if (store.canMarkNoShow(stay))
+      _Action(
+        'no-show-${stay.id}',
+        'Không đến',
+        enabled: !store.busy,
+        (context) => _confirm(
+          context,
+          title: 'Khách không đến?',
+          body:
+              'Phòng được nhả để bán tiếp. '
+              'Nếu khách đến muộn vẫn check-in được khi còn phòng.',
+          action: 'Không đến',
+          run: () => store.markNoShow(stay),
+        ),
+      ),
+  ];
+
+  /// Lượt này theo dữ liệu mới nhất; `null` nếu không còn.
+  _StaySection? get _current {
+    final current = store
+        .booking(bookingId)
+        ?.stays
+        .where((s) => s.id == stay.id)
+        .firstOrNull;
+    return current == null
+        ? null
+        : _StaySection(store: store, bookingId: bookingId, stay: current);
+  }
+
+  Widget _stageButton(String label, VoidCallback? onPressed) => primary
+      ? FilledButton(onPressed: onPressed, child: Text(label))
+      : FilledButton.tonal(
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+          onPressed: onPressed,
+          child: Text(label),
+        );
 
   String get _statusText {
     final now = store.now;
@@ -504,91 +681,44 @@ class _StaySection extends StatelessWidget {
               : null,
         ),
         const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Row(
           children: [
-            if (store.stayGuests case final api?
-                when stay.status != StayStatus.cancelled &&
-                    stay.status != StayStatus.noShow)
-              OutlinedButton(
-                key: ValueKey('stay-guests-${stay.id}'),
-                onPressed: () => showStayGuests(
-                  context,
-                  api,
-                  stay.id,
-                  stay.roomCode == null
-                      ? stay.type.label
-                      : 'Phòng ${stay.roomCode}',
-                  canDelete: store.canDeleteStayGuests,
-                ),
-                child: const Text('Hồ sơ lưu trú'),
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (store.canCheckIn(stay))
+                    _stageButton(
+                      'Check-in',
+                      store.busy
+                          ? null
+                          : () => _pickRoom(context, PickPurpose.checkIn),
+                    ),
+                  if (stay.status == StayStatus.checkedIn)
+                    _stageButton(
+                      'Trả phòng',
+                      store.busy
+                          ? null
+                          : () => _confirm(
+                              context,
+                              title: 'Trả phòng ${stay.roomCode}?',
+                              body: 'Thao tác này chưa có cách hoàn lại.',
+                              action: 'Trả phòng',
+                              run: () => store.checkOut(stay),
+                            ),
+                    ),
+                ],
               ),
-            if (store.canCheckIn(stay))
-              FilledButton(
-                onPressed: store.busy
-                    ? null
-                    : () => _pickRoom(context, PickPurpose.checkIn),
-                child: const Text('Check-in'),
-              ),
-            if (store.canAssign(stay))
-              OutlinedButton(
-                onPressed: store.busy
-                    ? null
-                    : () => _pickRoom(context, PickPurpose.assign),
-                child: Text(stay.roomCode == null ? 'Xếp phòng' : 'Đổi phòng'),
-              ),
-            if (store.canMarkNoShow(stay))
-              TextButton(
-                onPressed: store.busy
-                    ? null
-                    : () => _confirm(
-                        context,
-                        title: 'Khách không đến?',
-                        body:
-                            'Phòng được nhả để bán tiếp. '
-                            'Nếu khách đến muộn vẫn check-in được khi còn phòng.',
-                        action: 'Không đến',
-                        run: () => store.markNoShow(stay),
-                      ),
-                child: const Text('Không đến'),
-              ),
-            if (store.canExtend(stay))
-              OutlinedButton(
-                onPressed: store.busy ? null : () => _extend(context),
-                child: const Text('Thêm giờ'),
-              ),
-            if (store.canAmend(stay))
-              OutlinedButton(
-                key: ValueKey('amend-${stay.id}'),
-                onPressed: store.busy
-                    ? null
-                    : () => showDialog<void>(
-                        context: context,
-                        builder: (_) =>
-                            _AmendStayDialog(store: store, stay: stay),
-                      ),
-                child: const Text('Sửa giờ'),
-              ),
-            if (stay.status == StayStatus.checkedIn)
-              OutlinedButton(
-                onPressed: store.busy || stay.isOverdue(store.now)
-                    ? null
-                    : () => _move(context),
-                child: const Text('Chuyển phòng'),
-              ),
-            if (stay.status == StayStatus.checkedIn)
-              FilledButton(
-                onPressed: store.busy
-                    ? null
-                    : () => _confirm(
-                        context,
-                        title: 'Trả phòng ${stay.roomCode}?',
-                        body: 'Thao tác này chưa có cách hoàn lại.',
-                        action: 'Trả phòng',
-                        run: () => store.checkOut(stay),
-                      ),
-                child: const Text('Trả phòng'),
+            ),
+            if (_menuActions.isNotEmpty)
+              _MoreMenu(
+                key: ValueKey('stay-menu-${stay.id}'),
+                store: store,
+                tooltip: stay.roomCode == null
+                    ? 'Việc khác của lượt ở'
+                    : 'Việc khác của phòng ${stay.roomCode}',
+                actions: () => _current?._menuActions ?? const [],
               ),
           ],
         ),

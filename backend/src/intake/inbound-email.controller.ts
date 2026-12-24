@@ -50,6 +50,17 @@ export class InboundEmailController {
     return send(response, await this.emails.list(user.hotelId, query.status));
   }
 
+  /** Thư gốc: chỉ Chủ, mỗi lần xem ghi nhật ký. */
+  @Get(':id/raw')
+  @Header('Cache-Control', 'no-store')
+  @Can(StaffPolicy, 'viewRawEmails')
+  raw(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.emails.viewRaw(user, id);
+  }
+
   @Post(':id/handled')
   @HttpCode(200)
   handled(

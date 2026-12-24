@@ -55,6 +55,9 @@ class Staff {
   /// Sửa quy tắc nhận khách và số nhận tin: chủ và quản lý.
   bool get canManageHotel => role == 'owner' || role == 'manager';
 
+  /// Thêm hạng phòng và phòng: chủ và quản lý (`StaffPolicy.manageRooms`).
+  bool get canManageRooms => role == 'owner' || role == 'manager';
+
   /// Khoá tạm phòng, số phòng mở bán cho app Khách: mọi vai trò trừ kế toán
   /// (`StaffPolicy.manageRoomSales`).
   bool get canManageRoomSales =>
@@ -129,6 +132,10 @@ class Staff {
   /// (`StaffPolicy.approveChannelBookings`).
   bool get canApproveChannelBookings =>
       role == 'owner' || permissions.contains('approve_channel_bookings');
+
+  /// Đọc thư gốc của kênh: chỉ chủ, không cấp riêng được
+  /// (`StaffPolicy.viewRawEmails`).
+  bool get canViewRawEmails => role == 'owner';
 }
 
 enum AuthStatus {

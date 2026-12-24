@@ -79,7 +79,8 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 
 - Log và thông báo chỉ có mã đơn, mã khách sạn, lý do. Không có tên, số điện thoại hay nội dung thư.
 - Tên khách trong email ghi vào `guest_full_name` như đơn nhập tay (quy tắc ở `CLAUDE.md`). Số điện thoại **không lưu** ở đợt 1.
-- Thư gốc tự xoá theo `raw_expires_at` (cột nằm ở `inbound_email_raw`, 30 ngày từ lúc thư về; máy chủ dọn lúc khởi động rồi mỗi giờ). Chỉ lưu thư nhận ra khách sạn, tối đa 256 KB đầu. Chưa có API đọc thư gốc.
+- Thư gốc tự xoá theo `raw_expires_at` (cột nằm ở `inbound_email_raw`, 30 ngày từ lúc thư về; máy chủ dọn lúc khởi động rồi mỗi giờ). Chỉ lưu thư nhận ra khách sạn, tối đa 256 KB đầu.
+- Đọc thư gốc: `GET /inbound-emails/:id/raw` → `{ id, content, truncated, expiresAt }`, chỉ Chủ của đúng khách sạn (`viewRawEmails`, không cấp riêng được). Mỗi lần xem ghi `inbound_email.raw_viewed` (chỉ mã thư). Thư của khách sạn khác hoặc không rõ khách sạn: `404` như không có. Quá hạn, đã xoá hoặc không lưu: `404 raw_email_gone`. Khách sạn đang bật ẩn danh: `409 guest_anonymous` (thư có tên và số điện thoại; tự chọn 24/12/2026 theo quy tắc ẩn danh, chưa hỏi chủ dự án). App hiện chữ thô, không dựng HTML; chưa giải mã base64/quoted-printable.
 
 ## 9. Chia PR
 

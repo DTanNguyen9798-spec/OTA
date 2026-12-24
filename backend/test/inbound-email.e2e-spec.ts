@@ -121,6 +121,8 @@ beforeAll(async () => {
     );
   await staff(hotelA, 'CHUA', 'owner');
   await staff(hotelA, 'LETAN', 'receptionist');
+  await staff(hotelA, 'QUANLY', 'manager');
+  await staff(hotelA, 'KETOAN', 'accountant');
   await staff(hotelB, 'CHUB', 'owner');
 
   const { AppModule } = await import('../src/app.module.js');
@@ -144,6 +146,8 @@ beforeAll(async () => {
   for (const [hotelCode, staffCode] of [
     ['KSA', 'CHUA'],
     ['KSA', 'LETAN'],
+    ['KSA', 'QUANLY'],
+    ['KSA', 'KETOAN'],
     ['KSB', 'CHUB'],
   ]) {
     const login = await http()
@@ -231,6 +235,140 @@ describe('thư gốc', () => {
         `UPDATE inbound_email_raw SET raw_expires_at = now() + interval '31 days'`,
       ),
     ).rejects.toMatchObject({ constraint: 'inbound_email_raw_max_age' });
+  });
+});
+
+describe('Chủ đọc thư gốc', () => {
+  const CONTENT = 'Subject: Đơn mới\r\n\r\n<b>Khách Giả</b> 0900000000';
+  const raw = (who: string, id: string) =>
+    http().get(`/inbound-emails/${id}/raw`).set(auth(who));
+  /** Một thư kèm thư gốc; `hotelId` null = thư không rõ khách sạn. */
+  const seed = async (
+    hotelId: string | null,
+    content = Buffer.from(CONTENT),
+  ) => {
+    const { rows } = await pool.query<{ id: string }>(
+      `WITH e AS (
+         INSERT INTO inbound_emails
+           (hotel_id, message_id, uid_validity, uid, received_at, reason)
+         VALUES ($1::uuid, '<goc@x>', 1, 1, now(),
+           CASE WHEN $1::uuid IS NULL THEN 'no_hotel_code' ELSE 'not_parsed' END)
+         RETURNING id
+       )
+       INSERT INTO inbound_email_raw (email_id, content, raw_expires_at)
+       SELECT id, $2, now() + interval '1 day' FROM e RETURNING email_id AS id`,
+      [hotelId, content],
+    );
+    return rows[0].id;
+  };
+  const anonymous = (value: boolean) =>
+    pool.query('UPDATE hotels SET guest_anonymous = $1', [value]);
+  const views = async (id: string) =>
+    (
+      await pool.query(
+        `SELECT s.code, a.hotel_id AS hotel, a.target_type AS type, a.details
+         FROM audit_log a JOIN staff s ON s.id = a.actor_id
+         WHERE a.action = 'inbound_email.raw_viewed' AND a.target_id = $1`,
+        [id],
+      )
+    ).rows;
+
+  beforeEach(() => anonymous(false));
+  afterAll(() => anonymous(true));
+
+  it('trả nguyên chữ, không cho lưu đệm; mỗi lần xem một dòng nhật ký không có nội dung', async () => {
+    const id = await seed(hotelA);
+    for (let i = 0; i < 2; i++) {
+      const { body } = await raw('CHUA', id)
+        .expect(200)
+        .expect('Content-Type', /json/)
+        .expect('Cache-Control', 'no-store');
+      expect(body).toEqual({
+        id,
+        content: CONTENT,
+        truncated: false,
+        expiresAt: expect.any(String),
+      });
+    }
+    const line = {
+      code: 'CHUA',
+      hotel: hotelA,
+      type: 'inbound_email',
+      details: {},
+    };
+    expect(await views(id)).toEqual([line, line]);
+  });
+
+  it('thư đã xử lý vẫn đọc được; thư bị cắt thì báo; byte không phải UTF-8 không làm lỗi', async () => {
+    const id = await seed(hotelA, Buffer.alloc(262_144, 0xff));
+    await http()
+      .post(`/inbound-emails/${id}/handled`)
+      .set(auth('CHUA'))
+      .expect(200);
+    const { body } = await raw('CHUA', id).expect(200);
+    expect(body).toMatchObject({ truncated: true });
+  });
+
+  it('chỉ Chủ: vai trò khác 403, kể cả người được cấp quyền duyệt đơn kênh', async () => {
+    const id = await seed(hotelA);
+    await pool.query(
+      `INSERT INTO staff_permissions (staff_id, hotel_id, permission, granted_by)
+       SELECT s.id, s.hotel_id, 'approve_channel_bookings', o.id
+       FROM staff s JOIN staff o ON o.hotel_id = s.hotel_id AND o.role = 'owner'
+       WHERE s.hotel_id = $1 AND s.role <> 'owner'`,
+      [hotelA],
+    );
+    try {
+      for (const who of ['QUANLY', 'LETAN', 'KETOAN']) {
+        // Có quyền xem hàng chờ, nhưng không có quyền đọc thư gốc.
+        expect((await list(who)).length).toBe(1);
+        await raw(who, id).expect(403);
+      }
+    } finally {
+      await pool.query('DELETE FROM staff_permissions');
+    }
+    await raw('QTHT', id).expect(401);
+    await http().get(`/inbound-emails/${id}/raw`).expect(401);
+    expect(await views(id)).toEqual([]);
+  });
+
+  it('thư của khách sạn khác hoặc không rõ khách sạn: 404 như không có', async () => {
+    const own = await seed(hotelA);
+    const unmatched = await seed(null);
+    const missing = '00000000-0000-4000-8000-000000000000';
+    const bodies = [];
+    for (const [who, id] of [
+      ['CHUB', own],
+      ['CHUA', unmatched],
+      ['CHUA', missing],
+    ]) {
+      bodies.push((await raw(who, id).expect(404)).body);
+      expect(await views(id)).toEqual([]);
+    }
+    expect(bodies[0]).toEqual(bodies[2]);
+    expect(bodies[1]).toEqual(bodies[2]);
+    await raw('CHUA', 'sai').expect(400);
+  });
+
+  it('quá hạn (dù chưa dọn) hoặc đã xoá: 404, không ghi nhật ký', async () => {
+    const id = await seed(hotelA);
+    await pool.query(
+      "UPDATE inbound_email_raw SET raw_expires_at = now() - interval '1s'",
+    );
+    const gone = { errorCode: 'raw_email_gone' };
+    expect((await raw('CHUA', id).expect(404)).body).toMatchObject(gone);
+    await intake.purgeExpiredRaw();
+    expect((await raw('CHUA', id).expect(404)).body).toMatchObject(gone);
+    expect(await views(id)).toEqual([]);
+  });
+
+  it('khách sạn đang bật ẩn danh: 409, không trả nội dung, không ghi nhật ký', async () => {
+    const id = await seed(hotelA);
+    await anonymous(true);
+    const { body, text } = await raw('CHUA', id).expect(409);
+    expect(body).toMatchObject({ errorCode: 'guest_anonymous' });
+    expect(text).not.toContain('Khách Giả');
+    expect(await views(id)).toEqual([]);
   });
 });
 

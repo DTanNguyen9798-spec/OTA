@@ -646,8 +646,8 @@ const DATE_STAMP =
 
 /**
  * Số Việt Nam: đầu +84, 84, 0084 (có thể thừa số 0 như "+84 (0)28") hoặc 0, rồi 10 chữ số
- * bắt đầu bằng 2 (máy bàn) hoặc 9 chữ số bắt đầu bằng 3, 5, 7, 8, 9 (di động); giữa các chữ
- * số có thể có dấu ngăn, ngoặc. Máy bàn thiếu một chữ số (2 + 8 số) cũng che. Đầu 0, 1, 4, 6
+ * bắt đầu bằng 2 (máy bàn) hoặc 9 chữ số bắt đầu bằng 3, 5-9 (di động, 06x); giữa các chữ
+ * số có thể có dấu ngăn, ngoặc. Máy bàn thiếu một chữ số (2 + 8 số) cũng che. Đầu 0, 1, 4
  * không phải số đang dùng nên giữ lại. Thử máy bàn trước để không sót chữ số cuối đứng sau
  * dấu ngăn; thà che thừa còn hơn lọt.
  * Nhóm 1 là ngày giờ, phải giữ nguyên: không bắt trước thì "08-24 08:45:10" trong
@@ -657,7 +657,7 @@ function vnPhone(separators: string): RegExp {
   const sep = `[${separators}]{0,3}`;
   return new RegExp(
     String.raw`(?<![0-9])(?:(${DATE_STAMP})|(?:(?:\+84|0084|84)(?:${sep}0)?|0)` +
-      String.raw`(?:${sep}2(?:${sep}[0-9]){9}|${sep}[235789](?:${sep}[0-9]){8}))(?![0-9])`,
+      String.raw`(?:${sep}2(?:${sep}[0-9]){9}|${sep}[2356789](?:${sep}[0-9]){8}))(?![0-9])`,
     'g',
   );
 }

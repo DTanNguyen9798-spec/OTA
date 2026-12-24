@@ -7,3 +7,5 @@ Mỗi PR một dòng, mới nhất ở cuối (`LUAT.md` mục 6). Không ghi t�
 - 24/12 (máy) | PR 322 | Nhắc lễ tân đóng kênh khi hạng sắp hết | tự quyết: khoá tạm phòng và số mở bán không trừ | test, e2e đạt; đã thử trên web, lời nhắc hiện đúng
 - 24/12 (máy) | chưa làm được | Thử app trên giả lập Android | ổ C chỉ còn khoảng 7 GB, giả lập cần 12 GB
 - 24/12 (máy) | PR bản xem thử | Bản web xem thử app Khách và app Lễ tân, không cần máy chủ (`lib/main_demo.dart` ở mỗi app); kết quả nghiên cứu giao diện vào `docs/thiet-ke-giao-dien.md` mục 5 | tự quyết: tên khách và mã đơn thật không đưa vào repo | app Khách 170 test, app Đối tác 601 test đạt; giao diện mới chưa làm
+- 24/12 11h (cloud) | PR G10 | So nghiệp vụ PMS với code; thêm G11, G12 vào hàng chờ; sửa dòng trạng thái thiết kế nhận đơn email | tự quyết: thư gốc ghi nhật ký mỗi lần xem | chỉ tài liệu; backend trên main: lint, build, 1413 test, 842 e2e đạt
+- 24/12 11h (cloud) | PR revert G1 dở | PR 332 (tài liệu) lỡ kéo theo code giao diện app Khách đang làm dở do commit -a; đã trả apps/customer_app về đúng trước PR 332 | tự quyết: không | cây apps/customer_app giống hệt commit 3fe9f6e

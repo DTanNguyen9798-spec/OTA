@@ -1,6 +1,6 @@
 # Thiết kế: nhận booking từ kênh qua email (đợt 1: G2J)
 
-Trạng thái: **đang làm**. Lát 2 (đọc hộp thư, API "Cần xem tay") đã có trong `backend/src/intake/`; các phần khác theo mục 9 còn chờ. Chủ dự án chốt ngày 19/12/2026:
+Trạng thái: **đang làm**. Lát 2 (đọc hộp thư, API "Cần xem tay") đã có trong `backend/src/intake/`; màn web khai người gửi và map hạng phòng (mục 9, phần 5) đã có; các phần khác theo mục 9 còn chờ. Chủ dự án chốt ngày 19/12/2026:
 - Email về một **hộp Gmail riêng** của hệ thống, khách sạn tự chuyển tiếp email của kênh vào đó.
 - Email đơn mới về thì hệ thống **giữ phòng ngay**, đơn vào bảng kê ở trạng thái **chờ admin duyệt**.
 - Làm **G2J trước**. ezCloud (Agoda, Trip…) làm ở đợt sau.
@@ -98,6 +98,6 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 1. **2–3 email G2J thật** dạng `.eml` (trong Gmail: ⋮ → Tải thư xuống), gồm đơn mới, **huỷ**, **đổi giờ** nếu có. Thay tên và số điện thoại khách bằng chữ giả trước khi gửi.
 2. Địa chỉ người gửi của G2J.
 3. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?
-4. Giữ thư gốc bao nhiêu ngày (đề xuất 30)?
+4. ~~Giữ thư gốc bao nhiêu ngày (đề xuất 30)?~~ Chốt 24/12/2026: 30 ngày (đã làm).
 5. ~~Đơn chưa duyệt có cho check-in không (đề xuất: có)?~~ Chốt 24/12/2026: có.
-6. Hết phòng khi đơn kênh về: báo khẩn như mục 5 có đủ không?
+6. ~~Hết phòng khi đơn kênh về: báo khẩn như mục 5 có đủ không?~~ Chốt 24/12/2026: đủ.

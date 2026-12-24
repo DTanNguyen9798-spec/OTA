@@ -29,6 +29,7 @@ export type AuditAction =
   | 'hotel.non_refundable_channel_updated'
   | 'hotel.channel_threshold_updated'
   | 'room_type.created'
+  | 'room_type.updated'
   | 'room.created'
   | 'room.locked'
   | 'room.unlocked'

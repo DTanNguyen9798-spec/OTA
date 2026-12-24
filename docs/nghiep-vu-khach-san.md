@@ -128,7 +128,7 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Khai **theo từng người**, không theo booking. Một booking có nhiều người, mỗi người gắn một phòng.
 - Hồ sơ: họ tên, ngày sinh, giới tính, loại và số giấy tờ, quốc tịch, địa chỉ, điện thoại, giờ vào/ra, phòng.
 - Trạng thái: `CHƯA KHAI`, `ĐÃ KHAI`, `ĐÃ KHAI — HỒ SƠ ĐÃ CẬP NHẬT`. Có danh sách trường còn thiếu.
-- Lưu bản chụp và hash lúc khai. Hồ sơ đổi sau đó thì tạo **lần khai** mới.
+- Lưu hash hồ sơ lúc khai (không lưu bản chụp, chủ dự án đồng ý 22/12/2026). Hồ sơ đổi sau đó thì tạo **lần khai** mới.
 
 **Va chạm với nguyên tắc riêng tư:** `CLAUDE.md` (mục Riêng tư) ghi khách sạn thấy mã đơn, mã check-in và tên khách (biệt danh, không có thì họ tên); khi ẩn danh bật thì chỉ thấy mã và biệt danh. Thực tế lễ tân cần giấy tờ để khai lưu trú.
 [Đề xuất] Lúc **đặt phòng** chỉ có biệt danh. Lúc **check-in** lễ tân mới nhập hồ sơ vào vùng riêng: mã hoá, phân quyền, ghi nhật ký người xem, có thời hạn lưu. LLM không được truy cập vùng này.

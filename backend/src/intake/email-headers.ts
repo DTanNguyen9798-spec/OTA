@@ -45,15 +45,46 @@ export function messageKey(headers: EmailHeader[], fallback: string): string {
   return `sha256:${createHash('sha256').update(source).digest('hex')}`;
 }
 
-/** Chỉ lấy địa chỉ, bỏ tên hiển thị. Không đọc được thì null. */
+/**
+ * Chỉ lấy địa chỉ, bỏ tên hiển thị. Không đọc được, hoặc có nhiều địa chỉ khác nhau nên không
+ * biết đâu là thật, thì null: thà để trống còn hơn hiện địa chỉ do người gửi giả bày ra.
+ */
 export function senderAddress(headers: EmailHeader[]): string | null {
-  const from = values(headers, 'from')[0] ?? '';
+  const from = values(headers, 'from');
+  if (from.length !== 1) return null;
+  const plain = withoutQuotesAndComments(from[0]);
   // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
-  const bracketed = /<([^<>]*)>\s*$/.exec(from)?.[1];
-  const address = (bracketed ?? from).match(ADDRESS)?.[0].toLowerCase();
-  return address && address.length <= ADDRESS_MAX && /^[!-~]{3,}$/.test(address)
+  const bracketed = plain.match(/<[^<>]*>/g);
+  const found = new Set(
+    (bracketed?.join(' ') ?? plain).toLowerCase().match(ADDRESS),
+  );
+  if (found.size !== 1) return null;
+  const [address] = found;
+  return address.length <= ADDRESS_MAX && /^[!-~]{3,}$/.test(address)
     ? address
     : null;
+}
+
+/**
+ * Bỏ chuỗi trong ngoặc kép và chú thích trong ngoặc tròn (RFC 5322, chú thích lồng được nhau):
+ * hai chỗ người gửi viết tự do. Quét một lượt nên header dài không làm treo.
+ */
+function withoutQuotesAndComments(text: string): string {
+  let plain = '';
+  let quoted = false;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '\\' && (quoted || depth > 0)) i++;
+    else if (char === '"' && depth === 0) {
+      quoted = !quoted;
+      plain += ' ';
+    } else if (quoted) continue;
+    else if (char === '(') depth++;
+    else if (char === ')' && depth > 0) depth--;
+    else if (depth === 0) plain += char;
+  }
+  return plain;
 }
 
 export type HotelCodeResult =

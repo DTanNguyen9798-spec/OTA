@@ -27,6 +27,7 @@ export type AuditAction =
   | 'hotel.guest_anonymous_updated'
   | 'hotel.alert_settings_updated'
   | 'hotel.non_refundable_channel_updated'
+  | 'hotel.channel_threshold_updated'
   | 'room.locked'
   | 'room.unlocked'
   | 'room_type.sale_cap_set'

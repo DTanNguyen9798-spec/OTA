@@ -57,6 +57,9 @@ const TABLE = {
   // Đơn không hoàn tiền và kênh được áp dụng (chủ dự án chốt, câu 52).
   markNonRefundable: ['owner', 'manager', 'receptionist'],
   manageNonRefundableChannels: ['owner'],
+  // Ngưỡng đóng kênh (chốt 24/12/2026).
+  viewChannelThresholds: ['owner', 'manager', 'receptionist', 'accountant'],
+  manageChannelThresholds: ['owner', 'manager'],
   // Câu 68: Chủ, Kế toán khoá kỳ; chỉ Chủ mở khoá.
   lockSettlements: ['owner', 'accountant'],
   unlockSettlements: ['owner'],

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_client.dart';
+import 'hotel_time.dart';
 
 /// Nơi giữ phiên đăng nhập giữa các lần mở app.
 abstract interface class SessionStorage {
@@ -178,14 +179,16 @@ class AuthController extends ChangeNotifier {
   AuthController({
     required this.api,
     required this.storage,
-    this.clock = DateTime.now,
+    this.clock = serverNow,
   }) {
-    api.onUnauthorized = () => _signOut(sessionExpiredNotice);
+    api.onUnauthorized = expireSession;
     api.onPasswordChangeRequired = () => _set(AuthStatus.passwordChange);
   }
 
   final ApiClient api;
   final SessionStorage storage;
+
+  /// Đã bù theo giờ máy chủ, để máy quầy sai giờ không báo sai hạn phiên.
   final DateTime Function() clock;
 
   /// Chạy trước khi gọi đăng xuất, lúc token còn dùng được (gỡ máy khỏi danh
@@ -198,6 +201,17 @@ class AuthController extends ChangeNotifier {
 
   /// Một lần đổi mật khẩu trước không rõ kết quả: có thể đã đổi.
   bool _passwordMaybeChanged = false;
+
+  DateTime? _expiresAt;
+  bool _expiredOnDuty = false;
+  bool _leaving = false;
+
+  /// Phiên còn bao lâu (âm là đã quá hạn), `null` khi không có phiên.
+  Duration? get sessionLeft => _expiresAt?.difference(clock());
+
+  /// Phiên tự mất khi quầy đang dùng, chưa ai đăng nhập lại: màn đăng nhập phải
+  /// reo. Không tính lúc người dùng bấm đăng xuất hay mở app với phiên đã cũ.
+  bool get expiredOnDuty => _expiredOnDuty;
 
   AuthStatus get status => _status;
   Staff? get staff => _staff;
@@ -227,9 +241,10 @@ class AuthController extends ChangeNotifier {
       final json = jsonDecode(saved) as Map<String, Object?>;
       final expiresAt = DateTime.parse(json['expiresAt'] as String);
       if (!expiresAt.isAfter(clock())) {
-        return await _signOut(sessionExpiredNotice);
+        return await expireSession();
       }
       api.token = json['token'] as String;
+      _expiresAt = expiresAt;
     } catch (_) {
       // Kho khoá hỏng (đổi máy, khôi phục sao lưu) thì đăng nhập lại.
       if (session != _session) return;
@@ -264,17 +279,21 @@ class AuthController extends ChangeNotifier {
     // Đọc hết trước khi đặt hay lưu token: sai dạng thì không nửa đăng nhập.
     final (token, expiresAt, staff) = _parse(() {
       final result = body as Map<String, Object?>;
-      final expiresAt = result['expiresAt'] as String;
-      DateTime.parse(expiresAt);
       return (
         result['token'] as String,
-        expiresAt,
+        DateTime.parse(result['expiresAt'] as String),
         Staff.fromJson(result['staff'] as Map<String, Object?>),
       );
     });
     api.token = token;
+    _expiresAt = expiresAt;
     try {
-      await storage.write(jsonEncode({'token': token, 'expiresAt': expiresAt}));
+      await storage.write(
+        jsonEncode({
+          'token': token,
+          'expiresAt': expiresAt.toUtc().toIso8601String(),
+        }),
+      );
     } catch (_) {
       // Không lưu được thì vẫn làm việc, chỉ phải đăng nhập lại lần sau.
     }
@@ -347,6 +366,15 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _leaving = true;
+    try {
+      await _logout();
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  Future<void> _logout() async {
     // Đổi phiên ngay: phản hồi về trong lúc đang gọi đăng xuất không được vào lại.
     _session++;
     final hook = beforeLogout;
@@ -389,11 +417,20 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Kênh báo đơn bị máy chủ đóng vì phiên không còn.
-  Future<void> expireSession() => _signOut(sessionExpiredNotice);
+  /// Phiên không còn: máy chủ trả 401, đóng kênh báo đơn, hoặc phiên lưu trên
+  /// máy đã quá hạn.
+  Future<void> expireSession() {
+    if (!_leaving &&
+        !(_staff?.isAccountant ?? false) &&
+        (_status == AuthStatus.signedIn || _status == AuthStatus.unreachable)) {
+      _expiredOnDuty = true;
+    }
+    return _signOut(sessionExpiredNotice);
+  }
 
   void _enter(Staff staff) {
     _passwordMaybeChanged = false;
+    _expiredOnDuty = false;
     _staff = staff;
     _set(
       staff.mustChangePassword
@@ -406,6 +443,7 @@ class AuthController extends ChangeNotifier {
     _session++;
     _passwordMaybeChanged = false;
     api.token = null;
+    _expiresAt = null;
     _staff = null;
     _set(AuthStatus.signedOut, notice: notice);
     try {

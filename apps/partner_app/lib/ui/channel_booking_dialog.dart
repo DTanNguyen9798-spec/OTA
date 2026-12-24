@@ -465,12 +465,15 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
       navigator.pop();
       return;
     }
+    final route = ModalRoute.of(context)!;
     // Máy chủ chỉ huỷ khi đơn còn đang giữ, nên bấm sau một lần xác nhận chưa rõ kết
     // quả cũng không huỷ nhầm đơn đã thành.
     setState(() => _sending = true);
     final status = await _store.releaseHold(held.bookingId);
-    if (!mounted) return;
-    navigator.pop();
+    // Hết phiên trong lúc chờ thì màn đã bị gỡ (có khi còn đang đóng dở):
+    // `pop` lúc này sẽ gỡ nhầm màn chính.
+    if (!mounted || !route.isActive) return;
+    navigator.removeRoute(route);
     final message = switch (status) {
       BookingStatus.cancelled || BookingStatus.expired => null,
       BookingStatus.confirmed =>

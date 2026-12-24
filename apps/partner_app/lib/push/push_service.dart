@@ -28,6 +28,15 @@ abstract interface class PushPlatform {
   Stream<void> get onForegroundMessage;
 }
 
+/// Vì sao máy không nhận được thông báo đẩy.
+enum PushProblem {
+  /// Người dùng chưa cho phép, hoặc đã tắt, thông báo.
+  denied,
+
+  /// Chưa lấy được mã FCM hoặc chưa báo được cho máy chủ; app tự thử lại.
+  failed,
+}
+
 /// Đăng ký máy nhận thông báo đơn mới, và báo cho giao diện khi lễ tân bấm
 /// vào thông báo. Lỗi gì cũng nuốt: thiếu thông báo đẩy thì quầy vẫn có
 /// WebSocket và SMS dự phòng, không được làm hỏng đăng nhập hay đăng xuất.
@@ -62,6 +71,25 @@ class PushService extends ChangeNotifier {
   /// Đã đăng ký được với máy chủ chưa (để test và hiển thị).
   bool get registered =>
       _registered != null && api.token != null && _registeredFor == api.token;
+
+  PushProblem? _problem;
+
+  /// `null` khi đang nhận được, chưa thử xong lần nào, bản web hoặc chưa cấu hình
+  /// Firebase. Không báo thay đổi: màn chính tự vẽ lại mỗi giây.
+  PushProblem? get problem => _problem;
+
+  /// Mở lại app: người dùng có thể vừa tắt thông báo trong cài đặt máy. Vừa bật
+  /// lại thì [register] lo.
+  Future<void> checkPermission() async {
+    if (!_asked || !registered) return;
+    try {
+      if (!await platform!.hasPermission()) {
+        _problem = PushProblem.denied;
+      } else if (_problem == PushProblem.denied) {
+        _problem = null;
+      }
+    } catch (_) {}
+  }
 
   /// Có thông báo vừa được bấm, giao diện nên mở tab đơn. Đọc bằng
   /// [takeOpenBookings] để chỉ mở một lần.
@@ -103,6 +131,7 @@ class PushService extends ChangeNotifier {
   Future<void> _register() async {
     if (!await _ensureReady()) return;
     final p = platform!;
+    final session = api.token;
     try {
       final bool allowed;
       if (_asked) {
@@ -111,7 +140,10 @@ class PushService extends ChangeNotifier {
         allowed = await p.requestPermission();
         _asked = true;
       }
-      if (!allowed) return;
+      if (!allowed) {
+        _problem = PushProblem.denied;
+        return;
+      }
       // FCM đổi token (cài lại, xoá dữ liệu): báo lại máy chủ khi còn đăng nhập.
       // Gắn trước lần gửi đầu để lần gửi đó hỏng cũng không lỡ token mới.
       _refresh ??= p.onTokenRefresh.listen((token) {
@@ -119,13 +151,20 @@ class PushService extends ChangeNotifier {
         // Gửi hỏng thì [registered] là false để nhịp sau đăng ký lại.
         // Giữ [_registered] để đăng xuất vẫn gỡ token cũ trên máy chủ.
         _registeredFor = null;
-        _send(token).catchError((Object _) {});
+        _send(token).catchError((Object _) {
+          if (!registered) _problem = PushProblem.failed;
+        });
       });
-      final token = await p.getToken();
-      if (token == null || token.isEmpty) return;
+      // Treo thì coi như hỏng, không thì các lần thử sau cứ chờ lần này.
+      final token = await p.getToken().timeout(const Duration(seconds: 30));
+      if (token == null || token.isEmpty) {
+        _problem = PushProblem.failed;
+        return;
+      }
       await _send(token);
     } catch (_) {
-      // Lần mở lại app hay nhịp sau thử lại.
+      // Lần mở lại app hay nhịp sau thử lại. Lỗi của phiên cũ thì bỏ qua.
+      if (api.token == session && !registered) _problem = PushProblem.failed;
     }
   }
 
@@ -153,7 +192,10 @@ class PushService extends ChangeNotifier {
         'platform': platformName,
       });
       _registered = token;
-      if (turn == _turn) _registeredFor = session;
+      if (turn == _turn) {
+        _registeredFor = session;
+        _problem = null;
+      }
     }
 
     final previous = _sending;

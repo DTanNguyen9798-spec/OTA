@@ -2,13 +2,20 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../alarm/alarm.dart';
 import '../data/api_client.dart';
 import '../data/session.dart';
 
+/// Nhịp chuông khi phiên tự hết, bằng nhịp chuông đơn mới.
+const _ringEvery = Duration(seconds: 3);
+
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.auth});
+  const LoginScreen({super.key, required this.auth, this.ring = playAlarm});
 
   final AuthController auth;
+
+  /// Reo lặp khi phiên tự hết giữa ca, tới khi có người chạm hoặc đăng nhập.
+  final void Function() ring;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -20,9 +27,19 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   bool _sending = false;
   String? _error;
+  Timer? _ringer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.auth.expiredOnDuty) return;
+    widget.ring();
+    _ringer = Timer.periodic(_ringEvery, (_) => widget.ring());
+  }
 
   @override
   void dispose() {
+    _ringer?.cancel();
     _hotel.dispose();
     _staff.dispose();
     _password.dispose();
@@ -65,9 +82,11 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final message = _error ?? widget.auth.notice;
-    return FormPage(
+    final page = FormPage(
       title: 'Đăng nhập lễ tân',
       children: [
+        // Chạm chỉ tắt chuông, dòng này còn tới khi đăng nhập xong.
+        if (widget.auth.expiredOnDuty) const _NotSignedInWarning(),
         TextField(
           key: const ValueKey('hotel-code'),
           controller: _hotel,
@@ -98,6 +117,46 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Text(_sending ? 'Đang đăng nhập…' : 'Đăng nhập'),
         ),
       ],
+    );
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _ringer?.cancel(),
+      child: page,
+    );
+  }
+}
+
+class _NotSignedInWarning extends StatelessWidget {
+  const _NotSignedInWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const ValueKey('notSignedIn'),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            spacing: 12,
+            children: [
+              Icon(Icons.notifications_off, color: scheme.onErrorContainer),
+              Expanded(
+                child: Text(
+                  'Chưa đăng nhập, đơn mới sẽ không kêu',
+                  style: Theme.of(context).textTheme.titleMedium!
+                      .copyWith(color: scheme.onErrorContainer),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

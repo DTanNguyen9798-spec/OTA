@@ -390,6 +390,31 @@ void main() {
     },
   );
 
+  testWidgets('hết phiên trong lúc bỏ đơn: không gỡ nhầm màn bên dưới', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester, channel: 'g2j');
+    api.confirmFailure = conflict;
+    await tap(tester, key('save'));
+    await tap(tester, find.text('Đã hiểu'));
+    final gate = api.releaseGate = Completer<void>();
+    await tester.ensureVisible(key('close'));
+    await tester.tap(key('close'));
+    await tester.pump();
+    // Như main.dart khi phiên hết: gỡ hộp thoại, hiệu ứng đóng còn đang chạy.
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .popUntil((route) => route.isFirst);
+    gate.complete();
+    await tester.pump();
+    expect(find.byType(ChannelBookingDialog), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+    expect(key('open'), findsOneWidget);
+  });
+
   testWidgets('xác nhận bị từ chối rõ ràng thì "Bỏ đơn" nhả giữ chỗ', (
     tester,
   ) async {

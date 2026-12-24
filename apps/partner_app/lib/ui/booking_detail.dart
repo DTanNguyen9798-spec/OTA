@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'desk_action.dart';
 import 'format.dart';
+import 'new_booking_banner.dart';
 import 'payments_dialog.dart';
 import 'room_picker.dart';
 import 'stay_guests_dialog.dart';
@@ -15,6 +18,8 @@ Future<void> showBookingDetail(
   String bookingId,
 ) => _showDetail(
   context,
+  store,
+  bookingId,
   ListenableBuilder(
     listenable: store,
     // Tra lại theo id: mỗi lần tải là một bộ dữ liệu mới.
@@ -29,19 +34,127 @@ Future<void> showFetchedBookingDetail(
   BuildContext context,
   FrontDeskStore store,
   String bookingId,
-) => _showDetail(context, _FetchedDetail(store: store, bookingId: bookingId));
+) => _showDetail(
+  context,
+  store,
+  bookingId,
+  _FetchedDetail(store: store, bookingId: bookingId),
+);
 
-Future<void> _showDetail(BuildContext context, Widget child) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+/// Rộng từ mức này thì chi tiết đơn mở ở khung bên phải. Cao hơn ngưỡng thanh bên:
+/// dưới mức này nút nổi "Xem đơn mới" (giữa mép trên) đè lên tên khách ở đầu khung.
+const panelFrom = 1000.0;
+
+/// Màn hẹp: hộp giữa màn. Từ [panelFrom]: khung cao hết màn ở bên phải, sơ đồ và
+/// danh sách vẫn thấy. Vẫn là một hộp thoại (bấm ra ngoài, nút lùi, `popUntil`).
+Future<void> _showDetail(
+  BuildContext context,
+  FrontDeskStore store,
+  String bookingId,
+  Widget child,
+) => showDialog<void>(
+  context: context,
+  // Lớp phủ rất nhạt để còn đọc được phía sau; `null` là mặc định.
+  barrierColor: MediaQuery.sizeOf(context).width >= panelFrom
+      ? Colors.black12
+      : null,
+  builder: (context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final side = width >= panelFrom;
+    const panelWidth = 420.0;
+    // Hai kiểu chỉ khác tham số, cùng một cây: xoay máy không dựng lại nội dung.
+    return SlideTransition(
+      position: side && !MediaQuery.disableAnimationsOf(context)
+          ? ModalRoute.of(context)!.animation!.drive(
+              Tween(
+                begin: const Offset(0.1, 0),
+                end: Offset.zero,
+              ).chain(CurveTween(curve: const Cubic(0.2, 0, 0, 1))),
+            )
+          : const AlwaysStoppedAnimation(Offset.zero),
+      child: Dialog(
+        alignment: side ? Alignment.centerRight : null,
+        insetPadding: side
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: side
+            ? const RoundedRectangleBorder(
+                borderRadius: BorderRadius.horizontal(
+                  left: Radius.circular(20),
+                ),
+              )
+            : null,
+        clipBehavior: side ? Clip.antiAlias : Clip.none,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: child,
+          constraints: side
+              ? const BoxConstraints(
+                  minWidth: panelWidth,
+                  maxWidth: panelWidth,
+                  minHeight: double.infinity,
+                )
+              : const BoxConstraints(maxWidth: 520),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (side)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+                    child: SingleChildScrollView(
+                      child: _PendingInPanel(
+                        store: store,
+                        bookingId: bookingId,
+                      ),
+                    ),
+                  ),
+                Flexible(child: child),
+              ],
+            ),
+          ),
         ),
       ),
     );
+  },
+);
+
+/// Khung bên phải che nút "Nhận đơn" của banner phía sau, nên đơn mới đầu tiên khác
+/// đơn đang xem (đơn đang xem đã có nút riêng) được nhắc lại ngay trên đầu khung.
+class _PendingInPanel extends StatefulWidget {
+  const _PendingInPanel({required this.store, required this.bookingId});
+
+  final FrontDeskStore store;
+  final String bookingId;
+
+  @override
+  State<_PendingInPanel> createState() => _PendingInPanelState();
+}
+
+class _PendingInPanelState extends State<_PendingInPanel> {
+  /// Đếm giây chờ trên banner; kho chỉ báo khi tải lại.
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (widget.store.newBookings.isNotEmpty) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.store,
+    // Không `const`: mỗi nhịp phải vẽ lại giờ chờ.
+    builder: (_, _) =>
+        NewBookingBanner(store: widget.store, viewing: widget.bookingId),
+  );
+}
 
 /// Giữ đơn nạp riêng trong [store] đúng bằng thời gian hộp này còn mở.
 class _FetchedDetail extends StatefulWidget {
@@ -102,9 +215,15 @@ class _FetchedDetailState extends State<_FetchedDetail> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: _errorLine('Đơn bên dưới có thể đã cũ. $error'),
+              // Màn thấp, chữ to: dòng lỗi tự cuộn, chừa chỗ cho đơn bên dưới.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height / 3,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: _errorLine('Đơn bên dưới có thể đã cũ. $error'),
+                ),
               ),
             Flexible(
               child: _BookingDetail(store: widget.store, booking: booking),
@@ -112,7 +231,7 @@ class _FetchedDetailState extends State<_FetchedDetail> {
           ],
         );
       }
-      return Padding(
+      return SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,

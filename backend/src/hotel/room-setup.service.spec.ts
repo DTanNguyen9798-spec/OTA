@@ -348,7 +348,7 @@ describe('RoomSetupService.updateRoom', () => {
     expect(sql[2]).toContain('UPDATE rooms SET is_active');
     // Tồn phòng do trigger tính, code chỉ đọc lại.
     expect(sql.join()).not.toMatch(/(UPDATE|INSERT INTO) room_availability/);
-    expect(txQuery.mock.calls[3][1]).toEqual([TYPE_ID, 'r-1', 'hotel-1', 30]);
+    expect(txQuery.mock.calls[3][1]).toEqual([TYPE_ID, 'hotel-1', 30]);
     expect(record).toHaveBeenCalledWith(tx, {
       hotelId: 'hotel-1',
       actorId: 'staff-1',

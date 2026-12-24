@@ -182,8 +182,8 @@ export class RoomSetupService {
    *
    * Ngừng thì database chặn hai việc: trigger `rooms_check_in_use` (phòng đang có khách hoặc
    * đã xếp cho lượt chưa kết thúc) và CHECK `room_availability_capacity` khi trigger
-   * `rooms_refresh_totals` giảm tổng phòng ở các block tương lai. Phần database không thấy
-   * (block đang chạy, khách quá giờ) do `assertRoomSpare` kiểm. Code không tự ghi tồn phòng.
+   * `rooms_refresh_totals` giảm tổng phòng từ block đang chạy trở đi. Phần database không
+   * thấy (khách quá giờ) do `assertRoomSpare` kiểm. Code không tự ghi tồn phòng.
    *
    * Thứ tự khoá: room_types -> rooms -> room_availability, như giữ chỗ và xếp phòng.
    */
@@ -233,11 +233,9 @@ export class RoomSetupService {
   }
 
   /**
-   * Gọi SAU khi đã ngừng phòng, cùng transaction: các phòng còn hoạt động của hạng phải đủ
-   * cho mọi đơn, chỗ giữ, phòng chặn và khách quá giờ, ở mọi block từ block đang chạy.
-   * Trigger không giảm tổng phòng của block đang chạy nên CHECK không bắt được block đó.
-   * Phòng vừa ngừng có khách mới trả trong block thì bớt chính nó ra. Block chưa có dòng là
-   * chưa có đơn nào; khách quá giờ ở đó luôn nằm trong phòng còn hoạt động.
+   * Gọi SAU khi đã ngừng phòng, cùng transaction: tổng phòng trigger vừa tính phải đủ cho cả
+   * khách quá giờ, ở mọi block từ block đang chạy (CHECK không biết khách quá giờ). Block chưa
+   * có dòng là chưa có đơn nào; khách quá giờ ở đó luôn nằm trong phòng còn hoạt động.
    */
   private async assertRoomSpare(
     tx: pg.ClientBase,
@@ -245,19 +243,16 @@ export class RoomSetupService {
     actor: StaffUser,
   ): Promise<void> {
     const { rowCount } = await tx.query(
-      `WITH overstay AS (${overstayBlocksSql('br.hotel_id = $3', '$4')})
+      `WITH overstay AS (${overstayBlocksSql('br.hotel_id = $2', '$3')})
        SELECT 1
        FROM room_availability a
-       LEFT JOIN overstay o
+       JOIN overstay o
          ON o.room_type_id = a.room_type_id AND o.block_start = a.block_start
        WHERE a.room_type_id = $1
          AND a.block_start >= date_bin('30 minutes', now(), 'epoch'::timestamptz)
-         AND a.booked + a.held + a.blocked + COALESCE(o.n, 0)
-           - (SELECT count(*) FROM room_block_usage u
-              WHERE u.room_id = $2 AND u.room_type_id = $1 AND u.block_start = a.block_start)
-           > (SELECT count(*) FROM rooms r WHERE r.room_type_id = $1 AND r.is_active)
+         AND a.total_rooms - a.booked - a.held - a.blocked - o.n < 0
        LIMIT 1`,
-      [room.roomTypeId, room.id, actor.hotelId, this.bookings.overstayMinutes],
+      [room.roomTypeId, actor.hotelId, this.bookings.overstayMinutes],
     );
     if (rowCount) throw roomNeeded();
   }

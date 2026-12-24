@@ -608,4 +608,142 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     );
     expect(rows).toEqual([{ n: 0 }]);
   });
+
+  /** Giữ chỗ từ bây giờ, dài `minutes` phút. */
+  const holdNow = (type: string, minutes: number) =>
+    bookings.hold(actor(), {
+      channelCode: 'direct',
+      rooms: [
+        {
+          roomTypeId: type,
+          stayType: 'hour',
+          startsAt: new Date(),
+          endsAt: new Date(Date.now() + minutes * 60_000),
+        },
+      ],
+    });
+  /**
+   * Từ block đang chạy, tổng phòng = phòng hoạt động + phòng thôi bán mà lượt cũ còn chiếm
+   * block. Trả về số dòng lệch (phải rỗng).
+   */
+  const wrongTotals = async (type: string) =>
+    (
+      await pool.query(
+        `SELECT a.block_start, a.total_rooms, x.expected
+         FROM room_availability a
+         CROSS JOIN LATERAL (
+           SELECT (SELECT count(*) FROM rooms r WHERE r.room_type_id = $1 AND r.is_active)
+             + (SELECT count(*) FROM room_block_usage u JOIN rooms r ON r.id = u.room_id
+                WHERE u.room_type_id = $1 AND u.block_start = a.block_start
+                  AND NOT (r.is_active AND r.room_type_id = $1)) AS expected
+         ) x
+         WHERE a.room_type_id = $1 AND a.total_rooms <> x.expected
+           AND a.block_start >= date_bin('30 minutes', now(), 'epoch'::timestamptz)`,
+        [type],
+      )
+    ).rows;
+  /** Khách vào rồi trả ngay, phòng còn bận hết phút dọn. Trả id lượt ở. */
+  const usedAndLeft = async (roomId: string) => {
+    const stay = await walkIn(roomId, 90);
+    await post('LT', `/booking-rooms/${stay}/check-out`, {}).expect(200);
+    return stay;
+  };
+  const withCleaning = (minutes: number, work: () => Promise<void>) =>
+    withoutCleaning(async () => {
+      await pool.query(
+        'UPDATE hotels SET cleaning_minutes = $2 WHERE id = $1',
+        [hotelA, minutes],
+      );
+      await work();
+    });
+
+  it('ngừng phòng trống khi phòng kia có khách: block đang chạy hết chỗ ngay, không bán vượt', async () => {
+    await withoutCleaning(async () => {
+      const { type, rooms } = await typeWithRooms('CHAY', 2);
+      // Khách phòng 2 sắp ra, chỉ chiếm block đang chạy.
+      await walkIn(rooms[1], 1);
+      await stop(rooms[0]).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+      await expect(holdNow(type, 114)).rejects.toMatchObject({ status: 409 });
+
+      // Bật lại, rồi ngừng bật thêm lần nữa: bán đúng một phòng, không cộng dư.
+      await start(rooms[0]).expect(200);
+      await stop(rooms[0]).expect(200);
+      await start(rooms[0]).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+      await holdNow(type, 114);
+      await expect(holdNow(type, 114)).rejects.toMatchObject({ status: 409 });
+      await refusedAgain(rooms[0]);
+    });
+  });
+  /** Như `refused` nhưng phòng đã có nhật ký từ trước. */
+  const refusedAgain = async (id: string) => {
+    const res = await stop(id).expect(409);
+    expect(res.body).toMatchObject({ errorCode: 'room_needed_for_bookings' });
+    expect(await isActive(id)).toBe(true);
+  };
+
+  it('phòng đang dọn: ngừng được dù phòng kia đã có đơn, và không bán thêm chỗ nào', async () => {
+    await withCleaning(60, async () => {
+      const { type, rooms } = await typeWithRooms('DON', 2);
+      await usedAndLeft(rooms[0]);
+      await holdNow(type, 120);
+      await stop(rooms[0]).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+      await expect(holdNow(type, 120)).rejects.toMatchObject({ status: 409 });
+      await start(rooms[0]).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+      await expect(holdNow(type, 120)).rejects.toMatchObject({ status: 409 });
+    });
+  });
+
+  it('phòng đang dọn đã ngừng: phòng trống còn lại vẫn bán được đúng một lần', async () => {
+    await withCleaning(60, async () => {
+      const { type, rooms } = await typeWithRooms('DOT', 2);
+      await usedAndLeft(rooms[0]);
+      await stop(rooms[0]).expect(200);
+      await holdNow(type, 120);
+      await expect(holdNow(type, 120)).rejects.toMatchObject({ status: 409 });
+      expect(await wrongTotals(type)).toEqual([]);
+    });
+  });
+
+  it('khoảng chiếm của phòng đã ngừng co lại hoặc dài ra thì tổng phòng đi theo', async () => {
+    await withCleaning(60, async () => {
+      const { type, rooms } = await typeWithRooms('CO', 2);
+      const stay = await usedAndLeft(rooms[0]);
+      await stop(rooms[0]).expect(200);
+      const cleaning = (minutes: number) =>
+        pool.query(
+          'UPDATE booking_rooms SET cleaning_minutes = $2 WHERE id = $1',
+          [stay, minutes],
+        );
+      await cleaning(0);
+      expect(await wrongTotals(type)).toEqual([]);
+      // Dài hơn lúc đầu: có cả block chưa có dòng tồn phòng.
+      await cleaning(300);
+      expect(await wrongTotals(type)).toEqual([]);
+      await holdNow(type, 120);
+      await expect(holdNow(type, 120)).rejects.toMatchObject({ status: 409 });
+    });
+  });
+
+  it('đổi hạng phòng đang dọn (sửa thẳng database): hạng cũ và hạng mới đều đúng', async () => {
+    await withCleaning(60, async () => {
+      const from = await typeWithRooms('HC', 2);
+      const to = await typeWithRooms('HM', 1);
+      await usedAndLeft(from.rooms[0]);
+      await holdNow(from.type, 120);
+      await holdNow(to.type, 120);
+      await pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
+        from.rooms[0],
+        to.type,
+      ]);
+      expect(await wrongTotals(from.type)).toEqual([]);
+      expect(await wrongTotals(to.type)).toEqual([]);
+      await expect(holdNow(from.type, 120)).rejects.toMatchObject({
+        status: 409,
+      });
+    });
+  });
 });

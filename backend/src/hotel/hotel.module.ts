@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { BookingModule } from '../booking/booking.module.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import { BookingRulesController } from './booking-rules.controller.js';
 import { BookingRulesService } from './booking-rules.service.js';
@@ -21,7 +22,7 @@ import { RoomSetupService } from './room-setup.service.js';
 
 /** Cài đặt của khách sạn do nhân viên sửa. */
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, BookingModule],
   controllers: [
     BookingRulesController,
     ChannelCloseAlertsController,

@@ -43,6 +43,8 @@ const auditActionLabels = {
   'room_type.created': 'Thêm hạng phòng',
   'room_type.updated': 'Sửa tên hạng phòng',
   'room.created': 'Thêm phòng',
+  'room.activated': 'Bật lại phòng',
+  'room.deactivated': 'Ngừng phòng',
   'room.locked': 'Khoá tạm phòng',
   'room.unlocked': 'Mở khoá phòng',
   'room_type.sale_cap_set': 'Nhập số phòng mở bán',

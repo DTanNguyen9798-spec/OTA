@@ -9,12 +9,14 @@ import {
   createRoomSchema,
   type CreateRoomType,
   createRoomTypeSchema,
+  type UpdateRoom,
+  updateRoomSchema,
   type UpdateRoomType,
   updateRoomTypeSchema,
 } from './room-setup.js';
 import { RoomSetupService } from './room-setup.service.js';
 
-/** Thêm hạng phòng và phòng, sửa tên hạng của khách sạn người đăng nhập (chủ, quản lý). */
+/** Thêm hạng phòng và phòng, sửa tên hạng, ngừng và bật lại phòng của khách sạn người đăng nhập (chủ, quản lý). */
 @Controller('hotel')
 export class RoomSetupController {
   constructor(private readonly setup: RoomSetupService) {}
@@ -45,5 +47,15 @@ export class RoomSetupController {
     @Body({ schema: createRoomSchema }) body: CreateRoom,
   ) {
     return this.setup.createRoom(user, body);
+  }
+
+  @Patch('rooms/:roomId')
+  @Can(StaffPolicy, 'manageRooms')
+  updateRoom(
+    @CurrentUser() user: StaffUser,
+    @Param('roomId', { schema: idSchema }) roomId: string,
+    @Body({ schema: updateRoomSchema }) body: UpdateRoom,
+  ) {
+    return this.setup.updateRoom(user, roomId, body);
   }
 }

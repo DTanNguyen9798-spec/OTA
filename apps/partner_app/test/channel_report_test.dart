@@ -226,6 +226,26 @@ void main() {
     expect(_text(tester, 'value-all'), '111.000 đ');
   });
 
+  testWidgets('đang tải tháng khác thì bỏ số cũ, tải lại cùng tháng thì giữ', (
+    tester,
+  ) async {
+    Completer<ChannelReport>? gate;
+    final api = _Fake(
+      (_) async => gate?.future ?? ChannelReport.fromJson(_report()),
+    );
+    await _pump(tester, ChannelReportScreen(api: api, now: now));
+    gate = Completer<ChannelReport>();
+    await tester.tap(find.byKey(const ValueKey('reload')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('value-all')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nextMonth')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('value-all')), findsNothing);
+    gate.complete(ChannelReport.fromJson(_report()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('value-all')), findsOneWidget);
+  });
+
   testWidgets('lỗi thì báo, bỏ số cũ, thử lại được', (tester) async {
     var fail = false;
     final api = _Fake((_) async {

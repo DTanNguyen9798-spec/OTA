@@ -22,12 +22,6 @@ class BookingRules {
 
   /// "Theo ngày": giờ vào trễ nhất, đếm từ 00:00 ngày đặt. 27 là 03:00 hôm sau.
   final int dayLastStartHour;
-
-  Map<String, Object?> toJson() => {
-    'maxHours': maxHours,
-    'bookableDays': bookableDays,
-    'dayLastStartHour': dayLastStartHour,
-  };
 }
 
 /// Khoảng hợp lệ, giống `BOOKING_RULE_LIMITS` của backend.
@@ -302,7 +296,13 @@ class NonRefundableChannel {
 /// Cài đặt khách sạn. Lỗi ném [ApiException]. Không ghi log: body có số điện thoại.
 abstract interface class HotelSettingsApi {
   Future<BookingRules> bookingRules();
-  Future<BookingRules> updateBookingRules(BookingRules rules);
+
+  /// Chỉ gửi trường truyền vào (cần ít nhất một), để không đè phần người khác vừa sửa.
+  Future<BookingRules> updateBookingRules({
+    int? maxHours,
+    int? bookableDays,
+    int? dayLastStartHour,
+  });
 
   /// Phút dọn phòng giữa hai khách (backend `hotel/cleaning`).
   Future<int> cleaningMinutes();
@@ -356,11 +356,17 @@ class HttpHotelSettingsApi implements HotelSettingsApi {
   );
 
   @override
-  Future<BookingRules> updateBookingRules(BookingRules rules) async =>
-      BookingRules.fromJson(
-        await client.patch('hotel/booking-rules', rules.toJson())
-            as Map<String, Object?>,
-      );
+  Future<BookingRules> updateBookingRules({
+    int? maxHours,
+    int? bookableDays,
+    int? dayLastStartHour,
+  }) async => BookingRules.fromJson(
+    await client.patch('hotel/booking-rules', {
+      'maxHours': ?maxHours,
+      'bookableDays': ?bookableDays,
+      'dayLastStartHour': ?dayLastStartHour,
+    }) as Map<String, Object?>,
+  );
 
   @override
   Future<int> cleaningMinutes() async =>

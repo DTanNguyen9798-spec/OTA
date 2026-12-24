@@ -121,6 +121,31 @@ void main() {
     },
   );
 
+  testWidgets('gửi lại sau lỗi không rõ: chỉ gửi trường đã từng gửi', (
+    tester,
+  ) async {
+    final api = await pump(
+      tester,
+      FakeAdminApi()
+        ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1)),
+    );
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    api.failNext = const ApiException('Máy chủ đang lỗi', statusCode: 502);
+    await fill(tester, name: 'Quận Một');
+    // Người khác vừa nhập toạ độ.
+    api.areaList[0] = const Area(
+      id: 'a1',
+      name: 'Quận 1',
+      sortOrder: 1,
+      center: (lat: 10.5, lng: 106.5),
+    );
+    api.calls.clear();
+    await fill(tester);
+    expect(api.calls.first, 'update a1 Quận Một -');
+    expect(api.areaList.single.center, (lat: 10.5, lng: 106.5));
+  });
+
   testWidgets('hiện khu vực theo thứ tự', (tester) async {
     final api = FakeAdminApi()
       ..areaList.addAll(const [

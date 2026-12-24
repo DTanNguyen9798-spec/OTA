@@ -124,13 +124,18 @@ class _SettlementScreenState extends State<SettlementScreen> {
     setState(() {
       _year = index ~/ 12;
       _month = index % 12 + 1;
+      // Số kỳ cũ không được đứng dưới tiêu đề kỳ mới.
+      _report = null;
     });
     _load();
   }
 
   void _setHalf(int half) {
     if (half == _half) return;
-    setState(() => _half = half);
+    setState(() {
+      _half = half;
+      _report = null;
+    });
     _load();
   }
 

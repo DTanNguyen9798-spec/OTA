@@ -157,6 +157,19 @@ void main() {
     expect(api.calls, ['ezcloud:2', 'g2j:null']);
   });
 
+  testWidgets('ngưỡng không đổi thì không gửi', (tester) async {
+    final api = _FakeClosing();
+    await openSettings(tester, api, canManage: true);
+
+    await tester.tap(key('saveThreshold-g2j'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('saveThreshold-ezcloud'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls, isEmpty);
+    expect(find.text('Đã lưu ngưỡng'), findsOneWidget);
+  });
+
   testWidgets('ngưỡng ngoài khoảng thì không gửi', (tester) async {
     final api = _FakeClosing();
     await openSettings(tester, api, canManage: true);

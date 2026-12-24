@@ -315,6 +315,54 @@ void main() {
       expect(_text(tester, 'totalNet'), '111.000 đ');
     });
 
+    testWidgets('đang tải kỳ khác thì bỏ số cũ', (tester) async {
+      Completer<G2jReport>? gate;
+      final api = _FakeSettlements(
+        (m, h) async =>
+            gate?.future ?? G2jReport.fromJson(_report(month: m, half: h)),
+      );
+      await _open(tester, api);
+      for (final key in ['half-1', 'nextMonth']) {
+        gate = Completer<G2jReport>();
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pump();
+        expect(find.byKey(const ValueKey('totalNet')), findsNothing);
+        gate.complete(G2jReport.fromJson(_report()));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('totalNet')), findsOneWidget);
+      }
+      // Bấm lại kỳ đang xem: không tải, giữ số.
+      await tester.tap(find.byKey(const ValueKey('half-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('totalNet')), findsOneWidget);
+    });
+
+    testWidgets('tải lại sau khi đóng chi tiết đơn thì giữ số', (tester) async {
+      Completer<G2jReport>? gate;
+      final api = _FakeSettlements(
+        (m, h) async => gate?.future ?? G2jReport.fromJson(_report()),
+      );
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettlementScreen(
+            api: api,
+            now: DateTime.utc(2026, 12, 17),
+            openLine: (_, _) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      gate = Completer<G2jReport>();
+      await tester.tap(find.byKey(const ValueKey('line-a')));
+      await tester.pump();
+      expect(api.calls, hasLength(2));
+      expect(find.byKey(const ValueKey('totalNet')), findsOneWidget);
+      gate.complete(G2jReport.fromJson(_report()));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('lỗi thì báo, bỏ số cũ, thử lại được', (tester) async {
       var fail = false;
       final api = _FakeSettlements((m, h) async {

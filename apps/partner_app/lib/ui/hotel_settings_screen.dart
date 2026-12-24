@@ -267,10 +267,14 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail('Hạn mức tin mỗi ngày từ ${b.min} đến ${b.max}');
       return;
     }
-    final ok = await _run(
-      () async => _showAlerts(await widget.api.updateAlertDailyLimit(limit)),
-      reload: _loadAlerts,
-    );
+    // Không đổi thì không gửi, để không đè số người khác vừa sửa.
+    final ok =
+        limit == _alerts!.dailyLimit ||
+        await _run(
+          () async =>
+              _showAlerts(await widget.api.updateAlertDailyLimit(limit)),
+          reload: _loadAlerts,
+        );
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã lưu hạn mức tin')));
@@ -368,18 +372,23 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail('Ngưỡng đóng kênh từ ${b.min} đến ${b.max}');
       return;
     }
+    final unchanged =
+        value ==
+        _thresholds!.firstWhere((t) => t.channelCode == code).threshold;
     // Chỉ thay dòng vừa lưu: ô của kênh khác đang nhập dở giữ nguyên.
-    final ok = await _run(() async {
-      final next = await widget.channelApi!.updateThreshold(code, value);
-      if (!mounted) return;
-      setState(() {
-        _thresholds = [
-          for (final t in _thresholds!)
-            t.channelCode == next.channelCode ? next : t,
-        ];
-        _showThreshold(next);
-      });
-    }, reload: _loadThresholds);
+    final ok =
+        unchanged ||
+        await _run(() async {
+          final next = await widget.channelApi!.updateThreshold(code, value);
+          if (!mounted) return;
+          setState(() {
+            _thresholds = [
+              for (final t in _thresholds!)
+                t.channelCode == next.channelCode ? next : t,
+            ];
+            _showThreshold(next);
+          });
+        }, reload: _loadThresholds);
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã lưu ngưỡng')));
@@ -490,15 +499,24 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail(problem);
       return;
     }
-    final rules = BookingRules(
-      maxHours: maxHours!,
-      bookableDays: days!,
-      dayLastStartHour: last!,
-    );
-    final ok = await _run(
-      () async => _showRules(await widget.api.updateBookingRules(rules)),
-      reload: _loadRules,
-    );
+    // Chỉ gửi trường đã đổi, để không đè phần người khác vừa sửa.
+    final rules = _rules!;
+    int? changed(int value, int loaded) => value == loaded ? null : value;
+    final newMaxHours = changed(maxHours!, rules.maxHours);
+    final newDays = changed(days!, rules.bookableDays);
+    final newLast = changed(last!, rules.dayLastStartHour);
+    final ok =
+        (newMaxHours == null && newDays == null && newLast == null) ||
+        await _run(
+          () async => _showRules(
+            await widget.api.updateBookingRules(
+              maxHours: newMaxHours,
+              bookableDays: newDays,
+              dayLastStartHour: newLast,
+            ),
+          ),
+          reload: _loadRules,
+        );
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã lưu quy tắc')));
@@ -512,11 +530,13 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail('Phút dọn phòng từ ${l.min} đến ${l.max}');
       return;
     }
-    final ok = await _run(
-      () async =>
-          _showCleaning(await widget.api.updateCleaningMinutes(minutes)),
-      reload: _loadCleaning,
-    );
+    final ok =
+        minutes == _cleaning ||
+        await _run(
+          () async =>
+              _showCleaning(await widget.api.updateCleaningMinutes(minutes)),
+          reload: _loadCleaning,
+        );
     if (ok && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Đã lưu phút dọn phòng')));

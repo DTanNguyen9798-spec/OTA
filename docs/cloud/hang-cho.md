@@ -120,7 +120,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/thiet-ke-giao-dien.md` trước. G1, G5, G8 làm trước trong app của mình, sau đó các việc còn lại chạy song song được. Khách mục tiêu 18–50 tuổi, không hướng tới người dưới 18.
-- G1. App Khách, phần nền: bảng màu mới, cỡ chữ, nút, thẻ; hiệu ứng theo mục 4 | `customer_app/lib/ui/{theme,motion,widgets,room_photo}.dart` | Sonnet
 - G2. App Khách: trang chủ, tìm và danh sách khách sạn, chọn giờ | `home_screen.dart`, `shell_screen.dart`, `stay_picker_sheet.dart` | Sonnet
 - G3. App Khách: chi tiết khách sạn, nút đặt dính đáy | `hotel_detail_screen.dart` | Sonnet
 - G4. App Khách: giữ chỗ, xác nhận, đơn của tôi; chỉ đổi trình bày, không đổi luồng giữ chỗ | `hold_screen.dart`, `booking_detail_screen.dart`, `bookings_screen.dart` | Sonnet, review Opus

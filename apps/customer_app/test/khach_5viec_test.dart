@@ -102,7 +102,7 @@ void main() {
     );
     final deadline = find.descendant(
       of: bar,
-      matching: find.textContaining('Huỷ đơn được trước 22:30 ngày 14/12'),
+      matching: find.textContaining('Huỷ trước 22:30 14/12'),
     );
     expect(deadline.hitTestable(), findsOneWidget);
     expectNoOverflow(tester);

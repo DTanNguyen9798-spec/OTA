@@ -106,6 +106,34 @@ void main() {
   });
 
   test(
+    'đổi token mà gửi hỏng thì coi như chưa đăng ký, lần sau gửi lại',
+    () async {
+      final push = service();
+      await push.register();
+      calls.status = 500;
+      platform.token = 'fcm-token-moi-1234567890123';
+      platform.refresh.add(platform.token!);
+      await pumpEventQueue();
+      expect(push.registered, isFalse);
+      calls.status = 204;
+      await push.register();
+      expect(push.registered, isTrue);
+      expect(calls.list.last, contains('fcm-token-moi-1234567890123'));
+    },
+  );
+
+  test('đổi token gửi hỏng rồi đăng xuất vẫn gỡ máy', () async {
+    final push = service();
+    await push.register();
+    calls.status = 500;
+    platform.refresh.add('fcm-token-moi-1234567890123');
+    await pumpEventQueue();
+    calls.status = 204;
+    await push.unregister();
+    expect(calls.list.last, 'DELETE /device-tokens/current');
+  });
+
+  test(
     'thiếu cấu hình Firebase, bản web, bị từ chối quyền: bỏ qua êm',
     () async {
       platform.configured = false;

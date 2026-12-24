@@ -415,13 +415,18 @@ class _HomeScreenState extends State<HomeScreen> {
               builder: (context, pinned, _) => AnimatedSwitcher(
                 duration: motionDuration(context, Motion.state),
                 child: pinned
-                    ? _SearchSummary(
-                        text: [
-                          ?_area?.name,
-                          _window.type.label,
-                          formatWindow(_window, now),
-                        ].join(' · '),
-                        onTap: _scrollToSearch,
+                    // Thanh ghim đè lên danh sách nên chữ phóng có trần, như
+                    // thanh tiêu đề của Material.
+                    ? MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.34,
+                        child: _SearchSummary(
+                          text: [
+                            ?_area?.name,
+                            _window.type.label,
+                            formatWindow(_window, now),
+                          ].join(' · '),
+                          onTap: _scrollToSearch,
+                        ),
                       )
                     : const SizedBox.shrink(),
               ),

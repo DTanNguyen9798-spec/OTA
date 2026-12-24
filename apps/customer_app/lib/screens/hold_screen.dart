@@ -224,18 +224,30 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
       large: true,
     );
 
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final screen = Scaffold(
       appBar: AppBar(title: const Text('Giữ chỗ')),
       bottomNavigationBar: _expired
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: FilledButton(
-                  onPressed: _submitting ? null : _confirm,
-                  child: Text(
-                    _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
-                    textAlign: TextAlign.center,
+          // Thanh đáy không tự né bàn phím: nâng lên khi còn đủ chỗ cho ô nhập.
+          // Màn quá thấp thì thôi, khách xác nhận bằng nút "xong" trên bàn phím.
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom:
+                    MediaQuery.sizeOf(context).height - keyboard >
+                        200 * MediaQuery.textScalerOf(context).scale(1)
+                    ? keyboard
+                    : 0,
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: FilledButton(
+                    onPressed: _submitting ? null : _confirm,
+                    child: Text(
+                      _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ),

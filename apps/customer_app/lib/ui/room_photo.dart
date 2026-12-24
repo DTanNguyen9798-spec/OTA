@@ -5,6 +5,9 @@ import 'motion.dart';
 /// Chiều cao khối ảnh ở danh sách và hạng phòng khi chưa có ảnh.
 const lowPhotoHeight = 88.0;
 
+/// Nền giữ chỗ ở thẻ hạng phòng: thấp để hạng thứ hai lộ ra ở màn đầu.
+const offerPhotoHeight = 64.0;
+
 /// Vùng ảnh của thẻ khách sạn/hạng phòng.
 ///
 /// Không có [imageUrl] thì chỉ là khối gradient thấp cao [placeholderHeight] (ảnh

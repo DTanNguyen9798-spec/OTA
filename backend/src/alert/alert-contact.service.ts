@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { FieldCrypto, FieldDecryptError } from '../crypto/field-crypto.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { CreateAlertContact } from './alert-contact.schemas.js';
 import { ALERT_CONFIG, type AlertConfig } from './alert.config.js';
@@ -44,6 +48,15 @@ export class AlertContactService {
     @Inject(ALERT_CONFIG) private readonly config: AlertConfig,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageAlertContacts(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa số nhận tin');
+    }
+  }
+
   async list(actor: StaffUser): Promise<AlertContactList> {
     const contacts = await this.db.query<AlertContactView>(
       `SELECT ${VIEW} FROM alert_contacts
@@ -75,6 +88,7 @@ export class AlertContactService {
       alertContactContext(actor.hotelId, id),
     );
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       // Khoá dòng khách sạn để hai người thêm cùng lúc không vượt giới hạn. NO KEY UPDATE
       // không chặn các bảng khác ghi khoá ngoại tới hotels.
       await tx.query('SELECT 1 FROM hotels WHERE id = $1 FOR NO KEY UPDATE', [
@@ -154,6 +168,7 @@ export class AlertContactService {
   /** Xoá luôn bản mã. Xoá lại số đã xoá thì coi như xong, không ghi nhật ký lần hai. */
   async remove(actor: StaffUser, id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const { rows } = await tx.query<{ isActive: boolean }>(
         `SELECT is_active AS "isActive" FROM alert_contacts
          WHERE id = $1 AND hotel_id = $2 FOR UPDATE`,

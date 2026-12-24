@@ -1,4 +1,4 @@
-// Lệnh chạy trên máy chủ: staff:owner, platform:admin, alert:rekey. Nạp thẳng file lệnh
+// Lệnh chạy trên máy chủ: hotel:create, staff:owner, platform:admin, alert:rekey. Nạp thẳng file lệnh
 // với process.argv giả, chạy trên database tạm.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { alertContactContext } from '../src/alert/alert-contact.service.js';
@@ -6,6 +6,7 @@ import { FIELD_KEYS_ENV, FieldCrypto } from '../src/crypto/field-crypto.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const COMMANDS = {
+  hotel: () => import('../src/platform/hotel-create.cli.js'),
   owner: () => import('../src/staff/owner.cli.js'),
   platform: () => import('../src/platform/platform-admin.cli.js'),
   rekey: () => import('../src/alert/rekey.cli.js'),
@@ -65,6 +66,60 @@ afterAll(async () => {
   if (originalKeys === undefined) delete process.env[FIELD_KEYS_ENV];
   else process.env[FIELD_KEYS_ENV] = originalKeys;
   await database?.drop();
+});
+
+describe('npm run hotel:create', () => {
+  const hotels = () =>
+    rows<{ code: string; name: string }>(
+      'SELECT code, name FROM hotels ORDER BY code',
+    );
+  const audits = () =>
+    rows(
+      `SELECT actor_id, target_id, details FROM platform_audit_log
+       WHERE action = 'hotel.created'`,
+    );
+
+  it('thieu, sai hoac thua tham so thi in cach dung, khong tao gi', async () => {
+    for (const args of [[], ['KSM'], ['1KS', 'M'], ['KSM', 'Khach', 'san']]) {
+      const result = await run('hotel', ...args);
+      expect(result.failed).toBe(true);
+      expect(result.err).toContain('Cach dung');
+    }
+    expect(await hotels()).toEqual([{ code: 'KSA', name: 'A' }]);
+  });
+
+  it('ma da co (ke ca go chu thuong) thi bao loi, khong ghi de', async () => {
+    const result = await run('hotel', 'ksa', 'Ten khac');
+    expect(result.failed).toBe(true);
+    expect(result.out).toBe('');
+    expect(result.err).toContain('đã có');
+    expect(await hotels()).toEqual([{ code: 'KSA', name: 'A' }]);
+    expect(await audits()).toEqual([]);
+  });
+
+  it('tao khach san, ghi nhat ky, khong tao tai khoan', async () => {
+    const result = await run('hotel', 'KSM', 'Khách sạn mới');
+    expect(result.failed).toBe(false);
+    expect(result.out).toContain('Da tao khach san KSM');
+    const [created] = await rows<{ id: string; name: string }>(
+      `SELECT id, name FROM hotels WHERE code = 'KSM'`,
+    );
+    expect(created.name).toBe('Khách sạn mới');
+    expect(await audits()).toEqual([
+      {
+        actor_id: null,
+        target_id: created.id,
+        details: {
+          source: 'server_command',
+          code: 'KSM',
+          name: 'Khách sạn mới',
+        },
+      },
+    ]);
+    expect(
+      await rows('SELECT 1 FROM staff WHERE hotel_id = $1', [created.id]),
+    ).toEqual([]);
+  }, 60_000);
 });
 
 describe('npm run staff:owner', () => {

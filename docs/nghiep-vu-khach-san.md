@@ -481,6 +481,7 @@ Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md
 - Route mới mặc định bị chặn. Phải khai `@Can(StaffPolicy, '...')`, hoặc `@Public()` nếu thật sự mở cho người ngoài.
 - Dữ liệu khách sạn luôn lọc theo `user.hotelId` của người đăng nhập, không nhận `hotelId` từ client. Dữ liệu của khách sạn khác trả 404.
 - Thao tác cần nhật ký thì gọi `AuditService.record(tx, ...)` trong cùng transaction.
+- Tạo khách sạn mới: `npm run hotel:create <mã khách sạn> "<tên>"` trên máy chủ. Chỉ tạo khách sạn (chưa có tài khoản, phòng, giá, khu vực), ghi `hotel.created` vào `platform_audit_log`. Mã đã có thì báo lỗi, không ghi đè.
 - Tạo chủ khách sạn đầu tiên, hoặc khi chủ quên mật khẩu: `npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"`. Khách sạn chưa có mã thì thêm id khách sạn ở cuối.
 
 ### Quản trị toàn hệ thống (`backend/src/platform/`, làm 15/12/2026)

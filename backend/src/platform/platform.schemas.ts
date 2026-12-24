@@ -12,3 +12,10 @@ export const platformCommandSchema = z.discriminatedUnion('command', [
 ]);
 export type PlatformCommand = z.infer<typeof platformCommandSchema>;
 export type GrantPlatformAdmin = Extract<PlatformCommand, { command: 'grant' }>;
+
+/** Tham số lệnh `npm run hotel:create`. */
+export const createHotelSchema = z.strictObject({
+  code: codeSchema,
+  name: displayNameSchema,
+});
+export type CreateHotel = z.infer<typeof createHotelSchema>;

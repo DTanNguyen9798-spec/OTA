@@ -365,6 +365,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
             list,
             Text(
               'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
+              'Đặt bằng biệt danh, không cần tên thật; khi nhận phòng cần giấy tờ. '
               '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu; ' : ''}'
               'Thanh toán, đặt cọc và phụ thu chưa có trong bản này.',
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),

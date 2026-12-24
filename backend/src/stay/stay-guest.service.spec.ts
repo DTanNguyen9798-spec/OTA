@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { AuthorizationService } from '@nestjs/authorization';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
@@ -140,6 +140,99 @@ describe('StayGuestService.declare', () => {
     await expect(service.declare(actor, 'g1')).rejects.toThrow('403');
     expect(query).toHaveBeenCalledTimes(3);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+/** Xem (không khoá dòng): hồ sơ, trạng thái lượt ở, rồi (khách cũ) nút ẩn danh. */
+function setupView(
+  stay: { status: string; current: boolean },
+  privacy: unknown[] = [{ hotelAnonymous: false, guestAppAnonymous: false }],
+) {
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({ rows: [guestRow('declared')] })
+    .mockResolvedValueOnce({ rows: [stay] })
+    .mockResolvedValueOnce({ rows: privacy });
+  const db = {
+    transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+  } as unknown as DatabaseService;
+  const record = vi.fn().mockResolvedValue(undefined);
+  const authorize = vi.fn().mockResolvedValue(undefined);
+  const service = new StayGuestService(
+    db,
+    { record } as unknown as AuditService,
+    { authorize } as unknown as AuthorizationService,
+  );
+  return { service, query, record };
+}
+
+describe('StayGuestService.view va an danh', () => {
+  const anonymousOn = [{ hotelAnonymous: true, guestAppAnonymous: false }];
+
+  it('khach dang o: an danh bat van xem duoc, khong doc nut an danh', async () => {
+    const { service, query, record } = setupView(
+      { status: 'checked_in', current: true },
+      anonymousOn,
+    );
+    const result = await service.view(actor, 'g1');
+    expect(result.profile.fullName).toBe('Nguyễn Văn Khách');
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it('khach cu, an danh bat: 403 guest_anonymous, khong tra ho so, khong ghi xem', async () => {
+    const { service, query, record } = setupView(
+      { status: 'checked_out', current: false },
+      anonymousOn,
+    );
+    const error = await service.view(actor, 'g1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    const body = (error as ForbiddenException).getResponse();
+    expect(body).toMatchObject({ errorCode: 'guest_anonymous' });
+    for (const secret of ['Văn Khách', '079090001234']) {
+      expect(JSON.stringify(body)).not.toContain(secret);
+    }
+    expect(query.mock.calls[2][1]).toEqual(['hotel-1']);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('khach cu, thieu dong cai dat: coi nhu dang an danh', async () => {
+    const { service } = setupView({ status: 'checked_out', current: false }, []);
+    await expect(service.view(actor, 'g1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('khach cu, an danh tat: xem duoc, nhat ky past', async () => {
+    const { service, record } = setupView({
+      status: 'checked_out',
+      current: false,
+    });
+    const result = await service.view(actor, 'g1');
+    expect(result.profile.documentNumber).toBe('079090001234');
+    expect(record.mock.calls[0][1]).toMatchObject({ details: { past: true } });
+  });
+
+  it('sua ho so khach cu khi an danh bat: 403, khong UPDATE', async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{}] })
+      .mockResolvedValueOnce({ rows: [guestRow('declared')] })
+      .mockResolvedValueOnce({ rows: [{ status: 'checked_out', current: false }] })
+      .mockResolvedValueOnce({ rows: anonymousOn });
+    const db = {
+      transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
+    } as unknown as DatabaseService;
+    const service = new StayGuestService(
+      db,
+      { record: vi.fn() } as unknown as AuditService,
+      { authorize: vi.fn() } as unknown as AuthorizationService,
+    );
+    const input = { ...guestRow('declared'), fullName: 'Khác' } as never;
+    await expect(
+      service.replace(actor, 'g1', input),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(query).toHaveBeenCalledTimes(4);
   });
 });
 

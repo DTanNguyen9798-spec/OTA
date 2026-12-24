@@ -22,6 +22,7 @@ import '../data/stay_guest_api.dart';
 import '../push/push_service.dart';
 import 'audit_log_screen.dart';
 import 'desk_action.dart' show confirmAction;
+import 'booking_detail.dart';
 import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
 import 'channel_close_notice.dart';
@@ -34,6 +35,7 @@ import 'inbound_emails_screen.dart';
 import 'motion.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
+import 'payments_dialog.dart';
 import 'pop_block.dart';
 import 'reminders.dart';
 import 'room_board.dart';
@@ -526,9 +528,35 @@ class _HomeShellState extends State<HomeShell> {
         api: widget.settlementsApi ?? HttpSettlementsApi(widget.auth.api),
         canLock: me.canLockSettlements,
         canUnlock: me.canUnlockSettlements,
+        openLine: _settlementLineOpener(me),
       ),
     ),
   );
+
+  /// Bấm dòng đối soát: người vận hành đơn mở chi tiết đơn; Kế toán máy chủ không cho
+  /// xem đơn (`operateBookings`) nên chỉ mở phần giá và khoản thu, để xem.
+  Future<void> Function(BuildContext, G2jLine)? _settlementLineOpener(
+    Staff me,
+  ) {
+    final store = widget.store;
+    if (me.receivesBookings) {
+      return (context, line) async {
+        await showFetchedBookingDetail(context, store, line.bookingId);
+        // Đóng hộp khi đang gửi: chờ ghi xong mới tải lại số đối soát.
+        await store.whenIdle();
+      };
+    }
+    final payments = store.payments;
+    if (payments == null || !canViewPayments(me.role)) return null;
+    return (context, line) => showPayments(
+      context,
+      payments,
+      line.bookingId,
+      canRecord: canRecordPayments(me.role),
+      canEditLockedPrice: canEditLockedPrice(me.role),
+      cancelled: line.bookingStatus == 'cancelled',
+    );
+  }
 
   void _openGuestLookup() => Navigator.of(context).push(
     MaterialPageRoute<void>(

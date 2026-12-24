@@ -114,6 +114,29 @@ class FakeApi implements FrontDeskApi {
     return [...bookingList];
   }
 
+  /// Đơn máy chủ có nhưng không trả trong danh sách (đã quá khoảng ngày app tải).
+  /// Thao tác trên các đơn này chỉ ghi vào [calls]; test tự đổi bản trong đây.
+  final oldBookings = <String, Booking>{};
+
+  /// Lỗi riêng của tải một đơn (ưu tiên hơn [loadFailure]).
+  ApiException? bookingFailure;
+
+  /// Khác `null` thì tải một đơn chờ tới khi future này xong.
+  Future<void>? bookingGate;
+
+  /// Đơn đã tải riêng. Tách khỏi [calls] vì đây chỉ là đọc.
+  final bookingAsked = <String>[];
+
+  @override
+  Future<Booking> bookingById(String bookingId) async {
+    bookingAsked.add(bookingId);
+    if (bookingGate case final gate?) await gate;
+    if (bookingFailure ?? loadFailure case final failure?) throw failure;
+    return oldBookings[bookingId] ??
+        bookingList.where((b) => b.id == bookingId).firstOrNull ??
+        (throw const ApiException('Không tìm thấy booking', statusCode: 404));
+  }
+
   /// `limitReached` của máy chủ; [alertStatusFailure] khác `null` thì tải hỏng.
   bool limitReached = false;
   Object? alertStatusFailure;

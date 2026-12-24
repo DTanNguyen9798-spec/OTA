@@ -221,6 +221,43 @@ void main() {
     expect(find.textContaining('đã có phòng 909'), findsOneWidget);
   });
 
+  testWidgets('sửa tên hạng: PATCH đúng hạng, tên chưa đổi thì chưa lưu được', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.post = () async {
+      server.types[0] = {..._standardType, 'name': 'Phòng tiêu chuẩn'};
+      return _json({});
+    };
+    await _open(tester, server);
+    await _tap(tester, 'rename-t1');
+    expect(find.byKey(const ValueKey('setupCode')), findsNothing);
+    expect(_canSubmit(tester), isFalse);
+    await _type(tester, 'setupName', '   ');
+    expect(_canSubmit(tester), isFalse);
+
+    await _type(tester, 'setupName', '  Phòng tiêu chuẩn ');
+    await _tap(tester, 'setupSubmit');
+
+    expect(server.posts.single.$1, '/hotel/room-types/t1');
+    expect(server.posts.single.$2, {'name': 'Phòng tiêu chuẩn'});
+    expect(find.text('Phòng tiêu chuẩn (STANDARD)'), findsOneWidget);
+    expect(find.text('Đã đổi tên hạng'), findsOneWidget);
+  });
+
+  testWidgets('sửa tên gặp 504: tải lại rồi báo chưa thấy tên mới', (
+    tester,
+  ) async {
+    final server = _Server()..post = () async => http.Response('<html>', 504);
+    await _open(tester, server);
+    await _tap(tester, 'rename-t1');
+    await _type(tester, 'setupName', 'Khác');
+    await _tap(tester, 'setupSubmit');
+
+    expect(find.text('Chưa biết đã lưu hay chưa'), findsOneWidget);
+    expect(find.textContaining('chưa thấy tên mới'), findsOneWidget);
+  });
+
   testWidgets('rộng 320 phóng chữ 1,3: màn và hộp thoại không tràn', (
     tester,
   ) async {

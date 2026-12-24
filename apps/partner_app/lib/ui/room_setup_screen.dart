@@ -9,7 +9,7 @@ import '../data/room_setup_api.dart';
 
 const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
 
-/// Thêm hạng phòng và phòng, chỉ chủ và quản lý (máy chủ cũng chặn). Danh sách
+/// Thêm hạng phòng và phòng, sửa tên hạng, chỉ chủ và quản lý (máy chủ cũng chặn). Danh sách
 /// phòng lấy từ [FrontDeskStore], thêm xong thì tải lại cho sơ đồ phòng.
 class RoomSetupScreen extends StatefulWidget {
   const RoomSetupScreen({super.key, required this.api, required this.desk});
@@ -129,6 +129,59 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     );
   }
 
+  Future<void> _rename(SetupRoomType type) async {
+    String? name;
+    final result = await showDialog<_Result>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _AddDialog(
+        title: 'Sửa tên hạng ${type.code}',
+        initialName: type.name,
+        withName: true,
+        note: 'Chỉ đổi tên hiển thị. Mã hạng, phòng, giá và đơn giữ nguyên.',
+        send: (_, value) {
+          name = value;
+          return widget.api.renameRoomType(roomTypeId: type.id, name: value);
+        },
+      ),
+    );
+    if (result == null || !mounted) return;
+    final failure = result.unknownFailure;
+    if (failure == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã đổi tên hạng')));
+      await _reload();
+      return;
+    }
+    final (loaded, _) = await (_load(), widget.desk.refresh()).wait;
+    if (!mounted) return;
+    final String state;
+    if (!loaded) {
+      state = 'Chưa tải lại được danh sách. Tải lại khi có mạng rồi kiểm tra.';
+    } else if (_types?.any((t) => t.id == type.id && t.name == name) ?? false) {
+      state = 'Danh sách đã tải lại và đã có tên mới.';
+    } else {
+      state = 'Danh sách đã tải lại, chưa thấy tên mới. Sửa lại nếu cần.';
+    }
+    await _explainUnknown('Chưa biết đã lưu hay chưa', '$failure\n\n$state');
+  }
+
+  Future<void> _explainUnknown(String title, String message) =>
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Đã hiểu'),
+            ),
+          ],
+        ),
+      );
+
   /// Tải lại sau khi gửi. Chưa rõ kết quả thì tải xong mới báo, kèm việc [what]
   /// đã có trong danh sách hay chưa ([exists]).
   Future<void> _finish(
@@ -157,20 +210,7 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
           'Danh sách đã tải lại, chưa thấy $what. Nếu thêm lại, dùng đúng mã '
           'vừa nhập để không bị thừa.';
     }
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Chưa biết đã thêm hay chưa'),
-        content: Text('$failure\n\n$state'),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Đã hiểu'),
-          ),
-        ],
-      ),
-    );
+    await _explainUnknown('Chưa biết đã thêm hay chưa', '$failure\n\n$state');
   }
 
   Widget _type(SetupRoomType type) {
@@ -185,9 +225,21 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          Text(
-            '${type.name} (${type.code})',
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${type.name} (${type.code})',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              IconButton(
+                key: ValueKey('rename-${type.id}'),
+                tooltip: 'Sửa tên hạng',
+                onPressed: () => _rename(type),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
           ),
           if (loaded && rooms.isEmpty)
             const Text('Chưa có phòng nên chưa bán được.'),
@@ -312,24 +364,28 @@ typedef _Result = ({String? unknownFailure});
 class _AddDialog extends StatefulWidget {
   const _AddDialog({
     required this.title,
-    required this.codeLabel,
-    required this.codeHelper,
-    required this.codePattern,
-    required this.codeMaxLength,
-    required this.codeCharacters,
+    this.codeLabel = '',
+    this.codeHelper = '',
+    this.codePattern,
+    this.codeMaxLength = 0,
+    this.codeCharacters,
     required this.note,
     required this.send,
     this.withName = false,
+    this.initialName,
   });
 
   final String title;
   final String codeLabel;
   final String codeHelper;
 
-  /// Giống schema của backend, so với mã đã viết hoa.
-  final RegExp codePattern;
+  /// Giống schema của backend, so với mã đã viết hoa. `null`: không hỏi mã.
+  final RegExp? codePattern;
   final int codeMaxLength;
-  final RegExp codeCharacters;
+  final RegExp? codeCharacters;
+
+  /// Có giá trị là đang sửa tên, nút thành "Lưu".
+  final String? initialName;
   final bool withName;
   final String note;
   final Future<void> Function(String code, String name) send;
@@ -340,7 +396,7 @@ class _AddDialog extends StatefulWidget {
 
 class _AddDialogState extends State<_AddDialog> {
   final _code = TextEditingController();
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.initialName);
   bool _busy = false;
   String? _failure;
 
@@ -354,8 +410,9 @@ class _AddDialogState extends State<_AddDialog> {
   String get _codeValue => _code.text.trim().toUpperCase();
 
   bool get _ready =>
-      widget.codePattern.hasMatch(_codeValue) &&
-      (!widget.withName || _name.text.trim().isNotEmpty);
+      (widget.codePattern?.hasMatch(_codeValue) ?? true) &&
+      (!widget.withName || _name.text.trim().isNotEmpty) &&
+      (widget.initialName == null || _name.text.trim() != widget.initialName);
 
   Future<void> _submit() async {
     if (_busy || !_ready) return;
@@ -406,34 +463,35 @@ class _AddDialogState extends State<_AddDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
-            TextField(
-              key: const ValueKey('setupCode'),
-              controller: _code,
-              enabled: !_busy,
-              autofocus: true,
-              maxLength: widget.codeMaxLength,
-              textCapitalization: TextCapitalization.characters,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(widget.codeCharacters),
-              ],
-              decoration: InputDecoration(
-                labelText: widget.codeLabel,
-                helperText: widget.codeHelper,
-                helperMaxLines: 3,
-                errorText:
-                    codeText.isNotEmpty &&
-                        !widget.codePattern.hasMatch(_codeValue)
-                    ? 'Mã chưa đúng dạng'
-                    : null,
+            if (widget.codePattern case final pattern?)
+              TextField(
+                key: const ValueKey('setupCode'),
+                controller: _code,
+                enabled: !_busy,
+                autofocus: true,
+                maxLength: widget.codeMaxLength,
+                textCapitalization: TextCapitalization.characters,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(widget.codeCharacters!),
+                ],
+                decoration: InputDecoration(
+                  labelText: widget.codeLabel,
+                  helperText: widget.codeHelper,
+                  helperMaxLines: 3,
+                  errorText:
+                      codeText.isNotEmpty && !pattern.hasMatch(_codeValue)
+                      ? 'Mã chưa đúng dạng'
+                      : null,
+                ),
+                onChanged: _changed,
+                onSubmitted: (_) => _submit(),
               ),
-              onChanged: _changed,
-              onSubmitted: (_) => _submit(),
-            ),
             if (widget.withName)
               TextField(
                 key: const ValueKey('setupName'),
                 controller: _name,
                 enabled: !_busy,
+                autofocus: widget.initialName != null,
                 maxLength: 100,
                 decoration: const InputDecoration(labelText: 'Tên hạng'),
                 onChanged: _changed,
@@ -457,7 +515,7 @@ class _AddDialogState extends State<_AddDialog> {
           FilledButton(
             key: const ValueKey('setupSubmit'),
             onPressed: _ready && !_busy ? _submit : null,
-            child: const Text('Thêm'),
+            child: Text(widget.initialName == null ? 'Thêm' : 'Lưu'),
           ),
         ],
       ),

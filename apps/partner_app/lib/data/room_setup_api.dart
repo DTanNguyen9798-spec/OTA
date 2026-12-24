@@ -13,7 +13,7 @@ class SetupRoomType {
   final String name;
 }
 
-/// Thêm hạng phòng và phòng (backend `hotel/room-types`, `hotel/rooms`; quyền
+/// Thêm hạng phòng và phòng, sửa tên hạng (backend `hotel/room-types`, `hotel/rooms`; quyền
 /// `manageRooms`). Lỗi ném [ApiException]; trùng mã là 409
 /// `room_type_code_taken`, `room_code_taken`.
 abstract interface class RoomSetupApi {
@@ -23,6 +23,12 @@ abstract interface class RoomSetupApi {
   Future<void> createRoomType({required String code, required String name});
 
   Future<void> createRoom({required String roomTypeId, required String code});
+
+  /// Chỉ đổi tên hiển thị, mã hạng giữ nguyên.
+  Future<void> renameRoomType({
+    required String roomTypeId,
+    required String name,
+  });
 }
 
 class HttpRoomSetupApi implements RoomSetupApi {
@@ -57,5 +63,15 @@ class HttpRoomSetupApi implements RoomSetupApi {
     required String code,
   }) async {
     await client.post('hotel/rooms', {'roomTypeId': roomTypeId, 'code': code});
+  }
+
+  @override
+  Future<void> renameRoomType({
+    required String roomTypeId,
+    required String name,
+  }) async {
+    await client.patch('hotel/room-types/${Uri.encodeComponent(roomTypeId)}', {
+      'name': name,
+    });
   }
 }

@@ -75,7 +75,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Hiện giờ: app có Báo cáo ngày, chưa có theo ca.
 - A: nút "Kết ca": nhập tiền đầu ca và tiền đếm được, app so với tiền mặt đã ghi, hiện thừa/thiếu, Chủ và Quản lý xem lại. B: chưa cần, vẫn chốt bằng sổ hoặc Zalo.
 - Khuyến nghị: A. Chọn A thì cho biết thêm: mỗi ca một người hay nhiều người chung một két; tiền chi lặt vặt có lấy từ két không. Chưa tự làm vì là quy tắc tiền của khách sạn.
-- TL: A (25/12, chủ dự án chốt trong chat) — chưa cho biết: một két chung hay mỗi người một két, chi lặt vặt có lấy từ két không
+- TL: A (25/12, chủ dự án chốt trong chat). Mỗi ca một két riêng; có chi lặt vặt lấy từ két, nên "Kết ca" phải ghi được khoản chi (số tiền, lý do) và trừ ra khi đối chiếu.
 
 ### 103. Khách trả phòng muộn hơn giờ hẹn thì có chừa thêm phút dọn trước khi bán lại không? (ghi 25/12)
 - Hiện giờ: phút dọn tính từ giờ ra đã hẹn. Hẹn ra 10:00, dọn 30 phút, khách trả lúc 12:00 thì phòng bán lại được ngay lúc 12:00, dù chưa dọn. Khách trả đúng giờ thì vẫn được chừa 30 phút.

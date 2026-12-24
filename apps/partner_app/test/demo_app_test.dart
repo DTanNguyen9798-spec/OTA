@@ -243,6 +243,7 @@ void main() {
 
     await HttpGuestLookupApi(client).search('mèo');
     final mail = HttpInboundEmailsApi(client);
+    await mail.raw((await mail.list()).items.first.id);
     await mail.markHandled((await mail.list()).items.first.id);
     await mail.list(handled: true);
 
@@ -251,7 +252,8 @@ void main() {
   });
 
   testWidgets('mở thẳng vào app, đi qua các màn không lỗi', (tester) async {
-    final server = await open(tester, const Size(1400, 900));
+    // Cao hơn vì sơ đồ phòng có thêm hàng lọc và giờ ra.
+    final server = await open(tester, const Size(1400, 1400));
     expect(find.text(demoBannerText), findsOneWidget);
     expect(find.text('Lễ tân · Khách sạn mẫu'), findsOneWidget);
     for (final label in ['Quá giờ', 'Sắp hết giờ', 'Đang dọn', 'Chờ khách']) {
@@ -296,7 +298,20 @@ void main() {
     await tester.tap(find.textContaining('Nhận đơn').first);
     await settle(tester);
     expect(find.textContaining('Nhận đơn'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('room-403')));
+    final tile = find.byKey(const ValueKey('room-403'));
+    // Sơ đồ chỉ dựng ô gần màn hình: cuộn tới phòng cần mở.
+    await tester.scrollUntilVisible(
+      tile,
+      100,
+      scrollable: find
+          .ancestor(
+            of: find.byKey(const ValueKey('room-status-filters')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await settle(tester);
+    await tester.tap(tile);
     await settle(tester);
     expect(tester.takeException(), isNull);
     expect(server.unhandled, isEmpty);

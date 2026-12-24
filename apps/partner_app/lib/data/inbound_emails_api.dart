@@ -45,6 +45,31 @@ class InboundEmail {
   final DateTime? handledAt;
 }
 
+/// Thư gốc dạng chữ thô. Có tên, số điện thoại khách: chỉ hiện trên màn, không
+/// lưu, không ghi log.
+class RawInboundEmail {
+  const RawInboundEmail({
+    required this.content,
+    required this.truncated,
+    required this.expiresAt,
+  });
+
+  factory RawInboundEmail.fromJson(Map<String, Object?> json) =>
+      RawInboundEmail(
+        content: json['content'] as String,
+        truncated: json['truncated'] as bool,
+        expiresAt: parseHotelTime(json['expiresAt'] as String),
+      );
+
+  final String content;
+
+  /// Thư dài, máy chủ chỉ lưu phần đầu.
+  final bool truncated;
+
+  /// Lúc máy chủ tự xoá thư gốc.
+  final DateTime expiresAt;
+}
+
 /// Danh sách thư; [truncated] khi máy chủ còn thư khác chưa trả.
 typedef InboundEmailList = ({List<InboundEmail> items, bool truncated});
 
@@ -54,14 +79,18 @@ const _badData = ApiException(
   errorCode: ApiException.invalidResponseCode,
 );
 
-/// Backend `GET /inbound-emails`, `POST /inbound-emails/:id/handled`. Chỉ Chủ
-/// hoặc người được cấp `approve_channel_bookings`; lỗi ném [ApiException].
+/// Backend `GET /inbound-emails`, `POST /inbound-emails/:id/handled`: Chủ hoặc
+/// người được cấp `approve_channel_bookings`. `GET /inbound-emails/:id/raw`: chỉ
+/// Chủ. Lỗi ném [ApiException].
 abstract interface class InboundEmailsApi {
   /// [handled] `false` = đang cần xem tay (mới trước); `true` = đã xử lý.
   Future<InboundEmailList> list({bool handled = false});
 
   /// Chỉ đóng thư, không tạo hay sửa đơn. Gọi lại không sao.
   Future<void> markHandled(String id);
+
+  /// Thư gốc, chỉ Chủ. Mỗi lần gọi máy chủ ghi một dòng nhật ký.
+  Future<RawInboundEmail> raw(String id);
 }
 
 class HttpInboundEmailsApi implements InboundEmailsApi {
@@ -93,5 +122,17 @@ class HttpInboundEmailsApi implements InboundEmailsApi {
   @override
   Future<void> markHandled(String id) async {
     await client.post('inbound-emails/$id/handled');
+  }
+
+  @override
+  Future<RawInboundEmail> raw(String id) async {
+    final body = await client.get('inbound-emails/$id/raw');
+    try {
+      return RawInboundEmail.fromJson(body as Map<String, Object?>);
+    } on TypeError {
+      throw _badData;
+    } on FormatException {
+      throw _badData;
+    }
   }
 }

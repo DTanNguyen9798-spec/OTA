@@ -8,6 +8,47 @@ import 'desk_action.dart';
 import 'format.dart';
 import 'pop_block.dart';
 
+const _tabular = [FontFeature.tabularFigures()];
+
+/// Một dòng nhãn – số: số canh phải, chữ số đều cột.
+class MoneyRow extends StatelessWidget {
+  const MoneyRow(
+    this.label,
+    this.value, {
+    super.key,
+    this.valueKey,
+    this.strong = false,
+  });
+
+  final String label;
+  final String value;
+  final Key? valueKey;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final weight = strong ? FontWeight.bold : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      // Không đủ chỗ (chữ phóng to, số lớn) thì số xuống dòng dưới, vẫn canh phải.
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: 8,
+        children: [
+          Text(label, style: TextStyle(fontWeight: weight)),
+          Text(
+            value,
+            key: valueKey,
+            textAlign: TextAlign.end,
+            style: TextStyle(fontWeight: weight, fontFeatures: _tabular),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Vai trò được ghi giá và khoản thu (backend `StaffPolicy.recordPayments`).
 /// Kế toán chỉ xem.
 bool canRecordPayments(String? role) =>
@@ -47,6 +88,7 @@ Future<void> showPayments(
 }) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
       child: PaymentsPanel(
@@ -314,30 +356,39 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
           ),
           if (_busy) const LinearProgressIndicator(),
           if (data != null) ...[
-            Text('Giá thật: ${_money(data.price.listPriceVnd)}'),
-            Text('Khách sạn giảm: ${_money(data.price.hotelDiscountVnd)}'),
-            Text('Kênh bù: ${_money(data.price.channelDiscountVnd)}'),
-            Text('Khách trả: ${_money(data.price.guestTotalVnd)}'),
+            MoneyRow('Giá thật', _money(data.price.listPriceVnd)),
+            MoneyRow('Khách sạn giảm', _money(data.price.hotelDiscountVnd)),
+            MoneyRow('Kênh bù', _money(data.price.channelDiscountVnd)),
+            MoneyRow(
+              'Khách trả',
+              _money(data.price.guestTotalVnd),
+              strong: true,
+            ),
             const SizedBox(height: 8),
-            Text('Đã thu tiền phòng: ${formatVnd(data.collectedBookingVnd)}'),
-            Text('Đã thu thêm: ${formatVnd(data.collectedExtraVnd)}'),
+            MoneyRow('Đã thu tiền phòng', formatVnd(data.collectedBookingVnd)),
+            MoneyRow('Đã thu thêm', formatVnd(data.collectedExtraVnd)),
             const Divider(),
             if (data.payments.isEmpty) const Text('Chưa có khoản thu.'),
             for (final p in data.payments)
-              ListTile(
-                dense: true,
-                title: Text(
-                  '${p.amountVnd < 0 ? 'Hoàn/sửa bớt' : paymentKindLabels[p.kind]}'
-                  ' · ${paymentMethodLabels[p.method]}',
-                ),
-                subtitle: Text(formatVnd(p.amountVnd)),
-                trailing: widget.canRecord && p.amountVnd > 0
-                    ? TextButton(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MoneyRow(
+                    '${p.amountVnd < 0 ? 'Hoàn/sửa bớt' : paymentKindLabels[p.kind]}'
+                    ' · ${paymentMethodLabels[p.method]}',
+                    formatVnd(p.amountVnd),
+                    valueKey: ValueKey('amount-${p.id}'),
+                  ),
+                  if (widget.canRecord && p.amountVnd > 0)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
                         key: ValueKey('correct-${p.id}'),
                         onPressed: _canWrite ? () => _correct(p) : null,
                         child: const Text('Hoàn/sửa'),
-                      )
-                    : null,
+                      ),
+                    ),
+                ],
               ),
           ],
           if (widget.neverConfirmed)
@@ -540,18 +591,24 @@ class _PriceFormState extends State<_PriceForm> {
           key: const ValueKey('price-list'),
           controller: _list,
           keyboardType: TextInputType.number,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontFeatures: _tabular),
           decoration: const InputDecoration(labelText: 'Giá thật'),
         ),
         TextField(
           key: const ValueKey('price-hotel'),
           controller: _hotel,
           keyboardType: TextInputType.number,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontFeatures: _tabular),
           decoration: const InputDecoration(labelText: 'Khách sạn giảm'),
         ),
         TextField(
           key: const ValueKey('price-channel'),
           controller: _channel,
           keyboardType: TextInputType.number,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontFeatures: _tabular),
           decoration: const InputDecoration(labelText: 'Kênh bù'),
         ),
         if (_error case final error?)
@@ -655,6 +712,8 @@ class _AmountFormState extends State<_AmountForm> {
           key: const ValueKey('payment-amount'),
           controller: _amount,
           keyboardType: TextInputType.number,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontFeatures: _tabular),
           decoration: const InputDecoration(labelText: 'Số tiền (VND)'),
         ),
         if (_error case final error?)

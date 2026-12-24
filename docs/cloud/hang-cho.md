@@ -117,14 +117,14 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Xoá giá cũng so giá đang thấy. Đổi ở `room-rates.service.ts`.
 - 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
 - 86. Kênh nhắn tin (cột `channels.is_messaging`): chỉ chọn lúc tạo kênh, không đổi sau, vì đổi sau làm lệch số đối soát của đơn cũ. Zalo, Facebook đặt sẵn, kênh có trước giữ nguyên. Muốn cho đổi thì bỏ chặn trong trigger `channels_guard` (migration mới) và thêm trường vào `updateChannelSchema`.
+- 87. Đọc thư gốc (G12): khách sạn đang bật ẩn danh thì không đọc được (409), vì thư có tên và số điện thoại khách; mỗi lần xem ghi nhật ký. Ẩn danh mặc định bật. Đổi ở `inbound-email.service.ts` (`viewRaw`).
+- 88. Đơn mới ở app Đối tác: ghim đầu danh sách ở mọi nhóm; có đơn mới thì tự đóng ngăn kéo. Đổi ở `booking_list.dart`, `home_shell.dart`.
 
 ## Sẵn sàng
 Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/thiet-ke-giao-dien.md` trước. G1, G5, G8 làm trước trong app của mình, sau đó các việc còn lại chạy song song được. Khách mục tiêu 18–50 tuổi, không hướng tới người dưới 18.
-- G6. App Đối tác: sơ đồ phòng (lọc, giờ còn lại, cỡ ô), lịch theo giờ, danh sách đơn | `room_board.dart`, `room_timeline.dart`, `booking_list.dart` | Sonnet
-- G7. App Đối tác: chi tiết đơn, thu tiền, duyệt tiền, đối soát; chỉ đổi trình bày, không đổi phép tính | `booking_detail.dart`, `payments_dialog.dart`, `payment_review_screen.dart`, `settlement*.dart`, `channel_report_screen.dart` | Sonnet, review Opus
 - G9. Rà độ mượt và chống treo cả ba app theo mục 4 (thời hạn mạng, bấm hai lần, danh sách dài, vẽ lại thừa) | sau G1–G8 | Sonnet
-- G11. App Đối tác: màn thêm hạng phòng và phòng cho Chủ, Quản lý (API `POST /hotel/room-types`, `POST /hotel/rooms` đã có; không làm sửa, ngừng, đổi hạng vì chưa có thiết kế); làm sau G5 | `partner_app/lib/data/{room_setup_api,session}.dart`, `ui/{room_setup_screen,home_shell}.dart` | Sonnet, review Opus
-- G12. Đọc thư gốc của từng thư trong hàng "Cần xem tay" (`inbound_emails.id`; thư chưa gắn với đơn nào cho tới khi làm mục 5.3), chỉ Chủ (`docs/thiet-ke-nhan-don-email.md` mục 4, 8): API và màn; mỗi lần xem ghi nhật ký, hiện chữ thô, không dựng HTML | `backend/src/intake/inbound-email.*`, `backend/src/staff/staff.policy.ts`, `partner_app/lib/{data,ui}/inbound_emails*` | Opus
+- G13. Thư gốc: giải mã MIME (base64, quoted-printable) để đọc được thư tiếng Việt; vẫn hiện chữ thô, không dựng HTML | `backend/src/intake/inbound-email.*` | Opus
+- G14. Góp ý review còn lại: sơ đồ phòng ô "Đơn mới" bấm chưa mở đơn mới, lọc chỉ miễn cho đơn mới (chưa miễn quá giờ, sắp hết giờ); số trên chip danh sách đơn lệch khi ghim đơn mới | `partner_app/lib/ui/{room_board,booking_list}.dart` | Sonnet
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

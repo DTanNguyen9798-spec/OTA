@@ -20,6 +20,8 @@ const TABLE = {
   // Chốt 15/12/2026: chỉ Chủ duyệt (mục 11, câu 10), trừ khi Chủ cấp riêng (test dưới).
   approvePayments: ['owner'],
   approveChannelBookings: ['owner'],
+  // Thư gốc của kênh: chỉ Chủ, không cấp riêng được (thiết kế nhận đơn email, mục 4).
+  viewRawEmails: ['owner'],
   grantApprovals: ['owner'],
   viewCurrentGuestDocuments: ['owner', 'manager', 'receptionist'],
   viewPastGuestDocuments: ['owner', 'manager'],
@@ -100,6 +102,7 @@ describe('StaffPolicy', () => {
         expect(policy.grantApprovals(user)).toBe(false);
         expect(policy.viewAuditLog(user)).toBe(false);
         expect(policy.deleteStayGuests(user)).toBe(false);
+        expect(policy.viewRawEmails(user)).toBe(false);
       }
     }
   });

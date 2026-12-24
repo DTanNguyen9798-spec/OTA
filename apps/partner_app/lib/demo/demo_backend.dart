@@ -419,6 +419,20 @@ class DemoBackend {
         return _emails
             .where((e) => (e['handledAt'] != null) == handled)
             .toList();
+      case ('GET', ['inbound-emails', final id, 'raw']):
+        final email = _emails.firstWhere(
+          (e) => e['id'] == id,
+          orElse: () => throw const _Fail(404, 'Không tìm thấy thư'),
+        );
+        _log('inbound_email.raw_viewed');
+        return {
+          'id': id,
+          'content':
+              'From: ${email['sender']}\nSubject: Thư mẫu\n\n'
+              'Nội dung thư mẫu, không có khách thật.',
+          'truncated': false,
+          'expiresAt': _iso(DateTime.now().add(const Duration(days: 30))),
+        };
       case ('POST', ['inbound-emails', final id, 'handled']):
         for (final e in _emails.where((e) => e['id'] == id)) {
           e['handledAt'] = _now;

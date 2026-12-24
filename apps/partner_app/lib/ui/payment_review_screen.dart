@@ -7,7 +7,7 @@ import '../data/payment_reviews_api.dart';
 import '../data/payments_api.dart';
 import 'desk_action.dart' show confirmAction;
 import 'format.dart';
-import 'payments_dialog.dart' show parseVnd;
+import 'payments_dialog.dart' show MoneyRow, parseVnd;
 import 'pop_block.dart';
 import '../data/hotel_time.dart';
 
@@ -526,14 +526,19 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
                 ),
               ],
             ),
-            Text('Phải nhận: ${formatVnd(item.expectedVnd)}'),
+            MoneyRow(
+              'Phải nhận',
+              formatVnd(item.expectedVnd),
+              valueKey: ValueKey('expected-${item.paymentId}'),
+              strong: true,
+            ),
             if (item.amountVnd != item.expectedVnd)
-              Text('Số ghi lúc thu: ${formatVnd(item.amountVnd)}'),
-            if (item.outcome case final outcome?)
-              Text(
-                'Lần duyệt trước: ${reviewOutcomeLabels[outcome]}'
-                '${item.receivedVnd == null ? '' : ', thực nhận ${formatVnd(item.receivedVnd!)}'}',
-              ),
+              MoneyRow('Số ghi lúc thu', formatVnd(item.amountVnd)),
+            if (item.outcome case final outcome?) ...[
+              Text('Lần duyệt trước: ${reviewOutcomeLabels[outcome]}'),
+              if (item.receivedVnd case final received?)
+                MoneyRow('Thực nhận lần trước', formatVnd(received)),
+            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -543,8 +548,13 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
                     controller: d.received,
                     enabled: _pending == null,
                     keyboardType: TextInputType.number,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                     decoration: InputDecoration(
                       labelText: 'Thực nhận (VND)',
+                      errorMaxLines: 3,
                       errorText: d.received.text.trim().isEmpty
                           ? null
                           : problem,

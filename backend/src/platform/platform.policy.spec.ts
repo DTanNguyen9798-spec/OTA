@@ -138,6 +138,7 @@ describe('StaffPolicy với quản trị hệ thống', () => {
       'operateBookings',
       'approvePayments',
       'approveChannelBookings',
+      'viewRawEmails',
       'grantApprovals',
       'viewAuditLog',
       'manageStaff',

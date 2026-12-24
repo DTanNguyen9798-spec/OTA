@@ -15,6 +15,7 @@ import 'package:partner_app/ui/stay_declaration_screen.dart';
 import 'package:partner_app/ui/stay_guests_dialog.dart';
 
 import 'fake_api.dart';
+import 'menu_helpers.dart';
 
 class FakeStayGuestApi implements StayGuestApi {
   final Map<String, Map<String, String?>> saved = {};
@@ -157,6 +158,7 @@ void main() {
   Finder key(String value) => find.byKey(ValueKey(value));
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
+    await revealInMenu(tester, finder);
     await tester.ensureVisible(finder);
     await tester.tap(finder);
     await tester.pumpAndSettle();
@@ -1107,7 +1109,7 @@ void main() {
 
   testWidgets('lượt không đến thì không có nút hồ sơ', (tester) async {
     await open(tester, StayStatus.noShow);
-    expect(key('stay-guests-a1'), findsNothing);
+    await expectInMenu(tester, key('stay-guests-a1'), findsNothing);
   });
 
   test('nhật ký có tên tiếng Việt cho thao tác hồ sơ', () {

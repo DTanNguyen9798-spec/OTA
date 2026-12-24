@@ -6,6 +6,7 @@ import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/booking_detail.dart';
 
 import 'fake_api.dart';
+import 'menu_helpers.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 12, 15);
@@ -14,6 +15,7 @@ void main() {
   Finder key(String value) => find.byKey(ValueKey(value));
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
+    await revealInMenu(tester, finder);
     await tester.ensureVisible(finder);
     await tester.tap(finder);
     await tester.pumpAndSettle();
@@ -144,10 +146,10 @@ void main() {
       tester,
     ) async {
       await open(tester, [cancelled(confirmedAt: at(0))], role: 'accountant');
-      expect(key('edit-cancelled-by'), findsNothing);
+      await expectInMenu(tester, key('edit-cancelled-by'), findsNothing);
       await tap(tester, find.byTooltip('Đóng'));
       await open(tester, [cancelled()], role: 'owner');
-      expect(key('edit-cancelled-by'), findsNothing);
+      await expectInMenu(tester, key('edit-cancelled-by'), findsNothing);
     });
   });
 
@@ -324,7 +326,11 @@ void main() {
       await tap(tester, key('confirm'));
       expect(api.calls.last, 'non-refundable a false');
       expect(key('non-refundable'), findsNothing);
-      expect(find.text('Đánh dấu không hoàn tiền'), findsOneWidget);
+      await expectInMenu(
+        tester,
+        find.text('Đánh dấu không hoàn tiền'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -453,11 +459,7 @@ void main() {
             stays: [stay('a1', at(30), at(90))],
           ),
         ], role: role);
-        expect(
-          key('toggle-non-refundable'),
-          findsNothing,
-          reason: '$role $status $code',
-        );
+        await expectInMenu(tester, key('toggle-non-refundable'), findsNothing);
         await tap(tester, find.byTooltip('Đóng'));
       }
     },
@@ -496,7 +498,8 @@ void main() {
       ),
     ]);
 
-    expect(find.text('Giá đã báo khách: 130.000 đ'), findsOneWidget);
+    expect(find.text('Giá đã báo khách'), findsOneWidget);
+    expect(find.text('130.000 đ'), findsOneWidget);
   });
 
   testWidgets('khách trễ: hiện thời gian trễ, bấm Không đến sau khi xác nhận', (
@@ -519,8 +522,8 @@ void main() {
       booking('a', [stay('a1', at(30), at(90))]),
     ]);
     expect(find.text('Chưa đến'), findsOneWidget);
-    expect(find.text('Không đến'), findsNothing);
-    expect(find.text('Xếp phòng'), findsOneWidget);
+    await expectInMenu(tester, find.text('Không đến'), findsNothing);
+    await expectInMenu(tester, find.text('Xếp phòng'), findsOneWidget);
   });
 
   testWidgets('thêm giờ: chốt giờ ra mới rồi gửi đúng giờ đó', (tester) async {
@@ -566,14 +569,17 @@ void main() {
   });
 
   group('quá giờ thì chưa chuyển phòng được', () {
-    final move = find.widgetWithText(OutlinedButton, 'Chuyển phòng');
+    final move = key('move-a1');
+    bool enabled(WidgetTester tester) =>
+        tester.widget<PopupMenuItem<String>>(move).enabled;
 
     testWidgets('lượt theo giờ: gợi ý thêm giờ hoặc sửa giờ', (tester) async {
       await open(tester, [
         booking('a', [inHouse(from: -180, to: -1)]),
       ]);
 
-      expect(tester.widget<OutlinedButton>(move).onPressed, isNull);
+      await revealInMenu(tester, move);
+      expect(enabled(tester), isFalse);
       expect(
         find.text(
           'Muốn chuyển phòng thì bấm "Thêm giờ" hoặc "Sửa giờ" '
@@ -581,8 +587,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tap(tester, move);
+      await tester.tap(move, warnIfMissed: false);
+      await tester.pumpAndSettle();
       expect(find.text('Chuyển sang phòng nào?'), findsNothing);
+      expect(api.calls, isEmpty);
     });
 
     testWidgets('lượt qua đêm: chỉ gợi ý sửa giờ', (tester) async {
@@ -602,8 +610,9 @@ void main() {
         ]),
       ]);
 
-      expect(find.text('Thêm giờ'), findsNothing);
-      expect(tester.widget<OutlinedButton>(move).onPressed, isNull);
+      await expectInMenu(tester, find.text('Thêm giờ'), findsNothing);
+      await revealInMenu(tester, move);
+      expect(enabled(tester), isFalse);
       expect(
         find.text('Muốn chuyển phòng thì bấm "Sửa giờ" để dời giờ ra trước.'),
         findsOneWidget,
@@ -617,9 +626,10 @@ void main() {
       await open(tester, [
         booking('a', [inHouse(to: 1)]),
       ], clock: () => time);
-      // Đồng hồ chạy qua giờ ra nhưng hộp chi tiết chưa vẽ lại, nút còn bấm được.
+      // Đồng hồ chạy qua giờ ra khi menu đang mở, mục còn bấm được.
+      await revealInMenu(tester, move);
       time = at(2);
-      expect(tester.widget<OutlinedButton>(move).onPressed, isNotNull);
+      expect(enabled(tester), isTrue);
 
       await tap(tester, move);
 
@@ -640,7 +650,8 @@ void main() {
         booking('a', [inHouse(to: 0)]),
       ]);
 
-      expect(tester.widget<OutlinedButton>(move).onPressed, isNotNull);
+      await revealInMenu(tester, move);
+      expect(enabled(tester), isTrue);
       expect(key('move-overdue-a1'), findsNothing);
     });
   });
@@ -663,7 +674,7 @@ void main() {
       booking('a', [stay('a1', at(60), at(180), room: r102)]),
     ]);
     expect(find.text('Phòng 102 · đặt hạng Standard'), findsOneWidget);
-    expect(find.text('Đổi phòng'), findsOneWidget);
+    await expectInMenu(tester, find.text('Đổi phòng'), findsOneWidget);
   });
 
   testWidgets('đơn nhiều phòng: mỗi lượt một khối riêng', (tester) async {
@@ -728,10 +739,10 @@ void main() {
             stay('a1', at(-60), at(30), room: r101, status: status),
           ]),
         ]);
-        expect(
+        await expectInMenu(
+          tester,
           key('amend-a1'),
           shown ? findsOneWidget : findsNothing,
-          reason: '$status',
         );
         await tap(tester, find.byTooltip('Đóng'));
       }

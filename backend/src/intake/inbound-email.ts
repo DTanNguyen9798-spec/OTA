@@ -33,3 +33,13 @@ export interface InboundEmailView {
   reason: InboundEmailReason;
   handledAt: Date | null;
 }
+
+/** Thư gốc dạng chữ thô (cả header). Có tên, số điện thoại khách: không ghi log. */
+export interface InboundEmailRawView {
+  id: string;
+  content: string;
+  /** Thư dài hơn phần được lưu: chỉ có `RAW_MAX_BYTES` byte đầu. */
+  truncated: boolean;
+  /** Lúc thư gốc tự xoá. */
+  expiresAt: Date;
+}

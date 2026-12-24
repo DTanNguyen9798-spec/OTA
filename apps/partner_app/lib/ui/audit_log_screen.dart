@@ -87,6 +87,7 @@ const auditActionLabels = {
   'platform_admin.logged_out': 'Quản trị hệ thống đăng xuất',
   'guest_app.anonymous_updated': 'Bật/tắt ẩn danh app Khách',
   'inbound_email.handled': 'Đã xử lý thư đến',
+  'inbound_email.raw_viewed': 'Đọc thư gốc của kênh',
 };
 
 String _two(int n) => n.toString().padLeft(2, '0');

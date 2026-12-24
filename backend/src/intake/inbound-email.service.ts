@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -8,14 +9,17 @@ import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
+import { readGuestPrivacy } from '../privacy/guest-privacy.js';
 import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
   INBOUND_EMAIL_LIMIT,
+  type InboundEmailRawView,
   type InboundEmailStatus,
   type InboundEmailView,
 } from './inbound-email.js';
+import { RAW_MAX_BYTES } from './mailbox-reader.js';
 
 const COLUMNS = `id, received_at AS "receivedAt", sender, message_id AS "messageId",
   status, reason, handled_at AS "handledAt"`;
@@ -75,6 +79,70 @@ export class InboundEmailService {
         details: { reason: email.reason },
       });
       return handled;
+    });
+  }
+
+  /**
+   * Thư gốc, chỉ Chủ của đúng khách sạn. Có tên, số điện thoại khách: nội dung chỉ nằm trong
+   * phản hồi, không vào nhật ký, lỗi hay log. Khách sạn đang bật ẩn danh thì không cho xem.
+   */
+  viewRaw(actor: StaffUser, id: string): Promise<InboundEmailRawView> {
+    return this.db.transaction(async (tx) => {
+      const current = await lockActor(tx, actor);
+      if (!this.policy.viewRawEmails(current)) {
+        throw new ForbiddenException('Chỉ Chủ được đọc thư gốc');
+      }
+      // So bằng `=`: thư không rõ khách sạn (hotel_id null) không bao giờ khớp.
+      const emails = await tx.query(
+        'SELECT 1 FROM inbound_emails WHERE id = $1 AND hotel_id = $2',
+        [id, actor.hotelId],
+      );
+      if (emails.rowCount === 0) {
+        throw new NotFoundException('Không tìm thấy thư');
+      }
+      const privacy = await readGuestPrivacy(
+        {
+          query: async <T extends pg.QueryResultRow>(
+            sql: string,
+            params?: unknown[],
+          ) => (await tx.query<T>(sql, params)).rows,
+        },
+        actor.hotelId,
+      );
+      if (privacy.hotelAnonymous) {
+        throw new ConflictException({
+          statusCode: 409,
+          message:
+            'Khách sạn đang bật ẩn danh khách nên không đọc được thư gốc. Tắt ẩn danh trong Cài đặt rồi mở lại.',
+          errorCode: 'guest_anonymous',
+        });
+      }
+      // Việc dọn chạy mỗi giờ: thư đã quá hạn mà chưa dọn cũng coi như không còn.
+      const { rows } = await tx.query<{ content: Buffer; expiresAt: Date }>(
+        `SELECT content, raw_expires_at AS "expiresAt" FROM inbound_email_raw
+         WHERE email_id = $1 AND raw_expires_at > now()`,
+        [id],
+      );
+      if (!rows[0]) {
+        throw new NotFoundException({
+          statusCode: 404,
+          message: 'Thư gốc không còn (tự xoá sau 30 ngày) hoặc không được lưu',
+          errorCode: 'raw_email_gone',
+        });
+      }
+      const { content, expiresAt } = rows[0];
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'inbound_email.raw_viewed',
+        target: { type: 'inbound_email', id },
+      });
+      return {
+        id,
+        content: content.toString('utf8'),
+        truncated: content.length >= RAW_MAX_BYTES,
+        expiresAt,
+      };
     });
   }
 

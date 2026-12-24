@@ -4,6 +4,7 @@ import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'booking_detail.dart';
 import 'format.dart';
+import 'motion.dart';
 
 enum BookingFilter {
   unsettled('Chưa chốt', 'Không có đơn quá giờ chưa chốt'),
@@ -72,6 +73,13 @@ class _BookingListState extends State<BookingList> {
             )
             .toList()
           ..sort((a, b) => a.firstStart.compareTo(b.firstStart));
+    // Chọn nhóm nào cũng không giấu đơn mới: đơn chờ nhận đứng đầu.
+    if (query.isEmpty) {
+      final fresh = widget.store.newBookings;
+      bookings
+        ..removeWhere(widget.store.isNew)
+        ..insertAll(0, fresh);
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,23 +117,30 @@ class _BookingListState extends State<BookingList> {
             ),
           ),
         Expanded(
-          child: bookings.isEmpty
-              ? Center(
-                  child: Text(
-                    query.isEmpty
-                        ? _filter.emptyText
-                        : 'Không tìm thấy đơn "${_query.trim()}"',
+          child: FadeOnChange(
+            value: (_filter, query.isEmpty),
+            child: bookings.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        query.isEmpty
+                            ? _filter.emptyText
+                            : 'Không tìm thấy đơn "${_query.trim()}"',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: bookings.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, index) => _BookingRow(
+                      store: widget.store,
+                      booking: bookings[index],
+                    ),
                   ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: bookings.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, index) => _BookingRow(
-                    store: widget.store,
-                    booking: bookings[index],
-                  ),
-                ),
+          ),
         ),
       ],
     );
@@ -141,21 +156,41 @@ class _BookingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final first = booking.stays.first;
+    final isNew = store.isNew(booking);
+    final scheme = Theme.of(context).colorScheme;
+    final status = switch (booking.status) {
+      _ when isNew => 'Đơn mới',
+      BookingStatus.held => 'Chờ xác nhận',
+      BookingStatus.cancelled => 'Đã huỷ',
+      BookingStatus.expired => 'Hết hạn',
+      BookingStatus.confirmed => null,
+    };
     return ListTile(
+      tileColor: isNew ? scheme.tertiaryContainer : null,
+      textColor: isNew ? scheme.onTertiaryContainer : null,
       onTap: () => showBookingDetail(context, store, booking.id),
       title: Text('${booking.guestLabel} · ${booking.code}'),
       subtitle: Text(
         '${formatRange(first.startsAt, first.endsAt, store.now)}\n'
         '${describeRooms(booking)}',
+        style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       ),
       isThreeLine: true,
-      trailing: switch (booking.status) {
-        _ when store.isNew(booking) => const Text('Đơn mới'),
-        BookingStatus.held => const Text('Chờ xác nhận'),
-        BookingStatus.cancelled => const Text('Đã huỷ'),
-        BookingStatus.expired => const Text('Hết hạn'),
-        BookingStatus.confirmed => const Icon(Icons.chevron_right),
-      },
+      trailing: status == null
+          ? const Icon(Icons.chevron_right)
+          // Màn hẹp hay phóng chữ: nhãn xuống dòng, không lấn mã đơn.
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.28,
+              ),
+              child: Text(
+                status,
+                textAlign: TextAlign.end,
+                style: isNew
+                    ? const TextStyle(fontWeight: FontWeight.w700)
+                    : null,
+              ),
+            ),
     );
   }
 }

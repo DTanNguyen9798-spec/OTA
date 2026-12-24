@@ -141,7 +141,23 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
 
   Widget _tile(SettlementPeriod p) {
     final id = '${p.channelCode}-${p.from}';
-    return ListTile(
+    final button = p.locked
+        ? widget.canUnlock
+              ? OutlinedButton(
+                  key: ValueKey('unlock-$id'),
+                  onPressed: _busy ? null : () => _unlock(p),
+                  child: const Text('Mở khoá'),
+                )
+              : null
+        : widget.canLock && p.ended && p.open == 0
+        ? FilledButton(
+            key: ValueKey('lock-$id'),
+            onPressed: _busy ? null : () => _lock(p),
+            child: const Text('Khoá'),
+          )
+        : null;
+    // Nút nằm dưới nội dung: màn hẹp, chữ to vẫn đủ chỗ cho tên kênh và kỳ.
+    final tile = ListTile(
       key: ValueKey('period-$id'),
       leading: Icon(p.locked ? Icons.lock : Icons.lock_open),
       title: Text('${p.channelName}: ${_range(p)}'),
@@ -153,21 +169,17 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
               '${p.missingTerms > 0 ? ', ${p.missingTerms} đơn thiếu điều khoản kênh' : ''}',
         ].join('\n'),
       ),
-      trailing: p.locked
-          ? widget.canUnlock
-                ? TextButton(
-                    key: ValueKey('unlock-$id'),
-                    onPressed: _busy ? null : () => _unlock(p),
-                    child: const Text('Mở khoá'),
-                  )
-                : null
-          : widget.canLock && p.ended && p.open == 0
-          ? FilledButton(
-              key: ValueKey('lock-$id'),
-              onPressed: _busy ? null : () => _lock(p),
-              child: const Text('Khoá'),
-            )
-          : null,
+    );
+    if (button == null) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        tile,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: button,
+        ),
+      ],
     );
   }
 
@@ -203,7 +215,12 @@ class _SettlementLocksScreenState extends State<SettlementLocksScreen> {
                 onPressed: _canShift(-1) ? () => _shift(-1) : null,
                 icon: const Icon(Icons.chevron_left),
               ),
-              Text('Tháng $_month/$_year', key: const ValueKey('monthLabel')),
+              Flexible(
+                child: Text(
+                  'Tháng $_month/$_year',
+                  key: const ValueKey('monthLabel'),
+                ),
+              ),
               IconButton(
                 key: const ValueKey('nextMonth'),
                 tooltip: 'Tháng sau',

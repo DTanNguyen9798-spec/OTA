@@ -172,6 +172,14 @@ Future<void> _open(WidgetTester tester, _FakeApi api) async {
   await tester.pumpAndSettle();
 }
 
+/// Dòng [label] hiện đúng số [value].
+void _expectMoney(String label, String value) => expect(
+  find.byWidgetPredicate(
+    (w) => w is MoneyRow && w.label == label && w.value == value,
+  ),
+  findsOneWidget,
+);
+
 void main() {
   test('quyền theo API: Kế toán chỉ xem', () {
     for (final r in ['owner', 'manager', 'receptionist']) {
@@ -271,7 +279,7 @@ void main() {
 
     await save();
     expect(find.text('Giá vừa được sửa từ nơi khác.'), findsOneWidget);
-    expect(find.text('Giá thật: 300.000 đ'), findsOneWidget);
+    _expectMoney('Giá thật', '300.000 đ');
     expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
     expect(api.calls, isEmpty);
 
@@ -315,7 +323,7 @@ void main() {
   testWidgets('Kế toán thấy giá, không có nút ghi', (tester) async {
     final api = _FakeApi()..collected = 100000;
     await _pump(tester, api, false);
-    expect(find.textContaining('Khách sạn giảm: Chưa biết'), findsOneWidget);
+    _expectMoney('Khách sạn giảm', 'Chưa biết');
     expect(find.text('Ghi khoản thu'), findsNothing);
     expect(find.text('Ghi giá thật'), findsNothing);
     expect(find.text('Hoàn/sửa'), findsNothing);
@@ -406,7 +414,7 @@ void main() {
       findsOneWidget,
     );
     // Máy chủ thực ra đã ghi: danh sách tải lại cho thấy khoản đó.
-    expect(find.textContaining('Đã thu tiền phòng: '), findsOneWidget);
+    expect(find.text('Đã thu tiền phòng'), findsOneWidget);
     expect(find.text('Hoàn/sửa'), findsOneWidget);
   });
 

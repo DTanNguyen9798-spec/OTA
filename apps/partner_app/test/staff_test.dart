@@ -755,6 +755,10 @@ void main() {
       'Chờ duyệt lại chuyển khoản',
     );
     expect(auditActionLabels['inbound_email.handled'], 'Đã xử lý thư đến');
+    expect(
+      auditActionLabels['inbound_email.raw_viewed'],
+      'Đọc thư gốc của kênh',
+    );
   });
 
   Future<void> openShell(WidgetTester tester, String role) async {

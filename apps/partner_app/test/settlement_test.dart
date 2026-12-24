@@ -102,10 +102,8 @@ class _FakeSettlements implements SettlementsApi {
   }
 
   @override
-  Future<ChannelReport> channels({
-    required String from,
-    required String to,
-  }) => throw UnimplementedError();
+  Future<ChannelReport> channels({required String from, required String to}) =>
+      throw UnimplementedError();
 
   @override
   Future<List<SettlementPeriod>> periods({required String month}) =>
@@ -156,10 +154,7 @@ void main() {
           Uri.parse('https://api.example/'),
           client: MockClient((request) async {
             asked = request.url;
-            return http.Response.bytes(
-              utf8.encode(jsonEncode(_report())),
-              200,
-            );
+            return http.Response.bytes(utf8.encode(jsonEncode(_report())), 200);
           }),
         ),
       );
@@ -225,16 +220,12 @@ void main() {
     );
     expect(
       settlementReason(
-        _parsed(
-          _line('p', state: 'needs_review', inTotals: false, base: null),
-        ),
+        _parsed(_line('p', state: 'needs_review', inTotals: false, base: null)),
       ),
       contains('thiếu giá'),
     );
     expect(
-      settlementReason(
-        _parsed(_line('t', inTotals: false, net: null)),
-      ),
+      settlementReason(_parsed(_line('t', inTotals: false, net: null))),
       contains('điều khoản'),
     );
   });
@@ -262,7 +253,8 @@ void main() {
       await _open(tester, api);
       final reason = _text(tester, 'reason-x');
       expect(reason, contains('thiếu giá'));
-      expect(reason, contains('Thu thêm 100.000 đ'));
+      expect(_text(tester, 'extra-x'), '100.000 đ');
+      expect(find.text('Thu thêm'), findsOneWidget);
     });
 
     testWidgets('mặc định kỳ chứa hôm nay; hiện tổng, đơn, nhóm chưa tính', (

@@ -10,12 +10,20 @@ import 'format.dart';
 /// không tạo được đơn, kèm lý do. Lễ tân mở thư gốc trong hộp thư, nhập đơn rồi
 /// đánh dấu đã xử lý.
 class InboundEmailsScreen extends StatefulWidget {
-  const InboundEmailsScreen({super.key, required this.api, this.onEnterBooking});
+  const InboundEmailsScreen({
+    super.key,
+    required this.api,
+    this.onEnterBooking,
+    this.canViewRaw = false,
+  });
 
   final InboundEmailsApi api;
 
   /// Mở form "Nhập đơn kênh"; `null` = người này không được tạo đơn.
   final void Function(BuildContext context)? onEnterBooking;
+
+  /// Hiện nút "Đọc thư gốc" (chỉ Chủ, máy chủ cũng chặn).
+  final bool canViewRaw;
 
   @override
   State<InboundEmailsScreen> createState() => _InboundEmailsScreenState();
@@ -54,7 +62,10 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     try {
       list = await widget.api.list(handled: _handled);
     } on ApiException catch (e) {
-      message = [?error, 'Chưa tải được danh sách thư: ${e.message}'].join('\n');
+      message = [
+        ?error,
+        'Chưa tải được danh sách thư: ${e.message}',
+      ].join('\n');
     }
     if (!mounted || seq != _seq) return;
     setState(() {
@@ -211,6 +222,21 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
             SelectableText(
               'Tìm trong Gmail của khách sạn: rfc822msgid:${email.messageId}',
             ),
+            if (widget.canViewRaw)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: ValueKey('raw-${email.id}'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          RawEmailScreen(api: widget.api, emailId: email.id),
+                    ),
+                  ),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('Đọc thư gốc'),
+                ),
+              ),
             if (email.handledAt case final at?)
               Text('Đã xử lý lúc ${formatMoment(at, now)}')
             else
@@ -229,4 +255,94 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
       ),
     );
   }
+}
+
+/// Thư gốc dạng chữ thô, chỉ Chủ. Không dựng HTML, không mở liên kết: ai cũng gửi
+/// được thư vào hộp này. Nội dung chỉ giữ trong màn, đóng màn là hết.
+class RawEmailScreen extends StatefulWidget {
+  const RawEmailScreen({super.key, required this.api, required this.emailId});
+
+  final InboundEmailsApi api;
+  final String emailId;
+
+  @override
+  State<RawEmailScreen> createState() => _RawEmailScreenState();
+}
+
+class _RawEmailScreenState extends State<RawEmailScreen> {
+  RawInboundEmail? _raw;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    RawInboundEmail? raw;
+    String? error;
+    try {
+      raw = await widget.api.raw(widget.emailId);
+    } on ApiException catch (e) {
+      error = e.message;
+    }
+    if (!mounted) return;
+    setState(() {
+      _raw = raw;
+      _error = error;
+    });
+  }
+
+  void _retry() {
+    // Bỏ lỗi trước: nút "Thử lại" biến mất nên không gọi chồng được.
+    setState(() => _error = null);
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Thư gốc')),
+    body: switch ((_raw, _error)) {
+      (final raw?, _) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Có thông tin riêng của khách. Mỗi lần mở đều ghi nhật ký. '
+            'Thư gốc tự xoá lúc ${formatMoment(raw.expiresAt, hotelNow())}.',
+          ),
+          if (raw.truncated)
+            const Text(
+              'Thư dài, chỉ lưu được phần đầu.',
+              key: ValueKey('rawTruncated'),
+            ),
+          const SizedBox(height: 12),
+          SelectableText(raw.content, key: const ValueKey('rawContent')),
+        ],
+      ),
+      (_, final error?) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              Text(
+                error,
+                key: const ValueKey('rawError'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              FilledButton.tonal(
+                key: const ValueKey('rawRetry'),
+                onPressed: _retry,
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      _ => const Center(child: CircularProgressIndicator()),
+    },
+  );
 }

@@ -4,6 +4,7 @@ import '../data/api_client.dart';
 import '../data/settlements_api.dart';
 import 'channel_report_screen.dart';
 import 'format.dart';
+import 'payments_dialog.dart' show MoneyRow;
 import 'settlement_locks_screen.dart';
 import '../data/hotel_time.dart';
 
@@ -165,19 +166,6 @@ class _SettlementScreenState extends State<SettlementScreen> {
     ),
   );
 
-  Widget _row(String label, String value, {Key? key, bool strong = false}) {
-    final style = strong ? const TextStyle(fontWeight: FontWeight.bold) : null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: style)),
-          Text(value, key: key, style: style),
-        ],
-      ),
-    );
-  }
-
   Widget _totals(G2jReport r) {
     final t = r.totals;
     return Card(
@@ -192,21 +180,21 @@ class _SettlementScreenState extends State<SettlementScreen> {
               key: const ValueKey('periodRange'),
             ),
             const SizedBox(height: 8),
-            _row('Số đơn vào tổng', '${t.bookings}'),
-            _row('Gốc hoa hồng', formatVnd(t.commissionBaseVnd)),
-            _row('Kênh thu hộ (DEBT)', formatVnd(t.debtVnd)),
-            _row('Hoa hồng', formatVnd(t.commissionVnd)),
-            _row('Phí dịch vụ', formatVnd(t.serviceFeeVnd)),
-            _row(
+            MoneyRow('Số đơn vào tổng', '${t.bookings}'),
+            MoneyRow('Gốc hoa hồng', formatVnd(t.commissionBaseVnd)),
+            MoneyRow('Kênh thu hộ (DEBT)', formatVnd(t.debtVnd)),
+            MoneyRow('Hoa hồng', formatVnd(t.commissionVnd)),
+            MoneyRow('Phí dịch vụ', formatVnd(t.serviceFeeVnd)),
+            MoneyRow(
               t.channelNetVnd < 0
                   ? 'Công nợ ròng (khách sạn nợ kênh)'
                   : 'Công nợ ròng (kênh trả khách sạn)',
               formatVnd(t.channelNetVnd),
-              key: const ValueKey('totalNet'),
+              valueKey: const ValueKey('totalNet'),
               strong: true,
             ),
             if (r.pending.extraNotCommissionedVnd > 0)
-              _row(
+              MoneyRow(
                 'Thu thêm chưa tính hoa hồng',
                 formatVnd(r.pending.extraNotCommissionedVnd),
               ),
@@ -223,41 +211,50 @@ class _SettlementScreenState extends State<SettlementScreen> {
 
   String _code(G2jLine l) => [l.bookingCode, ?l.externalCode].join(' · ');
 
-  Widget _countedTile(G2jLine l) => ListTile(
+  Widget _line(G2jLine l, List<Widget> children) => Padding(
     key: ValueKey('line-${l.bookingId}'),
-    dense: true,
-    title: Text(_code(l)),
-    subtitle: Text(
-      [
-        'Ra ${formatIsoDate(l.settleOn)}'
-            '${l.nonRefundable ? ' · không hoàn tiền' : ''}',
-        'Gốc HH ${_vnd(l.commissionBaseVnd)} · KS thu '
-            '${formatVnd(l.hotelCollectedVnd)}',
-        'HH ${_vnd(l.commissionVnd)} · Phí ${_vnd(l.serviceFeeVnd)}',
-        if (l.extraCollectedVnd != 0)
-          'Thu thêm ${formatVnd(l.extraCollectedVnd)} (chưa tính hoa hồng)',
-        if (l.bankingUnconfirmed > 0)
-          'Còn ${l.bankingUnconfirmed} chuyển khoản chưa duyệt hoặc lệch',
-      ].join('\n'),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(_code(l), style: Theme.of(context).textTheme.titleSmall),
+        ...children,
+      ],
     ),
-    trailing: Text(_vnd(l.channelNetVnd)),
   );
 
-  Widget _pendingTile(G2jLine l) => ListTile(
-    key: ValueKey('line-${l.bookingId}'),
-    dense: true,
-    title: Text(_code(l)),
-    subtitle: Text(
-      [
-        settlementReason(l),
-        'Ra ${formatIsoDate(l.settleOn)} · KS thu '
-            '${formatVnd(l.hotelCollectedVnd)}',
-        if (l.extraCollectedVnd != 0)
-          'Thu thêm ${formatVnd(l.extraCollectedVnd)}',
-      ].join('\n'),
-      key: ValueKey('reason-${l.bookingId}'),
+  Widget _countedTile(G2jLine l) => _line(l, [
+    Text(
+      'Ra ${formatIsoDate(l.settleOn)}'
+      '${l.nonRefundable ? ' · không hoàn tiền' : ''}',
     ),
-  );
+    MoneyRow(
+      'Công nợ ròng',
+      _vnd(l.channelNetVnd),
+      valueKey: ValueKey('net-${l.bookingId}'),
+      strong: true,
+    ),
+    MoneyRow('Gốc HH', _vnd(l.commissionBaseVnd)),
+    MoneyRow('KS thu', formatVnd(l.hotelCollectedVnd)),
+    MoneyRow('HH', _vnd(l.commissionVnd)),
+    MoneyRow('Phí', _vnd(l.serviceFeeVnd)),
+    if (l.extraCollectedVnd != 0)
+      MoneyRow('Thu thêm (chưa tính hoa hồng)', formatVnd(l.extraCollectedVnd)),
+    if (l.bankingUnconfirmed > 0)
+      Text('Còn ${l.bankingUnconfirmed} chuyển khoản chưa duyệt hoặc lệch'),
+  ]);
+
+  Widget _pendingTile(G2jLine l) => _line(l, [
+    Text(settlementReason(l), key: ValueKey('reason-${l.bookingId}')),
+    Text('Ra ${formatIsoDate(l.settleOn)}'),
+    MoneyRow('KS thu', formatVnd(l.hotelCollectedVnd)),
+    if (l.extraCollectedVnd != 0)
+      MoneyRow(
+        'Thu thêm',
+        formatVnd(l.extraCollectedVnd),
+        valueKey: ValueKey('extra-${l.bookingId}'),
+      ),
+  ]);
 
   List<Widget> _body() {
     final r = _report;
@@ -333,35 +330,6 @@ class _SettlementScreenState extends State<SettlementScreen> {
     appBar: AppBar(
       title: const Text('Đối soát G2J'),
       actions: [
-        TextButton(
-          key: const ValueKey('channelReport'),
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  ChannelReportScreen(api: widget.api, now: widget.now),
-            ),
-          ),
-          child: const Text('Theo kênh'),
-        ),
-        TextButton(
-          key: const ValueKey('settlementLocks'),
-          onPressed: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SettlementLocksScreen(
-                  api: widget.api,
-                  canLock: widget.canLock,
-                  canUnlock: widget.canUnlock,
-                  year: _year,
-                  month: _month,
-                ),
-              ),
-            );
-            // Ghi chú của báo cáo nói kỳ đã khoá hay chưa.
-            if (mounted) await _load();
-          },
-          child: const Text('Khoá kỳ'),
-        ),
         IconButton(
           key: const ValueKey('reload'),
           tooltip: 'Tải lại',
@@ -374,6 +342,44 @@ class _SettlementScreenState extends State<SettlementScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_loading) const LinearProgressIndicator(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                key: const ValueKey('channelReport'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        ChannelReportScreen(api: widget.api, now: widget.now),
+                  ),
+                ),
+                child: const Text('Theo kênh'),
+              ),
+              OutlinedButton(
+                key: const ValueKey('settlementLocks'),
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettlementLocksScreen(
+                        api: widget.api,
+                        canLock: widget.canLock,
+                        canUnlock: widget.canUnlock,
+                        year: _year,
+                        month: _month,
+                      ),
+                    ),
+                  );
+                  // Ghi chú của báo cáo nói kỳ đã khoá hay chưa.
+                  if (mounted) await _load();
+                },
+                child: const Text('Khoá kỳ'),
+              ),
+            ],
+          ),
+        ),
         Expanded(child: ListView(children: _body())),
       ],
     ),

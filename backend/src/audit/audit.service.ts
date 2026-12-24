@@ -57,6 +57,7 @@ export type AuditAction =
   | 'settlement.locked'
   | 'settlement.unlocked'
   | 'inbound_email.handled'
+  | 'inbound_email.raw_viewed'
   | 'alert_contact.created'
   | 'alert_contact.removed'
   | 'stay_guest.created'

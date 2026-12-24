@@ -54,6 +54,15 @@ export class StaffPolicy {
   }
 
   /**
+   * Đọc thư gốc của kênh (có tên, số điện thoại khách): chỉ Chủ, không cấp riêng được, kể cả
+   * người có `approve_channel_bookings` (docs/thiet-ke-nhan-don-email.md mục 4). Nơi gọi phải
+   * ghi nhật ký mỗi lần xem.
+   */
+  viewRawEmails(user: StaffUser | null) {
+    return has(user, 'owner');
+  }
+
+  /**
    * Ghi giá thật và khoản thu tại quầy (tiền mặt, chuyển khoản, thu thêm, hoàn/sửa bớt).
    * Không có trong bảng chốt: tự chọn theo quyền vận hành booking (Chủ, Quản lý, Lễ tân);
    * Kế toán chỉ xem. Chưa hỏi chủ dự án. Nơi gọi phải ghi nhật ký.

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/settlements_api.dart';
 import 'format.dart';
+import 'payments_dialog.dart' show MoneyRow;
 import '../data/hotel_time.dart';
 
 /// Báo cáo tổng theo kênh của một tháng (docs/nghiep-vu-khach-san.md, mục 3).
@@ -91,9 +92,11 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
           onPressed: _canShift(-1) ? () => _shiftMonth(-1) : null,
           icon: const Icon(Icons.chevron_left),
         ),
-        Text(
-          'Tháng ${_month.month.toString().padLeft(2, '0')}/${_month.year}',
-          key: const ValueKey('monthLabel'),
+        Flexible(
+          child: Text(
+            'Tháng ${_month.month.toString().padLeft(2, '0')}/${_month.year}',
+            key: const ValueKey('monthLabel'),
+          ),
         ),
         IconButton(
           key: const ValueKey('nextMonth'),
@@ -104,19 +107,6 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
       ],
     ),
   );
-
-  Widget _row(String label, String value, {Key? key, bool strong = false}) {
-    final style = strong ? const TextStyle(fontWeight: FontWeight.bold) : null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: style)),
-          Text(value, key: key, style: style),
-        ],
-      ),
-    );
-  }
 
   Widget _section(String text) => Padding(
     padding: const EdgeInsets.only(top: 8, bottom: 2),
@@ -151,16 +141,16 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
 
   List<Widget> _recorded(ChannelRecorded r, String key) => [
     _section('Theo ngày ghi nhận'),
-    _row('Số đơn', '${r.bookings}'),
-    _row(
+    MoneyRow('Số đơn', '${r.bookings}'),
+    MoneyRow(
       'Giá trị đơn',
       formatVnd(r.valueVnd),
-      key: ValueKey('value-$key'),
+      valueKey: ValueKey('value-$key'),
       strong: true,
     ),
-    _row('Khách sạn thu (lễ tân ghi)', formatVnd(r.hotelCollectedVnd)),
+    MoneyRow('Khách sạn thu (lễ tân ghi)', formatVnd(r.hotelCollectedVnd)),
     if (r.extraCollectedVnd != 0)
-      _row('Thu thêm tại quầy', formatVnd(r.extraCollectedVnd)),
+      MoneyRow('Thu thêm tại quầy', formatVnd(r.extraCollectedVnd)),
     ..._unconfirmed(r.bookingsWithUnconfirmedBanking),
     ..._left([
       (r.open, 'chưa xong'),
@@ -178,10 +168,10 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
     final partial = s.missingTerms > 0 ? ', chưa đủ đơn' : '';
     return [
       _section('Công nợ theo ngày trả phòng'),
-      _row('Số đơn', '${s.bookings}'),
-      _row('Hoa hồng', net == null ? '—' : formatVnd(s.commissionVnd)),
-      _row('Phí dịch vụ', net == null ? '—' : formatVnd(s.serviceFeeVnd)),
-      _row(
+      MoneyRow('Số đơn', '${s.bookings}'),
+      MoneyRow('Hoa hồng', net == null ? '—' : formatVnd(s.commissionVnd)),
+      MoneyRow('Phí dịch vụ', net == null ? '—' : formatVnd(s.serviceFeeVnd)),
+      MoneyRow(
         net == null
             ? 'Công nợ ròng'
             : net < 0
@@ -192,7 +182,7 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
             : s.missingTerms > 0
             ? 'Chưa biết'
             : 'Chưa có đơn',
-        key: ValueKey('net-$key'),
+        valueKey: ValueKey('net-$key'),
         strong: true,
       ),
       ..._left([

@@ -122,6 +122,10 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
+- Thêm hạng, phòng: đọc lại quyền trong transaction (`lockActor`), người vừa bị khoá không làm nốt được | `backend/src/hotel/room-setup.service.ts` | Opus
+- App Đối tác: sửa tên hạng phòng (API `PATCH /hotel/room-types/:id` đã có, app chưa gọi) | `room_setup_api.dart`, `room_setup_screen.dart`, `demo_backend.dart` | Sonnet
+- Sơ đồ giờ: chạm ô trống để tạo đơn điền sẵn phòng, giờ; sọc chéo cho phòng đang khoá | `room_timeline.dart`, `walk_in_dialog.dart`, `channel_booking_dialog.dart` | Sonnet
+- App Khách: dải cam kết riêng tư cạnh nút đặt ở trang khách sạn, chỉ hứa điều app đang làm | `hotel_detail_screen.dart` | Sonnet
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

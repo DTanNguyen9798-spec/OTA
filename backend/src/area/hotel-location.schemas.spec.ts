@@ -44,6 +44,8 @@ describe('hotelLocationSchema: so dien thoai', () => {
   it('rong hoac null la xoa, khong gui thi giu', () => {
     expect(phone('  ').data).toEqual({ phone: null });
     expect(phone(null).data).toEqual({ phone: null });
+    expect(phone('---').success).toBe(false);
+    expect(phone('()').success).toBe(false);
     expect(hotelLocationSchema.parse({ address: 'x' })).not.toHaveProperty(
       'phone',
     );

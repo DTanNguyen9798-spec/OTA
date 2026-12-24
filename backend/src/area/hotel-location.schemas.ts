@@ -33,6 +33,9 @@ const phoneText =
 const phone = z
   .string(phoneText)
   .max(40, phoneText)
+  .trim()
+  // Chỉ có dấu ngăn thì là gõ nhầm, không coi là xoá số.
+  .regex(/^$|[0-9]/, phoneText)
   .transform((value) =>
     value
       .replace(/[\s.\-\u2010-\u2015()/]/g, '')

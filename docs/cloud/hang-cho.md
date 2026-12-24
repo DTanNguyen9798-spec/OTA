@@ -65,11 +65,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (riêng tư).
 - TL:
 
-### 95. Khách chưa nhận phòng được huỷ tới lúc nào? (ghi 24/12, thấy khi thử trên giả lập)
-- Hiện giờ: đơn 17:30–19:30 ghi "Huỷ đơn được trước 19:30", tức huỷ được tới hết giờ thuê.
-- Khuyến nghị: giữ nguyên cho tới khi chủ dự án chốt chính sách; không tự đổi.
-- TL:
-
 ### 98. Khách đã ở xong mà quầy quên bấm nhận phòng (hoặc nhập bù đơn cũ) thì chốt đơn thế nào? (ghi 24/12)
 - Hiện giờ: quá giờ ra thì không bấm "Nhận phòng" được nữa, chỉ còn huỷ hoặc "không đến". Đơn kênh chốt "không đến" không vào công nợ kênh, nên báo cáo thiếu tiền kênh phải trả (vd. đơn G2J 300.000đ thiếu 255.000đ).
 - A: thêm nút "Khách đã ở xong" cho Chủ, Quản lý: chọn phòng, ghi lý do, giờ vào/ra lấy theo đơn, tính vào kỳ của giờ ra; kỳ đã khoá thì chặn. B: như A nhưng tính vào kỳ của ngày bấm nút (giống câu 80). C: giữ như hiện giờ.

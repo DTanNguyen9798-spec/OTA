@@ -87,11 +87,8 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 
 ## Chưa chốt
 Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi gặp:
-1. **Không đến:** app cho chốt từ giờ hẹn, nhưng chưa chốt có phải chờ tới giờ ra không (khách được đến bất cứ lúc nào trong khung đã đặt) (nghiep-vu mục 10, câu 17).
-2. **Khách quá giờ chưa trả phòng:** quy tắc giữ phòng 30 phút là do lập trình tự chọn, chủ dự án chưa xác nhận. **Phụ thu quá giờ**, **tiền gia hạn**, giá khi chuyển phòng hoặc dời giờ: chưa có quy tắc, lễ tân tự thoả thuận và ghi thu thực tế.
-3. **Phòng đang khoá:** quầy và kênh vẫn xếp khách vào phòng khoá được; chưa chốt có nên chặn.
-4. **Quyền ghi thu** (Chủ, Quản lý, Lễ tân) và **thu thêm có tính hoa hồng kênh không**: do lập trình tự chọn, chưa hỏi chủ dự án / chờ xác nhận.
-5. **Đơn trả trước thông thường khách không đến**: có tính công nợ, và huỷ sau hạn miễn phí thu bao nhiêu, chưa chốt (đơn nằm ở trạng thái cần xem lại).
-6. **Thời hạn lưu hồ sơ giấy tờ khách và xoá theo thời hạn:** chưa chốt. Xoá hồ sơ nhập nhầm đã có, chỉ Chủ được xoá (nghiep-vu mục 5).
-7. **Tra khách cũ cho lễ tân:** chủ dự án chốt 22/12/2026 là chưa cho lễ tân, chỉ Chủ và Quản lý.
-8. **Mẫu email huỷ / đổi giờ của từng kênh** và việc kéo đơn kênh tự động: chưa có, lễ tân vẫn nhập tay.
+1. **Phụ thu quá giờ**, **tiền gia hạn**, giá khi chuyển phòng hoặc dời giờ, giá cuối tuần/lễ: chưa có quy tắc, lễ tân tự thoả thuận và ghi thu thực tế.
+2. **Quyền ghi thu** (Chủ, Quản lý, Lễ tân) và **thu thêm có tính hoa hồng kênh không**: do lập trình tự chọn, chưa hỏi chủ dự án / chờ xác nhận.
+3. **Đơn trả trước thông thường khách không đến**: có tính công nợ, và huỷ sau hạn miễn phí thu bao nhiêu, chưa chốt (đơn nằm ở trạng thái cần xem lại).
+4. **Thời hạn lưu hồ sơ giấy tờ khách và xoá theo thời hạn:** chưa chốt. Xoá hồ sơ nhập nhầm đã có, chỉ Chủ được xoá (nghiep-vu mục 5).
+5. **Mẫu email huỷ / đổi giờ của từng kênh** và việc kéo đơn kênh tự động: chưa có, lễ tân vẫn nhập tay.

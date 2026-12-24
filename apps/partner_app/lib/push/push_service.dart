@@ -58,7 +58,8 @@ class PushService extends ChangeNotifier {
   StreamSubscription<String>? _refresh;
 
   /// Đã đăng ký được với máy chủ chưa (để test và hiển thị).
-  bool get registered => _registered != null && _registeredFor == api.token;
+  bool get registered =>
+      _registered != null && api.token != null && _registeredFor == api.token;
 
   /// Có thông báo vừa được bấm, giao diện nên mở tab đơn. Đọc bằng
   /// [takeOpenBookings] để chỉ mở một lần.
@@ -113,6 +114,9 @@ class PushService extends ChangeNotifier {
       // Gắn trước lần gửi đầu để lần gửi đó hỏng cũng không lỡ token mới.
       _refresh ??= p.onTokenRefresh.listen((token) {
         if (api.token == null) return;
+        // Gửi hỏng thì [registered] là false để nhịp sau đăng ký lại.
+        // Giữ [_registered] để đăng xuất vẫn gỡ token cũ trên máy chủ.
+        _registeredFor = null;
         _send(token).catchError((Object _) {});
       });
       final token = await p.getToken();

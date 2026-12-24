@@ -8,7 +8,8 @@
 --
 -- Nay ở block đã qua, lượt của phòng đã thôi bán: total_rooms = GREATEST(total_rooms, booked +
 -- held + blocked sau thay đổi). Vừa đủ chỗ, không dư chỗ nào để bán thêm. Block từ block đang
--- chạy giữ nguyên cách tính cũ (CHECK không nới). Lượt của phòng đang bán không đổi gì.
+-- chạy giữ nguyên cách tính cũ (CHECK không nới). Lượt chỉ dính phòng đang bán đúng hạng thì
+-- không đổi gì; đổi phòng đã xếp sang hạng khác thì block đã qua của hạng mới cũng được nới.
 -- Chép nguyên hàm của 1797980000000, chỉ đổi chỗ tính total_rooms.
 -- ---------------------------------------------------------------------------
 

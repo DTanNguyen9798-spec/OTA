@@ -71,6 +71,14 @@ void main() {
     await openHold(tester);
     expect(find.text('10:00'), findsOneWidget);
     expect(find.textContaining('giá mẫu'), findsWidgets);
+    const deadline =
+        'Huỷ đơn được trước 22:30 ngày 14/12, nếu bạn chưa nhận phòng và khách '
+        'sạn chưa ghi bạn không đến.';
+    expect(find.text(deadline, skipOffstage: false), findsOneWidget);
+    expect(
+      find.text('App chưa thu tiền khi bạn đặt phòng.', skipOffstage: false),
+      findsOneWidget,
+    );
 
     await typeNickname(tester, 'Mây Trắng');
     await tapText(tester, 'Xác nhận đặt phòng');
@@ -84,6 +92,11 @@ void main() {
     final codeSize = tester.getSize(find.byKey(const Key('checkin-code')));
     expect(codeSize.height, greaterThan(40));
     expectNoOverflow(tester);
+    await tester.scrollUntilVisible(
+      find.text(deadline),
+      200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
 
     // Quay lại: đang ở tab Đơn của tôi, thấy đơn trong "Sắc tới".
     await goBack(tester);
@@ -91,6 +104,25 @@ void main() {
     expect(find.text('Đơn của tôi'), findsWidgets);
     expect(find.text('Sắc Lam'), findsOneWidget);
     expect(find.text('Mã đơn ${bookings.single.code}'), findsOneWidget);
+  });
+
+  testWidgets('trang khách sạn nói rõ chưa thu tiền và giá chưa gồm phụ thu', (
+    tester,
+  ) async {
+    await pumpApp(tester, clock, makeRepo(clock));
+    await tapText(tester, 'Sắc Lam');
+    await tester.scrollUntilVisible(
+      find.textContaining('App chưa thu tiền khi bạn đặt phòng.'),
+      200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    expect(
+      find.textContaining(
+        'Giá là giá mẫu. App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm '
+        'phụ thu phát sinh tại khách sạn (nếu có).',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

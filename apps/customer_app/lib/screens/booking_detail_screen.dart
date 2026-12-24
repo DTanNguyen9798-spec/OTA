@@ -386,7 +386,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'Chưa chốt: chính sách huỷ và hoàn tiền.',
+              cancelDeadlineNote(b.window),
               textAlign: TextAlign.center,
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
             ),

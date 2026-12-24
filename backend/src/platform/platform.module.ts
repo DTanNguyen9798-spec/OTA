@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { HotelProvisionService } from './hotel-provision.service.js';
 import {
   PlatformAuthController,
   PlatformAuthService,
@@ -20,6 +21,7 @@ import { PlatformPolicy } from './platform.policy.js';
 @Module({
   controllers: [PlatformAuthController, PlatformAuditLogController],
   providers: [
+    HotelProvisionService,
     PlatformAdminAuth,
     PlatformAdminService,
     PlatformAuditLogService,

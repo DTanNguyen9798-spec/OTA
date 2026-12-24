@@ -126,7 +126,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 - App Đối tác màn ngang + chữ rất to: nút Nhận đơn ở banner đơn mới phải cuộn mới tới (khung thông báo 40%) | `home_shell.dart`, `new_booking_banner.dart` | Sonnet
-- App Đối tác: nút sửa mã, đổi hạng phòng (API đã có) | `room_setup_screen.dart` | Sonnet
 - Quầy xếp/chuyển phòng, walk-in: đọc lại hạng sau khi khoá (hiếm deadlock khi đổi hạng cùng lúc) | `front-desk.service.ts`, `booking.service.ts` | Opus
 - E2e dùng ngày cứng 10/01/2027 với kênh có đối soát sẽ hỏng từ 16/01/2027: đổi sang ngày tương đối | `backend/test` booking-api, front-desk, desk-channels | Sonnet
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

@@ -28,6 +28,14 @@ const _standardType = {
   'rate': null,
 };
 
+const _vipType = {
+  'roomTypeId': 't2',
+  'code': 'DELUXE',
+  'name': 'Phòng hạng sang',
+  'rate': null,
+};
+const _vipLabel = 'Phòng hạng sang (DELUXE)';
+
 /// Máy chủ giả: ghi lại lệnh gửi, trả kết quả theo [post].
 class _Server {
   final types = <Map<String, Object?>>[_standardType];
@@ -92,6 +100,14 @@ Future<void> _tap(WidgetTester tester, String key) async {
 Future<void> _type(WidgetTester tester, String key, String text) async {
   await tester.enterText(find.byKey(ValueKey(key)), text);
   await tester.pump();
+}
+
+Future<void> _pickType(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('roomType')));
+  await tester.tap(find.byKey(const ValueKey('roomType')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
 }
 
 bool _canSubmit(WidgetTester tester) =>
@@ -275,13 +291,17 @@ void main() {
       return _json({});
     };
     await _tap(tester, 'room-${r102.id}');
-    expect(find.text('Ngừng phòng 102?'), findsOneWidget);
+    expect(find.text('Phòng 102'), findsOneWidget);
+    expect(_canSubmit(tester), isFalse);
+    await _tap(tester, 'roomActive');
+    expect(find.textContaining('Lưu là ngừng phòng'), findsOneWidget);
     await tester.tap(find.text('Huỷ'));
     await tester.pumpAndSettle();
     expect(server.posts, isEmpty);
 
     await _tap(tester, 'room-${r102.id}');
-    await _tap(tester, 'toggleRoomSubmit');
+    await _tap(tester, 'roomActive');
+    await _tap(tester, 'setupSubmit');
 
     expect(server.method, 'PATCH');
     expect(server.posts.single.$1, '/hotel/rooms/${r102.id}');
@@ -306,8 +326,9 @@ void main() {
     await store.refresh();
     await tester.pumpAndSettle();
     await _tap(tester, 'room-${r102.id}');
-    expect(find.text('Bật lại phòng 102?'), findsOneWidget);
-    await _tap(tester, 'toggleRoomSubmit');
+    await _tap(tester, 'roomActive');
+    expect(find.textContaining('Lưu là bật lại'), findsOneWidget);
+    await _tap(tester, 'setupSubmit');
 
     expect(server.posts.single.$2, {'isActive': true});
     expect(find.text('Đã bật lại phòng 102'), findsOneWidget);
@@ -332,10 +353,11 @@ void main() {
         }, 409);
       await _open(tester, server);
       await _tap(tester, 'room-${r102.id}');
-      await _tap(tester, 'toggleRoomSubmit');
+      await _tap(tester, 'roomActive');
+      await _tap(tester, 'setupSubmit');
 
       expect(find.text(message), findsOneWidget);
-      expect(find.text('Ngừng phòng 102?'), findsOneWidget);
+      expect(find.text('Phòng 102'), findsOneWidget);
     });
   }
 
@@ -345,16 +367,14 @@ void main() {
     final server = _Server()..post = () => Completer<http.Response>().future;
     await _open(tester, server);
     await _tap(tester, 'room-${r102.id}');
-    await tester.tap(find.byKey(const ValueKey('toggleRoomSubmit')));
+    await _tap(tester, 'roomActive');
+    await tester.tap(find.byKey(const ValueKey('setupSubmit')));
     await tester.pump();
 
-    final button = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('toggleRoomSubmit')),
-    );
-    expect(button.onPressed, isNull);
+    expect(_canSubmit(tester), isFalse);
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Ngừng phòng 102?'), findsOneWidget);
+    expect(find.text('Phòng 102'), findsOneWidget);
     expect(server.posts, hasLength(1));
 
     await tester.pump(const Duration(seconds: 3));
@@ -371,5 +391,129 @@ void main() {
     expect(tester.takeException(), isNull);
     await _tap(tester, 'addRoomType');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('rộng 320 chữ to gấp đôi: hộp thoại sửa phòng không tràn', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..types.add(_vipType)
+      ..post = () async => _json({
+        'statusCode': 409,
+        'message':
+            'Phòng đã có lượt ở nên không đổi hạng được (giữ đúng số liệu cũ '
+            'và tồn phòng); có thể ngừng phòng này và thêm phòng mới ở hạng kia',
+        'errorCode': 'room_has_stays',
+      }, 409);
+    await _open(tester, server, size: const Size(320, 568), textScale: 2);
+    await tester.ensureVisible(find.byKey(ValueKey('room-${r102.id}')));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'room-${r102.id}');
+    await _pickType(tester, _vipLabel);
+    await tester.ensureVisible(find.byKey(const ValueKey('roomActive')));
+    await tester.tap(find.byKey(const ValueKey('roomActive')));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'setupSubmit');
+
+    expect(find.byKey(const ValueKey('setupError')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sửa mã: viết hoa, chỉ gửi code; mã sai thì chưa lưu được', (
+    tester,
+  ) async {
+    final server = _Server();
+    final (desk, _) = await _open(tester, server);
+    server.post = () async {
+      desk.roomList[1] = Room(id: r102.id, code: 'A-02', type: r102.type);
+      return _json({});
+    };
+    await _tap(tester, 'room-${r102.id}');
+    await _type(tester, 'setupCode', 'a-');
+    expect(_canSubmit(tester), isFalse);
+    await _type(tester, 'setupCode', '102');
+    expect(_canSubmit(tester), isFalse);
+    await _type(tester, 'setupCode', 'a-02');
+    await _tap(tester, 'setupSubmit');
+
+    expect(server.posts.single.$1, '/hotel/rooms/${r102.id}');
+    expect(server.posts.single.$2, {'code': 'A-02'});
+    expect(find.text('Đã lưu phòng A-02'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'A-02'), findsOneWidget);
+  });
+
+  testWidgets('đổi hạng: chỉ gửi roomTypeId', (tester) async {
+    final server = _Server()
+      ..types.add(_vipType)
+      ..post = () async => _json({});
+    await _open(tester, server);
+    await _tap(tester, 'room-${r102.id}');
+    await _pickType(tester, _vipLabel);
+    expect(find.textContaining('chưa từng có lượt ở'), findsOneWidget);
+    await _tap(tester, 'setupSubmit');
+
+    expect(server.posts.single.$2, {'roomTypeId': 't2'});
+    expect(find.text('Đã lưu phòng 102'), findsOneWidget);
+  });
+
+  for (final (code, message) in [
+    ('room_code_taken', 'Mã phòng đã có (kể cả phòng đang ngừng)'),
+    ('room_has_stays', 'Phòng đã có lượt ở nên không đổi hạng được'),
+    ('room_locked', 'Phòng đang khoá bán app, hãy mở khoá trước khi đổi hạng'),
+  ]) {
+    testWidgets('sửa phòng bị $code: báo trong hộp thoại, giữ chữ', (
+      tester,
+    ) async {
+      final server = _Server()
+        ..post = () async => _json({
+          'statusCode': 409,
+          'message': message,
+          'errorCode': code,
+        }, 409);
+      await _open(tester, server);
+      await _tap(tester, 'room-${r102.id}');
+      await _type(tester, 'setupCode', '105');
+      await _tap(tester, 'setupSubmit');
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.widgetWithText(TextField, '105'), findsOneWidget);
+      await _type(tester, 'setupCode', '106');
+      expect(find.byKey(const ValueKey('setupError')), findsNothing);
+      expect(_canSubmit(tester), isTrue);
+    });
+  }
+
+  testWidgets('room_changed: đóng hộp thoại, tải lại rồi báo', (tester) async {
+    final server = _Server()
+      ..post = () async => _json({
+        'statusCode': 409,
+        'message': 'Phòng vừa được người khác sửa, hãy thử lại',
+        'errorCode': 'room_changed',
+      }, 409);
+    await _open(tester, server);
+    await _tap(tester, 'room-${r102.id}');
+    await _type(tester, 'setupCode', '105');
+    await _tap(tester, 'setupSubmit');
+
+    expect(find.byKey(const ValueKey('setupCode')), findsNothing);
+    expect(find.text('Chưa lưu'), findsOneWidget);
+    expect(
+      find.text('Phòng vừa được người khác sửa, hãy thử lại'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('đổi mã gặp 504 mà máy chủ đã lưu: báo đã đổi', (tester) async {
+    final server = _Server();
+    final (desk, _) = await _open(tester, server);
+    server.post = () async {
+      desk.roomList[1] = Room(id: r102.id, code: '105', type: r102.type);
+      return http.Response('<html>', 504);
+    };
+    await _tap(tester, 'room-${r102.id}');
+    await _type(tester, 'setupCode', '105');
+    await _tap(tester, 'setupSubmit');
+
+    expect(find.textContaining('phòng 105 đã đổi'), findsOneWidget);
   });
 }

@@ -294,11 +294,11 @@ void main() {
     await tapText(tester, 'Theo ngày');
     expect(find.text('Thanh Vân'), findsNothing);
     // Đã qua 14:00 thì vào ở bước 30 phút kế tiếp.
-    expect(find.textContaining('20:30 → 12:00 hôm sau'), findsOneWidget);
+    expect(find.textContaining('20:30 – 12:00 hôm sau'), findsOneWidget);
 
     // Qua đêm 22:00 hôm nay còn kịp lúc 20:10.
     await tapText(tester, 'Qua đêm');
-    expect(find.textContaining('22:00 → 12:00 hôm sau'), findsOneWidget);
+    expect(find.textContaining('22:00 – 12:00 hôm sau'), findsOneWidget);
     expectNoOverflow(tester);
   });
 
@@ -321,7 +321,7 @@ void main() {
     await tapText(tester, '00:00');
     await tapText(tester, '3 giờ');
     await tapText(tester, 'Áp dụng');
-    expect(find.textContaining('Ngày mai · 00:00 → 03:00'), findsOneWidget);
+    expect(find.textContaining('Ngày mai · 00:00 – 03:00'), findsOneWidget);
   });
 
   testWidgets('lúc 23:10 chọn Qua đêm là đêm nay, không nhảy sang đêm mai', (
@@ -330,7 +330,7 @@ void main() {
     final clock = FakeClock(DateTime.utc(2026, 12, 14, 23, 10));
     await pumpApp(tester, clock, makeRepo(clock));
     await tapText(tester, 'Qua đêm');
-    expect(find.text('Hôm nay · 23:30 → 12:00 hôm sau'), findsOneWidget);
+    expect(find.text('Hôm nay · 23:30 – 12:00 hôm sau'), findsOneWidget);
   });
 
   testWidgets('lúc 1 giờ sáng: vào ngay đêm nay hoặc chọn tối cùng ngày', (
@@ -339,7 +339,7 @@ void main() {
     final clock = FakeClock(DateTime.utc(2026, 12, 15, 1, 10));
     await pumpApp(tester, clock, makeRepo(clock));
     await tapText(tester, 'Qua đêm');
-    expect(find.text('Hôm nay · 01:30 → 12:00'), findsOneWidget);
+    expect(find.text('Hôm nay · 01:30 – 12:00'), findsOneWidget);
 
     await tapText(tester, 'Khung giờ');
     final now = find.widgetWithText(ChoiceChip, 'Vào ngay');
@@ -347,7 +347,7 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'Hôm nay'));
     await settle(tester);
     await tapText(tester, 'Áp dụng');
-    expect(find.text('Hôm nay · 22:00 → 12:00 hôm sau'), findsOneWidget);
+    expect(find.text('Hôm nay · 22:00 – 12:00 hôm sau'), findsOneWidget);
     expectNoOverflow(tester);
   });
 

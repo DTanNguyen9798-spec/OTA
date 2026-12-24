@@ -34,7 +34,7 @@ String formatDistance(double km) {
   return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
 }
 
-/// "Hôm nay · 20:00 → 22:00"
+/// "Hôm nay · 20:00 – 22:00"
 String formatWindow(StayWindow w, DateTime now) {
   final sameDay = dateOnly(w.start) == dateOnly(w.end);
   final nextDay = dateOnly(w.end).difference(dateOnly(w.start)).inDays == 1;
@@ -43,7 +43,7 @@ String formatWindow(StayWindow w, DateTime now) {
       : nextDay
       ? ' hôm sau'
       : ' ${formatDay(w.end, now).toLowerCase()}';
-  return '${formatDay(w.start, now)} · ${formatTime(w.start)} → '
+  return '${formatDay(w.start, now)} · ${formatTime(w.start)} – '
       '${formatTime(w.end)}$endDay';
 }
 

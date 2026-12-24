@@ -464,9 +464,10 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
                 ? const SizedBox.shrink()
                 : items.isEmpty
                 ? const Center(child: Text('Không có khoản nào.'))
-                : ListView(
+                : ListView.builder(
                     padding: const EdgeInsets.all(8),
-                    children: [for (final i in items) _row(i)],
+                    itemCount: items.length,
+                    itemBuilder: (_, index) => _row(items[index]),
                   ),
           ),
           SafeArea(

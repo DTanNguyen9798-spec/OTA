@@ -43,15 +43,15 @@ class _LateAcksScreenState extends State<LateAcksScreen> {
     setState(() {
       _loading = true;
       _error = null;
-      // Không để số tháng khác nằm dưới tiêu đề tháng mới.
-      _staff = null;
     });
     List<LateAckStaff>? staff;
     String? error;
+    var denied = false;
     try {
       staff = await widget.api.lateAcks('${_month.year}-${_two(_month.month)}');
     } on ApiException catch (e) {
       error = e.message;
+      denied = e.statusCode == 403;
     } on TypeError {
       // Máy chủ trả sai dạng: vẫn phải tắt cờ đang tải để bấm thử lại được.
       error = 'Dữ liệu máy chủ trả về không đúng, thử lại sau.';
@@ -60,7 +60,8 @@ class _LateAcksScreenState extends State<LateAcksScreen> {
     setState(() {
       _loading = false;
       _error = error;
-      _staff = staff;
+      // Đổi tháng đã bỏ số cũ, nên tải lại hỏng thì giữ, trừ khi bị từ chối quyền.
+      if (staff != null || denied) _staff = staff;
     });
   }
 
@@ -75,6 +76,8 @@ class _LateAcksScreenState extends State<LateAcksScreen> {
 
   void _shiftMonth(int delta) {
     _month = _shifted(delta);
+    // Không để số tháng khác nằm dưới tiêu đề tháng mới.
+    _staff = null;
     _load();
   }
 

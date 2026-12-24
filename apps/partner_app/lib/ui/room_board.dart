@@ -44,21 +44,31 @@ class _RoomBoardState extends State<RoomBoard> {
     final floor = floors.length > 1 && floors.contains(_floor) ? _floor : null;
     final type = types.length > 1 && types.contains(_type) ? _type : null;
     final state = _state;
-    // Phòng có đơn mới chờ nhận thì bộ lọc nào cũng không được giấu.
-    final newRooms = {
-      for (final booking in store.newBookings)
-        for (final stay in booking.stays)
-          if (stay.status == StayStatus.reserved) ?stay.roomId,
-    };
-    final visible = store.rooms
-        .where(
-          (r) =>
-              newRooms.contains(r.id) ||
-              (floor == null || r.floor == floor) &&
-                  (type == null || r.type == type) &&
-                  (state == null || states[r] == state),
-        )
-        .toList();
+    // Đơn mới chờ nhận của từng phòng, đơn chờ lâu nhất được giữ.
+    final newByRoom = <String, Booking>{};
+    for (final booking in store.newBookings) {
+      for (final stay in booking.stays) {
+        final room = stay.roomId;
+        if (stay.status == StayStatus.reserved && room != null) {
+          newByRoom.putIfAbsent(room, () => booking);
+        }
+      }
+    }
+    // Phòng cần quầy xử lý thì bộ lọc nào cũng không được giấu.
+    bool urgent(Room r) {
+      if (newByRoom.containsKey(r.id)) return true;
+      final current = store.currentStay(r);
+      return states[r] == RoomState.overdue ||
+          states[r] == RoomState.awaiting ||
+          current != null && store.isEndingSoon(current);
+    }
+
+    bool matches(Room r) =>
+        (floor == null || r.floor == floor) &&
+        (type == null || r.type == type) &&
+        (state == null || states[r] == state);
+    final visible = store.rooms.where((r) => urgent(r) || matches(r)).toList();
+    final keptOutsideFilter = visible.any((r) => !matches(r));
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final minTile = (_compact ? 68.0 : 84.0) * scale;
 
@@ -88,7 +98,20 @@ class _RoomBoardState extends State<RoomBoard> {
             itemCount: 1 + max(1, rows.length),
             itemBuilder: (context, index) {
               if (index == 0) {
-                return _header(context, floors, types, states, floor, type);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _header(context, floors, types, states, floor, type),
+                    if (keptOutsideFilter)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          'Phòng cần xử lý vẫn hiện dù đang lọc',
+                          key: ValueKey('room-filter-kept'),
+                        ),
+                      ),
+                  ],
+                );
               }
               if (rows.isEmpty) return _noMatch();
               final row = rows[index - 1];
@@ -106,7 +129,7 @@ class _RoomBoardState extends State<RoomBoard> {
                               store: store,
                               room: room,
                               compact: _compact,
-                              isNew: newRooms.contains(room.id),
+                              newBooking: newByRoom[room.id],
                             ),
                           ),
                         ),
@@ -264,7 +287,7 @@ class _RoomTile extends StatelessWidget {
     required this.store,
     required this.room,
     required this.compact,
-    required this.isNew,
+    required this.newBooking,
   });
 
   final FrontDeskStore store;
@@ -273,8 +296,8 @@ class _RoomTile extends StatelessWidget {
   /// Ô gọn bỏ hạng và khách kế tiếp.
   final bool compact;
 
-  /// Phòng đã xếp cho một đơn mới chưa nhận.
-  final bool isNew;
+  /// Đơn mới chưa nhận đã xếp phòng này. Có thì chạm ô mở đơn đó.
+  final Booking? newBooking;
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +331,27 @@ class _RoomTile extends StatelessWidget {
     // Với phòng đang ở hoặc trống, báo trước khách kế tiếp.
     final upcoming = state == RoomState.awaiting || compact ? null : next;
 
+    final newBooking = this.newBooking;
+    final currentBooking = state == RoomState.free || stay == null
+        ? null
+        : store.bookingOf(stay);
+    // Việc theo trạng thái phòng: trống thì nhận khách vãng lai, có khách thì xem đơn.
+    final VoidCallback? stateAction = switch (state) {
+      RoomState.free => () => showWalkInDialog(context, store, room),
+      RoomState.inactive => null,
+      _ => () => showBookingDetail(context, store, currentBooking!.id),
+    };
+    // Ô đang mở đơn mới thì việc theo trạng thái nằm ở nút phụ, không mất đi.
+    final otherLabel = newBooking == null || currentBooking?.id == newBooking.id
+        ? null
+        : switch (state) {
+            RoomState.free => 'Vãng lai',
+            RoomState.awaiting => 'Đơn đến',
+            RoomState.occupied || RoomState.overdue => 'Đơn đang ở',
+            RoomState.cleaning => 'Đơn vừa trả',
+            RoomState.inactive => null,
+          };
+
     return Material(
       color: background,
       shape: RoundedRectangleBorder(
@@ -321,16 +365,9 @@ class _RoomTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('room-${room.code}'),
-        // Phòng trống thì nhận khách vãng lai, phòng có khách thì xem đơn.
-        onTap: switch (state) {
-          RoomState.free => () => showWalkInDialog(context, store, room),
-          RoomState.inactive => null,
-          _ => () => showBookingDetail(
-            context,
-            store,
-            store.bookingOf(stay!).id,
-          ),
-        },
+        onTap: newBooking == null
+            ? stateAction
+            : () => showBookingDetail(context, store, newBooking.id),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: compact ? 72 : 92),
           child: Padding(
@@ -358,7 +395,7 @@ class _RoomTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                   ],
-                  if (isNew)
+                  if (newBooking != null)
                     const Text(
                       'Đơn mới',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -371,6 +408,21 @@ class _RoomTile extends StatelessWidget {
                   if (checkout != null) Text(checkout),
                   if (upcoming != null)
                     Text('Kế tiếp ${formatMoment(upcoming.startsAt, now)}'),
+                  if (otherLabel != null)
+                    TextButton(
+                      key: ValueKey('room-other-${room.code}'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: foreground,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 48),
+                        textStyle: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                      onPressed: stateAction,
+                      child: Text(otherLabel),
+                    ),
                 ],
               ),
             ),

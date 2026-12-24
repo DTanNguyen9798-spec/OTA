@@ -73,13 +73,25 @@ class _BookingListState extends State<BookingList> {
             )
             .toList()
           ..sort((a, b) => a.firstStart.compareTo(b.firstStart));
-    // Chọn nhóm nào cũng không giấu đơn mới: đơn chờ nhận đứng đầu.
-    if (query.isEmpty) {
-      final fresh = widget.store.newBookings;
-      bookings
-        ..removeWhere(widget.store.isNew)
-        ..insertAll(0, fresh);
-    }
+    // Chọn nhóm nào cũng không giấu đơn mới: đơn chờ nhận đứng đầu, dưới mục
+    // riêng. Số trên chip không tính chúng, nên khớp với số dòng của nhóm.
+    final fresh = query.isEmpty ? widget.store.newBookings : const <Booking>[];
+    if (query.isEmpty) bookings.removeWhere(widget.store.isNew);
+    int count(BookingFilter filter) => all
+        .where(
+          (b) => !widget.store.isNew(b) && BookingFilter.of(b, now) == filter,
+        )
+        .length;
+    // Booking là một dòng đơn, chuỗi là tên mục hoặc câu nhóm trống.
+    final rows = <Object>[
+      if (fresh.isNotEmpty) ...[
+        'Đơn mới chờ nhận (${fresh.length})',
+        ...fresh,
+        '${_filter.label} (${bookings.length})',
+        if (bookings.isEmpty) _filter.emptyText,
+      ],
+      ...bookings,
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,10 +118,7 @@ class _BookingListState extends State<BookingList> {
                 for (final filter in BookingFilter.values)
                   ChoiceChip(
                     showCheckmark: false,
-                    label: Text(
-                      '${filter.label} '
-                      '(${all.where((b) => BookingFilter.of(b, now) == filter).length})',
-                    ),
+                    label: Text('${filter.label} (${count(filter)})'),
                     selected: _filter == filter,
                     onSelected: (_) => setState(() => _filter = filter),
                   ),
@@ -119,7 +128,7 @@ class _BookingListState extends State<BookingList> {
         Expanded(
           child: FadeOnChange(
             value: (_filter, query.isEmpty),
-            child: bookings.isEmpty
+            child: rows.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -133,12 +142,21 @@ class _BookingListState extends State<BookingList> {
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: bookings.length,
+                    itemCount: rows.length,
                     separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (_, index) => _BookingRow(
-                      store: widget.store,
-                      booking: bookings[index],
-                    ),
+                    itemBuilder: (context, index) => switch (rows[index]) {
+                      final Booking booking => _BookingRow(
+                        store: widget.store,
+                        booking: booking,
+                      ),
+                      final text => Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Text(
+                          text as String,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                    },
                   ),
           ),
         ),

@@ -90,6 +90,11 @@ class FrontDeskStore extends ChangeNotifier {
   List<Room> _rooms = const [];
   List<Booking> _bookings = const [];
 
+  /// Chỉ mục tính từ [_bookings], bỏ khi tải dữ liệu mới. Sơ đồ phòng hỏi từng
+  /// phòng mỗi giây, quét lại cả danh sách (tới một năm đơn) thì giật máy.
+  Map<String, List<Stay>>? _roomStays;
+  Map<String, Booking>? _stayBookings;
+
   /// Máy chủ đã trả 200 cho "Nhận đơn". Tải lại có hỏng cũng không reo tiếp.
   final Set<String> _acknowledged = {};
   int _refreshSequence = 0;
@@ -160,10 +165,16 @@ class FrontDeskStore extends ChangeNotifier {
 
   Future<void> refresh() async {
     if (_disposed) return;
-    final sequence = ++_refreshSequence;
     // Tải riêng: danh sách kênh hỏng không được làm hỏng sơ đồ phòng và danh sách đơn.
-    final channels = _refreshChannels();
-    final alerts = _refreshAlertStatus();
+    final side = (_refreshChannels(), _refreshAlertStatus()).wait;
+    await _refreshDesk();
+    await side;
+  }
+
+  /// Phòng và đơn.
+  Future<void> _refreshDesk() async {
+    if (_disposed) return;
+    final sequence = ++_refreshSequence;
     try {
       final (rooms, bookings) = await (
         api.rooms(),
@@ -175,6 +186,8 @@ class FrontDeskStore extends ChangeNotifier {
       _appliedSequence = sequence;
       _rooms = rooms;
       _bookings = bookings.where((b) => b.stays.isNotEmpty).toList();
+      _roomStays = null;
+      _stayBookings = null;
       _loadedAt = now;
       _loadError = null;
     } catch (error) {
@@ -183,7 +196,6 @@ class FrontDeskStore extends ChangeNotifier {
       _loadError = _describe(error);
     }
     notifyListeners();
-    await (channels, alerts).wait;
   }
 
   Future<void> _refreshAlertStatus() async {
@@ -236,9 +248,18 @@ class FrontDeskStore extends ChangeNotifier {
     _acknowledged.add(booking.id);
   });
 
-  Iterable<Stay> _staysIn(Room room) => _bookings
-      .expand((b) => [...b.stays, ...b.vacated])
-      .where((s) => s.roomId == room.id);
+  Iterable<Stay> _staysIn(Room room) =>
+      (_roomStays ??= _indexRooms())[room.id] ?? const <Stay>[];
+
+  Map<String, List<Stay>> _indexRooms() {
+    final index = <String, List<Stay>>{};
+    for (final booking in _bookings) {
+      for (final stay in [...booking.stays, ...booking.vacated]) {
+        if (stay.roomId case final room?) (index[room] ??= []).add(stay);
+      }
+    }
+    return index;
+  }
 
   /// Lượt đã trả mà phòng còn trong giờ dọn (`occupiedUntil` database ghi).
   Stay? cleaningStay(Room room) => _staysIn(room)
@@ -359,9 +380,19 @@ class FrontDeskStore extends ChangeNotifier {
     });
   }
 
-  Booking bookingOf(Stay stay) => _bookings.firstWhere(
-    (b) => [...b.stays, ...b.vacated].any((s) => s.id == stay.id),
-  );
+  Booking bookingOf(Stay stay) =>
+      (_stayBookings ??= _indexStays())[stay.id] ??
+      (throw StateError('Không có đơn của lượt ở'));
+
+  Map<String, Booking> _indexStays() {
+    final index = <String, Booking>{};
+    for (final booking in _bookings) {
+      for (final stay in [...booking.stays, ...booking.vacated]) {
+        index.putIfAbsent(stay.id, () => booking);
+      }
+    }
+    return index;
+  }
 
   /// Phòng xếp được cho [stay], cùng hạng đứng trước.
   /// [forCheckIn]: khách vào ngay, nên phòng phải trống từ bây giờ.
@@ -777,8 +808,13 @@ class FrontDeskStore extends ChangeNotifier {
         errorCode: error.errorCode,
       );
     } finally {
-      // Lỗi cũng tải lại: thường là do màn hình đang cũ.
-      await refresh();
+      // Lỗi cũng tải lại: thường là do màn hình đang cũ. Chỉ chờ phòng và đơn:
+      // kênh bán hay trạng thái tin nhắn chậm không được giữ nút khoá.
+      if (!_disposed) {
+        unawaited(_refreshChannels());
+        unawaited(_refreshAlertStatus());
+      }
+      await _refreshDesk();
       _busy = false;
       notifyListeners();
     }

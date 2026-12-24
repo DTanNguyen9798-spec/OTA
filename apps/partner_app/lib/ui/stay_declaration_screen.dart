@@ -197,9 +197,10 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
                       ],
                     ),
                   )
-                : ListView(
+                : ListView.builder(
                     padding: const EdgeInsets.all(8),
-                    children: [for (final s in data.stays) _stay(s)],
+                    itemCount: data.stays.length,
+                    itemBuilder: (_, index) => _stay(data.stays[index]),
                   ),
           ),
         ],

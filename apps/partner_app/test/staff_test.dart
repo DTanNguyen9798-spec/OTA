@@ -754,10 +754,7 @@ void main() {
       auditActionLabels['payment.review_reopened'],
       'Chờ duyệt lại chuyển khoản',
     );
-    expect(
-      auditActionLabels['inbound_email.handled'],
-      'Đã xử lý thư đến',
-    );
+    expect(auditActionLabels['inbound_email.handled'], 'Đã xử lý thư đến');
   });
 
   Future<void> openShell(WidgetTester tester, String role) async {
@@ -810,6 +807,9 @@ void main() {
     await openShell(tester, 'owner');
     await tester.pump();
     expect(key('auditLog'), findsOneWidget);
+    // Thanh bên thấp (800×600): mục cuối nhóm phải cuộn mới thấy.
+    await tester.ensureVisible(key('auditLog'));
+    await tester.pumpAndSettle();
     await tester.tap(key('auditLog'));
     await tester.pumpAndSettle();
     expect(find.byType(AuditLogScreen), findsOneWidget);

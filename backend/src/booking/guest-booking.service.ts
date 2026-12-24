@@ -72,6 +72,8 @@ export interface GuestBookingView {
   hotelAddress: string | null;
   hotelLat: number | null;
   hotelLng: number | null;
+  /** Số công khai của khách sạn, chỉ gồm chữ số. null: chưa nhập. */
+  hotelPhone: string | null;
   roomTypeId: string;
   roomTypeName: string;
   stayType: StayType;
@@ -449,6 +451,7 @@ export class GuestBookingService {
       `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
          h.id AS "hotelId", h.name AS "hotelName", a.name AS "areaName",
          h.address AS "hotelAddress", h.lat AS "hotelLat", h.lng AS "hotelLng",
+         h.phone AS "hotelPhone",
          rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
          s.first_start AS "startsAt", s.ends_at AS "endsAt", b.quoted_price_vnd AS "priceVnd",
          b.guest_nickname AS nickname, b.status, s.status AS "stayStatus"

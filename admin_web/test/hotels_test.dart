@@ -94,6 +94,26 @@ void main() {
     expect(find.textContaining('Đường Mẫu'), findsNothing);
   });
 
+  testWidgets('nhập, giữ nguyên rồi xoá số điện thoại', (tester) async {
+    final api = await pump(tester);
+    Future<void> submit(String phone) async {
+      await tester.tap(key('editHotel-KSB'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('hotelPhone'), phone);
+      await tester.tap(key('saveHotelLocation'));
+      await tester.pumpAndSettle();
+    }
+
+    await submit(' 02800000011 ');
+    expect(api.calls[1], 'locate KSB giữ tel[02800000011]');
+    expect(find.textContaining('· 02800000011'), findsOneWidget);
+    await submit('02800000011');
+    expect(api.calls, hasLength(3));
+    await submit('');
+    expect(api.calls[3], 'locate KSB giữ tel[]');
+    expect(find.textContaining('02800000011'), findsNothing);
+  });
+
   testWidgets('lần trước không rõ kết quả: chỉ gửi lại phần đã gửi', (
     tester,
   ) async {
@@ -125,9 +145,11 @@ void main() {
     );
     await api.setHotelLocation('KSA', null, address: 'x');
     await api.setHotelLocation('KSA', noAreaCenter);
+    await api.setHotelLocation('KSA', null, phone: '');
     expect(bodies, [
       {'address': 'x'},
       {'lat': null, 'lng': null},
+      {'phone': ''},
     ]);
   });
 

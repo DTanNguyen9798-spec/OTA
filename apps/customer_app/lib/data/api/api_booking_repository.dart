@@ -401,11 +401,16 @@ String _str(Object? map, String key) => _map(map)[key] as String;
 int? _int(Object? map, String key) => (_map(map)[key] as num?)?.toInt();
 
 /// Máy chủ cũ không trả các trường này: để trống, không báo lỗi.
-HotelPlace _place(Object? address, Object? lat, Object? lng) => HotelPlace(
-  address: address is String && address.trim().isNotEmpty ? address : null,
-  lat: lat is num ? lat.toDouble() : null,
-  lng: lng is num ? lng.toDouble() : null,
-);
+HotelPlace _place(Object? address, Object? lat, Object? lng, Object? phone) =>
+    HotelPlace(
+      address: address is String && address.trim().isNotEmpty ? address : null,
+      lat: lat is num ? lat.toDouble() : null,
+      lng: lng is num ? lng.toDouble() : null,
+      // Chỉ nhận chữ số: chuỗi này đi thẳng vào liên kết gọi điện.
+      phone: phone is String && RegExp(r'^[0-9]{8,11}$').hasMatch(phone)
+          ? phone
+          : null,
+    );
 
 DateTime _time(Object? map, String key) => parseHotelTime(_str(map, key));
 
@@ -426,7 +431,7 @@ HotelListing _listing(Object? raw) {
       name: _str(h, 'name'),
       areaId: _str(h, 'areaId'),
       areaName: _str(h, 'areaName'),
-      place: _place(h['address'], h['lat'], h['lng']),
+      place: _place(h['address'], h['lat'], h['lng'], h['phone']),
       stayTypes: {
         for (final t in _list(h['stayTypes']))
           // Loại ở app chưa biết thì bỏ qua, không làm hỏng cả danh sách.
@@ -488,7 +493,12 @@ Booking _booking(Object? raw) {
     hotelName: _str(b, 'hotelName'),
     // Máy chủ cũ không trả, hoặc khách sạn chưa gán khu vực: null, ẩn dòng.
     areaName: b['areaName'] as String?,
-    place: _place(b['hotelAddress'], b['hotelLat'], b['hotelLng']),
+    place: _place(
+      b['hotelAddress'],
+      b['hotelLat'],
+      b['hotelLng'],
+      b['hotelPhone'],
+    ),
     roomType: RoomType(
       id: _str(b, 'roomTypeId'),
       name: _str(b, 'roomTypeName'),

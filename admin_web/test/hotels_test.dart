@@ -94,7 +94,7 @@ void main() {
     expect(find.textContaining('Đường Mẫu'), findsNothing);
   });
 
-  testWidgets('lần trước không rõ kết quả: gửi lại cả toạ độ, địa chỉ', (
+  testWidgets('lần trước không rõ kết quả: chỉ gửi lại phần đã gửi', (
     tester,
   ) async {
     final api = await pump(tester);
@@ -108,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls.sublist(1, 3), [
       'locate KSB giữ [1 Đường Mẫu]',
-      'locate KSB 10.5,106.5 [1 Đường Mẫu]',
+      'locate KSB giữ [1 Đường Mẫu]',
     ]);
   });
 

@@ -167,6 +167,10 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
   /// là tải lại, và không dựa vào giá trị cũ để coi là "không đổi gì".
   bool _unknown = false;
 
+  /// Phần đã từng gửi: chỉ phần này mới gửi lại, để không đè phần người khác vừa sửa.
+  bool _sentLocation = false;
+  bool _sentAddress = false;
+
   @override
   void dispose() {
     _location.dispose();
@@ -188,6 +192,9 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     if (!_unknown && !addressChanged && !moved) {
       return Navigator.pop(context, false);
     }
+    // Không đổi thì không gửi, để không đè toạ độ, địa chỉ người khác vừa sửa.
+    _sentLocation = _sentLocation || moved;
+    _sentAddress = _sentAddress || addressChanged;
     setState(() {
       _busy = true;
       _error = null;
@@ -196,9 +203,8 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     try {
       await widget.api.setHotelLocation(
         widget.hotel.code,
-        // Không đổi thì không gửi, để không đè toạ độ, địa chỉ người khác vừa sửa.
-        moved || _unknown ? location : null,
-        address: addressChanged || _unknown ? address : null,
+        _sentLocation ? location : null,
+        address: _sentAddress ? address : null,
       );
     } on ApiException catch (error) {
       _unknown = _unknown || error.outcomeUnknown;

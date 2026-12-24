@@ -13,10 +13,12 @@ class SetupRoomType {
   final String name;
 }
 
-/// Thêm hạng phòng và phòng, sửa tên hạng, ngừng và bật lại phòng (backend
+/// Thêm hạng phòng và phòng, sửa tên hạng, sửa mã, đổi hạng, ngừng và
+/// bật lại phòng (backend
 /// `hotel/room-types`, `hotel/rooms`; quyền `manageRooms`). Lỗi ném [ApiException]; trùng mã là 409
 /// `room_type_code_taken`, `room_code_taken`; không ngừng được là 409
-/// `room_in_use`, `room_needed_for_bookings`.
+/// `room_in_use`, `room_needed_for_bookings`; không đổi hạng được là 409 `room_has_stays`,
+/// `room_locked`, `room_needed_for_bookings`; người khác vừa sửa là 409 `room_changed`.
 abstract interface class RoomSetupApi {
   /// Mọi hạng của khách sạn, theo thứ tự hiện, kể cả hạng chưa có phòng.
   Future<List<SetupRoomType>> roomTypes();
@@ -31,8 +33,13 @@ abstract interface class RoomSetupApi {
     required String name,
   });
 
-  /// `false` là ngừng phòng, `true` là bật lại.
-  Future<void> setRoomActive({required String roomId, required bool active});
+  /// Chỉ gửi trường khác `null`; [active] `false` là ngừng phòng, `true` là bật lại.
+  Future<void> updateRoom({
+    required String roomId,
+    String? code,
+    String? roomTypeId,
+    bool? active,
+  });
 }
 
 class HttpRoomSetupApi implements RoomSetupApi {
@@ -80,12 +87,16 @@ class HttpRoomSetupApi implements RoomSetupApi {
   }
 
   @override
-  Future<void> setRoomActive({
+  Future<void> updateRoom({
     required String roomId,
-    required bool active,
+    String? code,
+    String? roomTypeId,
+    bool? active,
   }) async {
     await client.patch('hotel/rooms/${Uri.encodeComponent(roomId)}', {
-      'isActive': active,
+      'code': ?code,
+      'roomTypeId': ?roomTypeId,
+      'isActive': ?active,
     });
   }
 }

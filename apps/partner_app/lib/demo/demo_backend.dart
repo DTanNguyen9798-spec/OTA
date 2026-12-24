@@ -276,6 +276,66 @@ class DemoBackend {
     throw const _Fail(404, 'Không tìm thấy lượt ở.');
   }
 
+  /// Sửa mã, đổi hạng, ngừng hoặc bật lại; kiểm như máy chủ thật trước khi ghi.
+  Json _updateRoom(String id, Json body) {
+    final room = _room(id);
+    final code = body['code'] as String? ?? room['code'];
+    final active = body['isActive'] as bool? ?? room['state'] != 'inactive';
+    final newType = body['roomTypeId'];
+    final typeCode = newType == null
+        ? room['roomTypeCode']
+        : _types.firstWhere(
+            (t) => t['id'] == newType,
+            orElse: () => throw const _Fail(404, 'Không tìm thấy hạng phòng.'),
+          )['code'];
+    if (_rooms.any((r) => r != room && r['code'] == code)) {
+      throw const _Fail(409, 'Mã phòng đã có (kể cả phòng đang ngừng)');
+    }
+    if (typeCode != room['roomTypeCode']) {
+      if (_bookings.any(
+        (b) => _maps(b['stays']).any((s) => s['roomId'] == id),
+      )) {
+        throw const _Fail(409, 'Phòng đã có lượt ở nên không đổi hạng được');
+      }
+      if (_locks.containsKey(id)) {
+        throw const _Fail(
+          409,
+          'Phòng đang khoá bán app, hãy mở khoá trước khi đổi hạng',
+        );
+      }
+    }
+    final wasActive = room['state'] != 'inactive';
+    if (wasActive && !active && _assigned(id)) {
+      throw const _Fail(
+        409,
+        'Phòng đang có khách hoặc đã xếp cho đơn, hãy chuyển phòng trước',
+      );
+    }
+    if (code != room['code']) {
+      for (final b in _bookings) {
+        for (final s in _maps(b['stays'])) {
+          if (s['roomId'] == id) s['roomCode'] = code;
+        }
+      }
+      _locks[id]?['roomCode'] = code;
+      _log('room.code_updated');
+    }
+    if (typeCode != room['roomTypeCode']) _log('room.type_changed');
+    if (active != wasActive) {
+      _log(active ? 'room.activated' : 'room.deactivated');
+    }
+    room
+      ..['code'] = code
+      ..['roomTypeCode'] = typeCode
+      ..['state'] = active ? 'active' : 'inactive';
+    return {
+      'id': id,
+      'roomTypeId': _types.firstWhere((t) => t['code'] == typeCode)['id'],
+      'code': code,
+      'isActive': active,
+    };
+  }
+
   Json _room(Object? id) => _rooms.firstWhere(
     (r) => r['roomId'] == id,
     orElse: () => throw const _Fail(404, 'Không tìm thấy phòng.'),
@@ -1296,17 +1356,7 @@ class DemoBackend {
       case ('GET', ['channel-close-alerts']):
         return _closeAlerts();
       case ('PATCH', ['rooms', final id]):
-        final room = _room(id);
-        final active = body['isActive'] as bool;
-        if (!active && _assigned(id)) {
-          throw const _Fail(
-            409,
-            'Phòng đang có khách hoặc đã xếp cho đơn, hãy chuyển phòng trước',
-          );
-        }
-        room['state'] = active ? 'active' : 'inactive';
-        _log(active ? 'room.activated' : 'room.deactivated');
-        return {'id': id, 'isActive': active};
+        return _updateRoom(id, body);
       case ('GET', ['room-rates']):
         return _types.map(_typeRate).toList();
       case ('PUT', ['room-rates', final id]):

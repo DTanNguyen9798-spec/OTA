@@ -360,6 +360,7 @@ class _ChannelDialogState extends State<ChannelDialog> {
                       : 'Mã kênh không đổi được.',
                 ),
               ),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('channelName'),
                 controller: _name,

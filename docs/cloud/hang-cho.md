@@ -124,6 +124,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác vẫn không cho nhập giờ đã qua, nên chưa nhập bù được ngay trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
 
 ## Sẵn sàng
+- App Đối tác màn ngang + chữ rất to: nút Nhận đơn ở banner đơn mới phải cuộn mới tới (khung thông báo 40%) | `home_shell.dart`, `new_booking_banner.dart` | Sonnet
 - E2e dùng ngày cứng 10/01/2027 với kênh có đối soát sẽ hỏng từ 16/01/2027: đổi sang ngày tương đối | `backend/test` booking-api, front-desk, desk-channels | Sonnet
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 

@@ -8,7 +8,8 @@ import 'format.dart';
 
 const rateRulesNote =
     'Tính theo giờ nhận phòng. Giá theo ngày cụ thể thắng giá theo thứ và '
-    'khung giờ. Chỉ áp cho giá app Khách.';
+    'khung giờ. Chỉ áp cho giá app Khách. Muốn phủ cả đêm (khách vào sau '
+    '0 giờ) thì khai khung qua nửa đêm, ví dụ 22:00-06:00.';
 
 const _weekdayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -281,6 +282,12 @@ class _RateRulesScreenState extends State<RateRulesScreen> {
               ),
             ),
           const ListTile(dense: true, title: Text(rateRulesNote)),
+          if (widget.type.rate == null)
+            const ListTile(
+              title: Text(
+                'Hạng này chưa có giá thường nên giá riêng chưa có tác dụng.',
+              ),
+            ),
           if (!widget.canManage)
             const ListTile(title: Text('Chỉ chủ hoặc quản lý sửa được.')),
           if (rules.isEmpty) const ListTile(title: Text('Chưa có giá riêng.')),
@@ -563,6 +570,7 @@ class _RuleDialogState extends State<_RuleDialog> {
           TextField(
             key: const ValueKey('ruleName'),
             controller: _name,
+              maxLength: 60,
             decoration: InputDecoration(
               labelText: 'Tên (ví dụ: Tết, Cuối tuần)',
               errorText: _errors['name'],

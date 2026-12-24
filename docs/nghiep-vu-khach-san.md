@@ -191,6 +191,11 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Giờ lẻ chiếm trọn block: 14:10–16:05 tính là 14:00–16:30. Hai lượt nối nhau trong cùng một phòng thật chỉ tính là một phòng bận (`room_block_usage`).
 - Code đổi trạng thái lượt ở phải khoá dòng `bookings` trước, rồi mới sửa `booking_rooms`, để tránh deadlock.
 - Khách được nâng hạng thì tính vào hạng của phòng thật.
+- **Đơn có giờ vào đã qua** (quầy, kênh nhập bù; làm 24/12/2026, migration `1798030000000_don-vao-lui-gio`): khoảng chiếm (tới giờ ra cộng phút dọn) còn kéo tới block đang chạy thì còn phòng hay không chỉ xét từ block đang chạy trở đi, bỏ qua các block đã kết thúc. Ví dụ hai phòng của hạng đều trả cách đây 70 phút, đơn vào từ 90 phút trước, ra sau 60 phút nữa: vẫn nhập được. Tra phòng (`findAvailability`) và trigger dùng cùng quy tắc.
+  - Ở block đã kết thúc, trigger nới `total_rooms` vừa đủ cho lượt đó, nên số này có thể hơn số phòng thật và không hạ lại khi huỷ (nên sau đó đơn nằm trọn trong quá khứ ở khối ấy có thể lọt chốt "hết phòng"; chỉ ảnh hưởng lịch sử, không bán vượt); chỉ là lịch sử, không dùng để bán hay tính công suất. Từ block đang chạy, tổng và CHECK giữ nguyên (gồm phòng đang dọn, khách quá giờ).
+  - Đơn chưa xếp phòng nằm trọn trong các block đã qua thì vẫn báo hết phòng khi hạng đã kín lúc đó, như trước.
+  - Xếp phòng trước (`assign`) cho đơn này vẫn bị chặn nếu phòng có khách cũ trùng giờ vào đã đặt; bấm nhận phòng thẳng vào phòng đó thì được, vì lúc nhận tính từ giờ đến thật.
+  - App Khách không đổi: không đặt được giờ đã qua.
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
 - Cột `blocked` dành cho phòng bảo trì, chưa dùng (khoá tạm phòng cho app Khách dùng bảng `room_locks` riêng, xem "Khoá phòng và số phòng mở bán"). Không chừa phòng cho khách đêm (câu 4, chốt 14/12/2026): booking đêm nhập như mọi booking khác.
 

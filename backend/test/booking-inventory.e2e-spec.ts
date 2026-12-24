@@ -689,6 +689,208 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
   });
 });
 
+/** Đơn kênh nhập bù: giờ vào đã qua, giờ ra còn ở phía trước. */
+describe('đơn có giờ vào lùi về trước', () => {
+  const MINUTE = 60_000;
+  const HALF_HOUR = 30 * MINUTE;
+  /** Cách bây giờ bấy nhiêu phút. */
+  const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
+  const ahead = (minutes: number) => ago(-minutes);
+  const blockNow = () =>
+    new Date(Math.floor(Date.now() / HALF_HOUR) * HALF_HOUR);
+
+  const holdPeriod = async (startsAt: Date, endsAt: Date) =>
+    (
+      await bookings.hold(ACTOR, {
+        channelCode: 'direct',
+        rooms: [{ roomTypeId: standard, stayType: 'hour', startsAt, endsAt }],
+        confirmEndedPeriod: true,
+      })
+    ).bookingId;
+  const freeStandard = async (startsAt: Date, endsAt: Date) =>
+    (await bookings.findAvailability(HOTEL, startsAt, endsAt)).find(
+      (type) => type.code === 'STANDARD',
+    )!.available;
+
+  /** Khách đã vào phòng thật; `left` là giờ trả phòng, trống là còn đang ở. */
+  async function guestIn(
+    roomCode: string,
+    startsAt: Date,
+    endsAt: Date,
+    left?: Date,
+  ) {
+    const { rows } = await pool.query<{ id: string }>(
+      `WITH b AS (
+         INSERT INTO bookings (hotel_id, channel_code, status)
+         VALUES ($1, 'walk_in', 'confirmed') RETURNING id
+       )
+       INSERT INTO booking_rooms
+         (hotel_id, booking_id, room_type_id, room_id, stay_type, starts_at, ends_at)
+       SELECT $1, b.id, $2, $3, 'hour', $4, $5 FROM b RETURNING id`,
+      [HOTEL, standard, rooms[roomCode], startsAt, endsAt],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
+      [rows[0].id],
+    );
+    if (left) {
+      await pool.query(
+        `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = $2 WHERE id = $1`,
+        [rows[0].id, left],
+      );
+    }
+    return rows[0].id;
+  }
+  const bothLeft = async () => {
+    await guestIn('102', ago(150), ago(70), ago(70));
+    await guestIn('202', ago(150), ago(70), ago(70));
+  };
+  const stayOf = async (bookingId: string) => {
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE booking_id = $1',
+      [bookingId],
+    );
+    return rows[0].id;
+  };
+  /** Từ block đang chạy, tổng phòng không bao giờ được nới quá số phòng thật. */
+  const expectTotalsNotWidened = async () => {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM room_availability
+       WHERE room_type_id = $1 AND total_rooms <> 2
+         AND block_start >= date_bin('30 minutes', now(), 'epoch'::timestamptz)`,
+      [standard],
+    );
+    expect(rows).toEqual([]);
+  };
+
+  it('block đã qua kín nhưng từ bây giờ còn phòng: tra ra và giữ được đúng số phòng trống', async () => {
+    await bothLeft();
+    const [from, to] = [ago(90), ahead(60)];
+    expect(await freeStandard(from, to)).toBe(2);
+    await bookings.confirm(ACTOR, await holdPeriod(from, to));
+    expect(await freeStandard(from, to)).toBe(1);
+    await holdPeriod(from, to);
+    expect(await freeStandard(from, to)).toBe(0);
+    await expect(holdPeriod(from, to)).rejects.toThrow(ConflictException);
+    // Đơn vào từ bây giờ cũng hết: hai đơn trên chiếm chỗ thật.
+    expect(await freeStandard(ago(0), to)).toBe(0);
+    await expect(holdPeriod(ago(0), to)).rejects.toThrow(ConflictException);
+    await expectTotalsNotWidened();
+  });
+
+  it('khách còn ở, hoặc phòng còn dọn ở block đang chạy: vẫn chặn', async () => {
+    await guestIn('102', ago(150), ahead(30));
+    await pool.query('UPDATE hotels SET cleaning_minutes = 60 WHERE id = $1', [
+      HOTEL,
+    ]);
+    // Trả 35 phút trước, dọn 60 phút: còn bận 25 phút nữa.
+    await guestIn('202', ago(150), ago(35), ago(35));
+    expect(await freeStandard(ago(90), ahead(60))).toBe(0);
+    await expect(holdPeriod(ago(90), ahead(60))).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('khách quá giờ chưa trả phòng: vẫn chặn', async () => {
+    await guestIn('102', ago(150), ago(70));
+    await guestIn('202', ago(150), ago(70));
+    expect(await freeStandard(ago(90), ahead(60))).toBe(0);
+    await expect(holdPeriod(ago(90), ahead(60))).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('block sau kín: vẫn chặn', async () => {
+    await bothLeft();
+    await holdPeriod(ahead(60), ahead(120));
+    await holdPeriod(ahead(60), ahead(120));
+    expect(await freeStandard(ago(90), ahead(90))).toBe(0);
+    await expect(holdPeriod(ago(90), ahead(90))).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('đơn nằm trọn trong quá khứ lúc hạng kín: vẫn báo hết như trước', async () => {
+    await bothLeft();
+    const [from, to] = [ago(90), blockNow()];
+    expect(await freeStandard(from, to)).toBe(0);
+    await expect(holdPeriod(from, to)).rejects.toThrow(ConflictException);
+  });
+
+  it('nhiều lượt cùng giành phòng cuối thì đúng một lượt được', async () => {
+    await bothLeft();
+    await guestIn('102', ago(20), ahead(120));
+    const results = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, i) =>
+        // Nửa vào từ trước, nửa vào từ bây giờ: cùng tranh block đang chạy.
+        holdPeriod(i % 2 ? ago(0) : ago(90), ahead(60)),
+      ),
+    );
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        expect(result.reason).toBeInstanceOf(ConflictException);
+      }
+    }
+    await expectTotalsNotWidened();
+  });
+
+  it('huỷ, hết hạn giữ chỗ: nhả đúng số, bán lại được đúng số phòng', async () => {
+    await bothLeft();
+    const [from, to] = [ago(90), ahead(60)];
+    const first = await holdPeriod(from, to);
+    await bookings.confirm(ACTOR, first);
+    const second = await holdPeriod(from, to);
+    await expectCountsMatch();
+    await bookings.cancel(ACTOR, first);
+    await expectCountsMatch();
+    await overdue(second);
+    expect(await freeStandard(from, to)).toBe(2);
+    await expectCountsMatch();
+    await holdPeriod(from, to);
+    await holdPeriod(from, to);
+    await expect(holdPeriod(from, to)).rejects.toThrow(ConflictException);
+    await expectTotalsNotWidened();
+  });
+
+  it('nhận phòng, gia hạn, sửa giờ, trả phòng, không đến sau đó: số tồn vẫn khớp', async () => {
+    const desk = moduleRef.get(FrontDeskService);
+    await bothLeft();
+    const [from, to] = [ago(90), ahead(60)];
+    const first = await holdPeriod(from, to);
+    await bookings.confirm(ACTOR, first);
+    const second = await holdPeriod(from, to);
+    await bookings.confirm(ACTOR, second);
+    const stay = await stayOf(first);
+
+    // Xếp phòng trước thì trùng giờ với khách cũ của phòng đó; nhận phòng luôn thì được.
+    await expect(desk.assignRoom(ACTOR, stay, rooms['102'])).rejects.toThrow(
+      ConflictException,
+    );
+    await desk.checkIn(ACTOR, stay, rooms['102']);
+    await expectCountsMatch();
+    await desk.extend(ACTOR, stay, ahead(180));
+    await expectCountsMatch();
+    await desk.amendClosedStay(ACTOR, stay, {
+      reason: 'nhap sai gio',
+      startsAt: ago(120),
+      endsAt: ahead(90),
+      confirmEndedPeriod: true,
+    });
+    await expectCountsMatch();
+    expect(await freeStandard(from, to)).toBe(0);
+
+    await desk.markNoShow(ACTOR, await stayOf(second));
+    await expectCountsMatch();
+    expect(await freeStandard(from, to)).toBe(1);
+    await desk.checkOut(ACTOR, stay);
+    await expectCountsMatch();
+    // Phòng 102 vừa trả còn bận hết block đang chạy.
+    expect(await freeStandard(ahead(30), ahead(90))).toBe(2);
+    await expectTotalsNotWidened();
+  });
+});
+
 describe('dữ liệu nhập sai', () => {
   it('báo lỗi rõ thay vì lỗi database thô', async () => {
     const bad = BadRequestException;

@@ -42,7 +42,43 @@ Cùng khung với app Đối tác: thanh bên có chữ, bảng có tìm kiếm,
 - Hiệu ứng không được làm chậm việc nhận đơn, giữ chỗ hay thu tiền.
 
 ## 5. Kết quả nghiên cứu OTA và PMS
-Đang bổ sung. Chưa có thì làm theo phần 1–4.
+Xem ngày 24/12/2026 bằng trình duyệt, không đăng nhập, không đặt phòng. **[QS]** = nhìn thấy ở họ, **[SL]** = suy luận. Trình duyệt bật giảm chuyển động, nên thời lượng hiệu ứng lấy từ CSS khai báo, chưa ai đo độ mượt thật.
+
+Xem được: Go2Joy, Dayuse, Airbnb, Booking, Trip.com (một phần), Agoda (một phần), KiotViet, Cloudbeds, Mews (chủ yếu chữ). Không xem được: Traveloka, HappyHotel, Luxstay, HANZ, giao diện Little Hotelier và ezCloud. Màn giữ chỗ và đơn của tôi của họ cũng chưa xem.
+
+### 5.1 App Khách
+Nên học:
+1. Thanh đáy dính ở trang phòng: giá tổng của khung giờ đã chọn và một nút giữ phòng [QS Airbnb].
+2. Chọn giờ trong một tấm trượt: ngày → giờ vào → số giờ, đáy tóm tắt "14:00–16:00 · 2 giờ · giá"; có chip nhanh (Bây giờ, 2 giờ, 3 giờ, qua đêm) [QS Dayuse nhóm theo khung giờ; chip là SL].
+3. Một giá cuối ngay ở danh sách; thẻ phòng ghi trả ở đâu, huỷ đến lúc nào [QS Dayuse, Airbnb].
+4. Khung xương đúng hình thẻ thật, giữ nguyên khung khi ảnh về; không có màn logo chờ [QS Airbnb, Trip].
+5. Dải cam kết riêng tư cạnh nút đặt. Chỉ hứa điều app đang làm; ẩn danh phụ thuộc nút bật/tắt [SL].
+6. Tấm nội dung bo góc đè lên ảnh, có đếm ảnh [QS Airbnb]. Chỉ khi có ảnh thật.
+7. Màn rỗng và lỗi bằng tiếng Việt, luôn có nút đi tiếp [QS trang 404 Dayuse].
+8. Đơn của tôi: mã check-in lớn, trạng thái theo bước [SL].
+
+Nên tránh [QS]: giá và giờ bị cắt ở màn 375 (Go2Joy); nhãn bị cắt; "chỉ còn 1–2 phòng" ở gần mọi thẻ, giá gạch chồng nhãn (Trip, Booking); popup đăng nhập hay tải app che nội dung; nút nổi che thẻ; xin vị trí ngay lúc mở.
+
+Số đo tham khảo: chữ 12/14/16/22; khoảng cách 4/8/12/16/24; bo 12 cho thẻ, 20 cho tấm trượt; vùng chạm từ 48. Đường cong `Cubic(0.2, 0, 0, 1)`, 150 ms khi nhấn, 250 ms cho tấm trượt và chuyển màn.
+
+### 5.2 App Đối tác
+1. Chip trạng thái phòng có số lượng, bấm để lọc; nhóm theo tầng [QS KiotViet].
+2. Chi tiết đơn có một nút chính đổi theo giai đoạn (Nhận đơn, Check-in, Trả phòng); việc phụ vào "⋯", "Huỷ" tách riêng [QS Cloudbeds]. Màn rộng mở ở khung bên phải, sơ đồ phòng vẫn thấy.
+3. Màu theo mức cần làm: quá giờ nổi nhất, khách trễ màu hổ phách, đang ở dịu hơn; luôn kèm chữ hoặc biểu tượng [QS Mews].
+4. Ô phòng: tên hiện theo quy tắc ẩn danh, giờ ra, thời gian còn lại [QS KiotViet].
+5. Lịch giờ: vạch "bây giờ", nút về hiện tại, sọc chéo cho phòng khoá, chạm ô trống để tạo đơn điền sẵn phòng và giờ [QS Cloudbeds, Mews].
+6. `home_shell` vẽ lại cả màn mỗi giây: chỉ để phần đồng hồ tự cập nhật, bọc `RepaintBoundary` [SL từ code, chưa đo].
+7. Lời nhắc thu thành dải gọn; riêng đơn mới giữ to [SL].
+
+### 5.3 Nghiệp vụ PMS còn thiếu
+| Nghiệp vụ | Tình trạng |
+|---|---|
+| Buồng phòng (bẩn, sạch, bảo trì) | Mới có "Đang dọn" tự hết theo phút |
+| Kết ca, quỹ, bàn giao | Thiếu; đụng tiền, làm theo mục ý tưởng mới của `LUAT.md` |
+| Minibar, dịch vụ thêm | Thiếu |
+| Báo cáo ngày, công suất, doanh thu trung bình mỗi phòng | Thiếu |
+| Quét giấy tờ, gửi cổng khai lưu trú | Thiếu |
+| Đơn kênh tự về, hoá đơn, chi phí, đối soát EZCloud | Chờ tài liệu, không tự đặt quy tắc |
 
 ## 6. Cách làm trên cloud
 - Mỗi việc ở "Sẵn sàng" của `docs/cloud/hang-cho.md` là một PR. Làm phần nền (theme, hiệu ứng) của từng app trước, rồi chạy song song các màn không chung file.

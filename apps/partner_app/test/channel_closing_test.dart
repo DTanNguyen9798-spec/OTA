@@ -234,7 +234,7 @@ void main() {
       ];
     await openShell(tester, api, ring: () => rings++);
 
-    const first = 'Phòng Deluxe còn 1: đóng trên G2J, ezCloud (từ 19:30)';
+    const first = 'Phòng Deluxe có lúc chỉ còn 1: đóng trên G2J, ezCloud (chạm ngưỡng từ 19:30)';
     expect(find.text(first), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     expect(rings, 0);
@@ -243,7 +243,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(first), findsNWidgets(2));
     expect(
-      find.text('Phòng VIP còn 1: đóng trên G2J, ezCloud (từ 09:00 25/12)'),
+      find.text('Phòng VIP có lúc chỉ còn 1: đóng trên G2J, ezCloud (chạm ngưỡng từ 09:00 25/12)'),
       findsOneWidget,
     );
   });

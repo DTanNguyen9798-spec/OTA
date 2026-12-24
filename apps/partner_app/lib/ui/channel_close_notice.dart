@@ -6,13 +6,14 @@ import 'format.dart';
 const _manualClose =
     'App không tự đóng kênh: quầy đóng trên trang của từng kênh.';
 
-/// "Phòng Deluxe còn 1: đóng trên G2J, ezCloud (từ 19:30)".
+/// "Phòng Deluxe có lúc chỉ còn 1: đóng trên G2J (chạm ngưỡng từ 19:30)".
+/// `roomsLeft` là số thấp nhất trong 24 giờ, không phải số ở lúc `firstAt`.
 String describeCloseAlert(ChannelCloseAlert a, DateTime now) {
   final name = a.roomTypeName.toLowerCase().startsWith('phòng ')
       ? a.roomTypeName
       : 'Phòng ${a.roomTypeName}';
-  return '$name còn ${a.roomsLeft}: đóng trên ${a.channelNames.join(', ')} '
-      '(${a.firstAt.isAfter(now) ? 'từ ${formatMoment(a.firstAt, now)}' : 'ngay bây giờ'})';
+  return '$name có lúc chỉ còn ${a.roomsLeft}: đóng trên ${a.channelNames.join(', ')} '
+      '(${a.firstAt.isAfter(now) ? 'chạm ngưỡng từ ${formatMoment(a.firstAt, now)}' : 'chạm ngưỡng ngay bây giờ'})';
 }
 
 /// Lời nhắc đóng kênh trên màn chính: hiện dòng đầu, bấm xem đủ. Không kêu chuông.

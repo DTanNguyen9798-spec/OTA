@@ -2,13 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
 
-ThemeData buildTheme(Brightness brightness, {String? fontFamily}) => ThemeData(
-  fontFamily: fontFamily,
-  colorScheme: ColorScheme.fromSeed(
+ThemeData buildTheme(Brightness brightness, {String? fontFamily}) {
+  final scheme = ColorScheme.fromSeed(
     seedColor: const Color(0xFF1F5E6B),
     brightness: brightness,
-  ),
-);
+  );
+  final corners = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(12),
+  );
+  return ThemeData(
+    fontFamily: fontFamily,
+    colorScheme: scheme,
+    cardTheme: CardThemeData(shape: corners),
+    // Vùng chạm từ 48, kể cả trên web nơi mật độ mặc định bị thu gọn.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+    ),
+    dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+  );
+}
 
 /// Màu chỉ hỗ trợ; trạng thái luôn có chữ đi kèm.
 extension RoomStateStyle on RoomState {

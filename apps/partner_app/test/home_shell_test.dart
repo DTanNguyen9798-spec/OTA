@@ -70,20 +70,24 @@ void main() {
 
   testWidgets('tablet: chuyển tab bằng thanh bên', (tester) async {
     await open(tester, tablet);
-    int? selected() => tester
-        .widget<NavigationRail>(find.byType(NavigationRail))
-        .selectedIndex;
+    String selected() {
+      final tile = tester
+          .widgetList<ListTile>(find.byType(ListTile))
+          .singleWhere((t) => t.selected);
+      return (tile.key! as ValueKey<String>).value;
+    }
+
     expect(find.byType(NavigationBar), findsNothing);
     expectTab(0);
-    expect(selected(), 0);
+    expect(selected(), 'tab-rooms');
 
     await select(tester, 'Đơn');
     expectTab(1);
-    expect(selected(), 1);
+    expect(selected(), 'tab-bookings');
 
     await select(tester, 'Phòng');
     expectTab(0);
-    expect(selected(), 0);
+    expect(selected(), 'tab-rooms');
   });
 
   testWidgets('đổi tab rồi quay lại vẫn giữ chữ trong ô tìm', (tester) async {
@@ -104,7 +108,7 @@ void main() {
     tester.view.physicalSize = tablet;
     await tester.pumpAndSettle();
 
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byKey(const ValueKey('sideBar')), findsOneWidget);
     expectTab(1);
   });
 
@@ -124,7 +128,7 @@ void main() {
     expect(find.text('Đăng xuất?'), findsOneWidget);
   });
 
-  testWidgets('màn rộng: đủ nút trên thanh, không có menu Thêm', (
+  testWidgets('màn rộng: đủ mục trên thanh bên, không có nút mở ngăn kéo', (
     tester,
   ) async {
     await open(tester, tablet);

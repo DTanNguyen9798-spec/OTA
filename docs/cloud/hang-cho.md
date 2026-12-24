@@ -123,7 +123,6 @@ Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/t
 - G2. App Khách: trang chủ, tìm và danh sách khách sạn, chọn giờ | `home_screen.dart`, `shell_screen.dart`, `stay_picker_sheet.dart` | Sonnet
 - G3. App Khách: chi tiết khách sạn, nút đặt dính đáy | `hotel_detail_screen.dart` | Sonnet
 - G4. App Khách: giữ chỗ, xác nhận, đơn của tôi; chỉ đổi trình bày, không đổi luồng giữ chỗ | `hold_screen.dart`, `booking_detail_screen.dart`, `bookings_screen.dart` | Sonnet, review Opus
-- G5. App Đối tác, phần nền: theme, giảm chuyển động, menu có chữ theo nhóm thay hàng biểu tượng; giữ nguyên quyền xem từng mục | `partner_app/lib/ui/{theme,home_shell}.dart` | Sonnet, review Opus
 - G6. App Đối tác: sơ đồ phòng (lọc, giờ còn lại, cỡ ô), lịch theo giờ, danh sách đơn | `room_board.dart`, `room_timeline.dart`, `booking_list.dart` | Sonnet
 - G7. App Đối tác: chi tiết đơn, thu tiền, duyệt tiền, đối soát; chỉ đổi trình bày, không đổi phép tính | `booking_detail.dart`, `payments_dialog.dart`, `payment_review_screen.dart`, `settlement*.dart`, `channel_report_screen.dart` | Sonnet, review Opus
 - G9. Rà độ mượt và chống treo cả ba app theo mục 4 (thời hạn mạng, bấm hai lần, danh sách dài, vẽ lại thừa) | sau G1–G8 | Sonnet

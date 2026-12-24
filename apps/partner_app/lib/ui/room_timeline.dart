@@ -9,6 +9,7 @@ import 'booking_detail.dart';
 import 'format.dart';
 import 'motion.dart';
 import 'theme.dart';
+import 'walk_in_dialog.dart';
 
 const _hourWidth = 56.0;
 const _rowHeight = 44.0;
@@ -65,8 +66,9 @@ _Bar _barFor(Booking booking, Stay stay, DateTime now) {
   return _Bar(booking, stay, from, to, cleaning);
 }
 
-/// Sơ đồ phòng theo giờ của một ngày, chỉ để xem: không kéo thả, không sửa giờ.
-/// Bấm vào thanh thì mở chi tiết đơn.
+/// Sơ đồ phòng theo giờ của một ngày: không kéo thả, không sửa giờ. Bấm vào thanh
+/// thì mở chi tiết đơn. Chạm ô trống của một phòng: khối 30 phút hiện tại thì nhận
+/// khách vãng lai vào phòng đó, khối sau này thì nhập đơn kênh điền sẵn giờ, hạng.
 ///
 /// Từ hôm nay trở đi dùng danh sách đơn [FrontDeskStore] đã tải. Ngày đã qua tải
 /// riêng từ máy chủ và chỉ đọc: lượt đã trả tô xám, bấm thanh không mở chi tiết
@@ -77,12 +79,16 @@ class RoomTimeline extends StatefulWidget {
     super.key,
     required this.store,
     this.lockedRoomCodes = const {},
+    this.onNewChannelBooking,
   });
 
   final FrontDeskStore store;
 
   /// Phòng đang khoá bán trên app.
   final Set<String> lockedRoomCodes;
+
+  /// Mở màn nhập đơn kênh với giờ vào và mã hạng; `null` là không có quyền.
+  final void Function(DateTime start, String typeCode)? onNewChannelBooking;
 
   @override
   State<RoomTimeline> createState() => _RoomTimelineState();
@@ -241,11 +247,15 @@ class _RoomTimelineState extends State<RoomTimeline> {
     }
 
     final rooms = [...store.rooms]..sort((a, b) => a.code.compareTo(b.code));
-    final rows = <(Widget, List<_Bar>)>[
+    final rows = <(Widget, Room?, List<_Bar>)>[
       for (var i = 0; i < lanes.length; i++)
-        (Text(i == 0 ? 'Chưa xếp' : '', textAlign: TextAlign.center), lanes[i]),
+        (
+          Text(i == 0 ? 'Chưa xếp' : '', textAlign: TextAlign.center),
+          null,
+          lanes[i],
+        ),
       for (final room in rooms)
-        (_roomLabel(room), byRoom[room.id] ?? const <_Bar>[]),
+        (_roomLabel(room), room, byRoom[room.id] ?? const <_Bar>[]),
     ];
     final line = BorderSide(
       color: Theme.of(context).colorScheme.outlineVariant,
@@ -295,7 +305,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
                   width: _labelWidth,
                   child: Column(
                     children: [
-                      for (final (label, _) in rows)
+                      for (final (label, _, _) in rows)
                         Container(
                           height: rowHeight,
                           alignment: Alignment.center,
@@ -325,9 +335,16 @@ class _RoomTimelineState extends State<RoomTimeline> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Column(
                             children: [
-                              for (final (_, bars) in rows)
+                              for (final (_, room, bars) in rows)
                                 RepaintBoundary(
-                                  child: _row(bars, day, now, line, rowHeight),
+                                  child: _row(
+                                    room,
+                                    bars,
+                                    day,
+                                    now,
+                                    line,
+                                    rowHeight,
+                                  ),
                                 ),
                             ],
                           ),
@@ -395,7 +412,23 @@ class _RoomTimelineState extends State<RoomTimeline> {
     ],
   );
 
+  /// Chạm chỗ trống ở toạ độ ngang [dx]. Khối đã qua hoặc đang có lượt, đang dọn
+  /// thì bỏ qua.
+  void _tapEmpty(Room room, List<_Bar> bars, DateTime day, double dx) {
+    final now = widget.store.now;
+    final from = day.add(Duration(minutes: (dx / _hourWidth * 2).floor() * 30));
+    final to = from.add(const Duration(minutes: 30));
+    if (!to.isAfter(now)) return;
+    if (bars.any((b) => b.from.isBefore(to) && b.end.isAfter(from))) return;
+    if (from.isAfter(now)) {
+      widget.onNewChannelBooking?.call(from, room.type.code);
+    } else if (widget.store.stateOf(room) == RoomState.free) {
+      showWalkInDialog(context, widget.store, room);
+    }
+  }
+
   Widget _row(
+    Room? room,
     List<_Bar> bars,
     DateTime day,
     DateTime now,
@@ -405,11 +438,20 @@ class _RoomTimelineState extends State<RoomTimeline> {
     final scheme = Theme.of(context).colorScheme;
     double x(DateTime t) =>
         (t.difference(day).inMinutes / 60 * _hourWidth).clamp(0, _dayWidth);
-    return Container(
+    final content = Container(
       height: height,
       decoration: BoxDecoration(border: Border(bottom: line)),
       child: Stack(
         children: [
+          if (room != null &&
+              room.active &&
+              widget.lockedRoomCodes.contains(room.code))
+            Positioned.fill(
+              child: CustomPaint(
+                key: ValueKey('timelineLocked-${room.code}'),
+                painter: _Stripes(scheme.outlineVariant),
+              ),
+            ),
           for (var hour = 1; hour < 24; hour++)
             Positioned(
               left: hour * _hourWidth,
@@ -453,6 +495,14 @@ class _RoomTimelineState extends State<RoomTimeline> {
             ),
         ],
       ),
+    );
+    // Phòng ngừng và ngày đã qua không tạo đơn. Thanh nằm trên nên nhận chạm trước.
+    if (room == null || !room.active || _past) return content;
+    return GestureDetector(
+      key: ValueKey('timelineRow-${room.code}'),
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (tap) => _tapEmpty(room, bars, day, tap.localPosition.dx),
+      child: content,
     );
   }
 
@@ -519,4 +569,29 @@ class _RoomTimelineState extends State<RoomTimeline> {
       ),
     );
   }
+}
+
+/// Sọc chéo cho hàng phòng đang khoá bán trên app.
+class _Stripes extends CustomPainter {
+  _Stripes(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    canvas.clipRect(Offset.zero & size);
+    for (var x = 0.0; x < size.width + size.height; x += 10) {
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x - size.height, size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Stripes old) => old.color != color;
 }

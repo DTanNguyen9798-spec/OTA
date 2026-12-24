@@ -22,20 +22,32 @@ import 'pop_block.dart';
 /// thêm `PUT /bookings/:id/non-refundable` (máy chủ kiểm quyền, kênh, trạng thái).
 /// Bước này hỏng thì đơn vẫn đã lưu: đóng màn (không giữ chỗ lại, không tạo đơn trùng)
 /// và báo để đánh dấu trong chi tiết đơn.
+/// [start], [typeCode]: điền sẵn giờ vào và một phòng của hạng (chạm từ sơ đồ giờ),
+/// lễ tân vẫn đổi được.
 Future<void> showChannelBookingDialog(
   BuildContext context,
-  FrontDeskStore store,
-) => showDialog<void>(
+  FrontDeskStore store, {
+  DateTime? start,
+  String? typeCode,
+}) => showDialog<void>(
   context: context,
   // Đang giữ chỗ thì phải bấm "Bỏ đơn" để nhả phòng, không lỡ tay chạm ra ngoài.
   barrierDismissible: false,
-  builder: (_) => ChannelBookingDialog(store: store),
+  builder: (_) =>
+      ChannelBookingDialog(store: store, start: start, typeCode: typeCode),
 );
 
 class ChannelBookingDialog extends StatefulWidget {
-  const ChannelBookingDialog({super.key, required this.store});
+  const ChannelBookingDialog({
+    super.key,
+    required this.store,
+    this.start,
+    this.typeCode,
+  });
 
   final FrontDeskStore store;
+  final DateTime? start;
+  final String? typeCode;
 
   @override
   State<ChannelBookingDialog> createState() => _ChannelBookingDialogState();
@@ -47,6 +59,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   int _hours = 2;
   int _nights = 1;
   late DateTime _start;
+
+  /// Hạng cần chọn sẵn, bỏ đi sau lần tải đầu.
+  late String? _presetType = widget.typeCode;
 
   /// Số phòng chọn theo từng hạng (`roomTypeId`), chỉ giữ hạng có ít nhất một phòng.
   final _rooms = <String, int>{};
@@ -85,7 +100,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     // Nửa giờ tròn kế tiếp.
     final now = _store.now;
     final minutes = now.minute < 30 ? 30 : 60;
-    _start = DateTime.utc(now.year, now.month, now.day, now.hour, minutes);
+    _start =
+        widget.start ??
+        DateTime.utc(now.year, now.month, now.day, now.hour, minutes);
     _store.addListener(_onStore);
     unawaited(_loadTypes());
   }
@@ -207,6 +224,11 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
       if (!mounted || sequence != _typesSequence) return;
       setState(() {
         _types = types;
+        final preset = types
+            .where((t) => t.code == _presetType && t.available > 0)
+            .firstOrNull;
+        _presetType = null;
+        if (preset != null) _rooms[preset.roomTypeId] = 1;
         // Hạng không còn trong danh sách thì bỏ; hạng còn mà thiếu phòng thì giữ số
         // đã chọn và báo ở [_roomsError].
         _rooms.removeWhere((id, _) => !types.any((t) => t.roomTypeId == id));

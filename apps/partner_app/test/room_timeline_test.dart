@@ -12,7 +12,11 @@ void main() {
   DateTime at(int hours) => now.add(Duration(hours: hours));
   Finder bar(String stayId) => find.byKey(ValueKey('timeline-$stayId'));
 
-  Future<void> open(WidgetTester tester, List<Booking> bookings) async {
+  Future<void> open(
+    WidgetTester tester,
+    List<Booking> bookings, {
+    void Function(DateTime, String)? onNew,
+  }) async {
     tester.view
       ..physicalSize = const Size(1600, 900)
       ..devicePixelRatio = 1;
@@ -23,11 +27,45 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RoomTimeline(store: store, lockedRoomCodes: const {'202'}),
+          body: RoomTimeline(
+            store: store,
+            lockedRoomCodes: const {'202'},
+            onNewChannelBooking: onNew,
+          ),
         ),
       ),
     );
   }
+
+  /// Chạm hàng phòng ở giữa khối bắt đầu lúc [hour] giờ (một giờ rộng 56).
+  Future<void> tapAt(WidgetTester tester, String room, double hour) async {
+    final row = find.byKey(ValueKey('timelineRow-$room'));
+    await tester.tapAt(tester.getTopLeft(row) + Offset(hour * 56 + 14, 10));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('chạm ô trống: bây giờ là vãng lai, sau này là đơn kênh', (
+    tester,
+  ) async {
+    final asked = <(DateTime, String)>[];
+    await open(tester, [
+      booking('a', [stay('a1', at(2), at(4), room: r101)]),
+    ], onNew: (start, code) => asked.add((start, code)));
+    expect(find.byKey(const ValueKey('timelineLocked-202')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timelineLocked-101')), findsNothing);
+
+    // Khối đã qua: không làm gì.
+    await tapAt(tester, '101', 13);
+    expect(asked, isEmpty);
+    expect(find.byKey(const ValueKey('walk-in')), findsNothing);
+
+    await tapAt(tester, '101', 20.5);
+    expect(asked.single, (DateTime.utc(2026, 12, 12, 20, 30), r101.type.code));
+
+    await tapAt(tester, '101', 15);
+    expect(find.byKey(const ValueKey('walk-in')), findsOneWidget);
+    expect(find.textContaining('Khách vãng lai · 101'), findsOneWidget);
+  });
 
   testWidgets('vẽ lượt ở theo giờ, kể cả đơn chưa xếp phòng', (tester) async {
     await open(tester, [

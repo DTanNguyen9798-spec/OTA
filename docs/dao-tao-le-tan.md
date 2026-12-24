@@ -88,7 +88,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 ## 10. Khoá phòng, số mở bán, sơ đồ, Đánh dấu đã khai
 - **Bán trên app** (nút trên thanh đầu, chỉ hiện với người có quyền): khoá tạm từng phòng, và nhập số phòng mở bán cho từng hạng. Chỉ ảnh hưởng đơn mới từ app Khách. Quầy và kênh vẫn xếp khách được.
 - Chưa nhập số mở bán hôm nay thì app nhắc trên màn chính tới khi nhập xong.
-- **Sơ đồ phòng theo giờ**: chỉ để xem, không kéo thả và không đổi giờ. Muốn đổi giờ thì dùng đơn đó.
+- **Sơ đồ phòng theo giờ**: không kéo thả và không đổi giờ (muốn đổi giờ thì dùng đơn đó). Chạm ô trống ở giờ hiện tại để nhận khách vãng lai, ở giờ sau để nhập đơn kênh; **đơn kênh chỉ điền sẵn giờ và hạng, không giữ đúng phòng vừa chạm**.
 - Khai lưu trú: khai ở nơi khác (quầy, cổng khai), rồi bấm **Đánh dấu đã khai** trong hồ sơ lưu trú của lượt. App không gửi gì đi, nên chỉ bấm **Đánh dấu đã khai** khi đã khai xong thật.
 
 ## 11. Lời nhắc trên màn chính

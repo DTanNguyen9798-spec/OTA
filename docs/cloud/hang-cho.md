@@ -119,10 +119,10 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 86. Kênh nhắn tin (cột `channels.is_messaging`): chỉ chọn lúc tạo kênh, không đổi sau, vì đổi sau làm lệch số đối soát của đơn cũ. Zalo, Facebook đặt sẵn, kênh có trước giữ nguyên. Muốn cho đổi thì bỏ chặn trong trigger `channels_guard` (migration mới) và thêm trường vào `updateChannelSchema`.
 - 87. Đọc thư gốc (G12): khách sạn đang bật ẩn danh thì không đọc được (409), vì thư có tên và số điện thoại khách; mỗi lần xem ghi nhật ký. Ẩn danh mặc định bật. Đổi ở `inbound-email.service.ts` (`viewRaw`).
 - 88. Đơn mới ở app Đối tác: ghim đầu danh sách ở mọi nhóm; có đơn mới thì tự đóng ngăn kéo. Đổi ở `booking_list.dart`, `home_shell.dart`.
+- 89. Sơ đồ giờ: chạm ô trống ở khối 30 phút hiện tại mở nhận khách vãng lai, ở khối sau mở nhập đơn kênh (điền sẵn giờ và hạng, không giữ đúng phòng vì đơn kênh đặt theo hạng). Đổi ở `room_timeline.dart`.
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
-- Sơ đồ giờ: chạm ô trống để tạo đơn điền sẵn phòng, giờ; sọc chéo cho phòng đang khoá | `room_timeline.dart`, `walk_in_dialog.dart`, `channel_booking_dialog.dart` | Sonnet
 - App Khách: dải cam kết riêng tư cạnh nút đặt ở trang khách sạn, chỉ hứa điều app đang làm | `hotel_detail_screen.dart` | Sonnet
 
 ## Bị chặn (không làm)

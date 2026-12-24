@@ -15,6 +15,9 @@
 -- rooms_check_in_use (chạy trước, theo thứ tự tên) vẫn chặn phòng có lượt chưa kết thúc.
 -- ---------------------------------------------------------------------------
 
+-- Phép kiểm "phòng đã có lượt" (service và trigger) chạy khi đang giữ khoá hai hạng.
+CREATE INDEX booking_rooms_room_idx ON booking_rooms (room_id) WHERE room_id IS NOT NULL;
+
 CREATE FUNCTION rooms_check_type_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM booking_rooms WHERE room_id = NEW.id) THEN
@@ -36,3 +39,4 @@ CREATE TRIGGER rooms_check_type_change BEFORE UPDATE OF room_type_id ON rooms
 
 DROP TRIGGER rooms_check_type_change ON rooms;
 DROP FUNCTION rooms_check_type_change();
+DROP INDEX booking_rooms_room_idx;

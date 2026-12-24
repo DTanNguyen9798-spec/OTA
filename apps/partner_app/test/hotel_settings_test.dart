@@ -1776,7 +1776,8 @@ void main() {
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     expect(bodies, isEmpty);
-    expect(find.text('Đã lưu quy tắc'), findsOneWidget);
+    expect(find.text('Chưa đổi gì nên không gửi.'), findsOneWidget);
+    expect(find.text('Đã lưu quy tắc'), findsNothing);
 
     await tester.enterText(key('bookableDays'), '5');
     await tester.tap(key('saveRules'));
@@ -1790,7 +1791,8 @@ void main() {
     final api = await open(tester, canManage: true);
     await tester.tap(key('saveCleaning'));
     await tester.pumpAndSettle();
-    expect(find.text('Đã lưu phút dọn phòng'), findsOneWidget);
+    expect(find.text('Chưa đổi gì nên không gửi.'), findsOneWidget);
+    expect(find.text('Đã lưu phút dọn phòng'), findsNothing);
     await tester.scrollUntilVisible(
       key('saveDailyLimit'),
       300,

@@ -132,6 +132,24 @@ void main() {
     ]);
   });
 
+  testWidgets('máy chủ từ chối rõ: chỉ gửi lại phần còn đổi', (tester) async {
+    final api = await pump(tester);
+    await tester.tap(key('editHotel-KSB'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('hotelAddress'), '1 Đường Mẫu');
+    api.failNext = const ApiException('Không hợp lệ', statusCode: 400);
+    await tester.tap(key('saveHotelLocation'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('hotelAddress'), '');
+    await tester.enterText(key('hotelPhone'), '000');
+    await tester.tap(key('saveHotelLocation'));
+    await tester.pumpAndSettle();
+    expect(api.calls.sublist(1, 3), [
+      'locate KSB giữ [1 Đường Mẫu]',
+      'locate KSB giữ tel[000]',
+    ]);
+  });
+
   test('thân yêu cầu: giữ thì bỏ lat/lng, xoá thì gửi null', () async {
     final bodies = <Object?>[];
     final api = HttpAdminApi(

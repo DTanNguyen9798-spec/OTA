@@ -61,8 +61,9 @@ class _StaffScreenState extends State<StaffScreen> {
     } on FormatException {
       error = _badData;
     }
-    if (error != null && mounted) setState(() => _error = error);
-    return error == null;
+    final message = error; // né lỗi dart2js, xem apps/README.md
+    if (message != null && mounted) setState(() => _error = message);
+    return message == null;
   }
 
   /// Chạy thao tác, báo lỗi bằng hộp thoại. Lỗi chưa rõ kết quả thì tải lại

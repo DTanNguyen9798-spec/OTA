@@ -56,12 +56,13 @@ class _LateAcksScreenState extends State<LateAcksScreen> {
       // Máy chủ trả sai dạng: vẫn phải tắt cờ đang tải để bấm thử lại được.
       error = 'Dữ liệu máy chủ trả về không đúng, thử lại sau.';
     }
+    final loaded = staff; // né lỗi dart2js, xem apps/README.md
     if (!mounted || seq != _seq) return;
     setState(() {
       _loading = false;
       _error = error;
       // Đổi tháng đã bỏ số cũ, nên tải lại hỏng thì giữ, trừ khi bị từ chối quyền.
-      if (staff != null || denied) _staff = staff;
+      if (loaded != null || denied) _staff = loaded;
     });
   }
 

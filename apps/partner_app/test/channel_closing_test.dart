@@ -167,7 +167,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.calls, isEmpty);
-    expect(find.text('Đã lưu ngưỡng'), findsOneWidget);
+    expect(find.text('Chưa đổi gì nên không gửi.'), findsOneWidget);
+    expect(find.text('Đã lưu ngưỡng'), findsNothing);
   });
 
   testWidgets('ngưỡng ngoài khoảng thì không gửi', (tester) async {

@@ -146,6 +146,24 @@ void main() {
     expect(api.areaList.single.center, (lat: 10.5, lng: 106.5));
   });
 
+  testWidgets('máy chủ từ chối rõ rồi gõ lại tên cũ: không gửi', (
+    tester,
+  ) async {
+    final api = await pump(
+      tester,
+      FakeAdminApi()
+        ..areaList.add(const Area(id: 'a1', name: 'Quận 1', sortOrder: 1)),
+    );
+    await tester.tap(find.byTooltip('Sửa'));
+    await tester.pumpAndSettle();
+    api.failNext = const ApiException('Trùng tên', statusCode: 409);
+    await fill(tester, name: 'Quận Một');
+    api.calls.clear();
+    await fill(tester, name: 'Quận 1');
+    expect(api.calls, isEmpty);
+    expect(find.byKey(const ValueKey('saveArea')), findsNothing);
+  });
+
   testWidgets('hiện khu vực theo thứ tự', (tester) async {
     final api = FakeAdminApi()
       ..areaList.addAll(const [

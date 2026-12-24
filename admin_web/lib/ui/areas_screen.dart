@@ -232,6 +232,7 @@ class _AreaDialogState extends State<AreaDialog> {
       );
     }
     final area = widget.area;
+    final sentBefore = (_sentName, _sentOrder, _sentCenter);
     if (area != null) {
       // Không đổi thì không gửi, để không đè phần người khác vừa sửa.
       _sentName = _sentName || name != area.name;
@@ -264,6 +265,12 @@ class _AreaDialogState extends State<AreaDialog> {
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (error) {
       if (!mounted) return;
+      // Máy chủ từ chối rõ là chưa ghi gì: chỉ giữ cờ của các lần không rõ trước.
+      if (!error.outcomeUnknown) {
+        _sentName = sentBefore.$1;
+        _sentOrder = sentBefore.$2;
+        _sentCenter = sentBefore.$3;
+      }
       setState(() {
         _busy = false;
         _unknown = _unknown || error.outcomeUnknown;

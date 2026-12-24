@@ -49,11 +49,12 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     } catch (_) {
       // Báo bằng một dòng ở dưới.
     }
+    final checked = status; // né lỗi dart2js, xem admin_web/README.md
     if (!mounted) return;
     // Kiểm tra lỗi thì giữ kết quả lần trước, không làm mất cảnh báo đang hiện.
     setState(() {
-      if (status != null) _mailbox = status;
-      _mailboxFailed = status == null;
+      if (checked != null) _mailbox = checked;
+      _mailboxFailed = checked == null;
     });
   }
 

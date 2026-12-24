@@ -27,12 +27,11 @@ String settlementReason(G2jLine line) => switch (line.state) {
     'Cần xem: thiếu giá thật hoặc phần khách sạn giảm (không giảm thì ghi 0); '
         'nếu khách sạn huỷ thì còn phải xem tiền đang giữ',
   'needs_review' when line.bookingStatus == 'cancelled' =>
-    'Cần xem: huỷ trễ chưa có quy tắc (câu 14 mục 10), hoặc khách sạn huỷ mà '
+    'Cần xem: huỷ trễ chưa có quy tắc, hoặc khách sạn huỷ mà '
         'còn giữ tiền khách',
   'needs_review' when line.commissionBaseVnd == null =>
     'Cần xem: thiếu giá thật hoặc phần khách sạn giảm (không giảm thì ghi 0)',
-  'needs_review' =>
-    'Cần xem: không đến hoặc chưa ở đủ phòng, chưa có quy tắc (câu 14 mục 10)',
+  'needs_review' => 'Cần xem: không đến hoặc chưa ở đủ phòng, chưa có quy tắc',
   _ => 'Cần xem: điều khoản G2J thiếu hoa hồng hoặc phí dịch vụ',
 };
 

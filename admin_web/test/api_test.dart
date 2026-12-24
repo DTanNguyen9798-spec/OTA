@@ -32,6 +32,34 @@ http.Response reply(Object? body, [int status = 200]) => http.Response.bytes(
 }
 
 void main() {
+  test('lỗi kiểm dữ liệu: bỏ tên trường kỹ thuật', () async {
+    final api = HttpAdminApi(
+      ApiClient(
+        Uri.parse('http://x/api/'),
+        client: MockClient(
+          (_) async => http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'message': ['phone: Số điện thoại sai', 'Lưu ý: giữ nguyên'],
+              }),
+            ),
+            400,
+          ),
+        ),
+      ),
+    );
+    await expectLater(
+      api.setHotelLocation('KSA', null, phone: '1'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          'Số điện thoại sai\nLưu ý: giữ nguyên',
+        ),
+      ),
+    );
+  });
+
   group('resolveApiBaseUrl', () {
     final page = Uri.parse('http://localhost:8080/#/');
 

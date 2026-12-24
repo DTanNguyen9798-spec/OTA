@@ -93,10 +93,11 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+    final message = failed; // né lỗi dart2js, xem apps/README.md
     if (!mounted) return;
     await _load();
-    if (failed != null && mounted) {
-      setState(() => _error = _error == null ? failed : '$failed\n$_error');
+    if (message != null && mounted) {
+      setState(() => _error = _error == null ? message : '$message\n$_error');
     }
   }
 

@@ -667,6 +667,7 @@ describe('toạ độ khách sạn', () => {
       name: 'B',
       areaName: 'Khu thử toạ độ',
       address: null,
+      phone: null,
       ...spot,
     });
     // Gửi lại đúng số cũ thì không ghi thêm.
@@ -748,6 +749,43 @@ describe('toạ độ khách sạn', () => {
     await expect(
       pool.query("UPDATE hotels SET address = repeat('x', 301)"),
     ).rejects.toThrow('hotels_address_length');
+  });
+
+  it('nhập, xoá số điện thoại: lưu chỉ chữ số; web cũ sửa địa chỉ không làm mất số', async () => {
+    const phone = '02838221234';
+    const saved = await put('QTHT', 'KSA', { phone: '(028) 3822 1234' });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ phone, address: null });
+    expect((await locationAudit()).map((r) => r.details)).toContainEqual({
+      latFrom: null,
+      latTo: null,
+      lngFrom: null,
+      lngTo: null,
+      phoneFrom: null,
+      phoneTo: phone,
+    });
+    const count = (await locationAudit()).length;
+    // Cùng số, khác cách viết: không ghi thêm.
+    await put('QTHT', 'KSA', { phone: '+84 28 3822 1234' }).expect(200);
+    expect(await locationAudit()).toHaveLength(count);
+    // Bản web cũ chỉ biết toạ độ và địa chỉ.
+    const old = { lat: null, lng: null, address: '1 Đường Thử' };
+    const kept = await put('QTHT', 'KSA', old).expect(200);
+    expect(kept.body).toMatchObject({ phone, address: '1 Đường Thử' });
+    const list = await http().get('/platform/hotels').set(auth('QTHT'));
+    expect(list.body).toMatchObject([
+      { code: 'KSA', phone },
+      { code: 'KSB', phone: null },
+    ]);
+
+    await put('QTHT', 'KSA', { phone: '12345' }).expect(400);
+    const cleared = await put('QTHT', 'KSA', { phone: '', address: '' });
+    expect(cleared.body).toMatchObject({ phone: null, address: null });
+    for (const bad of ['028 3822 1234', '+842838221234', '0901234567\n', '']) {
+      await expect(
+        pool.query("UPDATE hotels SET phone = $1 WHERE code = 'KSA'", [bad]),
+      ).rejects.toThrow('hotels_phone_format');
+    }
   });
 
   it('nhân viên khách sạn, kể cả chủ: 401; sai cặp, ngoài khoảng: 400; không có: 404', async () => {

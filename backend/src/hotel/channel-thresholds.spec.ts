@@ -1,6 +1,18 @@
+import { ForbiddenException } from '@nestjs/common';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { updateChannelThresholdSchema } from './channel-thresholds.js';
 import { ChannelThresholdsService } from './channel-thresholds.service.js';
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: 'owner' }),
+    );
+});
 
 const actor = { id: 's1', hotelId: 'h1' } as StaffUser;
 const row = (threshold: number | null) => ({
@@ -39,6 +51,16 @@ describe('ChannelThresholdsService.update', () => {
       target: { type: 'hotel', id: 'h1' },
       details: { channelCode: 'g2j', thresholdFrom: null, thresholdTo: 2 },
     });
+  });
+
+  it('vừa bị hạ vai trò: 403, chưa chạm gì', async () => {
+    vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'receptionist' });
+    const { service, query, audit } = setup([row(null)]);
+    await expect(
+      service.update(actor, 'g2j', { threshold: 2 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(query).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('null thì xoá ngưỡng, có nhật ký', async () => {

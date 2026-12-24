@@ -5,8 +5,9 @@ import '../data/api_client.dart';
 import 'areas_screen.dart' show formatCenter, parseCenter;
 import 'common.dart';
 
-/// Khách sạn, địa chỉ và toạ độ. App Khách hiện khoảng cách từ tâm khu vực tới
-/// toạ độ này (thiếu một trong hai thì không hiện), hiện địa chỉ và mở chỉ đường.
+/// Khách sạn, địa chỉ, toạ độ và số điện thoại. App Khách hiện khoảng cách từ tâm khu vực tới
+/// toạ độ này (thiếu một trong hai thì không hiện), hiện địa chỉ, mở chỉ đường
+/// và nút Gọi.
 class HotelsScreen extends StatefulWidget {
   const HotelsScreen({super.key, required this.api});
 
@@ -72,6 +73,7 @@ class _HotelsScreenState extends State<HotelsScreen> {
     h.areaName ?? 'chưa gán khu vực',
     h.location == noAreaCenter ? 'chưa có toạ độ' : formatCenter(h.location),
     ?h.address,
+    ?h.phone,
   ].join(' · ');
 
   @override
@@ -96,7 +98,8 @@ class _HotelsScreenState extends State<HotelsScreen> {
         const Text(
           'App Khách hiện khoảng cách từ tâm khu vực tới khách sạn, nên cần cả '
           'toạ độ khách sạn ở đây và toạ độ tâm ở mục Khu vực. Khách thấy địa '
-          'chỉ và bấm Chỉ đường theo toạ độ, chưa có toạ độ thì theo địa chỉ.',
+          'chỉ và bấm Chỉ đường theo toạ độ, chưa có toạ độ thì theo địa chỉ. '
+          'Có số điện thoại thì khách thấy nút Gọi.',
         ),
         if (_loading && hotels != null) const Reloading(),
         if (_error != null)
@@ -129,7 +132,7 @@ class _HotelsScreenState extends State<HotelsScreen> {
                 subtitle: Text(_subtitle(hotel)),
                 trailing: IconButton(
                   key: ValueKey('editHotel-${hotel.code}'),
-                  tooltip: 'Sửa địa chỉ, toạ độ',
+                  tooltip: 'Sửa địa chỉ, toạ độ, số điện thoại',
                   icon: const Icon(Icons.edit_location_alt_outlined),
                   onPressed: () => _edit(hotel),
                 ),
@@ -140,7 +143,7 @@ class _HotelsScreenState extends State<HotelsScreen> {
   }
 }
 
-/// Đặt hoặc xoá địa chỉ, toạ độ của [hotel]. Trả `true` khi máy chủ đã ghi.
+/// Đặt hoặc xoá địa chỉ, toạ độ, số điện thoại của [hotel]. Trả `true` khi máy chủ đã ghi.
 class HotelLocationDialog extends StatefulWidget {
   const HotelLocationDialog({
     super.key,
@@ -160,6 +163,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     text: formatCenter(widget.hotel.location),
   );
   late final _address = TextEditingController(text: widget.hotel.address ?? '');
+  late final _phone = TextEditingController(text: widget.hotel.phone ?? '');
   bool _busy = false;
   String? _error;
 
@@ -170,11 +174,13 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
   /// Phần đã từng gửi: chỉ phần này mới gửi lại, để không đè phần người khác vừa sửa.
   bool _sentLocation = false;
   bool _sentAddress = false;
+  bool _sentPhone = false;
 
   @override
   void dispose() {
     _location.dispose();
     _address.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -188,13 +194,16 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     }
     final address = _address.text.trim();
     final addressChanged = address != (widget.hotel.address ?? '');
+    final phone = _phone.text.trim();
+    final phoneChanged = phone != (widget.hotel.phone ?? '');
     final moved = location != widget.hotel.location;
-    if (!_unknown && !addressChanged && !moved) {
+    if (!_unknown && !addressChanged && !phoneChanged && !moved) {
       return Navigator.pop(context, false);
     }
-    // Không đổi thì không gửi, để không đè toạ độ, địa chỉ người khác vừa sửa.
+    // Không đổi thì không gửi, để không đè phần người khác vừa sửa.
     _sentLocation = _sentLocation || moved;
     _sentAddress = _sentAddress || addressChanged;
+    _sentPhone = _sentPhone || phoneChanged;
     setState(() {
       _busy = true;
       _error = null;
@@ -205,6 +214,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
         widget.hotel.code,
         _sentLocation ? location : null,
         address: _sentAddress ? address : null,
+        phone: _sentPhone ? phone : null,
       );
     } on ApiException catch (error) {
       _unknown = _unknown || error.outcomeUnknown;
@@ -233,7 +243,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     canPop: !_busy,
     child: AlertDialog(
       scrollable: true,
-      title: Text('Vị trí ${widget.hotel.name}'),
+      title: Text('Thông tin ${widget.hotel.name}'),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -258,6 +268,17 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
               decoration: const InputDecoration(
                 labelText: 'Toạ độ (vĩ độ, kinh độ)',
                 helperText: 'Chép từ Google Maps. Để trống là xoá.',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('hotelPhone'),
+              controller: _phone,
+              enabled: !_busy,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Số điện thoại',
+                helperText: 'Khách nào cũng thấy số này. Để trống là xoá.',
               ),
             ),
             if (_error != null) ...[

@@ -1,6 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { CleaningSettings, UpdateCleaning } from './cleaning.js';
 
@@ -21,6 +28,15 @@ export class CleaningService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageCleaning(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa phút dọn phòng');
+    }
+  }
+
   async get(actor: StaffUser): Promise<CleaningSettings> {
     const [row] = await this.db.query<CleaningSettings>(
       `SELECT cleaning_minutes AS "cleaningMinutes" FROM hotels WHERE id = $1`,
@@ -33,6 +49,7 @@ export class CleaningService {
   /** Chỉ ghi nhật ký khi có đổi thật, kèm giá trị cũ và mới. */
   update(actor: StaffUser, input: UpdateCleaning): Promise<CleaningSettings> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const { rows: before } = await tx.query<CleaningSettings>(
         `SELECT cleaning_minutes AS "cleaningMinutes" FROM hotels
          WHERE id = $1 FOR NO KEY UPDATE`,

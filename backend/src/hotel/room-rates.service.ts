@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,8 @@ import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { RoomRate } from '../booking/room-rate.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
   type PutRoomRate,
@@ -65,6 +68,15 @@ export class RoomRatesService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageRoomRates(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa bảng giá');
+    }
+  }
+
   list(actor: StaffUser): Promise<RoomTypeRate[]> {
     return this.db.query<RoomTypeRate>(
       `${SELECT} WHERE rt.hotel_id = $1 ORDER BY rt.sort_order, rt.code`,
@@ -79,6 +91,7 @@ export class RoomRatesService {
     input: PutRoomRate,
   ): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const before = await lockAndRead(tx, actor.hotelId, roomTypeId);
       const old = before.rate;
       const changed = RATE_KEYS.filter((k) => old?.[k] !== input[k]);
@@ -141,6 +154,7 @@ export class RoomRatesService {
     expected?: string,
   ): Promise<RoomTypeRate> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const before = await lockAndRead(tx, actor.hotelId, roomTypeId);
       const old = before.rate;
       if (old === null) return before;

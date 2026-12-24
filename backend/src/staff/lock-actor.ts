@@ -6,6 +6,9 @@ import type { StaffPermission, StaffRole, StaffUser } from './staff.types.js';
  * Gọi trong transaction, trước khi ghi việc cần quyền: giữ dòng nhân viên rồi đọc lại vai trò,
  * quyền duyệt và phiên, để người vừa bị khoá, hạ quyền hay thu quyền không làm nốt được.
  * `FOR SHARE` không chặn khoá ngoại trỏ tới dòng này (đơn, tiền, nhật ký đang ghi dở).
+ * Hai việc cùng một người giữ chung được, không chờ nhau. Phải là khoá đầu tiên của
+ * transaction: `StaffService` có thể giữ một nhân viên trong lúc chờ nhân viên khác.
+ * Không khoá dòng phiên: tự đăng xuất xen vào sau hàm này thì lệnh đang chạy vẫn ghi xong.
  * Nơi gọi tự kiểm quyền trên kết quả trả về.
  */
 export async function lockActor(

@@ -243,10 +243,12 @@ class FakeAdminApi implements AdminApi {
     String hotelCode,
     AreaCenter? location, {
     String? address,
+    String? phone,
   }) async {
     calls.add(
       'locate $hotelCode ${location == null ? 'giữ' : '${location.lat},${location.lng}'}'
-      '${address == null ? '' : ' [$address]'}',
+      '${address == null ? '' : ' [$address]'}'
+      '${phone == null ? '' : ' tel[$phone]'}',
     );
     await _maybeFail(write: true);
     final i = hotelList.indexWhere((h) => h.code == hotelCode);
@@ -258,6 +260,9 @@ class FakeAdminApi implements AdminApi {
       address: address == null
           ? hotelList[i].address
           : (address.isEmpty ? null : address),
+      phone: phone == null
+          ? hotelList[i].phone
+          : (phone.isEmpty ? null : phone),
     );
     hotelList[i] = hotel;
     _afterWrite();

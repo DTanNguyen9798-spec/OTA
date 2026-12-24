@@ -11,6 +11,7 @@ import '../ui/format.dart';
 import '../ui/motion.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../widgets/hotel_call.dart';
 import '../widgets/hotel_directions.dart';
 
 /// Màn 5b: chi tiết đơn, mã to để đưa lễ tân, huỷ đơn.
@@ -368,6 +369,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                     const SizedBox(height: 8),
                     if (b.areaName case final area?) InfoRow('Khu vực', area),
                     HotelDirections(b.place),
+                    HotelCall(b.place),
                     InfoRow('Hạng phòng', b.roomType.name),
                     InfoRow('Khung giờ', formatWindow(b.window, now)),
                     if (b.nickname case final name?) InfoRow('Biệt danh', name),

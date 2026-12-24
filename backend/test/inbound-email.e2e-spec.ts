@@ -276,7 +276,7 @@ describe('Chủ đọc thư gốc', () => {
   beforeEach(() => anonymous(false));
   afterAll(() => anonymous(true));
 
-  it('trả nguyên chữ, không cho lưu đệm; mỗi lần xem một dòng nhật ký không có nội dung', async () => {
+  it('trả chữ thô, không cho lưu đệm; mỗi lần xem một dòng nhật ký không có nội dung', async () => {
     const id = await seed(hotelA);
     for (let i = 0; i < 2; i++) {
       const { body } = await raw('CHUA', id)
@@ -285,7 +285,7 @@ describe('Chủ đọc thư gốc', () => {
         .expect('Cache-Control', 'no-store');
       expect(body).toEqual({
         id,
-        content: CONTENT,
+        content: CONTENT.replaceAll('\r\n', '\n'),
         truncated: false,
         expiresAt: expect.any(String),
       });
@@ -297,6 +297,33 @@ describe('Chủ đọc thư gốc', () => {
       details: {},
     };
     expect(await views(id)).toEqual([line, line]);
+  });
+
+  it('thư MIME: giải mã tiêu đề và nội dung, không trả HTML hay tệp đính kèm', async () => {
+    const b64 = (text: string) => Buffer.from(text).toString('base64');
+    const mime = [
+      `Subject: =?UTF-8?B?${b64('Đơn mới')}?=`,
+      'Content-Type: multipart/mixed; boundary="b"',
+      '',
+      '--b',
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      b64('<p>Khách <b>Giả</b></p><script>alert(1)</script>'),
+      '--b',
+      'Content-Type: application/pdf',
+      'Content-Disposition: attachment; filename="a.pdf"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      // Tệp lớn làm thư bị cắt.
+      'A'.repeat(300_000),
+    ].join('\r\n');
+    const id = await seed(hotelA, Buffer.from(mime).subarray(0, 262_144));
+    const { body } = await raw('CHUA', id).expect(200);
+    expect(body).toMatchObject({
+      content: 'Subject: Đơn mới\n\nKhách Giả\n\n[đã bỏ 1 phần]',
+      truncated: true,
+    });
   });
 
   it('thư đã xử lý vẫn đọc được; thư bị cắt thì báo; byte không phải UTF-8 không làm lỗi', async () => {

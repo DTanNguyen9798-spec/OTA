@@ -20,6 +20,7 @@ import {
   type InboundEmailView,
 } from './inbound-email.js';
 import { RAW_MAX_BYTES } from './mailbox-reader.js';
+import { readableEmail } from './readable-email.js';
 
 const COLUMNS = `id, received_at AS "receivedAt", sender, message_id AS "messageId",
   status, reason, handled_at AS "handledAt"`;
@@ -86,8 +87,8 @@ export class InboundEmailService {
    * Thư gốc, chỉ Chủ của đúng khách sạn. Có tên, số điện thoại khách: nội dung chỉ nằm trong
    * phản hồi, không vào nhật ký, lỗi hay log. Khách sạn đang bật ẩn danh thì không cho xem.
    */
-  viewRaw(actor: StaffUser, id: string): Promise<InboundEmailRawView> {
-    return this.db.transaction(async (tx) => {
+  async viewRaw(actor: StaffUser, id: string): Promise<InboundEmailRawView> {
+    const { content, expiresAt } = await this.db.transaction(async (tx) => {
       const current = await lockActor(tx, actor);
       if (!this.policy.viewRawEmails(current)) {
         throw new ForbiddenException('Chỉ Chủ được đọc thư gốc');
@@ -130,20 +131,21 @@ export class InboundEmailService {
           errorCode: 'raw_email_gone',
         });
       }
-      const { content, expiresAt } = rows[0];
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
         action: 'inbound_email.raw_viewed',
         target: { type: 'inbound_email', id },
       });
-      return {
-        id,
-        content: content.toString('utf8'),
-        truncated: content.length >= RAW_MAX_BYTES,
-        expiresAt,
-      };
+      return rows[0];
     });
+    // Sau COMMIT: đã có nhật ký mới trả nội dung, và không giữ khoá trong lúc giải mã.
+    return {
+      id,
+      content: readableEmail(content),
+      truncated: content.length >= RAW_MAX_BYTES,
+      expiresAt,
+    };
   }
 
   handleUnmatched(actor: PlatformAdmin, id: string): Promise<InboundEmailView> {

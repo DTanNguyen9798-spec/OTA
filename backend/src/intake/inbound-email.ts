@@ -34,9 +34,10 @@ export interface InboundEmailView {
   handledAt: Date | null;
 }
 
-/** Thư gốc dạng chữ thô (cả header). Có tên, số điện thoại khách: không ghi log. */
+/** Thư gốc đã giải mã. Có tên, số điện thoại khách: không ghi log. */
 export interface InboundEmailRawView {
   id: string;
+  /** Chữ thô (`readableEmail`), có thể chứa ký tự HTML: không được dựng thành HTML. */
   content: string;
   /** Thư dài hơn phần được lưu: chỉ có `RAW_MAX_BYTES` byte đầu. */
   truncated: boolean;

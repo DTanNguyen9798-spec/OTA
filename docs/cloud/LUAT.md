@@ -20,6 +20,11 @@ Chủ dự án, 24/12/2026: "Giờ mày có quyền tự quyết tất cả, l�
 ## 1b. Chạy tới khi hết việc (chủ dự án chốt 24/12/2026)
 Một ca đã bắt đầu thì làm liên tục, bất kể ngày hay đêm.
 
+**Điều phối phải nhìn trước (chủ dự án chốt 24/12/2026).** Lúc mở ca, và mỗi khi một việc hay một agent xong, phiên điều phối phân tích lại:
+- Việc hiện tại: đang dở, đang chờ, bị chặn, lỗi còn mở.
+- Việc tương lai: phần chưa làm trong kế hoạch và yêu cầu, rủi ro, việc sẽ phát sinh sau các việc đang làm.
+- Ghi vào hàng chờ theo thứ tự ưu tiên, luôn giữ ít nhất 4 việc sẵn sàng, rồi giao ngay cho agent rảnh. Không đợi hàng trống mới nghĩ.
+
 **Không phải lý do dừng:** xong việc được giao; xong một đợt hay một PR; agent phụ đã trả kết quả; "Sẵn sàng" trống; trời đã sáng; hết giờ của ca; việc còn lại lớn hoặc khó; còn câu chờ chủ dự án.
 
 **Hết việc trong "Sẵn sàng" thì làm lần lượt, có việc nào làm ngay việc đó rồi quay lại đầu:**

@@ -19,6 +19,8 @@ ThemeData buildTheme(Brightness brightness, {String? fontFamily}) {
       style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+    // Dòng gợi ý dưới ô nhập xuống dòng trong hộp thoại hẹp, không cắt "…".
+    inputDecorationTheme: const InputDecorationThemeData(helperMaxLines: 3),
   );
 }
 

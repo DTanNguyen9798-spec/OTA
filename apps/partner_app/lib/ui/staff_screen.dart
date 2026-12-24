@@ -549,8 +549,8 @@ class _StaffDialogState extends State<_StaffDialog> {
               FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
             ],
             decoration: InputDecoration(
-              labelText: 'Mã nhân viên (dùng để đăng nhập)',
-              helperText: '2-16 chữ hoặc số, bắt đầu bằng chữ',
+              labelText: 'Mã nhân viên',
+              helperText: 'Để đăng nhập. 2-16 chữ hoặc số, bắt đầu bằng chữ',
               errorText:
                   codeText.isNotEmpty && !_codePattern.hasMatch(_codeValue)
                   ? 'Mã chưa đúng dạng'

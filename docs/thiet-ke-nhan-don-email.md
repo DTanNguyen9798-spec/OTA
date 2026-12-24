@@ -42,7 +42,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 | Bảng/cột | Nội dung |
 |---|---|
 | `inbound_emails` | `id`, `hotel_id` (null nếu chưa nhận ra), `message_id` **duy nhất**, `received_at`, `sender`, `channel_code`, `kind` (`new`/`cancel`/`change`/`unknown`), `status` (`booked`/`needs_manual`/`ignored`/`duplicate`), `reason`, `booking_id`, `raw_expires_at` |
-| `inbound_email_raw` | Nội dung thư gốc, **tách bảng riêng**, chỉ quyền Chủ đọc, **tự xoá sau 30 ngày** (chờ chủ dự án chốt số ngày). Thư có tên thật và số điện thoại khách. |
+| `inbound_email_raw` | Nội dung thư gốc, **tách bảng riêng**, chỉ quyền Chủ đọc, **tự xoá sau 30 ngày** (chủ dự án chốt 30 ngày, 24/12/2026). Thư có tên thật và số điện thoại khách. |
 | `channel_room_map` | (khách sạn, kênh, tên hạng phòng trong email) → `room_type_id`. Admin khai. Tên chưa khai thì thư vào "cần xem tay". |
 | `channel_senders` | (kênh, địa chỉ người gửi, tên miền DKIM, đang bật). Duy nhất theo (kênh, địa chỉ); không xoá, chỉ tắt. Đã có bảng, API `/platform/channel-senders` (quyền `manageChannels`) và màn khai; **chưa dùng để lọc thư** |
 | `bookings.intake_email_id` | Đơn tạo từ email nào |
@@ -73,7 +73,7 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
   - nút **Duyệt** và **Duyệt tất cả**; nút **Huỷ đơn** dùng luồng huỷ có sẵn;
   - tab **Cần xem tay**: thư không tạo được đơn, kèm lý do. Nút "Nhập đơn kênh" mở form có sẵn, điền trước số liệu đọc được.
 - **Web quản trị:** khai `channel_senders` theo kênh (quản trị hệ thống, dùng chung mọi khách sạn, mục 4) và `channel_room_map` theo khách sạn.
-- Chưa duyệt vẫn **check-in được** (khách đến thì không bắt chờ). Chờ chủ dự án xác nhận.
+- Chưa duyệt vẫn **check-in được** (khách đến thì không bắt chờ). Chủ dự án chốt 24/12/2026; hết phòng thì báo lễ tân và chủ là đủ.
 
 ## 8. Riêng tư
 
@@ -99,5 +99,5 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 2. Địa chỉ người gửi của G2J.
 3. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?
 4. Giữ thư gốc bao nhiêu ngày (đề xuất 30)?
-5. Đơn chưa duyệt có cho check-in không (đề xuất: có)?
+5. ~~Đơn chưa duyệt có cho check-in không (đề xuất: có)?~~ Chốt 24/12/2026: có.
 6. Hết phòng khi đơn kênh về: báo khẩn như mục 5 có đủ không?

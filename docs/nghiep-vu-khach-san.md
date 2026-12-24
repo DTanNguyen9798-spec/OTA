@@ -220,7 +220,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Chọn nhầm thì sửa ở chi tiết đơn: `PUT /bookings/:id/cancelled-by` `{ cancelledBy }`, quyền `markNonRefundable`, cảnh báo và chặn theo kỳ đối soát như đánh dấu không hoàn tiền, ghi `booking.cancelled_by_updated`.
   - Không đổi việc hoàn cọc: quầy huỷ thì cọc vẫn đánh dấu hoàn đủ như trước.
   - Đơn thuộc kỳ đối soát đã qua thì cảnh báo, kỳ đã khoá thì chặn: xem mục 3, "Đối soát G2J".
-- No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chưa chốt có nên chờ tới giờ ra không, vì khách được đến bất cứ lúc nào trong khung (câu hỏi 17, mục 10).
+- No-show: lễ tân chốt từ giờ hẹn (`markNoShow`). Chủ dự án chốt 24/12/2026: chốt được từ giờ hẹn, không chờ tới giờ ra (câu 17, mục 10).
 - Gia hạn tại quầy dùng `FrontDeskService.extend`, API là `POST /booking-rooms/:id/extend`; `suggestRooms` gợi ý phòng đang ở khi cùng khách có booking mới (so theo tên, lễ tân quyết định).
   - Riêng tư: đơn nào khách sạn không được thấy họ tên (ẩn danh, cùng quy tắc hai nút ở mục 5) thì chỉ so theo biệt danh, không lấy họ tên thay, ở cả đơn mới lẫn đơn đang ở. Không có biệt danh thì không gợi ý.
 
@@ -255,7 +255,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - `POST /sale-caps` `{ roomTypeId, startsAt, endsAt, rooms }` → `201` lần nhập vừa ghi (dạng `latest`). Giờ kèm múi giờ; mốc cuối sau mốc đầu, dài tối đa 31 ngày, mốc cuối phải chưa qua; `rooms` 0–1000 (trần kỹ thuật, chưa chốt). Sai `400`, hạng khách sạn khác `404`. Chỉ thêm, không sửa hay xoá lần nhập cũ (muốn bỏ thì nhập số lớn cho mốc đó). Nhật ký `room_type.sale_cap_set` kèm `rooms`, `startsAt`, `endsAt`.
 - Quyền cả hai: `manageRoomSales` (chủ, quản lý, lễ tân; kế toán không), kể cả xem danh sách.
 - Đồng thời: giữ chỗ của app, khoá/mở khoá và nhập số đều khoá dòng hạng phòng trước khi ghi, nên xếp hàng với nhau; giữ chỗ kiểm lại số app còn bán sau khi ghi trong cùng transaction (`409 sold_out`). Mốc "lúc nhập" và giờ tạo đơn app lấy `clock_timestamp()` sau khi đã có khoá. Chống bán vượt tồn thật vẫn là ràng buộc CHECK của `room_availability`.
-- **Chưa chốt, đang giữ hành vi cũ:** quầy/kênh nhập đơn hoặc xếp khách vào phòng đang khoá vẫn được; đơn quầy không trừ N; sơ đồ phòng (`GET /rooms`) và tra phòng của nhân viên chưa hiện khoá/N. Phòng khoá mà có khách quá giờ thì bị trừ cả hai (báo hết sớm hơn, không bán vượt).
+- Quầy/kênh nhập đơn hoặc xếp khách vào phòng đang khoá vẫn được (chủ dự án chốt giữ 24/12/2026). **Chưa chốt, đang giữ hành vi cũ:** đơn quầy không trừ N; sơ đồ phòng (`GET /rooms`) và tra phòng của nhân viên chưa hiện khoá/N. Phòng khoá mà có khách quá giờ thì bị trừ cả hai (báo hết sớm hơn, không bán vượt).
 
 **API cho nhân viên** (`backend/src/booking/booking.controller.ts`, quyền `operateBookings`):
 - `GET /bookings/availability`, `POST /bookings` (giữ chỗ), `POST /bookings/:id/confirm`, `POST /bookings/:id/release-hold`, `POST /bookings/:id/cancel`, `POST /booking-rooms/:id/move`. (`GET /channels` cũng cho quầy đọc kênh.)
@@ -292,7 +292,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Lỗi có `errorCode`: `device_key_required`, `sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`, `not_cancellable`, `hotel_not_found`, `booking_restricted`, `too_many_bookings`.
 - **Giới hạn đơn của một máy** (câu 75, tự chọn theo khuyến nghị 23/12/2026): mã máy đang có từ 3 đơn đã xác nhận mà chưa nhận phòng và chưa qua giờ ra, tính ở mọi khách sạn, thì `POST /public/holds` trả `409` (`too_many_bookings`). Đơn đã nhận phòng, đã huỷ hoặc bị chốt không đến không tính. Chỗ đang giữ vẫn nhận lại, xác nhận được. Chỉnh bằng `GUEST_MAX_UPCOMING_BOOKINGS` (`0` là tắt). Không chặn được người đổi mã máy liên tục. Code: `backend/src/booking/guest-booking-limit.ts`.
 - **Chặn đặt ảo** (chủ dự án: làm theo mô hình app hiện tại, ưu tiên G2J; Go2Joy khoá tài khoản và có trả trước, mình chưa có thanh toán nên chỉ làm phần khoá): mã máy bị quầy chốt không đến từ **N** đơn trong **D** ngày thì `POST /public/holds` trả `403` (`booking_restricted`), câu báo lịch sự, không nói lý do hay số lần. Code: `backend/src/booking/guest-no-show.ts`.
-  - Mặc định N = 2, D = 90: **số tự chọn, chủ dự án chưa chốt con số**. Chỉnh bằng `GUEST_NO_SHOW_LIMIT` (N, `0` là tắt) và `GUEST_NO_SHOW_DAYS` (D, từ 1 đến 3650); sai dạng thì backend không khởi động.
+  - Mặc định N = 2, D = 90 (chủ dự án chốt giữ 24/12/2026). Chỉnh bằng `GUEST_NO_SHOW_LIMIT` (N, `0` là tắt) và `GUEST_NO_SHOW_DAYS` (D, từ 1 đến 3650); sai dạng thì backend không khởi động.
   - Đếm đơn từ app của mã máy ở mọi khách sạn, theo giờ hẹn của lượt bị chốt `no_show`. Không tính đơn đã huỷ, đơn nhân viên nhập hay kênh khác. Chốt không đến rồi khách vẫn tới nhận phòng thì không tính. Hết D ngày thì tự mở lại.
   - **Mở tay = xoá nợ** (câu 62, TL: A, 21/12/2026): quản trị toàn hệ thống dùng màn "Mở chặn" ở web quản trị, hoặc gọi `POST /platform/guest-devices/unblock` `{ hotelCode, bookingCode }` với mã đơn của một đơn từ máy đó (mã đơn chỉ duy nhất trong một khách sạn nên cần mã khách sạn); máy chủ tự tra mã máy từ đơn, không nhận và không trả mã máy. Ghi mốc vào `guest_no_show_resets` (`device_hash`, `reset_at`, migration `1797770000000`); từ đó chỉ đếm lượt không đến có giờ hẹn **sau** mốc, tái phạm vẫn bị chặn lại. **Không đổi trạng thái `no_show`** nên tiền và báo cáo không đổi. Trả `{ bookingId, noShows, resetAt }` (`noShows` = số lượt đang bị đếm ngay trước khi xoá nợ). Ghi `guest_device.no_show_reset` vào `platform_audit_log`, chỉ có mã đơn và số lượt (không tên, điện thoại, mã băm). Không có đơn `404` (`booking_not_found`); đơn không từ app `409` (`not_guest_app_booking`). Quyền `PlatformPolicy.resetGuestNoShows`: chỉ quản trị hệ thống, vì lượt đếm tính ở mọi khách sạn (tự chọn, chưa hỏi chủ dự án).
   - Chỉ chặn giữ chỗ mới: chỗ đang giữ gửi lại vẫn nhận lại được, xác nhận được; đơn đã có vẫn xem, huỷ được.
@@ -413,11 +413,11 @@ Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `
 14. Booking trả trước thông thường (không thuộc loại không hoàn tiền) mà khách không đến: có tính công nợ không? Huỷ sau hạn miễn phí thì thu bao nhiêu? (App đang để `needs_review`)
 15. Hoa hồng và chính sách huỷ cụ thể của Agoda, Trip, Traveloka? Mẫu email huỷ, đổi giờ, "trả tại khách sạn" của từng kênh?
 16. App mới thay Google Sheet, PMS (thẻ phòng) hay ezCloud, hay chạy song song với cái nào?
-17. Khách không đến: lễ tân được chốt no-show từ giờ hẹn (như app đang làm) hay phải chờ qua giờ ra? Mục 12 nói khách được đến bất cứ lúc nào trong khung đã đặt.
+17. ~~Khách không đến: lễ tân được chốt no-show từ giờ hẹn (như app đang làm) hay phải chờ qua giờ ra? Mục 12 nói khách được đến bất cứ lúc nào trong khung đã đặt.~~ Chốt 24/12/2026: chốt từ giờ hẹn, như app đang làm.
 18. Nhận đơn qua email (thiết kế mục 10): gửi 2–3 email G2J dạng `.eml` (đơn mới, huỷ, đổi giờ; đã thay tên và số điện thoại khách) và địa chỉ người gửi của G2J.
 19. Hộp thư của khách sạn Richard là Gmail hay loại khác (để hướng dẫn đặt chuyển tiếp)?
-20. Giữ thư gốc của email đơn bao nhiêu ngày (đề xuất 30)?
-21. Đơn từ email chưa được admin duyệt có cho check-in không (đề xuất: có)? Kênh bán vượt (hết phòng) thì báo khẩn cho lễ tân và chủ đã đủ chưa?
+20. ~~Giữ thư gốc của email đơn bao nhiêu ngày (đề xuất 30)?~~ Chốt 24/12/2026: 30 ngày.
+21. ~~Đơn từ email chưa được admin duyệt có cho check-in không (đề xuất: có)? Kênh bán vượt (hết phòng) thì báo khẩn cho lễ tân và chủ đã đủ chưa?~~ Chốt 24/12/2026: cho check-in; báo lễ tân và chủ là đủ.
 
 ## 11. Phân quyền nhân viên (chủ dự án chốt 14/12/2026)
 

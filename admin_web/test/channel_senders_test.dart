@@ -128,6 +128,31 @@ void main() {
     expect(tester.widget<Switch>(key('senderActive-s1')).value, isTrue);
   });
 
+  testWidgets('dòng cũ của kênh hệ thống: chỉ tắt được, không bật hay sửa', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    api.senderList.add(
+      const ChannelSender(
+        id: 's1',
+        channelCode: 'walk_in',
+        channelName: 'Tại quầy',
+        address: 'cu@kenh.example',
+        dkimDomain: 'kenh.example',
+        isActive: true,
+      ),
+    );
+    await tap(tester, find.byTooltip('Tải lại'));
+    expect(find.textContaining('chỉ tắt được'), findsOneWidget);
+    expect(tester.widget<IconButton>(key('editSender-s1')).onPressed, isNull);
+
+    await tap(tester, key('senderActive-s1'));
+    expect(api.calls, contains('update sender s1 - false'));
+    final toggle = tester.widget<Switch>(key('senderActive-s1'));
+    expect(toggle.value, isFalse);
+    expect(toggle.onChanged, isNull);
+  });
+
   test('gọi đúng đường dẫn và body, đọc phản hồi', () async {
     final sent = <http.Request>[];
     const row = {

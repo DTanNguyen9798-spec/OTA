@@ -129,6 +129,52 @@ describe('phiên web quản trị hệ thống', () => {
     await http().get('/platform/me').set(bearer(b.token)).expect(200);
   });
 
+  it('GET /platform/audit-log: mới nhất trước, phân trang, không trả details', async () => {
+    const { token } = await platformAdmins.grant({
+      code: 'QTLOG',
+      displayName: 'Quản trị Log',
+    });
+    const id = await adminId('QTLOG');
+    await pool.query(
+      `INSERT INTO platform_audit_log (actor_id, action, target_type, target_id, details)
+       VALUES ($1, 'channel_sender.created', 'channel', 'g2j', '{"address":"a@example.test"}')`,
+      [id],
+    );
+    const list = async (query: string) =>
+      (
+        await http()
+          .get(`/platform/audit-log${query}`)
+          .set(bearer(token))
+          .expect(200)
+      ).body as { id: string }[];
+
+    const [newest] = await list('?limit=1');
+    expect(newest).toEqual({
+      id: expect.any(String) as string,
+      at: expect.any(String) as string,
+      action: 'channel_sender.created',
+      actorCode: 'QTLOG',
+      targetType: 'channel',
+      targetId: 'g2j',
+    });
+    // Dòng cấp quyền chạy bằng lệnh máy chủ: không có người làm.
+    const [older] = await list(`?limit=1&before=${newest.id}`);
+    expect(older).toMatchObject({
+      action: 'platform_admin.granted',
+      actorCode: null,
+      targetId: id,
+    });
+
+    for (const query of ['?limit=0', '?limit=201', '?before=abc']) {
+      await http()
+        .get(`/platform/audit-log${query}`)
+        .set(bearer(token))
+        .expect(400);
+    }
+    await http().get('/platform/audit-log').set(bearer(ownerToken)).expect(401);
+    await http().get('/platform/audit-log').expect(401);
+  });
+
   it('thôi quyền thì token cũ hết dùng được', async () => {
     const { token } = await platformAdmins.grant({
       code: 'QTREV',

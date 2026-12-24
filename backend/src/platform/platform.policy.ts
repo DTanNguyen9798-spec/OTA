@@ -12,6 +12,11 @@ export class PlatformPolicy {
     return isPlatformAdmin(user);
   }
 
+  /** Đọc nhật ký quản trị hệ thống (`platform_audit_log`), gồm thao tác của người khác. */
+  viewPlatformAuditLog(user: PlatformAdmin | null) {
+    return isPlatformAdmin(user);
+  }
+
   /**
    * Tạo, đổi tên, đổi thứ tự, xoá (khi chưa gắn khách sạn) khu vực (phương án B, chốt
    * 15/12/2026). Nơi gọi phải ghi nhật ký hệ thống.

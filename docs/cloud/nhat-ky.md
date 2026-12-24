@@ -23,3 +23,4 @@ Mỗi PR một dòng, mới nhất ở cuối (`LUAT.md` mục 6). Không ghi t�
 - 24/12 13h (cloud) | PR tài liệu | Đào tạo lễ tân: thêm nhắc đóng kênh, Full Day, giá riêng; README 2 app; nạp 4 việc vào hàng chờ; 2 review Opus code PR 321-328 không thấy lỗi nặng, 1 lỗi nhỏ đưa vào hàng chờ | tự quyết: không | chỉ tài liệu, review 1 câu sai đã sửa; main trước đó: lint, build, 1460 test, 851 e2e đạt
 - 24/12 13h (cloud) | PR quyền thêm phòng | Thêm/sửa hạng phòng và phòng đọc lại quyền trong transaction | tự quyết: không | lint, build, 1463 test, 851 e2e đạt; review Opus không lỗi chặn
 - 24/12 13h (cloud) | PR sửa tên hạng | App Đối tác: nút sửa tên hạng phòng (Chủ, Quản lý) | tự quyết: không | analyze sạch, test app đạt; review không lỗi; chưa thử máy thật
+- 24/12 13h (cloud) | PR sơ đồ giờ | App Đối tác: chạm ô trống để tạo đơn, sọc chéo cho phòng đang khoá | tự quyết: câu 89 ở hàng chờ | analyze sạch, 659 test; review Opus không lỗi chặn; chưa thử máy thật, chưa chụp màn hình

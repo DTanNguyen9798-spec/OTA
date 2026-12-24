@@ -300,3 +300,312 @@ describe('POST /hotel/rooms', () => {
     expect(await countRooms(type)).toBe(1);
   });
 });
+
+describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
+  const setActive = (who: string, id: string, body: object) =>
+    http()
+      .patch(`/hotel/rooms/${id}`)
+      .set('Authorization', `Bearer ${tokens[who]}`)
+      .send(body);
+  const stop = (id: string) => setActive('CHU', id, { isActive: false });
+  const start = (id: string) => setActive('CHU', id, { isActive: true });
+
+  /** Hạng mới có `count` phòng, trả id hạng và id từng phòng. */
+  const typeWithRooms = async (code: string, count: number) => {
+    const type = await newType(code);
+    const rooms: string[] = [];
+    for (let i = 1; i <= count; i++) {
+      const res = await addRoom('CHU', {
+        roomTypeId: type,
+        code: `${code}${i}`,
+      }).expect(201);
+      rooms.push((res.body as { id: string }).id);
+    }
+    return { type, rooms };
+  };
+  const isActive = async (id: string) =>
+    (
+      await pool.query<{ is_active: boolean }>(
+        'SELECT is_active FROM rooms WHERE id = $1',
+        [id],
+      )
+    ).rows[0].is_active;
+  const auditOf = async (id: string) =>
+    (
+      await pool.query<{ action: string; actor_id: string; details: object }>(
+        `SELECT action, actor_id, details FROM audit_log
+         WHERE target_id = $1 AND action IN ('room.activated', 'room.deactivated')
+         ORDER BY id`,
+        [id],
+      )
+    ).rows;
+  /** Bị từ chối thì phòng vẫn hoạt động và không có nhật ký. */
+  const refused = async (id: string, errorCode: string) => {
+    const res = await stop(id);
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ errorCode });
+    expect(await isActive(id)).toBe(true);
+    expect(await auditOf(id)).toEqual([]);
+  };
+  const actor = () => ({ hotelId: hotelA, staffId: ids.LT });
+  const walkIn = async (roomId: string, minutes: number) => {
+    const res = await post('LT', '/bookings/walk-in', {
+      roomId,
+      stayType: 'hour',
+      endsAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+    });
+    expect(res.status).toBe(201);
+    return (res.body as { bookingRoomId: string }).bookingRoomId;
+  };
+  const withoutCleaning = async (work: () => Promise<void>) => {
+    const { rows } = await pool.query<{ cleaning_minutes: number }>(
+      'SELECT cleaning_minutes FROM hotels WHERE id = $1',
+      [hotelA],
+    );
+    const set = (minutes: number) =>
+      pool.query('UPDATE hotels SET cleaning_minutes = $2 WHERE id = $1', [
+        hotelA,
+        minutes,
+      ]);
+    await set(0);
+    try {
+      await work();
+    } finally {
+      await set(rows[0].cleaning_minutes);
+    }
+  };
+
+  it('ngừng rồi bật lại: tồn phòng theo số phòng đang hoạt động, gọi lại không ghi thêm', async () => {
+    const { type, rooms } = await typeWithRooms('NG', 2);
+    await hold(type);
+    const view = { id: rooms[1], roomTypeId: type, code: 'NG2' };
+    for (const who of ['QL', 'CHU']) {
+      const res = await setActive(who, rooms[1], { isActive: false });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ ...view, isActive: false });
+    }
+    expect(await stock(type)).toEqual([{ total_rooms: 1, held: 1 }]);
+    await expect(hold(type)).rejects.toMatchObject({ status: 409 });
+    // Block chưa có dòng tồn phòng cũng chỉ bán được một phòng.
+    await hold(type, '20:00', '21:00');
+    await expect(hold(type, '20:00', '21:00')).rejects.toMatchObject({
+      status: 409,
+    });
+
+    for (let i = 0; i < 2; i++) {
+      const res = await start(rooms[1]).expect(200);
+      expect(res.body).toEqual({ ...view, isActive: true });
+    }
+    await hold(type);
+    await expect(hold(type)).rejects.toMatchObject({ status: 409 });
+    const details = { code: 'NG2', roomTypeId: type };
+    expect(await auditOf(rooms[1])).toEqual([
+      { action: 'room.deactivated', actor_id: ids.QL, details },
+      { action: 'room.activated', actor_id: ids.CHU, details },
+    ]);
+  });
+
+  it('phân quyền, khách sạn khác 404, sai dạng 400', async () => {
+    const { rooms } = await typeWithRooms('NGPQ', 1);
+    const body = { isActive: false };
+    for (const who of ['LT', 'KT'])
+      await setActive(who, rooms[0], body).expect(403);
+    await http().patch(`/hotel/rooms/${rooms[0]}`).send(body).expect(401);
+    await setActive('CHUB', rooms[0], body).expect(404);
+    await setActive('CHU', 'x', body).expect(400);
+    for (const bad of [{}, { isActive: 'false' }, { ...body, code: 'K' }])
+      await setActive('CHU', rooms[0], bad).expect(400);
+    expect(await isActive(rooms[0])).toBe(true);
+    expect(await auditOf(rooms[0])).toEqual([]);
+  });
+
+  it('phòng đang có khách hoặc đã xếp cho đơn thì 409 room_in_use, dù hạng còn dư phòng', async () => {
+    const { type, rooms } = await typeWithRooms('BAN', 3);
+    await walkIn(rooms[0], 90);
+    await refused(rooms[0], 'room_in_use');
+
+    const { bookingId } = await hold(type);
+    await bookings.confirm(actor(), bookingId);
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE booking_id = $1',
+      [bookingId],
+    );
+    await post('LT', `/booking-rooms/${rows[0].id}/assign`, {
+      roomId: rooms[1],
+    }).expect(200);
+    await refused(rooms[1], 'room_in_use');
+
+    // Quầy chuyển đơn sang phòng khác thì ngừng được.
+    await post('LT', `/booking-rooms/${rows[0].id}/assign`, {
+      roomId: rooms[2],
+    }).expect(200);
+    await stop(rooms[1]).expect(200);
+  });
+
+  it('đơn tương lai chưa xếp phòng cần đủ phòng thì 409 room_needed_for_bookings', async () => {
+    const { type, rooms } = await typeWithRooms('CAN', 2);
+    const first = await hold(type);
+    await bookings.confirm(actor(), first.bookingId);
+    const second = await hold(type);
+    for (const id of rooms) await refused(id, 'room_needed_for_bookings');
+    expect(await stock(type)).toEqual([{ total_rooms: 2, held: 1 }]);
+
+    await bookings.cancel(actor(), second.bookingId);
+    await stop(rooms[0]).expect(200);
+    await refused(rooms[1], 'room_needed_for_bookings');
+  });
+
+  it('đơn chỉ nằm trong block đang chạy cũng được tính', async () => {
+    await withoutCleaning(async () => {
+      const { type, rooms } = await typeWithRooms('NAY', 1);
+      await bookings.hold(actor(), {
+        channelCode: 'direct',
+        rooms: [
+          {
+            roomTypeId: type,
+            stayType: 'hour',
+            startsAt: new Date(),
+            endsAt: new Date(Date.now() + 60_000),
+          },
+        ],
+      });
+      await refused(rooms[0], 'room_needed_for_bookings');
+    });
+  });
+
+  it('phòng vừa trả trong block đang chạy thì ngừng được, không tính chính lượt đã trả', async () => {
+    await withoutCleaning(async () => {
+      const { rooms } = await typeWithRooms('TRA', 2);
+      await walkIn(rooms[1], 90);
+      const stay = await walkIn(rooms[0], 90);
+      await post('LT', `/booking-rooms/${stay}/check-out`, {}).expect(200);
+      await stop(rooms[0]).expect(200);
+    });
+  });
+
+  it('khách quá giờ chưa trả phòng: phòng trống còn lại phải giữ cho đơn kế tiếp', async () => {
+    const { type, rooms } = await typeWithRooms('QUA', 2);
+    // Giờ ra trong quá khứ thì service không cho tạo, ghi thẳng.
+    const { rows } = await pool.query<{ id: string }>(
+      `WITH b AS (
+         INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'zalo') RETURNING id
+       )
+       INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, room_id, stay_type,
+         starts_at, ends_at)
+       SELECT $1, id, $2, $3, 'hour', now() - interval '5 hours', now() - interval '2 hours'
+       FROM b RETURNING id`,
+      [hotelA, type, rooms[0]],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
+      [rows[0].id],
+    );
+    await bookings.hold(actor(), {
+      channelCode: 'direct',
+      rooms: [
+        {
+          roomTypeId: type,
+          stayType: 'hour',
+          startsAt: new Date(Date.now() + 60_000),
+          endsAt: new Date(Date.now() + 120 * 60_000),
+        },
+      ],
+    });
+    await refused(rooms[1], 'room_needed_for_bookings');
+    await post('LT', `/booking-rooms/${rows[0].id}/check-out`, {}).expect(200);
+    await stop(rooms[1]).expect(200);
+  });
+
+  it('chỗ giữ đã hết hạn mà chưa nhả thì không chặn', async () => {
+    const { type, rooms } = await typeWithRooms('HETHAN', 1);
+    const { bookingId } = await hold(type);
+    await refused(rooms[0], 'room_needed_for_bookings');
+    await pool.query(
+      `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+      [bookingId],
+    );
+    await stop(rooms[0]).expect(200);
+    const { rows } = await pool.query(
+      'SELECT status FROM bookings WHERE id = $1',
+      [bookingId],
+    );
+    expect(rows).toEqual([{ status: 'expired' }]);
+    await expect(hold(type)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('đua với giữ chỗ: không bao giờ bán nhiều hơn số phòng còn hoạt động', async () => {
+    for (let round = 0; round < 8; round++) {
+      const { type, rooms } = await typeWithRooms(`DN${round}X`, 3);
+      const [stopped, held] = await Promise.all([
+        Promise.all(rooms.map((id) => stop(id).then((r) => r.status))),
+        Promise.allSettled(Array.from({ length: 5 }, () => hold(type))),
+      ]);
+      for (const status of stopped) expect([200, 409]).toContain(status);
+      for (const r of held)
+        if (r.status === 'rejected')
+          expect(r.reason).toMatchObject({ status: 409 });
+      const won = held.filter((r) => r.status === 'fulfilled').length;
+      const left = 3 - stopped.filter((status) => status === 200).length;
+      expect(won).toBeLessThanOrEqual(left);
+      expect(await stock(type)).toEqual(
+        won ? [{ total_rooms: left, held: won }] : [],
+      );
+      // Phần còn lại bán được đúng tới số phòng còn hoạt động.
+      for (let i = won; i < left; i++) await hold(type);
+      await expect(hold(type)).rejects.toMatchObject({ status: 409 });
+    }
+  });
+
+  it('đua với xếp phòng: không có đơn nào nằm ở phòng đã ngừng', async () => {
+    for (let round = 0; round < 6; round++) {
+      const { type, rooms } = await typeWithRooms(`DX${round}X`, 2);
+      const { bookingId } = await hold(type);
+      await bookings.confirm(actor(), bookingId);
+      const { rows } = await pool.query<{ id: string }>(
+        'SELECT id FROM booking_rooms WHERE booking_id = $1',
+        [bookingId],
+      );
+      const statuses = await Promise.all([
+        stop(rooms[0]).then((r) => r.status),
+        post('LT', `/booking-rooms/${rows[0].id}/assign`, {
+          roomId: rooms[0],
+        }).then((r) => r.status),
+      ]);
+      expect(statuses.sort((a, b) => a - b)).toEqual([200, 409]);
+    }
+  });
+
+  it('ngừng cùng lúc với khoá bán app: cùng thứ tự khoá, không deadlock', async () => {
+    const { type, rooms } = await typeWithRooms('KHOA', 2);
+    const blocker = await pool.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        'SELECT 1 FROM room_types WHERE id = $1 FOR NO KEY UPDATE',
+        [type],
+      );
+      const lock = http()
+        .put(`/room-locks/${rooms[0]}`)
+        .set('Authorization', `Bearer ${tokens.CHU}`)
+        .then((r) => r.status);
+      const stopped = stop(rooms[0]).then((r) => r.status);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      // Cả hai đang chờ khoá hạng; không bên nào được cầm sẵn khoá dòng phòng.
+      await blocker.query(
+        'SELECT 1 FROM rooms WHERE id = $1 FOR NO KEY UPDATE NOWAIT',
+        [rooms[0]],
+      );
+      await blocker.query('COMMIT');
+      expect(await Promise.all([lock, stopped])).toEqual([200, 200]);
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+    }
+    // Phòng vừa khoá vừa ngừng chỉ bị trừ một lần.
+    const { rows } = await pool.query(
+      'SELECT locked_free_rooms($1, $2, NULL) AS n',
+      [type, at('14:00')],
+    );
+    expect(rows).toEqual([{ n: 0 }]);
+  });
+});

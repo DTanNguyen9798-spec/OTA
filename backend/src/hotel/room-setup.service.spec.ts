@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import pg from 'pg';
 import type { AuditService } from '../audit/audit.service.js';
+import type { BookingService } from '../booking/booking.service.js';
 import type { DatabaseService } from '../database/database.service.js';
 import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
@@ -12,6 +13,7 @@ import type { StaffUser } from '../staff/staff.types.js';
 import {
   createRoomSchema,
   createRoomTypeSchema,
+  updateRoomSchema,
   updateRoomTypeSchema,
 } from './room-setup.js';
 import { RoomSetupService } from './room-setup.service.js';
@@ -43,12 +45,14 @@ function setup(...answers: (object | Error)[]) {
     transaction: vi.fn((work: (t: unknown) => unknown) => work(tx)),
   } as unknown as DatabaseService;
   const record = vi.fn().mockResolvedValue(undefined);
+  const releaseExpiredHolds = vi.fn().mockResolvedValue(0);
   const service = new RoomSetupService(
     db,
     { record } as unknown as AuditService,
     new StaffPolicy(),
+    { releaseExpiredHolds, overstayMinutes: 30 } as unknown as BookingService,
   );
-  return { service, txQuery, record, tx };
+  return { service, txQuery, record, tx, releaseExpiredHolds };
 }
 
 beforeEach(() => {
@@ -71,6 +75,10 @@ describe('RoomSetupService đọc lại quyền trong transaction', () => {
       'createRoom',
       (s: RoomSetupService) =>
         s.createRoom(actor, { roomTypeId: TYPE_ID, code: '105' }),
+    ],
+    [
+      'updateRoom',
+      (s: RoomSetupService) => s.updateRoom(actor, 'r-1', { isActive: false }),
     ],
   ])('%s: vừa bị hạ quyền thì 403, không đụng dữ liệu', async (_, call) => {
     vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'receptionist' });
@@ -282,6 +290,138 @@ describe('RoomSetupService.createRoom', () => {
     expect(error).toBeInstanceOf(ConflictException);
     expect((error as ConflictException).getResponse()).toMatchObject({
       errorCode: 'room_code_taken',
+    });
+    expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateRoomSchema', () => {
+  it('chỉ nhận isActive đúng kiểu', () => {
+    expect(updateRoomSchema.parse({ isActive: false })).toEqual({
+      isActive: false,
+    });
+  });
+
+  it.each([
+    {},
+    { isActive: 'false' },
+    { isActive: 0 },
+    { isActive: null },
+    { isActive: true, code: '105' },
+    { isActive: true, hotelId: 'hotel-2' },
+  ])('từ chối %j', (body) => {
+    expect(updateRoomSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('RoomSetupService.updateRoom', () => {
+  const room = (isActive: boolean) => ({
+    id: 'r-1',
+    roomTypeId: TYPE_ID,
+    code: '105',
+    isActive,
+  });
+  const locked = { rowCount: 1 };
+  const broken = (constraint: string) =>
+    Object.assign(new pg.DatabaseError('check', 0, 'error'), {
+      code: '23514',
+      constraint,
+    });
+  const off = { isActive: false };
+
+  it('ngừng: nhả chỗ giữ hết hạn, khoá hạng trước phòng, kiểm tồn rồi mới ghi nhật ký', async () => {
+    const { service, txQuery, record, tx, releaseExpiredHolds } = setup(
+      locked,
+      { rows: [room(true)] },
+      {},
+      { rowCount: 0 },
+    );
+    await expect(service.updateRoom(actor, 'r-1', off)).resolves.toEqual(
+      room(false),
+    );
+    expect(releaseExpiredHolds).toHaveBeenCalledWith('hotel-1');
+    const sql = txQuery.mock.calls.map((call) => call[0] as string);
+    expect(sql).toHaveLength(4);
+    expect(sql[0]).toMatch(/FROM room_types[\s\S]*FOR NO KEY UPDATE/);
+    expect(txQuery.mock.calls[0][1]).toEqual(['r-1', 'hotel-1']);
+    expect(sql[1]).toMatch(/FROM rooms[\s\S]*FOR NO KEY UPDATE/);
+    expect(sql[2]).toContain('UPDATE rooms SET is_active');
+    // Tồn phòng do trigger tính, code chỉ đọc lại.
+    expect(sql.join()).not.toMatch(/(UPDATE|INSERT INTO) room_availability/);
+    expect(txQuery.mock.calls[3][1]).toEqual([TYPE_ID, 'r-1', 'hotel-1', 30]);
+    expect(record).toHaveBeenCalledWith(tx, {
+      hotelId: 'hotel-1',
+      actorId: 'staff-1',
+      action: 'room.deactivated',
+      target: { type: 'room', id: 'r-1' },
+      details: { code: '105', roomTypeId: TYPE_ID },
+    });
+  });
+
+  it('bật lại: không cần nhả chỗ hay kiểm tồn, ghi room.activated', async () => {
+    const { service, txQuery, record, releaseExpiredHolds } = setup(
+      locked,
+      { rows: [room(false)] },
+      {},
+    );
+    await expect(
+      service.updateRoom(actor, 'r-1', { isActive: true }),
+    ).resolves.toEqual(room(true));
+    expect(releaseExpiredHolds).not.toHaveBeenCalled();
+    expect(txQuery).toHaveBeenCalledTimes(3);
+    expect(record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'room.activated' }),
+    );
+  });
+
+  it.each([true, false])(
+    'đang isActive=%s mà gửi lại y vậy thì trả nguyên, không ghi gì',
+    async (isActive) => {
+      const { service, txQuery, record } = setup(locked, {
+        rows: [room(isActive)],
+      });
+      await expect(
+        service.updateRoom(actor, 'r-1', { isActive }),
+      ).resolves.toEqual(room(isActive));
+      expect(txQuery).toHaveBeenCalledTimes(2);
+      expect(record).not.toHaveBeenCalled();
+    },
+  );
+
+  it('phòng không có hoặc của khách sạn khác thì 404', async () => {
+    const { service, txQuery, record } = setup({ rowCount: 0 });
+    await expect(service.updateRoom(actor, 'r-1', off)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(txQuery).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['trigger báo phòng đang dùng', [broken('rooms_in_use')], 'room_in_use'],
+    [
+      'CHECK tồn phòng từ chối',
+      [broken('room_availability_capacity')],
+      'room_needed_for_bookings',
+    ],
+    [
+      'kiểm lại thấy thiếu phòng',
+      [{}, { rowCount: 1 }],
+      'room_needed_for_bookings',
+    ],
+  ])('%s thì 409, không ghi nhật ký', async (_, answers, errorCode) => {
+    const { service, record } = setup(
+      locked,
+      { rows: [room(true)] },
+      ...answers,
+    );
+    const error: unknown = await service
+      .updateRoom(actor, 'r-1', off)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      errorCode,
     });
     expect(record).not.toHaveBeenCalled();
   });

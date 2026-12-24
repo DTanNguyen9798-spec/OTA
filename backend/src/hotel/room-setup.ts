@@ -9,7 +9,7 @@ export interface RoomTypeCreated {
   sortOrder: number;
 }
 
-/** Phòng vừa thêm. */
+/** Phòng vừa thêm hoặc vừa sửa. */
 export interface RoomCreated {
   id: string;
   roomTypeId: string;
@@ -51,3 +51,9 @@ export const createRoomSchema = z.strictObject({
     ),
 });
 export type CreateRoom = z.infer<typeof createRoomSchema>;
+
+// Chỉ ngừng hoặc bật lại. Sửa mã và đổi hạng của phòng chưa làm.
+export const updateRoomSchema = z.strictObject({
+  isActive: z.boolean(),
+});
+export type UpdateRoom = z.infer<typeof updateRoomSchema>;

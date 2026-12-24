@@ -231,8 +231,9 @@ export class RoomSalesService {
   }
 
   /**
-   * Khoá dòng phòng (chặn đổi hạng giữa chừng) rồi khoá hạng của nó, cùng thứ tự với đổi
-   * hạng phòng (rooms trước, room_types sau).
+   * Khoá hạng của phòng. Không khoá dòng phòng trước: giữ chỗ, xếp phòng và ngừng phòng đều
+   * khoá room_types trước, rooms sau, làm ngược lại thì chờ vòng nhau. Hạng của phòng hiện
+   * không đổi được; khi làm đổi hạng thì cũng phải khoá các hạng trước.
    */
   private async lockRoom(
     tx: pg.PoolClient,
@@ -241,7 +242,7 @@ export class RoomSalesService {
   ): Promise<{ code: string; roomTypeId: string }> {
     const { rows } = await tx.query<{ code: string; roomTypeId: string }>(
       `SELECT code, room_type_id AS "roomTypeId" FROM rooms
-       WHERE id = $1 AND hotel_id = $2 FOR SHARE`,
+       WHERE id = $1 AND hotel_id = $2`,
       [roomId, hotelId],
     );
     if (rows.length === 0) throw roomMissing();

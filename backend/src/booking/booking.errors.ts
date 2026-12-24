@@ -46,6 +46,17 @@ export const invalidWindow = () =>
     errorCode: 'invalid_window',
   });
 
+/**
+ * Đổi hạng phòng (RoomSetupService.updateRoom) vừa commit trong lúc chờ khoá room_types: hạng
+ * đã khoá là hạng cũ. Khoá thêm hạng mới lúc này sẽ ngược thứ tự id, nên báo thử lại.
+ */
+export const roomChanged = () =>
+  new ConflictException({
+    statusCode: 409,
+    message: 'Phòng vừa được đổi hạng, hãy thử lại',
+    errorCode: 'room_changed',
+  });
+
 export async function translateErrors<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();

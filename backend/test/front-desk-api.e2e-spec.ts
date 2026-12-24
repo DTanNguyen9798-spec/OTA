@@ -548,6 +548,97 @@ describe('xếp hàng chờ khoá', () => {
     ).toEqual([200, 200]);
   });
 
+  /**
+   * Như đổi hạng phòng (RoomSetupService.updateRoom): giữ khoá các hạng, chuyển phòng 202 sang
+   * DELUXE, request gửi lên chờ khoá rồi mới commit. Request đã tìm hạng cũ trước lúc chờ.
+   */
+  async function retypedWhileQueued(call: () => request.Test) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'SELECT 1 FROM room_types WHERE hotel_id = $1 ORDER BY id FOR NO KEY UPDATE',
+        [a.id],
+      );
+      await client.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
+        a.rooms['202'],
+        a.types.DELUXE,
+      ]);
+      const running = Promise.resolve(call());
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await pool.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          expect(rowCount).toBe(1);
+        },
+        { timeout: 5000 },
+      );
+      await client.query('COMMIT');
+      return await running;
+    } finally {
+      client.release();
+    }
+  }
+  /** Trả phòng 202 về STANDARD. Xoá booking trước: phòng có lượt ở thì không đổi hạng được. */
+  async function restoreRoom202() {
+    await pool.query(`
+      ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
+      TRUNCATE bookings, room_availability, room_block_usage, audit_log CASCADE;
+      ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;`);
+    await pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
+      a.rooms['202'],
+      a.types.STANDARD,
+    ]);
+  }
+  const roomChanged = (response: request.Response) => {
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ errorCode: 'room_changed' });
+  };
+
+  describe('phòng vừa đổi hạng trong lúc chờ khoá', () => {
+    afterEach(restoreRoom202);
+
+    it('khách tại quầy 409 room_changed, không tạo gì', async () => {
+      roomChanged(
+        await retypedWhileQueued(() =>
+          post(a.tokens.LT, '/bookings/walk-in', {
+            roomId: a.rooms['202'],
+            stayType: 'hour',
+            endsAt: inMinutes(120),
+          }),
+        ),
+      );
+      const { rowCount } = await pool.query('SELECT 1 FROM bookings');
+      expect(rowCount).toBe(0);
+    });
+
+    it.each(['assign', 'check-in'])('%s 409 room_changed', async (action) => {
+      const { stayId } = await booked(a, -5, 60);
+      roomChanged(
+        await retypedWhileQueued(() =>
+          act(a, stayId, action, { roomId: a.rooms['202'] }),
+        ),
+      );
+      const { rows } = await pool.query<{ status: string; roomId: null }>(
+        'SELECT status, room_id AS "roomId" FROM booking_rooms WHERE id = $1',
+        [stayId],
+      );
+      expect(rows[0]).toEqual({ status: 'reserved', roomId: null });
+    });
+
+    it('chuyển phòng 409 room_changed, khách ở nguyên', async () => {
+      const { stayId } = await checkedIn(a, '102');
+      roomChanged(
+        await retypedWhileQueued(() =>
+          act(a, stayId, 'move', { roomId: a.rooms['202'] }),
+        ),
+      );
+      expect(await statusOf(stayId)).toBe('checked_in');
+    });
+  });
+
   it('xác nhận, huỷ và nhả giữ chỗ quá hạn đều khoá hạng trước khi sửa tồn phòng', async () => {
     const confirming = await hold(a, 60, 120);
     expect(

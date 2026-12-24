@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 const _unknownOutcome =
     'Không rõ thay đổi vừa gửi đã lưu chưa. Đã tải lại danh sách: '
     'xem lại rồi mới làm lại.';
@@ -30,6 +32,8 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
   /// Đang hỏi xoá hoặc đang xoá: khoá các nút để không gửi hai lần.
   bool _busy = false;
   String? _error;
+  String _query = '';
+  bool _loadFailed = false;
 
   /// Chỉ nhận phản hồi của lần tải mới nhất (đổi mã khách sạn giữa chừng).
   int _request = 0;
@@ -44,16 +48,20 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
     final code = hotelCode ?? _hotelCode.text.trim().toUpperCase();
     if (!hotelCodePattern.hasMatch(code)) {
       return setState(
-        () => _error =
-            'Mã khách sạn gồm 2-16 chữ cái hoặc số, bắt đầu bằng chữ.',
+        () =>
+            _error = 'Mã khách sạn gồm 2-16 chữ cái hoặc số, bắt đầu bằng chữ.',
       );
     }
     final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
+      _loadFailed = false;
       // Không để dòng của khách sạn khác nằm lại trên màn.
-      if (_data?.hotelCode != code) _data = null;
+      if (_data?.hotelCode != code) {
+        _data = null;
+        _query = '';
+      }
     });
     try {
       final data = await widget.api.channelRoomMap(code);
@@ -66,16 +74,20 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
       }
     } on ApiException catch (error) {
       if (mounted && request == _request) {
-        setState(() => _error = error.message);
+        setState(() {
+          _error = error.message;
+          _loadFailed = true;
+        });
       }
     } catch (error, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
       if (mounted && request == _request) {
-        setState(
-          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
-        );
+        setState(() {
+          _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.';
+          _loadFailed = true;
+        });
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
@@ -105,7 +117,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
   Future<void> _edit([ChannelRoomMap? current]) async {
     final data = _data;
     if (data == null) return;
-    final result = await showDialog<_DialogResult>(
+    final result = await showAppDialog<_DialogResult>(
       context: context,
       barrierDismissible: false,
       builder: (context) => _MapDialog(
@@ -128,7 +140,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
     if (data == null || _busy) return;
     setState(() => _busy = true);
     try {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Xoá ánh xạ này?'),
@@ -177,6 +189,11 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
     final data = _data;
     final theme = Theme.of(context);
     final locked = _loading || _busy;
+    final shown = filterRows(
+      data?.maps ?? const <ChannelRoomMap>[],
+      _query,
+      (m) => [m.externalName, m.roomTypeName, m.roomTypeCode, m.channelName],
+    );
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('addMap'),
@@ -187,16 +204,18 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
         label: const Text('Thêm ánh xạ'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+        padding: pagePadding(context, fab: true),
         children: [
-          Text('Hạng phòng kênh', style: theme.textTheme.headlineSmall),
+          const PageHeader('Hạng phòng kênh'),
           const SizedBox(height: 8),
           const Text(
             'Tên hạng phòng trong email của kênh ứng với hạng phòng nào của '
             'khách sạn. Không phân biệt hoa thường.',
           ),
           const SizedBox(height: 16),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
             children: [
               SizedBox(
                 width: 240,
@@ -208,7 +227,6 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
                   onSubmitted: locked ? null : (_) => _load(),
                 ),
               ),
-              const SizedBox(width: 12),
               FilledButton(
                 key: const ValueKey('loadMap'),
                 onPressed: locked ? null : () => _load(),
@@ -216,14 +234,14 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
               ),
             ],
           ),
+          if (_loading && data != null) const Reloading(),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                key: const ValueKey('mapScreenError'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            ErrorNotice(
+              _error!,
+              textKey: const ValueKey('mapScreenError'),
+              onRetry: _loadFailed && !locked
+                  ? () => _load(data?.hotelCode)
+                  : null,
             ),
           if (data == null && _loading)
             const Center(child: CircularProgressIndicator())
@@ -243,15 +261,25 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
                 ),
               ],
             ),
+            if (data.maps.isNotEmpty)
+              SearchField(
+                query: _query,
+                label: 'Tìm tên hạng phòng, kênh',
+                onChanged: (value) => setState(() => _query = value),
+              ),
             if (data.roomTypes.isEmpty)
-              const Text('Khách sạn này chưa có hạng phòng nào để ánh xạ.')
+              const EmptyState(
+                'Khách sạn này chưa có hạng phòng nào để ánh xạ.',
+              )
             else if (data.maps.isEmpty)
-              const Text('Chưa khai tên hạng phòng nào.')
+              const EmptyState('Chưa khai tên hạng phòng nào.')
+            else if (shown.isEmpty)
+              NoMatch(_query)
             else
               Card(
                 child: Column(
                   children: [
-                    for (final map in data.maps)
+                    for (final map in shown)
                       ListTile(
                         key: ValueKey('map-${map.id}'),
                         title: Text(
@@ -393,6 +421,7 @@ class _MapDialogState extends State<_MapDialog> {
                   Text('${current.externalName} (${current.channelName})')
                 else ...[
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     key: const ValueKey('mapChannel'),
                     initialValue: _channel,
                     decoration: const InputDecoration(labelText: 'Kênh'),
@@ -422,6 +451,7 @@ class _MapDialogState extends State<_MapDialog> {
                   ),
                 ],
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   key: const ValueKey('mapRoomType'),
                   initialValue: _roomType,
                   decoration: const InputDecoration(

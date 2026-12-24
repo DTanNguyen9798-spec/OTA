@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Cùng dạng mã mà máy chủ nhận (`unblockGuestDeviceSchema`).
 final _hotelCodePattern = RegExp(r'^[A-Z][A-Z0-9]{1,15}$');
 final _bookingCodePattern = RegExp(r'^[A-HJKMNP-Z2-9]{6}$');
@@ -98,9 +100,10 @@ class _UnblockScreenState extends State<UnblockScreen> {
   }
 
   Future<bool> _confirm(String hotelCode, String bookingCode) async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Mở chặn máy này?'),
         content: Text(
           'Các lượt không đến của máy đã đặt đơn $bookingCode (khách sạn '
@@ -126,11 +129,10 @@ class _UnblockScreenState extends State<UnblockScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: [
-        Text('Mở chặn máy đặt ảo', style: theme.textTheme.headlineSmall),
+        const PageHeader('Mở chặn máy đặt ảo'),
         const SizedBox(height: 8),
         const Text(
           'Khách đặt nhiều lần mà không đến thì máy của họ bị chặn giữ chỗ. '
@@ -139,8 +141,8 @@ class _UnblockScreenState extends State<UnblockScreen> {
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: 380,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -178,12 +180,8 @@ class _UnblockScreenState extends State<UnblockScreen> {
           ),
         ),
         if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _error!,
-            key: const ValueKey('unblockError'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          const SizedBox(height: 4),
+          ErrorNotice(_error!, textKey: const ValueKey('unblockError')),
         ],
         if (_result != null) ...[
           const SizedBox(height: 12),

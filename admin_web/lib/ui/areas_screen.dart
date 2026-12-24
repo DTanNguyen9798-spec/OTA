@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Khu vực chung (quận, khu) để chủ khách sạn chọn. Thêm, sửa, xoá; chỉ xoá
 /// được khu vực chưa gắn khách sạn nào (máy chủ kiểm).
 class AreasScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class _AreasScreenState extends State<AreasScreen> {
   /// Lần tải sau cùng: danh sách cũ về muộn không đè danh sách mới.
   int _loadSequence = 0;
   String? _error;
+  String _query = '';
 
   @override
   void initState() {
@@ -57,7 +60,7 @@ class _AreasScreenState extends State<AreasScreen> {
   }
 
   Future<void> _edit([Area? area]) async {
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) => AreaDialog(api: widget.api, area: area),
     );
@@ -66,7 +69,7 @@ class _AreasScreenState extends State<AreasScreen> {
   }
 
   Future<void> _delete(Area area) async {
-    final deleted = await showDialog<bool>(
+    final deleted = await showAppDialog<bool>(
       context: context,
       builder: (context) => DeleteAreaDialog(api: widget.api, area: area),
     );
@@ -76,7 +79,11 @@ class _AreasScreenState extends State<AreasScreen> {
   @override
   Widget build(BuildContext context) {
     final areas = _areas;
-    final theme = Theme.of(context);
+    final shown = filterRows(
+      areas ?? const <Area>[],
+      _query,
+      (a) => [a.name, formatCenter(a.center)],
+    );
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('addArea'),
@@ -85,38 +92,40 @@ class _AreasScreenState extends State<AreasScreen> {
         label: const Text('Thêm khu vực'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context, fab: true),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('Khu vực', style: theme.textTheme.headlineSmall),
-              ),
-              IconButton(
-                tooltip: 'Tải lại',
-                onPressed: _loading ? null : _load,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+          PageHeader(
+            'Khu vực',
+            action: IconButton(
+              tooltip: 'Tải lại',
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh),
+            ),
           ),
+          if (_loading && areas != null) const Reloading(),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                key: const ValueKey('areasError'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            ErrorNotice(
+              _error!,
+              textKey: const ValueKey('areasError'),
+              onRetry: _load,
+            ),
+          if (areas != null && areas.isNotEmpty)
+            SearchField(
+              query: _query,
+              label: 'Tìm khu vực',
+              onChanged: (value) => setState(() => _query = value),
             ),
           if (areas == null && _loading)
             const Center(child: CircularProgressIndicator())
           else if (areas != null && areas.isEmpty)
-            const Text('Chưa có khu vực nào.')
+            const EmptyState('Chưa có khu vực nào.')
+          else if (areas != null && shown.isEmpty)
+            NoMatch(_query)
           else if (areas != null)
             Card(
               child: Column(
                 children: [
-                  for (final area in areas)
+                  for (final area in shown)
                     ListTile(
                       key: ValueKey('area-${area.id}'),
                       title: Text(area.name),
@@ -203,6 +212,7 @@ class _AreaDialogState extends State<AreaDialog> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     final order = int.tryParse(_order.text.trim());
     if (name.isEmpty) return setState(() => _error = 'Nhập tên khu vực.');
@@ -273,6 +283,7 @@ class _AreaDialogState extends State<AreaDialog> {
     // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
     canPop: !_busy,
     child: AlertDialog(
+      scrollable: true,
       title: Text(widget.area == null ? 'Thêm khu vực' : 'Sửa khu vực'),
       content: SizedBox(
         width: 360,
@@ -354,6 +365,7 @@ class _DeleteAreaDialogState extends State<DeleteAreaDialog> {
   bool _unknown = false;
 
   Future<void> _delete() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -388,6 +400,7 @@ class _DeleteAreaDialogState extends State<DeleteAreaDialog> {
     // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
     canPop: !_busy,
     child: AlertDialog(
+      scrollable: true,
       title: const Text('Xoá khu vực'),
       content: SizedBox(
         width: 360,

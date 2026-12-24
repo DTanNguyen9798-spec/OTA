@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 const _unknownOutcome =
     'Không rõ thay đổi vừa gửi đã lưu chưa. Đã tải lại danh sách: '
     'xem lại rồi mới làm lại.';
@@ -30,6 +32,8 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
   /// Đang bật/tắt một dòng: khoá các nút để không gửi hai lần.
   bool _busy = false;
   String? _error;
+  String _query = '';
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -41,6 +45,7 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _loadFailed = false;
     });
     try {
       final senders = await widget.api.channelSenders();
@@ -52,15 +57,21 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
         });
       }
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _loadFailed = true;
+        });
+      }
     } catch (error, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
       if (mounted) {
-        setState(
-          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
-        );
+        setState(() {
+          _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.';
+          _loadFailed = true;
+        });
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -84,7 +95,7 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
 
   /// [current] `null` là khai dòng mới, có giá trị là đổi tên miền DKIM.
   Future<void> _edit([ChannelSender? current]) async {
-    final result = await showDialog<_DialogResult>(
+    final result = await showAppDialog<_DialogResult>(
       context: context,
       barrierDismissible: false,
       builder: (context) => _SenderDialog(
@@ -105,6 +116,22 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      // Dòng của kênh hệ thống tắt rồi là không bật lại được.
+      final permanent =
+          !active &&
+          _channels.any((c) => c.system && c.code == sender.channelCode);
+      if (permanent) {
+        final ok = await confirmAction(
+          context,
+          title: 'Tắt địa chỉ này?',
+          message:
+              '${sender.address} thuộc kênh không nhận đơn qua email nên tắt '
+              'rồi không bật lại được.',
+          action: 'Tắt',
+          actionKey: const ValueKey('confirmDisableSender'),
+        );
+        if (!ok || !mounted) return;
+      }
       var unknown = false;
       String? failure;
       try {
@@ -127,13 +154,17 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
   @override
   Widget build(BuildContext context) {
     final senders = _senders;
-    final theme = Theme.of(context);
     final locked = _loading || _busy;
     // Dòng cũ của kênh app Khách và tại quầy: máy chủ chỉ cho tắt.
     final systemCodes = {
       for (final channel in _channels)
         if (channel.system) channel.code,
     };
+    final shown = filterRows(
+      senders ?? const <ChannelSender>[],
+      _query,
+      (s) => [s.address, s.channelName, s.channelCode, s.dkimDomain],
+    );
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('addSender'),
@@ -142,22 +173,15 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
         label: const Text('Thêm địa chỉ'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+        padding: pagePadding(context, fab: true),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Người gửi của kênh',
-                  style: theme.textTheme.headlineSmall,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Tải lại',
-                onPressed: locked ? null : _load,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+          PageHeader(
+            'Người gửi của kênh',
+            action: IconButton(
+              tooltip: 'Tải lại',
+              onPressed: locked ? null : _load,
+              icon: const Icon(Icons.refresh),
+            ),
           ),
           const SizedBox(height: 8),
           const Text(
@@ -165,25 +189,31 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
             'sạn. Hiện mới lưu danh sách, chưa dùng để lọc thư: mọi thư vẫn '
             'vào "cần xem tay".',
           ),
+          if (_loading && senders != null) const Reloading(),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                key: const ValueKey('sendersError'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            ErrorNotice(
+              _error!,
+              textKey: const ValueKey('sendersError'),
+              onRetry: _loadFailed && !locked ? _load : null,
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          if (senders != null && senders.isNotEmpty)
+            SearchField(
+              query: _query,
+              label: 'Tìm địa chỉ, kênh, tên miền',
+              onChanged: (value) => setState(() => _query = value),
+            ),
           if (senders == null && _loading)
             const Center(child: CircularProgressIndicator())
           else if (senders != null && senders.isEmpty)
-            const Text('Chưa khai địa chỉ nào.')
+            const EmptyState('Chưa khai địa chỉ nào.')
+          else if (senders != null && shown.isEmpty)
+            NoMatch(_query)
           else if (senders != null)
             Card(
               child: Column(
                 children: [
-                  for (final sender in senders)
+                  for (final sender in shown)
                     ListTile(
                       key: ValueKey('sender-${sender.id}'),
                       title: Text(sender.address),

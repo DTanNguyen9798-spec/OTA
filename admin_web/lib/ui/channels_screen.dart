@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Kênh bán (G2J, EZ, Zalo...). Thêm, đổi tên, bật/tắt; không xoá, không đổi
 /// mã. Tắt kênh chỉ chặn booking mới, booking đã có vẫn chạy.
 class ChannelsScreen extends StatefulWidget {
@@ -26,6 +28,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   int? _toggling;
   int _toggleSequence = 0;
   String? _error;
+  String _query = '';
+
+  /// Lỗi đang hiện là lỗi tải (không phải lỗi ghi) thì mới có "Thử lại".
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -39,21 +45,28 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _loadFailed = false;
     });
     try {
       final channels = await widget.api.channels();
       if (current()) setState(() => _channels = channels);
     } on ApiException catch (error) {
-      if (current()) setState(() => _error = error.message);
+      if (current()) {
+        setState(() {
+          _error = error.message;
+          _loadFailed = true;
+        });
+      }
     } catch (error, stack) {
       // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
       );
       if (current()) {
-        setState(
-          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
-        );
+        setState(() {
+          _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.';
+          _loadFailed = true;
+        });
       }
     } finally {
       if (current()) setState(() => _loading = false);
@@ -61,7 +74,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   }
 
   Future<void> _edit([Channel? channel]) async {
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) => ChannelDialog(api: widget.api, channel: channel),
     );
@@ -71,7 +84,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
 
   Future<void> _setActive(Channel channel, bool active) async {
     if (!active) {
-      final ok = await showDialog<bool>(
+      final ok = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text('Tắt kênh ${channel.name}?'),
@@ -99,6 +112,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     setState(() {
       _toggling = sequence;
       _error = null;
+      _loadFailed = false;
     });
     try {
       final saved = await widget.api.updateChannel(
@@ -141,7 +155,11 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   @override
   Widget build(BuildContext context) {
     final channels = _channels;
-    final theme = Theme.of(context);
+    final shown = filterRows(
+      channels ?? const <Channel>[],
+      _query,
+      (c) => [c.name, _describe(c)],
+    );
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('addChannel'),
@@ -150,38 +168,40 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         label: const Text('Thêm kênh'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context, fab: true),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('Kênh bán', style: theme.textTheme.headlineSmall),
-              ),
-              IconButton(
-                tooltip: 'Tải lại',
-                onPressed: _loading ? null : _load,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+          PageHeader(
+            'Kênh bán',
+            action: IconButton(
+              tooltip: 'Tải lại',
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh),
+            ),
           ),
+          if (_loading && channels != null) const Reloading(),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                key: const ValueKey('channelsError'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            ErrorNotice(
+              _error!,
+              textKey: const ValueKey('channelsError'),
+              onRetry: _loadFailed ? _load : null,
+            ),
+          if (channels != null && channels.isNotEmpty)
+            SearchField(
+              query: _query,
+              label: 'Tìm kênh (tên, mã)',
+              onChanged: (value) => setState(() => _query = value),
             ),
           if (channels == null && _loading)
             const Center(child: CircularProgressIndicator())
           else if (channels != null && channels.isEmpty)
-            const Text('Chưa có kênh nào.')
+            const EmptyState('Chưa có kênh nào.')
+          else if (channels != null && shown.isEmpty)
+            NoMatch(_query)
           else if (channels != null)
             Card(
               child: Column(
                 children: [
-                  for (final channel in channels)
+                  for (final channel in shown)
                     ListTile(
                       key: ValueKey('channel-${channel.code}'),
                       title: Text(channel.name),
@@ -262,6 +282,7 @@ class _ChannelDialogState extends State<ChannelDialog> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     final code = _code.text.trim();
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (_creating && !channelCodePattern.hasMatch(code)) {

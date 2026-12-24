@@ -201,6 +201,27 @@ describe('khai người gửi của kênh', () => {
     expect(await audit()).toEqual(before);
   });
 
+  it('dòng cũ của kênh app Khách, tại quầy: chỉ tắt được', async () => {
+    for (const code of ['direct', 'walk_in']) {
+      const { id } = (
+        await pool.query<{ id: string }>(
+          `INSERT INTO channel_senders (channel_code, address, dkim_domain)
+           VALUES ($1, 'cu@kenh.example', 'kenh.example') RETURNING id`,
+          [code],
+        )
+      ).rows[0];
+      await patch(id, { dkimDomain: 'khac.example' }).expect(400);
+      await patch(id, { isActive: false }).expect(200);
+      const before = await audit();
+      await patch(id, { isActive: true }).expect(400);
+      expect(await audit()).toEqual(before);
+      expect((await list()).find((s) => s.id === id)).toMatchObject({
+        isActive: false,
+        dkimDomain: 'kenh.example',
+      });
+    }
+  });
+
   it('database từ chối địa chỉ, tên miền chưa chuẩn hoá', async () => {
     const insert = (address: string, domain: string) =>
       pool.query(

@@ -98,6 +98,15 @@ export class ChannelSenderService {
         }
       }
       if (Object.keys(details).length === 0) return before;
+      // Dòng khai từ trước khi `create` chặn: chỉ còn tắt được.
+      if (
+        SYSTEM_CHANNELS.includes(before.channelCode) &&
+        ('dkimDomainTo' in details || details.isActiveTo === true)
+      ) {
+        throw new BadRequestException(
+          'Kênh app Khách và kênh tại quầy không nhận đơn qua email, chỉ tắt được dòng này',
+        );
+      }
       await tx.query(
         `UPDATE channel_senders SET dkim_domain = COALESCE($2, dkim_domain),
            is_active = COALESCE($3, is_active)

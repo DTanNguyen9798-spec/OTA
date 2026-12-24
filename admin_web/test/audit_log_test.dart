@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:admin_web/data/admin_api.dart';
 import 'package:admin_web/data/api_client.dart';
@@ -83,6 +84,28 @@ void main() {
     expect(find.text('moi.chua_co_ten'), findsOneWidget);
     expect(text('Lệnh trên máy chủ'), findsWidgets);
     expect(find.byKey(const ValueKey('moreAudit')), findsNothing);
+  });
+
+  testWidgets('mọi hành động backend ghi đều có tên', (tester) async {
+    final source = File('../backend/src/platform/platform-audit.service.ts')
+        .readAsStringSync();
+    final union = source
+        .split('type PlatformAuditAction =')[1]
+        .split(';')
+        .first;
+    final actions = [
+      for (final m in RegExp("'([^']+)'").allMatches(union)) m[1]!,
+    ];
+    expect(actions, contains('hotel.created'));
+    final api = FakeAdminApi()
+      ..auditList.addAll([
+        for (final (i, action) in actions.indexed) entry(i, action: action),
+      ]);
+    await pump(tester, api);
+    for (final action in actions) {
+      expect(find.text(action), findsNothing, reason: 'thiếu tên: $action');
+    }
+    expect(find.text('Tạo khách sạn'), findsOneWidget);
   });
 
   testWidgets('xem cũ hơn: nối trang sau; lỗi thì giữ dòng đã có', (

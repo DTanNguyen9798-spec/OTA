@@ -21,3 +21,27 @@ describe('hotelLocationSchema: dia chi', () => {
     }
   });
 });
+
+describe('hotelLocationSchema: toa do', () => {
+  it('ca cap vang mat la giu nguyen, ca cap null la xoa', () => {
+    expect(hotelLocationSchema.parse({ address: 'x' })).toEqual({
+      address: 'x',
+    });
+    expect(hotelLocationSchema.parse({ lat: null, lng: null })).toEqual({
+      lat: null,
+      lng: null,
+    });
+  });
+
+  it('tu choi chi co mot nua cap', () => {
+    for (const body of [
+      { lat: 10 },
+      { lng: 106 },
+      { lat: null },
+      { lng: null },
+      { lat: 10, lng: null },
+    ]) {
+      expect(hotelLocationSchema.safeParse(body).success).toBe(false);
+    }
+  });
+});

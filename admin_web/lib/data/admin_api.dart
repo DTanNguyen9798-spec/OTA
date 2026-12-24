@@ -439,11 +439,11 @@ abstract interface class AdminApi {
 
   Future<List<HotelLocation>> hotels();
 
-  /// Đặt toạ độ khách sạn; [noAreaCenter] là xoá. [address]: null là giữ nguyên, chuỗi
-  /// rỗng là xoá. Gửi lại cũng an toàn.
+  /// Đặt toạ độ khách sạn; null là giữ nguyên, [noAreaCenter] là xoá. [address]: null là
+  /// giữ nguyên, chuỗi rỗng là xoá. Gửi lại cũng an toàn.
   Future<HotelLocation> setHotelLocation(
     String hotelCode,
-    AreaCenter location, {
+    AreaCenter? location, {
     String? address,
   });
 
@@ -604,12 +604,16 @@ class HttpAdminApi implements AdminApi {
   @override
   Future<HotelLocation> setHotelLocation(
     String hotelCode,
-    AreaCenter location, {
+    AreaCenter? location, {
     String? address,
   }) async => HotelLocation.fromJson(
     await client.put(
       'platform/hotels/${Uri.encodeComponent(hotelCode)}/location',
-      {'lat': location.lat, 'lng': location.lng, 'address': ?address},
+      {
+        // Không dùng `?location?.lat`: null phải được gửi đi, nghĩa là xoá.
+        if (location != null) ...{'lat': location.lat, 'lng': location.lng},
+        'address': ?address,
+      },
     ) as Map<String, Object?>,
   );
 

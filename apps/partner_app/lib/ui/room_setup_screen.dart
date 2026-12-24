@@ -10,8 +10,12 @@ import '../data/room_setup_api.dart';
 
 const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
 
-/// Thêm hạng phòng và phòng, sửa tên hạng, ngừng và bật lại phòng, chỉ chủ và quản lý (máy chủ
-/// cũng chặn). Danh sách phòng lấy từ [FrontDeskStore], sửa xong thì tải lại cho sơ đồ phòng.
+/// Giống schema của backend, so với mã đã viết hoa.
+final _roomCodePattern = RegExp(r'^[A-Z0-9]+(-[A-Z0-9]+)*$');
+final _roomCodeCharacters = RegExp('[A-Za-z0-9-]');
+
+/// Thêm hạng phòng và phòng, sửa tên hạng, sửa mã, đổi hạng, ngừng và bật lại phòng, chỉ chủ
+/// và quản lý (máy chủ cũng chặn). Danh sách phòng lấy từ [FrontDeskStore], sửa xong thì tải lại cho sơ đồ phòng.
 class RoomSetupScreen extends StatefulWidget {
   const RoomSetupScreen({super.key, required this.api, required this.desk});
 
@@ -108,13 +112,12 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
         title: 'Thêm phòng ${type.name}',
         codeLabel: 'Mã phòng',
         codeHelper: 'Ví dụ 101 hoặc A-01, tối đa 16 ký tự',
-        codePattern: RegExp(r'^[A-Z0-9]+(-[A-Z0-9]+)*$'),
+        codePattern: _roomCodePattern,
         codeMaxLength: 16,
-        codeCharacters: RegExp('[A-Za-z0-9-]'),
+        codeCharacters: _roomCodeCharacters,
         note:
             'Phòng mới dùng được ngay (app Khách vẫn theo số phòng mở bán đã '
-            'nhập). App chưa sửa mã hay đổi hạng của phòng được, kiểm kỹ trước '
-            'khi thêm.',
+            'nhập). Phòng đã có lượt ở thì không đổi hạng được.',
         send: (value, _) {
           code = value;
           return widget.api.createRoom(roomTypeId: type.id, code: value);
@@ -167,27 +170,41 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     await _explainUnknown('Chưa biết đã lưu hay chưa', '$failure\n\n$state');
   }
 
-  /// Ngừng phòng đang bán, hoặc bật lại phòng đang ngừng; hỏi trước khi gửi.
-  Future<void> _toggleRoom(Room room) async {
-    final active = !room.active;
-    final result = await showDialog<_Result>(
+  /// Sửa mã, đổi hạng, ngừng hoặc bật lại một phòng.
+  Future<void> _editRoom(SetupRoomType type, Room room) async {
+    _RoomChange? change;
+    final result = await showDialog<_RoomResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _ToggleRoomDialog(
-        code: room.code,
-        active: active,
-        send: () => widget.api.setRoomActive(roomId: room.id, active: active),
+      builder: (_) => _RoomDialog(
+        room: room,
+        typeId: type.id,
+        types: _types!,
+        send: (value) {
+          change = value;
+          return widget.api.updateRoom(
+            roomId: room.id,
+            code: value.code,
+            roomTypeId: value.type?.id,
+            active: value.active,
+          );
+        },
       ),
     );
     if (result == null || !mounted) return;
-    final failure = result.unknownFailure;
+    final (code: newCode, type: newType, :active) = change!;
+    final code = newCode ?? room.code;
+    final failure = result.failure;
     if (failure == null) {
+      final onlyActive = newCode == null && newType == null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            active
-                ? 'Đã bật lại phòng ${room.code}'
-                : 'Đã ngừng phòng ${room.code}',
+            !onlyActive
+                ? 'Đã lưu phòng $code'
+                : active!
+                ? 'Đã bật lại phòng $code'
+                : 'Đã ngừng phòng $code',
           ),
         ),
       );
@@ -196,14 +213,19 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     }
     final (loaded, _) = await (_load(), widget.desk.refresh()).wait;
     if (!mounted) return;
+    if (!result.unknown) {
+      await _explainUnknown('Chưa lưu', failure);
+      return;
+    }
     final now = widget.desk.rooms.where((r) => r.id == room.id).firstOrNull;
     final String state;
     if (!loaded || widget.desk.loadError != null) {
       state = 'Chưa tải lại được danh sách. Tải lại khi có mạng rồi kiểm tra.';
-    } else if (now?.active == active) {
-      state = active
-          ? 'Danh sách đã tải lại, phòng ${room.code} đã bật lại.'
-          : 'Danh sách đã tải lại, phòng ${room.code} đã ngừng.';
+    } else if (now != null &&
+        now.code == code &&
+        now.type.code == (newType?.code ?? room.type.code) &&
+        now.active == (active ?? room.active)) {
+      state = 'Danh sách đã tải lại, phòng $code đã đổi như vừa chọn.';
     } else {
       state =
           'Danh sách đã tải lại, phòng ${room.code} chưa đổi. Làm lại nếu cần.';
@@ -301,10 +323,8 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
                     label: Text(
                       room.active ? room.code : '${room.code} (ngừng)',
                     ),
-                    tooltip: room.active
-                        ? 'Ngừng phòng ${room.code}'
-                        : 'Bật lại phòng ${room.code}',
-                    onPressed: () => _toggleRoom(room),
+                    tooltip: 'Sửa phòng ${room.code}',
+                    onPressed: () => _editRoom(type, room),
                   ),
               ],
             ),
@@ -575,46 +595,89 @@ class _AddDialogState extends State<_AddDialog> {
   }
 }
 
-/// Xác nhận rồi gửi ngay trong hộp thoại: máy chủ từ chối (vd. phòng đang có
-/// khách) thì hiện lý do tại chỗ. Chưa rõ kết quả thì đóng, màn chính tải lại.
-class _ToggleRoomDialog extends StatefulWidget {
-  const _ToggleRoomDialog({
-    required this.code,
-    required this.active,
+/// Các trường đã đổi; `null` là giữ nguyên, không gửi.
+typedef _RoomChange = ({String? code, SetupRoomType? type, bool? active});
+
+/// [failure] `null` là máy chủ đã nhận. [unknown]: chưa rõ đã lưu chưa; không thì
+/// là người khác vừa sửa phòng, cần tải lại.
+typedef _RoomResult = ({String? failure, bool unknown});
+
+/// Sửa một phòng rồi gửi ngay trong hộp thoại: máy chủ từ chối (vd. trùng mã,
+/// phòng đang có khách) thì hiện lý do tại chỗ. Chưa rõ kết quả hoặc người khác
+/// vừa sửa thì đóng, màn chính tải lại.
+class _RoomDialog extends StatefulWidget {
+  const _RoomDialog({
+    required this.room,
+    required this.typeId,
+    required this.types,
     required this.send,
   });
 
-  final String code;
+  final Room room;
 
-  /// Trạng thái muốn đổi sang.
-  final bool active;
-  final Future<void> Function() send;
+  /// Hạng hiện tại của phòng.
+  final String typeId;
+  final List<SetupRoomType> types;
+  final Future<void> Function(_RoomChange change) send;
 
   @override
-  State<_ToggleRoomDialog> createState() => _ToggleRoomDialogState();
+  State<_RoomDialog> createState() => _RoomDialogState();
 }
 
-class _ToggleRoomDialogState extends State<_ToggleRoomDialog> {
+class _RoomDialogState extends State<_RoomDialog> {
+  late final _code = TextEditingController(text: widget.room.code);
+  late String _typeId = widget.typeId;
+  late bool _active = widget.room.active;
   bool _busy = false;
   String? _failure;
 
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  String get _codeValue => _code.text.trim().toUpperCase();
+
+  _RoomChange get _change => (
+    code: _codeValue == widget.room.code ? null : _codeValue,
+    type: _typeId == widget.typeId
+        ? null
+        : widget.types.firstWhere((t) => t.id == _typeId),
+    active: _active == widget.room.active ? null : _active,
+  );
+
+  bool get _ready {
+    final (:code, :type, :active) = _change;
+    if (code != null && !_roomCodePattern.hasMatch(code)) return false;
+    return code != null || type != null || active != null;
+  }
+
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || !_ready) return;
     setState(() {
       _busy = true;
       _failure = null;
     });
     String? failure;
     var unknown = false;
+    var stale = false;
     try {
-      await widget.send();
+      await widget.send(_change);
     } on ApiException catch (e) {
       failure = e.message;
       unknown = e.outcomeUnknown;
+      stale = e.errorCode == 'room_changed';
+    } on TypeError {
+      failure = _badData;
+      unknown = true;
+    } on FormatException {
+      failure = _badData;
+      unknown = true;
     }
     if (!mounted) return;
-    if (failure == null || unknown) {
-      Navigator.pop<_Result>(context, (unknownFailure: failure));
+    if (failure == null || unknown || stale) {
+      Navigator.pop<_RoomResult>(context, (failure: failure, unknown: unknown));
       return;
     }
     setState(() {
@@ -623,48 +686,104 @@ class _ToggleRoomDialogState extends State<_ToggleRoomDialog> {
     });
   }
 
+  /// Sửa gì thì bỏ lời báo lỗi cũ.
+  void _edit(VoidCallback change) => setState(() {
+    change();
+    _failure = null;
+  });
+
   @override
-  Widget build(BuildContext context) => PopScope(
-    // Đang gửi thì không cho đóng: mất kết quả.
-    canPop: !_busy,
-    child: AlertDialog(
-      scrollable: true,
-      title: Text(
-        widget.active
-            ? 'Bật lại phòng ${widget.code}?'
-            : 'Ngừng phòng ${widget.code}?',
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          Text(
-            widget.active
-                ? 'Phòng dùng lại được ngay; app Khách vẫn theo số mở bán đã nhập. '
-                      'Phòng đang khoá bán trên app thì vẫn khoá.'
-                : 'Phòng thôi bán và không xếp khách được, cho tới khi bật lại.',
-          ),
-          if (_failure case final failure?)
-            Text(
-              failure,
-              key: const ValueKey('setupError'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget build(BuildContext context) {
+    final (code: _, :type, :active) = _change;
+    return PopScope(
+      // Đang gửi thì không cho đóng: mất kết quả.
+      canPop: !_busy,
+      child: AlertDialog(
+        scrollable: true,
+        title: Text('Phòng ${widget.room.code}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            TextField(
+              key: const ValueKey('setupCode'),
+              controller: _code,
+              enabled: !_busy,
+              maxLength: 16,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(_roomCodeCharacters),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Mã phòng',
+                errorText: _roomCodePattern.hasMatch(_codeValue)
+                    ? null
+                    : 'Mã chưa đúng dạng',
+              ),
+              onChanged: (_) => _edit(() {}),
+              onSubmitted: (_) => _submit(),
             ),
-          if (_busy) const LinearProgressIndicator(),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('roomType'),
+              initialValue: _typeId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Hạng phòng'),
+              items: [
+                for (final t in widget.types)
+                  DropdownMenuItem(
+                    value: t.id,
+                    child: Text(
+                      '${t.name} (${t.code})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: _busy ? null : (id) => _edit(() => _typeId = id!),
+            ),
+            if (type != null)
+              const Text(
+                'Chỉ đổi hạng được khi phòng chưa từng có lượt ở và không '
+                'đang khoá bán trên app.',
+              ),
+            SwitchListTile(
+              key: const ValueKey('roomActive'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Đang hoạt động'),
+              value: _active,
+              onChanged: _busy ? null : (value) => _edit(() => _active = value),
+            ),
+            if (active == false)
+              const Text(
+                'Lưu là ngừng phòng: thôi bán và không xếp khách được, cho tới '
+                'khi bật lại.',
+              ),
+            if (active == true)
+              const Text(
+                'Lưu là bật lại: phòng dùng được ngay; app Khách vẫn theo số mở '
+                'bán đã nhập. Phòng đang khoá bán trên app thì vẫn khoá.',
+              ),
+            if (_failure case final failure?)
+              Text(
+                failure,
+                key: const ValueKey('setupError'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (_busy) const LinearProgressIndicator(),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            key: const ValueKey('setupSubmit'),
+            onPressed: _ready && !_busy ? _submit : null,
+            child: const Text('Lưu'),
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Huỷ'),
-        ),
-        FilledButton(
-          key: const ValueKey('toggleRoomSubmit'),
-          onPressed: _busy ? null : _submit,
-          child: Text(widget.active ? 'Bật lại' : 'Ngừng phòng'),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }

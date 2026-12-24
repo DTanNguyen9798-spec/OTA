@@ -90,7 +90,8 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Chưa nhập số mở bán hôm nay thì app nhắc trên màn chính tới khi nhập xong.
 - **Sơ đồ phòng theo giờ**: không kéo thả và không đổi giờ (muốn đổi giờ thì dùng đơn đó). Chạm ô trống ở giờ hiện tại để nhận khách vãng lai, ở giờ sau để nhập đơn kênh; **đơn kênh chỉ điền sẵn giờ và hạng, không giữ đúng phòng vừa chạm**.
 - Khai lưu trú: khai ở nơi khác (quầy, cổng khai), rồi bấm **Đánh dấu đã khai** trong hồ sơ lưu trú của lượt. App không gửi gì đi, nên chỉ bấm **Đánh dấu đã khai** khi đã khai xong thật.
-- **Ngừng phòng** (hỏng, sửa dài ngày; chỉ Chủ, Quản lý): "Hạng phòng và phòng" → chạm vào phòng → xác nhận; chạm lại để bật. Khác khoá tạm: phòng ngừng không xếp khách được. Phòng đang có khách, đã xếp cho đơn, hoặc còn đơn cần đến thì app không cho ngừng.
+- **Ngừng phòng** (hỏng, sửa dài ngày; chỉ Chủ, Quản lý): "Hạng phòng và phòng" → chạm vào phòng → tắt "Đang hoạt động" → **Lưu**; bật lại công tắc rồi Lưu để dùng tiếp. Khác khoá tạm: phòng ngừng không xếp khách được. Phòng đang có khách, đã xếp cho đơn, hoặc còn đơn cần đến thì app không cho ngừng.
+- **Sửa mã phòng, đổi hạng** (nhập sai; chỉ Chủ, Quản lý): cũng trong hộp thoại đó. Mã không được trùng phòng khác (kể cả phòng đang ngừng). Hạng chỉ đổi được khi phòng chưa từng có lượt ở và không đang khoá bán; phòng đã dùng thì ngừng phòng đó và thêm phòng mới ở hạng kia.
 
 ## 11. Lời nhắc trên màn chính
 - **Cần đóng kênh:** một hạng còn ít phòng tới ngưỡng Chủ, Quản lý đã đặt (xét 24 giờ tới). App **không tự đóng**: bấm vào lời nhắc xem hạng và kênh, rồi vào trang của từng kênh đóng tay. Không có chuông, nhớ để ý.

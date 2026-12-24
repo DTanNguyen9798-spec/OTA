@@ -119,7 +119,7 @@ class _BookingsScreenState extends State<BookingsScreen>
           child: Text(
             deviceOnlyNotice,
             key: const Key('device-only-notice'),
-            style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+            style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
           ),
         ),
         Padding(
@@ -160,20 +160,24 @@ class _BookingsScreenState extends State<BookingsScreen>
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           children: [
-                            SizedBox(
-                              height: 260,
-                              child: EmptyState(
-                                icon: Icons.inbox_outlined,
-                                message: switch (_bucket) {
-                                  BookingBucket.upcoming =>
-                                    'Chưa có đơn sắp tới.',
-                                  BookingBucket.done =>
-                                    'Chưa có đơn nào đã xong.',
-                                  BookingBucket.cancelled =>
-                                    'Chưa có đơn nào bị huỷ.',
-                                },
-                              ),
+                            EmptyState(
+                              icon: Icons.inbox_outlined,
+                              message: switch (_bucket) {
+                                BookingBucket.upcoming =>
+                                  'Chưa có đơn sắp tới.',
+                                BookingBucket.done =>
+                                  'Chưa có đơn nào đã xong.',
+                                BookingBucket.cancelled =>
+                                  'Chưa có đơn nào bị huỷ.',
+                              },
                             ),
+                            if (_bucket == BookingBucket.upcoming)
+                              Center(
+                                child: TextButton(
+                                  onPressed: () => _tab?.value = 0,
+                                  child: const Text('Tìm phòng trống'),
+                                ),
+                              ),
                           ],
                         )
                       : ListView.separated(
@@ -220,11 +224,18 @@ class _BookingsScreenState extends State<BookingsScreen>
                                                   ),
                                                 ),
                                               ),
-                                              if (b.isInProgress(now)) ...[
+                                              // Nhãn chỉ khi nói thêm được
+                                              // điều tên nhóm chưa nói.
+                                              if (b.label(now) !=
+                                                  _bucket.label) ...[
                                                 const SizedBox(width: 8),
-                                                const Pill(
-                                                  'Đang ở',
-                                                  tone: PillTone.accent,
+                                                Flexible(
+                                                  child: Pill(
+                                                    b.label(now),
+                                                    tone: b.isInProgress(now)
+                                                        ? PillTone.accent
+                                                        : PillTone.muted,
+                                                  ),
                                                 ),
                                               ],
                                             ],
@@ -236,6 +247,33 @@ class _BookingsScreenState extends State<BookingsScreen>
                                               color: c.onSurfaceVariant,
                                             ),
                                           ),
+                                          SamplePrice(
+                                            price: b.price,
+                                            suffix: 'lúc đặt',
+                                          ),
+                                          if (_bucket ==
+                                              BookingBucket.upcoming) ...[
+                                            const SizedBox(height: Space.m),
+                                            Text(
+                                              'Mã check-in',
+                                              style: TextStyle(
+                                                color: c.onSurfaceVariant,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                            Text(
+                                              groupCode(b.checkinCode),
+                                              style: const TextStyle(
+                                                fontSize: 32,
+                                                height: 1.2,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: 2,
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                           const SizedBox(height: 8),
                                           Text(
                                             'Mã đơn ${b.code}',

@@ -90,7 +90,8 @@ void main() {
       expectNoOverflow(tester);
 
       await tapText(tester, 'Giữ chỗ 10 phút');
-      expect(find.text(SamplePrice.noPriceText), findsOneWidget);
+      // Giá ở cả thẻ và thanh đáy.
+      expect(find.text(SamplePrice.noPriceText), findsNWidgets(2));
       expect(find.textContaining('mẫu'), findsNothing);
       expectNoOverflow(tester);
     },

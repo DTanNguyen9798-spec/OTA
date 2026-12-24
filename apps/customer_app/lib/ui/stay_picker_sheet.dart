@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/stay_window.dart';
 import 'format.dart';
+import 'motion.dart';
 import 'widgets.dart';
 
 /// Mở bảng chọn khung giờ. Trả về khung mới, hoặc null nếu đóng.
@@ -17,9 +18,18 @@ Future<StayWindow?> showStayPicker(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    sheetAnimationStyle: sheetAnimation(context),
     builder: (_) => StayPickerSheet(initial: initial, now: now, rules: rules),
   );
 }
+
+/// Mở và đóng tấm trượt theo nhịp chung; tắt hiệu ứng thì hiện ngay.
+AnimationStyle sheetAnimation(BuildContext context) => reduceMotion(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: Motion.page,
+        reverseDuration: Motion.pageExit,
+      );
 
 class StayPickerSheet extends StatefulWidget {
   const StayPickerSheet({
@@ -252,10 +262,21 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
+                if (valid)
+                  Text(
+                    'Thời lượng: ${formatUnit(window)}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                  ),
                 const SizedBox(height: 10),
                 FilledButton(
+                  // Bấm hai lần không đóng luôn màn phía dưới.
                   onPressed: valid
-                      ? () => Navigator.pop(context, window)
+                      ? () {
+                          if (ModalRoute.of(context)?.isCurrent ?? true) {
+                            Navigator.pop(context, window);
+                          }
+                        }
                       : null,
                   child: const Text('Áp dụng'),
                 ),

@@ -35,6 +35,7 @@ import 'motion.dart';
 import 'new_booking_banner.dart';
 import 'payment_review_screen.dart';
 import 'pop_block.dart';
+import 'reminders.dart';
 import 'room_board.dart';
 import 'room_rates_screen.dart';
 import 'room_sales_screen.dart';
@@ -59,12 +60,15 @@ const _tabs = [
 /// Rộng từ mức này thì menu là thanh bên, hẹp hơn là ngăn kéo.
 const _wideFrom = 720.0;
 
+bool _deviceAlarmReady() => alarmReady;
+
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     required this.store,
     required this.auth,
     this.ring = playAlarm,
+    this.isAlarmReady = _deviceAlarmReady,
     this.settingsApi,
     this.staffApi,
     this.roomRatesApi,
@@ -81,6 +85,9 @@ class HomeShell extends StatefulWidget {
   final FrontDeskStore store;
   final AuthController auth;
   final void Function() ring;
+
+  /// Chuông đã bật được chưa (web phải chạm trước); test truyền bản giả.
+  final bool Function() isAlarmReady;
 
   /// Mặc định gọi máy chủ bằng [AuthController.api]; test truyền bản giả.
   final HotelSettingsApi? settingsApi;
@@ -400,31 +407,43 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  /// Lời nhắc gộp được; cảnh báo cần thấy ngay nằm riêng trong `build`.
+  List<Reminder> _reminders(FrontDeskStore store, Staff? me) => [
+    ..._salesNotices(),
+    for (final notice in _emailNotices(me)) (label: 'thư kênh', child: notice),
+  ];
+
   /// Phòng đang khoá và lời nhắc nhập số mở bán, hiện tới khi mở khoá/nhập xong.
-  List<Widget> _salesNotices() {
+  List<Reminder> _salesNotices() {
     if (!_sellsRooms) return const [];
     final locks = _sales.locks ?? const <RoomLock>[];
     return [
       if (locks.isNotEmpty)
-        ListTile(
-          key: const ValueKey('lockedRooms'),
-          dense: true,
-          leading: const Icon(Icons.lock),
-          title: Text(
-            'App đang ngừng bán phòng ${locks.map((l) => l.roomCode).join(', ')}',
+        (
+          label: 'phòng ngừng bán',
+          child: ListTile(
+            key: const ValueKey('lockedRooms'),
+            dense: true,
+            leading: const Icon(Icons.lock),
+            title: Text(
+              'App đang ngừng bán phòng ${locks.map((l) => l.roomCode).join(', ')}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openRoomSales,
           ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _openRoomSales,
         ),
       if (_sales.needsEntry)
-        ListTile(
-          key: const ValueKey('saleCapReminder'),
-          dense: true,
-          leading: const Badge(child: Icon(Icons.storefront_outlined)),
-          title: const Text('Hôm nay chưa nhập số phòng mở bán trên app'),
-          subtitle: const Text(saleCapHint),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _openRoomSales,
+        (
+          label: 'số mở bán',
+          child: ListTile(
+            key: const ValueKey('saleCapReminder'),
+            dense: true,
+            leading: const Badge(child: Icon(Icons.storefront_outlined)),
+            title: const Text('Hôm nay chưa nhập số phòng mở bán trên app'),
+            subtitle: const Text(saleCapHint),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openRoomSales,
+          ),
         ),
     ];
   }
@@ -835,9 +854,11 @@ class _HomeShellState extends State<HomeShell> {
             builder: (context, box) => Column(
               children: [
                 // Thông báo nhiều (mất mạng, đơn mới, sắp hết giờ...) thì cuộn trong
-                // nửa trên, không đẩy sơ đồ phòng ra khỏi màn hình điện thoại.
+                // khung trên, không đẩy sơ đồ phòng ra khỏi màn hình điện thoại.
+                // 60% để đơn mới, chuông tắt, sắp hết giờ và cảnh báo bán trùng
+                // cùng thấy được trên màn 390x844.
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.6),
                   child: SingleChildScrollView(
                     key: const ValueKey('notices'),
                     controller: _notices,
@@ -845,45 +866,41 @@ class _HomeShellState extends State<HomeShell> {
                       children: [
                         // Đứng đầu để nút "Nhận đơn" không bị cuộn khuất.
                         NewBookingBanner(store: store),
-                        if (!alarmReady)
-                          const ListTile(
-                            leading: Icon(Icons.notifications_off),
-                            title: Text(
-                              'Chuông đang tắt. Chạm vào màn hình để bật.',
-                            ),
-                          ),
-                        if (store.backupAlertsPaused)
-                          const ListTile(
-                            key: ValueKey('backupAlertsPaused'),
-                            leading: Icon(Icons.sms_failed_outlined),
-                            title: Text(
-                              'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
-                            ),
-                            subtitle: Text(
-                              'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
-                            ),
+                        if (!widget.isAlarmReady())
+                          const WarningRow(
+                            icon: Icons.notifications_off,
+                            title: 'Chuông đang tắt. Chạm vào màn hình để bật.',
                           ),
                         if (store.loadedAt != null && store.loadError != null)
-                          ListTile(
-                            leading: const Icon(Icons.cloud_off),
-                            title: Text(
-                              'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
-                            ),
-                            subtitle: Text(store.loadError!),
+                          WarningRow(
+                            icon: Icons.cloud_off,
+                            title:
+                                'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
+                            subtitle: store.loadError,
                             trailing: TextButton(
                               onPressed: store.refresh,
                               child: const Text('Thử lại'),
                             ),
                           ),
                         EndingSoonBanner(store: store),
+                        // Cảnh báo bán trùng: luôn thấy, không gộp.
                         FullDayBanner(store: store),
                         if (_seesCloseAlerts && _closeAlerts.isNotEmpty)
                           ChannelCloseNotice(
                             alerts: _closeAlerts,
                             now: store.now,
                           ),
-                        ..._salesNotices(),
-                        ..._emailNotices(me),
+                        if (store.backupAlertsPaused)
+                          const WarningRow(
+                            key: ValueKey('backupAlertsPaused'),
+                            icon: Icons.sms_failed_outlined,
+                            title: 'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
+                            subtitle: 'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
+                          ),
+                        Reminders(
+                          key: const ValueKey('reminderStrip'),
+                          items: _reminders(store, me),
+                        ),
                       ],
                     ),
                   ),

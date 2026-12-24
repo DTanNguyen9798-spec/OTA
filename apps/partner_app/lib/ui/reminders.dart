@@ -1,0 +1,78 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Cảnh báo luôn hiện, một dòng gọn. Chữ dài thì xuống dòng, không cắt.
+class WarningRow extends StatelessWidget {
+  const WarningRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    dense: true,
+    visualDensity: const VisualDensity(vertical: -4),
+    minVerticalPadding: 4,
+    horizontalTitleGap: 8,
+    leading: Icon(icon, size: 20),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: trailing,
+  );
+}
+
+/// Một lời nhắc; [label] là tên ngắn ghi trên dòng gộp.
+typedef Reminder = ({String label, Widget child});
+
+/// Từ hai lời nhắc trở lên thì gộp vào một dòng "N lời nhắc", chạm để xem đủ.
+/// Chỉ một thì hiện thẳng.
+class Reminders extends StatefulWidget {
+  const Reminders({super.key, required this.items});
+
+  final List<Reminder> items;
+
+  @override
+  State<Reminders> createState() => _RemindersState();
+}
+
+class _RemindersState extends State<Reminders> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    if (items.length < 2) {
+      return Column(children: [for (final item in items) item.child]);
+    }
+    return Column(
+      children: [
+        ListTile(
+          key: const ValueKey('reminders'),
+          dense: true,
+          visualDensity: const VisualDensity(vertical: -2),
+          minVerticalPadding: 4,
+          horizontalTitleGap: 8,
+          tileColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          leading: const Badge(
+            child: Icon(Icons.notifications_outlined, size: 20),
+          ),
+          title: Text(
+            '${items.length} lời nhắc: '
+            '${items.map((item) => item.label).join(', ')}',
+          ),
+          trailing: Icon(_open ? Icons.expand_less : Icons.expand_more),
+          onTap: () => setState(() => _open = !_open),
+        ),
+        if (_open)
+          for (final item in items) item.child,
+      ],
+    );
+  }
+}

@@ -98,7 +98,7 @@ void main() {
     Finder inTile(String code, String text) =>
         find.descendant(of: key('room-$code'), matching: find.text(text));
     expect(inTile('101', 'Sắp hết giờ'), findsOneWidget);
-    expect(inTile('101', 'Còn 10 phút'), findsOneWidget);
+    expect(inTile('101', 'Còn 10\u00a0phút'), findsOneWidget);
     expect(inTile('102', 'Đang ở'), findsOneWidget);
   });
 }

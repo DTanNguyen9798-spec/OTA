@@ -63,11 +63,11 @@ void main() {
     );
 
     expect(inTile('101', 'Đang ở'), findsOneWidget);
-    expect(inTile('101', 'Còn 1 giờ 30'), findsOneWidget);
+    expect(inTile('101', 'Còn 1\u00a0giờ\u00a030'), findsOneWidget);
     expect(inTile('102', 'Quá giờ'), findsOneWidget);
-    expect(inTile('102', '20 phút'), findsOneWidget);
+    expect(inTile('102', '20\u00a0phút'), findsOneWidget);
     expect(inTile('202', 'Chờ khách'), findsOneWidget);
-    expect(inTile('202', 'Trễ 10 phút'), findsOneWidget);
+    expect(inTile('202', 'Trễ 10\u00a0phút'), findsOneWidget);
     expect(inTile('303', 'Ngừng dùng'), findsOneWidget);
   });
 

@@ -16,7 +16,8 @@ String describeCloseAlert(ChannelCloseAlert a, DateTime now) {
       '(${a.firstAt.isAfter(now) ? 'chạm ngưỡng từ ${formatMoment(a.firstAt, now)}' : 'chạm ngưỡng ngay bây giờ'})';
 }
 
-/// Lời nhắc đóng kênh trên màn chính: hiện dòng đầu, bấm xem đủ. Không kêu chuông.
+/// Lời nhắc đóng kênh trên màn chính: hiện gọn cảnh báo đầu, bấm xem đủ (kèm cách
+/// đóng). Không kêu chuông.
 class ChannelCloseNotice extends StatelessWidget {
   const ChannelCloseNotice({
     super.key,
@@ -58,11 +59,12 @@ class ChannelCloseNotice extends StatelessWidget {
     return ListTile(
       key: const ValueKey('channelCloseAlerts'),
       dense: true,
-      leading: const Badge(child: Icon(Icons.event_busy_outlined)),
+      visualDensity: const VisualDensity(vertical: -4),
+      minVerticalPadding: 4,
+      horizontalTitleGap: 8,
+      leading: const Badge(child: Icon(Icons.event_busy_outlined, size: 20)),
       title: Text(describeCloseAlert(alerts.first, now)),
-      subtitle: Text(
-        more > 0 ? 'Còn $more hạng phòng khác. $_manualClose' : _manualClose,
-      ),
+      subtitle: more > 0 ? Text('Còn $more hạng phòng khác') : null,
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _showAll(context),
     );

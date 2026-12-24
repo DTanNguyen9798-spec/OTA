@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'room_photo.dart';
 import 'theme.dart';
 
 /// Nhịp khoảng cách dùng chung cho mọi màn.
@@ -309,7 +310,7 @@ class HotelListSkeleton extends StatelessWidget {
           children: [
             for (var i = 0; i < count; i++) ...[
               const _SkeletonCard(
-                photoHeight: 132,
+                photoHeight: lowPhotoHeight,
                 lines: [
                   SkeletonBox(width: 190, height: 18),
                   SizedBox(height: Space.s),
@@ -349,7 +350,7 @@ class OfferListSkeleton extends StatelessWidget {
           children: [
             for (var i = 0; i < count; i++) ...[
               _SkeletonCard(
-                photoHeight: 120,
+                photoHeight: offerPhotoHeight,
                 lines: [
                   const SkeletonBox(width: 160, height: 20),
                   const SizedBox(height: Space.s),

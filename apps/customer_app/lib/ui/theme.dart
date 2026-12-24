@@ -84,9 +84,9 @@ const _dark = ColorScheme(
 
 /// Cỡ chữ: thân 16, phụ không dưới 13, tiêu đề màn 22–24. Phông hệ thống.
 const _textTheme = TextTheme(
-  headlineSmall: TextStyle(fontSize: 24),
-  titleLarge: TextStyle(fontSize: 22),
-  titleMedium: TextStyle(fontSize: 16),
+  headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+  titleLarge: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+  titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
   titleSmall: TextStyle(fontSize: 14),
   bodyLarge: TextStyle(fontSize: 16),
   bodyMedium: TextStyle(fontSize: 16),
@@ -95,6 +95,9 @@ const _textTheme = TextTheme(
   labelMedium: TextStyle(fontSize: 13),
   labelSmall: TextStyle(fontSize: 13),
 );
+
+/// Tên khách sạn hoặc hạng phòng trên thẻ.
+const cardTitleStyle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
 
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -192,12 +195,26 @@ ThemeData buildTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.control),
       ),
-      side: BorderSide(color: scheme.outlineVariant),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? BorderSide(color: scheme.primary, width: 1.5)
+            : BorderSide(color: scheme.outlineVariant),
+      ),
       backgroundColor: scheme.surface,
       selectedColor: scheme.primaryContainer,
       labelStyle: TextStyle(
-        color: scheme.onSurface,
+        // Ô bị khoá phải mờ đi, khác ô bấm được.
+        color: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? scheme.onSurface.withValues(alpha: 0.38)
+              : scheme.onSurface,
+        ),
         fontWeight: FontWeight.w600,
+      ),
+      // ChoiceChip lấy kiểu này khi đang chọn.
+      secondaryLabelStyle: TextStyle(
+        color: scheme.onPrimaryContainer,
+        fontWeight: FontWeight.w700,
       ),
       showCheckmark: false,
     ),
@@ -206,6 +223,13 @@ ThemeData buildTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       indicatorColor: scheme.primaryContainer,
       height: 68,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? scheme.onPrimaryContainer
+              : scheme.onSurfaceVariant,
+        ),
+      ),
       labelTextStyle: WidgetStatePropertyAll(
         TextStyle(
           fontSize: 13,

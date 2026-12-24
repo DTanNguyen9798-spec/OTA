@@ -290,99 +290,98 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                   ? null
                   : () => _hold(current),
             ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            Space.xl,
-            Space.xs,
-            Space.xl,
-            Space.xl,
-          ),
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(Radii.sheet),
-              // Chưa có ảnh từ backend: truyền imageUrl vào đây khi có.
-              child: RoomPhoto(
-                seed: _hotel.name,
-                icon: Icons.apartment_outlined,
-                height: 168,
-                heroTag: 'hotel-photo-${_hotel.id}',
+      // Xoay ngang: không để nội dung nằm dưới tai thỏ.
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              Space.xl,
+              Space.xs,
+              Space.xl,
+              Space.xl,
+            ),
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.sheet),
+                // Chưa có ảnh từ backend: truyền imageUrl vào đây khi có.
+                child: RoomPhoto(
+                  seed: _hotel.name,
+                  height: 168,
+                  placeholderHeight: 104,
+                  heroTag: 'hotel-photo-${_hotel.id}',
+                ),
               ),
-            ),
-            const SizedBox(height: Space.l),
-            Text(
-              _hotel.name,
-              style: t.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+              const SizedBox(height: Space.l),
+              Text(_hotel.name, style: t.textTheme.headlineSmall),
+              const SizedBox(height: Space.xs),
+              Text(
+                formatPlace(_hotel.areaName, widget.listing.distanceKm),
+                style: TextStyle(color: c.onSurfaceVariant),
               ),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(
-              formatPlace(_hotel.areaName, widget.listing.distanceKm),
-              style: TextStyle(color: c.onSurfaceVariant),
-            ),
-            const SizedBox(height: Space.l),
-            Pressable(
-              child: Card(
-                child: InkWell(
-                  onTap: _changeWindow,
-                  borderRadius: BorderRadius.circular(Radii.card),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Icon(Icons.schedule, color: c.primary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${_window.type.label} · đổi',
-                                style: TextStyle(
-                                  color: c.onSurfaceVariant,
-                                  fontSize: 13,
+              const SizedBox(height: Space.l),
+              Pressable(
+                child: Card(
+                  child: InkWell(
+                    onTap: _changeWindow,
+                    borderRadius: BorderRadius.circular(Radii.card),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(Icons.schedule, color: c.primary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_window.type.label} · đổi',
+                                  style: TextStyle(
+                                    color: c.onSurfaceVariant,
+                                    fontSize: 13,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                formatWindow(_window, now),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                Text(
+                                  formatWindow(_window, now),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        Icon(Icons.expand_more, color: c.onSurfaceVariant),
-                      ],
+                          Icon(Icons.expand_more, color: c.onSurfaceVariant),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: Space.xl),
-            Text('Hạng phòng', style: t.textTheme.titleMedium),
-            const SizedBox(height: Space.m),
-            if (offers != null && !loading && snap.hasError) ...[
-              StaleNotice(onRetry: () => setState(_reload)),
+              const SizedBox(height: Space.xl),
+              Text('Hạng phòng', style: t.textTheme.titleMedium),
+              const SizedBox(height: Space.m),
+              if (offers != null && !loading && snap.hasError) ...[
+                StaleNotice(onRetry: () => setState(_reload)),
+                const SizedBox(height: Space.s),
+              ],
+              list,
               const SizedBox(height: Space.s),
+              const _CheckInNote(),
+              const SizedBox(height: Space.m),
+              // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
+              HotelDirections(_hotel.place),
+              Text(
+                'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
+                '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'
+                'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
+                'sinh tại khách sạn (nếu có).',
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+              ),
             ],
-            list,
-            const SizedBox(height: Space.s),
-            const _CheckInNote(),
-            const SizedBox(height: Space.m),
-            // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
-            HotelDirections(_hotel.place),
-            Text(
-              'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
-              '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'
-              'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
-              'sinh tại khách sạn (nếu có).',
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -412,6 +411,51 @@ class _BookBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final offer = this.offer;
+    final muted = TextStyle(color: c.onSurfaceVariant, fontSize: 13);
+    final size = MediaQuery.sizeOf(context);
+    // Chữ rất to trên màn hẹp thì nút nằm riêng một hàng, không chen với giá.
+    // Màn ngang đủ rộng: để cùng hàng, nếu không nút đẩy dòng giá khuất mất.
+    final stacked =
+        size.width < 600 && MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    final label = Text(
+      offer == null
+          ? formatWindow(window, now)
+          : '${offer.roomType.name} · ${formatWindow(window, now)}',
+      style: muted,
+    );
+    final price = offer == null
+        ? null
+        : SamplePrice(
+            price: offer.price,
+            prefix: 'Tổng',
+            suffix: '/ ${formatUnit(window)}',
+            large: true,
+            priceSize: 22,
+          );
+    // Màn thấp và chữ to: giá lên trước, phần phải cuộn là nhãn khung giờ.
+    final priceFirst =
+        size.height / MediaQuery.textScalerOf(context).scale(1) < 420;
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (priceFirst) ...[?price, label] else ...[label, ?price],
+      ],
+    );
+    final button = FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(96, 54),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
+      onPressed: onHold,
+      child: Text(
+        offer == null
+            ? (soldOut ? 'Hết phòng' : 'Hãy chọn hạng khác')
+            : busy
+            ? 'Đang giữ chỗ...'
+            : 'Giữ chỗ ${holdDuration.inMinutes} phút',
+        textAlign: TextAlign.center,
+      ),
+    );
     return Material(
       key: const Key('book-bar'),
       color: c.surface,
@@ -419,16 +463,18 @@ class _BookBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
-          // Chữ rất to hoặc xoay ngang: phần chữ cuộn được, nút luôn hiện.
+          // Chữ rất to hoặc xoay ngang: phần chữ cuộn được, nút ở đầu phần cuộn
+          // hoặc nằm ngoài nên luôn hiện.
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+            // Xoay ngang cần rộng hơn một chút để dòng giá không bị cắt ngang.
+            maxHeight: size.height * (size.height < 500 ? 0.46 : 0.4),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               Space.xl,
               Space.s,
               Space.xl,
-              Space.m,
+              Space.s,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -437,49 +483,48 @@ class _BookBar extends StatelessWidget {
                 Flexible(
                   child: SingleChildScrollView(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          offer == null
-                              ? formatWindow(window, now)
-                              : '${offer.roomType.name} · '
-                                    '${formatWindow(window, now)}',
-                          style: TextStyle(
-                            color: c.onSurfaceVariant,
-                            fontSize: 13,
+                        if (stacked)
+                          summary
+                        else ...[
+                          // Khung giờ chiếm cả bề ngang: một dòng, thanh thấp hơn.
+                          if (price != null && !priceFirst) label,
+                          Row(
+                            children: [
+                              Expanded(child: price ?? label),
+                              const SizedBox(width: Space.m),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width * 0.38,
+                                ),
+                                child: button,
+                              ),
+                            ],
                           ),
-                        ),
-                        if (offer != null)
-                          SamplePrice(
-                            price: offer.price,
-                            prefix: 'Tổng',
-                            suffix: '/ ${formatUnit(window)}',
-                            large: true,
-                          ),
-                        if (offer != null)
-                          Text(
-                            'Không cần tài khoản · đặt bằng biệt danh',
-                            style: TextStyle(
-                              color: c.onSurfaceVariant,
-                              fontSize: 13,
-                            ),
-                          ),
+                          if (price != null && priceFirst) label,
+                        ],
+                        if (offer != null) ...[
+                          const SizedBox(height: Space.xs),
+                          // Bản đủ điều kiện ở màn giữ chỗ, trước khi xác nhận.
+                          Text(cancelDeadlineShort(window), style: muted),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: Space.s),
-                FilledButton(
-                  onPressed: onHold,
-                  child: Text(
-                    offer == null
-                        ? (soldOut ? 'Hết phòng' : 'Hãy chọn hạng khác')
-                        : busy
-                        ? 'Đang giữ chỗ...'
-                        : 'Giữ chỗ ${holdDuration.inMinutes} phút',
-                    textAlign: TextAlign.center,
+                if (offer != null)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Không cần tài khoản · đặt bằng biệt danh',
+                      maxLines: 1,
+                      style: muted,
+                    ),
                   ),
-                ),
+                if (stacked) ...[const SizedBox(height: Space.s), button],
               ],
             ),
           ),
@@ -513,7 +558,7 @@ class _CheckInNote extends StatelessWidget {
                   Text('Khi nhận phòng', style: t.textTheme.titleMedium),
                   const SizedBox(height: Space.xs),
                   Text(
-                    'Khách sạn cần xem giấy tờ để khai báo lưu trú.',
+                    idCheckNote,
                     style: TextStyle(color: c.onSurfaceVariant),
                   ),
                 ],
@@ -566,6 +611,7 @@ class _OfferCard extends StatelessWidget {
               seed: offer.roomType.name,
               imageUrl: offer.roomType.imageUrl,
               height: 120,
+              placeholderHeight: offerPhotoHeight,
               dimmed: soldOut,
               badge: soldOut
                   ? const Pill('Hết phòng', tone: PillTone.muted)
@@ -582,13 +628,7 @@ class _OfferCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    offer.roomType.name,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                  Text(offer.roomType.name, style: cardTitleStyle),
                   if (offer.description.isNotEmpty) ...[
                     const SizedBox(height: Space.xs),
                     Text(
@@ -622,40 +662,31 @@ class _OfferCard extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: Space.l),
-                  SamplePrice(
-                    price: offer.price,
-                    suffix: '/ ${formatUnit(window)}',
-                    large: true,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SamplePrice(
+                          price: offer.price,
+                          suffix: '/ ${formatUnit(window)}',
+                          large: true,
+                          priceSize: 22,
+                        ),
+                      ),
+                      if (!soldOut) ...[
+                        const SizedBox(width: Space.s),
+                        Icon(
+                          selected ? Icons.check_circle : Icons.circle_outlined,
+                          size: 24,
+                          color: selected ? c.primary : c.outline,
+                        ),
+                      ],
+                    ],
                   ),
                   if (soldOut) ...[
                     const SizedBox(height: Space.s),
                     OutlinedButton(
                       onPressed: onChangeWindow,
                       child: const Text('Đổi khung giờ'),
-                    ),
-                  ] else ...[
-                    const SizedBox(height: Space.s),
-                    Row(
-                      children: [
-                        Icon(
-                          selected
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_off,
-                          size: 20,
-                          color: selected ? c.primary : c.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: Space.s),
-                        Expanded(
-                          child: Text(
-                            selected ? 'Đang chọn' : 'Chạm để chọn hạng này',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: selected ? c.primary : c.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ],

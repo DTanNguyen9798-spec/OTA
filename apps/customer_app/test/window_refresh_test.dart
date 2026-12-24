@@ -181,7 +181,13 @@ void main() {
     final selected = tester
         .widgetList<ChoiceChip>(find.byType(ChoiceChip))
         .where((c) => c.selected)
-        .map((c) => (c.label as Text).data);
+        // Ô giờ vào bọc chữ trong SizedBox để căn giữa.
+        .map(
+          (c) => switch (c.label) {
+            final SizedBox box => (box.child! as Text).data,
+            final label => (label as Text).data,
+          },
+        );
     expect(selected, ['Hôm nay', '5 giờ', '21:00']);
     final apply = find.widgetWithText(FilledButton, 'Áp dụng');
     expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);

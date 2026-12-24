@@ -25,7 +25,7 @@ Phần 1–4 là hướng thiết kế do Claude đề xuất, chủ dự án re
 
 ## 2. App Đối tác (PMS): rõ, nhanh, dày thông tin
 - Giữ màu xanh ngọc hiện có, nền trung tính. Màu mạnh chỉ dành cho trạng thái phòng, đơn mới và lỗi; trạng thái luôn có chữ.
-- Thanh trên màn chính đang có khoảng 13 biểu tượng không chữ. Gom thành menu có chữ theo nhóm: **Vận hành** (phòng, đơn, theo giờ, khách cũ, khai lưu trú), **Tiền** (duyệt, đối soát, khoá kỳ, báo cáo kênh), **Bán phòng** (giá, giá riêng, số mở bán, thư kênh), **Quản lý** (nhân viên, cài đặt, nhật ký). Màn rộng dùng thanh bên, màn hẹp dùng ngăn kéo. Quyền xem từng mục giữ nguyên như hiện nay.
+- Đã làm (`home_shell.dart`, `shell_menu.dart`): thanh trên không còn biểu tượng trần; menu có chữ theo nhóm: **Vận hành** (phòng, đơn, theo giờ, khách cũ, khai lưu trú), **Tiền** (duyệt, đối soát, khoá kỳ, báo cáo kênh), **Bán phòng** (giá, giá riêng, số mở bán, thư kênh), **Quản lý** (nhân viên, cài đặt, nhật ký). Màn rộng dùng thanh bên, màn hẹp dùng ngăn kéo. Quyền xem từng mục giữ nguyên như hiện nay.
 - Đơn mới và nút "Nhận đơn" luôn ở trên cùng, không bị lời nhắc khác đẩy xuống. Nhận đơn vẫn một chạm.
 - Sơ đồ phòng: thêm lọc theo tầng, hạng, trạng thái; ô hiện giờ ra và thời gian còn lại; cỡ ô chọn được (gọn/vừa).
 - Số tiền canh phải, chữ số đều cột (`FontFeature.tabularFigures`).
@@ -67,7 +67,7 @@ Số đo tham khảo: chữ 12/14/16/22; khoảng cách 4/8/12/16/24; bo 12 cho 
 3. Màu theo mức cần làm: quá giờ nổi nhất, khách trễ màu hổ phách, đang ở dịu hơn; luôn kèm chữ hoặc biểu tượng [QS Mews].
 4. Ô phòng: tên hiện theo quy tắc ẩn danh, giờ ra, thời gian còn lại [QS KiotViet].
 5. Lịch giờ: vạch "bây giờ", nút về hiện tại, sọc chéo cho phòng khoá, chạm ô trống để tạo đơn điền sẵn phòng và giờ [QS Cloudbeds, Mews].
-6. `home_shell` vẽ lại cả màn mỗi giây: chỉ để phần đồng hồ tự cập nhật, bọc `RepaintBoundary` [SL từ code, chưa đo].
+6. Đã làm: nhịp 1 giây (`_clock` trong `home_shell.dart`) chỉ vẽ lại phần thân, thanh bên bọc `RepaintBoundary` [SL từ code, chưa đo].
 7. Lời nhắc thu thành dải gọn; riêng đơn mới giữ to [SL].
 
 ### 5.3 Nghiệp vụ PMS còn thiếu

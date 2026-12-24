@@ -53,6 +53,18 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A, vì đây là đụng tiền và chưa rõ khách sạn muốn tính theo giờ nào. Đã tự chọn A, không đổi code. Muốn B thì ghi "TL: B".
 - TL: A (23/12, chủ dự án chốt trong chat: giữ cách tính hiện tại)
 
+### 93. Lễ tân và khách liên lạc bằng gì? (ghi 24/12, từ đối chiếu Go2Joy)
+- Hiện giờ: app Khách bảo "liên hệ khách sạn" mà không có số điện thoại khách sạn.
+- A: thêm số điện thoại khách sạn (nhập ở web quản trị) và nút Gọi ở trang khách sạn, chi tiết đơn. B: chưa làm.
+- Khuyến nghị: A (đổi lại được; cần migration).
+- TL:
+
+### 94. App Khách có nhớ biệt danh trên máy để điền sẵn không? (ghi 24/12)
+- Lợi: đặt lần sau đỡ gõ. Hại: người khác cầm máy thấy biệt danh cũ.
+- A: không nhớ (như hiện giờ). B: nhớ, có nút xoá.
+- Khuyến nghị: A (riêng tư).
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.

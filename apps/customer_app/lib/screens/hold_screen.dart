@@ -9,6 +9,7 @@ import '../domain/nickname.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
 import '../ui/motion.dart';
+import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../widgets/nickname_length_formatter.dart';
 import 'booking_detail_screen.dart';
@@ -217,155 +218,145 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     final c = t.colorScheme;
     final total = hold.expiresAt.difference(hold.createdAt);
     final windowLabel = _windowLabel = formatWindow(hold.window, now);
-    // Màn thấp (xoay ngang, chữ rất to) thì thanh đáy chỉ còn nút, để không che
-    // mất ô biệt danh.
-    final summaryInBar =
-        !_expired &&
-        MediaQuery.sizeOf(context).height /
-                MediaQuery.textScalerOf(context).scale(1) >=
-            420;
     final price = SamplePrice(
       price: hold.price,
       suffix: '/ ${formatUnit(hold.window)}',
       large: true,
     );
 
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final screen = Scaffold(
       appBar: AppBar(title: const Text('Giữ chỗ')),
       bottomNavigationBar: _expired
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (summaryInBar) ...[
-                      Text(
-                        windowLabel,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      price,
-                      const SizedBox(height: Space.s),
-                    ],
-                    FilledButton(
-                      onPressed: _submitting ? null : _confirm,
-                      child: Text(
-                        _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
-                        textAlign: TextAlign.center,
-                      ),
+          // Thanh đáy không tự né bàn phím: nâng lên khi còn đủ chỗ cho ô nhập.
+          // Màn quá thấp thì thôi, khách xác nhận bằng nút "xong" trên bàn phím.
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom:
+                    MediaQuery.sizeOf(context).height - keyboard >
+                        200 * MediaQuery.textScalerOf(context).scale(1)
+                    ? keyboard
+                    : 0,
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: FilledButton(
+                    onPressed: _submitting ? null : _confirm,
+                    child: Text(
+                      _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
+                      textAlign: TextAlign.center,
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
       // Không dùng ListView: nó huỷ ô biệt danh khi nằm xa ngoài màn hình, mà nút
       // xác nhận vẫn bấm được.
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_expired)
-              _ExpiredCard(
-                unsure: _unsure,
-                onRetry: _unsure
-                    ? _openBookings
-                    : () => Navigator.of(context).pop(),
-              )
-            else
-              RepaintBoundary(
-                child: ValueListenableBuilder<Duration>(
-                  valueListenable: _remaining,
-                  builder: (context, remaining, _) => _CountdownCard(
-                    remaining: remaining,
-                    total: total,
-                    urgent: remaining < const Duration(minutes: 1),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_expired)
+                _ExpiredCard(
+                  unsure: _unsure,
+                  onRetry: _unsure
+                      ? _openBookings
+                      : () => Navigator.of(context).pop(),
+                )
+              else
+                RepaintBoundary(
+                  child: ValueListenableBuilder<Duration>(
+                    valueListenable: _remaining,
+                    builder: (context, remaining, _) => _CountdownCard(
+                      remaining: remaining,
+                      total: total,
+                      urgent: remaining < const Duration(minutes: 1),
+                    ),
+                  ),
+                ),
+              if (_unsure && !_expired)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
+                    'trùng.',
+                    key: const Key('confirm-unsure'),
+                    style: TextStyle(
+                      color: c.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(hold.hotelName, style: cardTitleStyle),
+                      const SizedBox(height: 8),
+                      InfoRow('Khu vực', hold.areaName),
+                      InfoRow('Hạng phòng', hold.roomType.name),
+                      InfoRow('Khung giờ', windowLabel),
+                      const SizedBox(height: 6),
+                      price,
+                    ],
                   ),
                 ),
               ),
-            if (_unsure && !_expired)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
-                  'trùng.',
-                  key: const Key('confirm-unsure'),
-                  style: TextStyle(color: c.error, fontWeight: FontWeight.w600),
-                ),
-              ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hold.hotelName,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+              if (!_expired) ...[
+                const SizedBox(height: 20),
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
+                        'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
+                        'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
+                        style: TextStyle(
+                          color: c.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    InfoRow('Khu vực', hold.areaName),
-                    InfoRow('Hạng phòng', hold.roomType.name),
-                    InfoRow('Khung giờ', windowLabel),
-                    const SizedBox(height: 6),
-                    // Bàn phím che thanh đáy: giá vẫn phải cuộn tới được.
-                    price,
-                  ],
-                ),
-              ),
-            ),
-            if (!_expired) ...[
-              const SizedBox(height: 20),
-              Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
-                      'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
-                      'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
-                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                    ),
-                    const SizedBox(height: 10),
-                    TextFormField(
-                      key: const Key('nickname'),
-                      controller: _nickname,
-                      inputFormatters: const [NicknameLengthFormatter()],
-                      textInputAction: TextInputAction.done,
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
-                      validator: validateNickname,
-                      onFieldSubmitted: (_) => _confirm(),
-                      decoration: const InputDecoration(
-                        hintText: 'Ví dụ: Mây Trắng',
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        key: const Key('nickname'),
+                        controller: _nickname,
+                        inputFormatters: const [NicknameLengthFormatter()],
+                        textInputAction: TextInputAction.done,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: validateNickname,
+                        onFieldSubmitted: (_) => _confirm(),
+                        decoration: const InputDecoration(
+                          hintText: 'Ví dụ: Mây Trắng',
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                cancelDeadlineNote(hold.window),
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-              ),
-              const SizedBox(height: Space.s),
-              Text(
-                'App chưa thu tiền khi bạn đặt phòng.',
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  cancelDeadlineNote(hold.window),
+                  style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                ),
+                const SizedBox(height: Space.s),
+                Text(
+                  'App chưa thu tiền khi bạn đặt phòng.',
+                  style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -379,7 +370,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   }
 }
 
-/// Đếm ngược giữ chỗ: số to, nhãn phút/giây, thanh tiến độ mượt, đổi màu và
+/// Đếm ngược giữ chỗ: số to, thanh tiến độ mượt, đổi màu và
 /// thêm câu nhắc khi còn dưới 1 phút (không chỉ dựa vào màu).
 class _CountdownCard extends StatelessWidget {
   const _CountdownCard({
@@ -401,7 +392,7 @@ class _CountdownCard extends StatelessWidget {
         : (remaining.inSeconds / total.inSeconds).clamp(0.0, 1.0);
     return AnimatedContainer(
       duration: motionDuration(context, Motion.state),
-      padding: const EdgeInsets.all(Space.xl),
+      padding: const EdgeInsets.all(Space.l),
       decoration: BoxDecoration(
         color: urgent ? c.tertiaryContainer : c.primaryContainer,
         borderRadius: BorderRadius.circular(20),
@@ -425,22 +416,21 @@ class _CountdownCard extends StatelessWidget {
                 formatCountdown(remaining),
                 key: const Key('countdown'),
                 style: TextStyle(
-                  fontSize: 56,
+                  fontSize: 40,
                   height: 1.1,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()],
                   color: fg,
                 ),
               ),
             ),
           ),
-          Text('phút : giây', style: TextStyle(color: fg, fontSize: 13)),
-          const SizedBox(height: Space.m),
+          const SizedBox(height: Space.s),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: value,
-              minHeight: 8,
+              minHeight: 4,
               backgroundColor: c.surface.withValues(alpha: 0.6),
               color: urgent ? c.tertiary : c.primary,
             ),
@@ -490,7 +480,7 @@ class _ExpiredCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 20,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: c.onErrorContainer,
               ),
             ),

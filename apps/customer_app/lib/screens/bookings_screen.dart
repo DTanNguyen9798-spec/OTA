@@ -115,7 +115,7 @@ class _BookingsScreenState extends State<BookingsScreen>
                 : b.window.start.compareTo(a.window.start),
           );
 
-    return Column(
+    final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -154,150 +154,159 @@ class _BookingsScreenState extends State<BookingsScreen>
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: StaleNotice(onRetry: _retry),
           ),
-        Expanded(
-          child: all == null && _error != null
-              ? ErrorState(error: _error, onRetry: _retry)
-              : all == null
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: Space.xl),
-                  child: _BookingsSkeleton(),
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: shown.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            EmptyState(
-                              icon: Icons.inbox_outlined,
-                              message: switch (_bucket) {
-                                BookingBucket.upcoming =>
-                                  'Chưa có đơn sắp tới.',
-                                BookingBucket.done =>
-                                  'Chưa có đơn nào đã xong.',
-                                BookingBucket.cancelled =>
-                                  'Chưa có đơn nào bị huỷ.',
-                              },
-                            ),
-                            if (_bucket == BookingBucket.upcoming)
-                              Center(
-                                child: TextButton(
-                                  onPressed: () => _tab?.value = 0,
-                                  child: const Text('Tìm phòng trống'),
-                                ),
-                              ),
-                          ],
-                        )
-                      : ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(
-                            Space.xl,
-                            0,
-                            Space.xl,
-                            Space.xxl,
+      ],
+    );
+    final content = all == null && _error != null
+        ? ErrorState(error: _error, onRetry: _retry)
+        : all == null
+        ? const SingleChildScrollView(
+            physics: NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.symmetric(horizontal: Space.xl),
+            child: _BookingsSkeleton(),
+          )
+        : RefreshIndicator(
+            onRefresh: _load,
+            child: shown.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      EmptyState(
+                        icon: Icons.inbox_outlined,
+                        message: switch (_bucket) {
+                          BookingBucket.upcoming => 'Chưa có đơn sắp tới.',
+                          BookingBucket.done => 'Chưa có đơn nào đã xong.',
+                          BookingBucket.cancelled => 'Chưa có đơn nào bị huỷ.',
+                        },
+                      ),
+                      if (_bucket == BookingBucket.upcoming)
+                        Center(
+                          child: TextButton(
+                            onPressed: () => _tab?.value = 0,
+                            child: const Text('Tìm phòng trống'),
                           ),
-                          itemCount: shown.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: Space.m),
-                          itemBuilder: (context, i) {
-                            final b = shown[i];
-                            return FadeSlideIn(
-                              index: i,
-                              animate: _entered.add(b.id),
-                              child: Pressable(
-                                child: Card(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(18),
-                                    onTap: () => _open(b),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(Space.l),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  b.hotelName,
-                                                  style: const TextStyle(
-                                                    fontSize: 17,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                              // Nhãn chỉ khi nói thêm được
-                                              // điều tên nhóm chưa nói.
-                                              if (b.label(now) !=
-                                                  _bucket.label) ...[
-                                                const SizedBox(width: 8),
-                                                Flexible(
-                                                  child: Pill(
-                                                    b.label(now),
-                                                    tone: b.isInProgress(now)
-                                                        ? PillTone.accent
-                                                        : PillTone.muted,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${b.roomType.name} · ${formatWindow(b.window, now)}',
-                                            style: TextStyle(
-                                              color: c.onSurfaceVariant,
+                        ),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.xl,
+                      0,
+                      Space.xl,
+                      Space.xxl,
+                    ),
+                    itemCount: shown.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: Space.m),
+                    itemBuilder: (context, i) {
+                      final b = shown[i];
+                      return FadeSlideIn(
+                        index: i,
+                        animate: _entered.add(b.id),
+                        child: Pressable(
+                          child: Card(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => _open(b),
+                              child: Padding(
+                                padding: const EdgeInsets.all(Space.l),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            b.hotelName,
+                                            style: const TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w800,
                                             ),
                                           ),
-                                          SamplePrice(
-                                            price: b.price,
-                                            suffix: 'lúc đặt',
-                                          ),
-                                          if (_bucket ==
-                                              BookingBucket.upcoming) ...[
-                                            const SizedBox(height: Space.m),
-                                            Text(
-                                              'Mã check-in',
-                                              style: TextStyle(
-                                                color: c.onSurfaceVariant,
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                            Text(
-                                              groupCode(b.checkinCode),
-                                              style: const TextStyle(
-                                                fontSize: 32,
-                                                height: 1.2,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: 2,
-                                                fontFeatures: [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            'Mã đơn ${b.code}',
-                                            style: TextStyle(
-                                              color: c.onSurfaceVariant,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
+                                        ),
+                                        // Nhãn chỉ khi nói thêm được
+                                        // điều tên nhóm chưa nói.
+                                        if (b.label(now) != _bucket.label) ...[
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            child: Pill(
+                                              b.label(now),
+                                              tone: b.isInProgress(now)
+                                                  ? PillTone.accent
+                                                  : PillTone.muted,
                                             ),
                                           ),
                                         ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${b.roomType.name} · ${formatWindow(b.window, now)}',
+                                      style: TextStyle(
+                                        color: c.onSurfaceVariant,
                                       ),
                                     ),
-                                  ),
+                                    SamplePrice(
+                                      price: b.price,
+                                      suffix: 'lúc đặt',
+                                    ),
+                                    if (_bucket == BookingBucket.upcoming) ...[
+                                      const SizedBox(height: Space.m),
+                                      Text(
+                                        'Mã check-in',
+                                        style: TextStyle(
+                                          color: c.onSurfaceVariant,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      Text(
+                                        groupCode(b.checkinCode),
+                                        style: const TextStyle(
+                                          fontSize: 32,
+                                          height: 1.2,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 2,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Mã đơn ${b.code}',
+                                      style: TextStyle(
+                                        color: c.onSurfaceVariant,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            );
-                          },
+                            ),
+                          ),
                         ),
-                ),
-        ),
+                      );
+                    },
+                  ),
+          );
+
+    // Màn thấp (xoay ngang, chữ rất to): phần đầu cuộn đi cùng danh sách, nếu
+    // không nó chiếm hết chỗ của đơn.
+    if (MediaQuery.sizeOf(context).height /
+            MediaQuery.textScalerOf(context).scale(1) <
+        420) {
+      return NestedScrollView(
+        headerSliverBuilder: (_, _) => [SliverToBoxAdapter(child: header)],
+        body: content,
+      );
+    }
+    return Column(
+      children: [
+        header,
+        Expanded(child: content),
       ],
     );
   }

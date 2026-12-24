@@ -54,6 +54,10 @@ String cancelDeadlineNote(StayWindow w) =>
     '${two(w.end.day)}/${two(w.end.month)}, nếu bạn chưa nhận phòng và khách sạn '
     'chưa ghi bạn không đến.';
 
+/// Bản gọn cho thanh đáy chật.
+String cancelDeadlineShort(StayWindow w) =>
+    'Huỷ trước ${formatTime(w.end)} ${two(w.end.day)}/${two(w.end.month)} nếu chưa nhận phòng, chưa ghi vắng.';
+
 /// Báo khung giờ khách chọn đã bị dời vì không còn đặt được.
 String windowMovedMessage(StayWindow w, DateTime now) =>
     'Giờ vào đã chọn không còn đặt được. Đã đổi sang ${formatWindow(w, now)}.';

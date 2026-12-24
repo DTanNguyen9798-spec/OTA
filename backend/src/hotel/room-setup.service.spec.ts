@@ -1,7 +1,13 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import pg from 'pg';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
   createRoomSchema,
@@ -10,7 +16,14 @@ import {
 } from './room-setup.js';
 import { RoomSetupService } from './room-setup.service.js';
 
-const actor = { id: 'staff-1', hotelId: 'hotel-1' } as StaffUser;
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+
+const actor = {
+  id: 'staff-1',
+  hotelId: 'hotel-1',
+  role: 'manager',
+  permissions: [],
+} as unknown as StaffUser;
 const TYPE_ID = '00000000-0000-4000-8000-000000000001';
 
 const duplicate = (constraint: string) =>
@@ -30,11 +43,44 @@ function setup(...answers: (object | Error)[]) {
     transaction: vi.fn((work: (t: unknown) => unknown) => work(tx)),
   } as unknown as DatabaseService;
   const record = vi.fn().mockResolvedValue(undefined);
-  const service = new RoomSetupService(db, {
-    record,
-  } as unknown as AuditService);
+  const service = new RoomSetupService(
+    db,
+    { record } as unknown as AuditService,
+    new StaffPolicy(),
+  );
   return { service, txQuery, record, tx };
 }
+
+beforeEach(() => {
+  vi.mocked(lockActor).mockReset().mockResolvedValue(actor);
+});
+
+describe('RoomSetupService đọc lại quyền trong transaction', () => {
+  it.each([
+    [
+      'createRoomType',
+      (s: RoomSetupService) =>
+        s.createRoomType(actor, { code: 'VIP', name: 'VIP' }),
+    ],
+    [
+      'updateRoomType',
+      (s: RoomSetupService) =>
+        s.updateRoomType(actor, TYPE_ID, { name: 'Mới' }),
+    ],
+    [
+      'createRoom',
+      (s: RoomSetupService) =>
+        s.createRoom(actor, { roomTypeId: TYPE_ID, code: '105' }),
+    ],
+  ])('%s: vừa bị hạ quyền thì 403, không đụng dữ liệu', async (_, call) => {
+    vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'receptionist' });
+    const { service, txQuery, record, tx } = setup();
+    await expect(call(service)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(lockActor).toHaveBeenCalledWith(tx, actor);
+    expect(txQuery).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+});
 
 describe('createRoomTypeSchema', () => {
   it('cắt khoảng trắng, viết hoa mã', () => {

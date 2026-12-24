@@ -1,11 +1,14 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type {
   CreateRoom,
@@ -43,7 +46,15 @@ export class RoomSetupService {
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly policy: StaffPolicy,
   ) {}
+
+  /** Đầu transaction: người vừa bị khoá, hạ quyền hay đăng xuất không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageRooms(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa hạng phòng và phòng');
+    }
+  }
 
   /** Hạng mới xếp cuối danh sách, chưa có phòng nên chưa bán được. */
   async createRoomType(
@@ -52,6 +63,7 @@ export class RoomSetupService {
   ): Promise<RoomTypeCreated> {
     try {
       return await this.db.transaction(async (tx) => {
+        await this.authorize(tx, actor);
         // Hai người thêm hạng cùng lúc thì xếp hàng, không nhận trùng thứ tự.
         await tx.query('SELECT 1 FROM hotels WHERE id = $1 FOR NO KEY UPDATE', [
           actor.hotelId,
@@ -88,6 +100,7 @@ export class RoomSetupService {
     input: UpdateRoomType,
   ): Promise<RoomTypeCreated> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       // Khoá rồi mới lấy tên cũ, để nhật ký đúng khi hai người sửa cùng lúc.
       const { rows } = await tx.query<RoomTypeCreated>(
         `SELECT id, code, name, sort_order AS "sortOrder" FROM room_types
@@ -120,6 +133,7 @@ export class RoomSetupService {
   async createRoom(actor: StaffUser, input: CreateRoom): Promise<RoomCreated> {
     try {
       return await this.db.transaction(async (tx) => {
+        await this.authorize(tx, actor);
         // Khoá hạng trước như giữ chỗ và chuyển phòng, để xếp hàng với chúng.
         const { rowCount } = await tx.query(
           `SELECT 1 FROM room_types WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,

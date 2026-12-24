@@ -6,6 +6,8 @@ import { CleaningController } from './cleaning.controller.js';
 import { CleaningService } from './cleaning.service.js';
 import { NonRefundableChannelsController } from './non-refundable-channels.controller.js';
 import { NonRefundableChannelsService } from './non-refundable-channels.service.js';
+import { RateRulesController } from './rate-rules.controller.js';
+import { RateRulesService } from './rate-rules.service.js';
 import { RoomRatesController } from './room-rates.controller.js';
 import { RoomRatesService } from './room-rates.service.js';
 
@@ -16,12 +18,14 @@ import { RoomRatesService } from './room-rates.service.js';
     BookingRulesController,
     CleaningController,
     NonRefundableChannelsController,
+    RateRulesController,
     RoomRatesController,
   ],
   providers: [
     BookingRulesService,
     CleaningService,
     NonRefundableChannelsService,
+    RateRulesService,
     RoomRatesService,
   ],
 })

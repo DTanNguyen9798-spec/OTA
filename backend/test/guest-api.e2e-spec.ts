@@ -686,6 +686,53 @@ describe('quầy nhận đơn của khách', () => {
     }
   });
 
+  it('giá riêng: chụp lúc giữ chỗ, đổi luật không đổi đơn; hết hạn giữ lại thì giá mới', async () => {
+    await pool.query(
+      `INSERT INTO room_type_rates (room_type_id, hotel_id, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 1, 100000, 30000, 300000, 450000)`,
+      [hotel.standard, hotel.id],
+    );
+    await pool.query(
+      `INSERT INTO room_rate_rules (hotel_id, room_type_id, name, weekdays, hour_first_hours,
+         hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 'Moi ngay', '{1,2,3,4,5,6,7}', 1, 200000, 50000, 1, 1)`,
+      [hotel.id, hotel.standard],
+    );
+    try {
+      const device = newDevice();
+      const held = (await holdCall(device).expect(201)).body as Hold;
+      expect(held.priceVnd).toBe(250_000);
+      await pool.query('UPDATE room_rate_rules SET hour_first_vnd = 700000');
+      const again = (await holdCall(device).expect(201)).body as Hold;
+      expect(again).toMatchObject({ holdId: held.holdId, priceVnd: 250_000 });
+
+      // Chỗ cũ hết hạn: giữ lại là chỗ mới, giá theo luật đang có, tồn phòng không tính đôi.
+      await expire(held.holdId);
+      const fresh = (await holdCall(device).expect(201)).body as Hold;
+      expect(fresh.holdId).not.toBe(held.holdId);
+      expect(fresh.priceVnd).toBe(750_000);
+      expect(await taken()).toBe(1);
+
+      await pool.query('DELETE FROM room_rate_rules');
+      const order = (await confirm(device, fresh.holdId).expect(200))
+        .body as Order;
+      expect(order.priceVnd).toBe(750_000);
+
+      // Phòng cuối của hạng: hai máy giữ cùng lúc thì chỉ một máy được.
+      const race = await Promise.all(
+        [newDevice(), newDevice()].map((d) => holdCall(d).then((r) => r)),
+      );
+      expect(race.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([
+        201, 409,
+      ]);
+      expect(await taken()).toBe(2);
+    } finally {
+      await pool.query('DELETE FROM room_rate_rules');
+      await pool.query('DELETE FROM room_type_rates');
+    }
+  });
+
   it('khách huỷ trước khi quầy bấm nhận thì dòng chờ đóng', async () => {
     const device = newDevice();
     const id = await hold(device);

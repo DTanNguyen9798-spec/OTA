@@ -64,6 +64,85 @@ class RoomTypeRate {
   final RoomRate? rate;
 }
 
+/// Giá riêng của một hạng: theo khoảng ngày, thứ trong tuần hoặc khung giờ
+/// (backend `hotel/rate-rules`). Chỉ áp cho giá app Khách.
+class RateRuleInput {
+  const RateRuleInput({
+    required this.roomTypeId,
+    required this.name,
+    this.dateFrom,
+    this.dateTo,
+    this.weekdays,
+    this.timeFrom,
+    this.timeTo,
+    required this.rate,
+  });
+
+  final String roomTypeId;
+  final String name;
+
+  /// "YYYY-MM-DD"; `null` cả hai khi không theo ngày.
+  final String? dateFrom;
+  final String? dateTo;
+
+  /// 1..7, 1 là Thứ Hai; `null` khi không theo thứ.
+  final List<int>? weekdays;
+
+  /// "HH:MM"; `null` cả hai khi không theo giờ. [timeTo] nhỏ hơn [timeFrom] là
+  /// qua nửa đêm.
+  final String? timeFrom;
+  final String? timeTo;
+  final RoomRate rate;
+
+  Map<String, Object?> toJson() => {
+    'roomTypeId': roomTypeId,
+    'name': name,
+    'dateFrom': dateFrom,
+    'dateTo': dateTo,
+    'weekdays': weekdays,
+    'timeFrom': timeFrom,
+    'timeTo': timeTo,
+    ...rate.toJson(),
+  };
+}
+
+/// Giá riêng đã lưu.
+class RateRule extends RateRuleInput {
+  const RateRule({
+    required this.id,
+    required this.updatedAt,
+    required super.roomTypeId,
+    required super.name,
+    super.dateFrom,
+    super.dateTo,
+    super.weekdays,
+    super.timeFrom,
+    super.timeTo,
+    required super.rate,
+  });
+
+  factory RateRule.fromJson(Map<String, Object?> json) => RateRule(
+    id: json['id'] as String,
+    updatedAt: json['updatedAt'] as String,
+    roomTypeId: json['roomTypeId'] as String,
+    name: json['name'] as String,
+    dateFrom: json['dateFrom'] as String?,
+    dateTo: json['dateTo'] as String?,
+    weekdays: (json['weekdays'] as List<Object?>?)?.cast<int>().toList(),
+    timeFrom: json['timeFrom'] as String?,
+    timeTo: json['timeTo'] as String?,
+    rate: RoomRate.fromJson(json),
+  );
+
+  final String id;
+
+  /// Giữ nguyên chuỗi của máy chủ để gửi lại làm `expectedUpdatedAt`.
+  final String updatedAt;
+}
+
+/// Máy chủ báo giá riêng đã bị sửa từ nơi khác.
+const rateRuleChanged = 'rate_rule_changed';
+
 /// Khoảng hợp lệ, giống `ROOM_RATE_LIMITS` của backend.
 const roomRateLimits = (
   hourFirstHours: (min: 1, max: 24),
@@ -89,6 +168,21 @@ abstract interface class RoomRatesApi {
     String roomTypeId, {
     required RoomRate expected,
   });
+
+  /// Giá riêng của mọi hạng.
+  Future<List<RateRule>> rateRules();
+
+  Future<void> createRateRule(RateRuleInput rule);
+
+  /// [expectedUpdatedAt] là bản người sửa đang thấy; đã đổi thì máy chủ trả 409
+  /// [rateRuleChanged].
+  Future<void> updateRateRule(
+    String id,
+    RateRuleInput rule, {
+    required String expectedUpdatedAt,
+  });
+
+  Future<void> deleteRateRule(String id);
 }
 
 class HttpRoomRatesApi implements RoomRatesApi {
@@ -133,5 +227,34 @@ class HttpRoomRatesApi implements RoomRatesApi {
         'hotel/room-rates/${Uri.encodeComponent(roomTypeId)}?expected=$seen',
       ) as Map<String, Object?>,
     );
+  }
+
+  @override
+  Future<List<RateRule>> rateRules() async =>
+      (await client.get('hotel/rate-rules') as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .map(RateRule.fromJson)
+          .toList();
+
+  @override
+  Future<void> createRateRule(RateRuleInput rule) async {
+    await client.post('hotel/rate-rules', rule.toJson());
+  }
+
+  @override
+  Future<void> updateRateRule(
+    String id,
+    RateRuleInput rule, {
+    required String expectedUpdatedAt,
+  }) async {
+    await client.put('hotel/rate-rules/${Uri.encodeComponent(id)}', {
+      ...rule.toJson(),
+      'expectedUpdatedAt': expectedUpdatedAt,
+    });
+  }
+
+  @override
+  Future<void> deleteRateRule(String id) async {
+    await client.delete('hotel/rate-rules/${Uri.encodeComponent(id)}');
   }
 }

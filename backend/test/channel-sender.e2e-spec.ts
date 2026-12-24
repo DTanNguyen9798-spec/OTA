@@ -189,6 +189,9 @@ describe('khai người gửi của kênh', () => {
     await patch('00000000-0000-4000-8000-000000000000', {
       isActive: false,
     }).expect(404);
+    for (const code of ['direct', 'walk_in']) {
+      await post(sender('x@kenh.example', code)).expect(400);
+    }
     await post(sender('khong-phai-email')).expect(400);
     await post({ ...sender('x@kenh.example'), hotelCode: 'KSA' }).expect(400);
     await patch(row.id, {}).expect(400);

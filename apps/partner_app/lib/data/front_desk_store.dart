@@ -126,7 +126,8 @@ class FrontDeskStore extends ChangeNotifier {
   /// Đơn đang mở nạp riêng, theo id. Xem [openBooking].
   final Map<String, OpenedBooking> _opened = {};
 
-  /// Khác `null` khi đang gửi thao tác. Xem [whenIdle].
+  /// Số thao tác chưa xong hẳn; [_idle] khác `null` khi còn. Xem [untilDone].
+  int _unfinished = 0;
   Completer<void>? _idle;
   int _refreshSequence = 0;
   int _appliedSequence = 0;
@@ -181,8 +182,24 @@ class FrontDeskStore extends ChangeNotifier {
   /// Đang gửi một thao tác, khoá nút để không gửi hai lần.
   bool get busy => _busy;
 
-  /// Chờ thao tác đang gửi (nếu có) xong, kể cả lần tải lại sau đó.
+  /// Chờ thao tác đang dở (nếu có) xong, kể cả lần tải lại sau đó và mọi bước bọc
+  /// trong [untilDone].
   Future<void> whenIdle() => _idle?.future ?? Future.value();
+
+  /// Chạy [run] và tính cả chuỗi là một thao tác cho [whenIdle]: gửi, máy chủ đòi xác
+  /// nhận, hỏi người dùng, gửi lại.
+  Future<void> untilDone(Future<void> Function() run) async {
+    _unfinished++;
+    final idle = _idle ??= Completer<void>();
+    try {
+      await run();
+    } finally {
+      if (--_unfinished == 0) {
+        _idle = null;
+        idle.complete();
+      }
+    }
+  }
 
   /// Đơn đang mở nạp riêng thì lấy bản đó, không thì tìm trong [bookings].
   Booking? booking(String id) =>
@@ -897,10 +914,12 @@ class FrontDeskStore extends ChangeNotifier {
     );
   }
 
-  Future<void> _act(Future<void> Function() work) async {
+  Future<void> _act(Future<void> Function() work) =>
+      untilDone(() => _send(work));
+
+  Future<void> _send(Future<void> Function() work) async {
     if (_busy) throw const FrontDeskException('Đang gửi thao tác trước.');
     _busy = true;
-    final idle = _idle = Completer<void>();
     notifyListeners();
     try {
       await work();
@@ -922,8 +941,6 @@ class FrontDeskStore extends ChangeNotifier {
       }
       await (_refreshDesk(), _refreshOpened()).wait;
       _busy = false;
-      _idle = null;
-      idle.complete();
       notifyListeners();
     }
   }

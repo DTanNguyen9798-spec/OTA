@@ -454,7 +454,14 @@ class _BookingDetail extends StatelessWidget {
   }
 
   /// Chạy [action]; đơn thuộc kỳ đối soát đã qua thì hỏi lại rồi gửi kèm xác nhận.
+  /// Hộp chi tiết có thể đã đóng khi đang hỏi: màn đối soát chờ hết chuỗi này
+  /// ([FrontDeskStore.whenIdle]) mới tải lại số.
   Future<void> _runEndedPeriod(
+    BuildContext context,
+    Future<void> Function(bool confirmEndedPeriod) action,
+  ) => store.untilDone(() => _askEndedPeriod(context, action));
+
+  Future<void> _askEndedPeriod(
     BuildContext context,
     Future<void> Function(bool confirmEndedPeriod) action,
   ) async {

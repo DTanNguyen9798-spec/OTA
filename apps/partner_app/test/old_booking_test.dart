@@ -335,6 +335,44 @@ void main() {
       expect(settlements.loads, 2);
     });
 
+    for (final agree in [true, false]) {
+      testWidgets('đóng hộp khi đang gửi, máy chủ đòi xác nhận kỳ đã qua: '
+          '${agree ? 'đồng ý' : 'từ chối'} xong mới tải lại số', (
+        tester,
+      ) async {
+        await openSettlements(tester, 'owner');
+        await tester.tap(line);
+        await tester.pumpAndSettle();
+        api
+          ..endedPeriodMessage = 'Đơn thuộc kỳ đã qua'
+          ..writeGate = Completer();
+        await revealInMenu(tester, key('toggle-non-refundable'));
+        await tester.tap(key('toggle-non-refundable'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('confirm'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Đóng'));
+        await tester.pumpAndSettle();
+        api.writeGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Kỳ đối soát đã qua'), findsOneWidget);
+        expect(settlements.loads, 1);
+
+        // Lần gửi lại cũng chậm: vẫn chưa tải số.
+        api.writeGate = Completer();
+        await tester.tap(find.text(agree ? 'Vẫn đổi' : 'Quay lại'));
+        await tester.pumpAndSettle();
+        expect(settlements.loads, agree ? 1 : 2);
+        api.writeGate!.complete();
+        await tester.pumpAndSettle();
+        expect(settlements.loads, 2);
+        expect(api.calls, [
+          'non-refundable cu true',
+          if (agree) 'non-refundable cu true ended',
+        ]);
+      });
+    }
+
     testWidgets('đang tải, lỗi mạng rồi thử lại', (tester) async {
       await openSettlements(tester, 'owner');
       final gate = Completer<void>();

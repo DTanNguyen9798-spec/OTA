@@ -225,6 +225,14 @@ export class StaffPolicy {
   }
 
   /**
+   * Thêm hạng phòng và phòng. Không có trong bảng chốt, theo mẫu bảng giá theo hạng phòng
+   * (chủ và quản lý). Nơi gọi phải ghi nhật ký.
+   */
+  manageRooms(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
+  /**
    * Xem danh sách khu vực, gán hoặc gỡ khu vực cho khách sạn mình (phương án B, chốt
    * 15/12/2026). Tạo, đổi tên khu vực là việc của quản trị hệ thống (`PlatformPolicy`).
    * Nơi gọi phải ghi nhật ký.

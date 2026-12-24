@@ -8,6 +8,8 @@ import { NonRefundableChannelsController } from './non-refundable-channels.contr
 import { NonRefundableChannelsService } from './non-refundable-channels.service.js';
 import { RoomRatesController } from './room-rates.controller.js';
 import { RoomRatesService } from './room-rates.service.js';
+import { RoomsController } from './rooms.controller.js';
+import { RoomsService } from './rooms.service.js';
 
 /** Cài đặt của khách sạn do nhân viên sửa. */
 @Module({
@@ -17,12 +19,14 @@ import { RoomRatesService } from './room-rates.service.js';
     CleaningController,
     NonRefundableChannelsController,
     RoomRatesController,
+    RoomsController,
   ],
   providers: [
     BookingRulesService,
     CleaningService,
     NonRefundableChannelsService,
     RoomRatesService,
+    RoomsService,
   ],
 })
 export class HotelModule {}

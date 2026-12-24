@@ -57,31 +57,31 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Lợi: đặt lần sau đỡ gõ. Hại: người khác cầm máy thấy biệt danh cũ.
 - A: không nhớ (như hiện giờ). B: nhớ, có nút xoá.
 - Khuyến nghị: A (riêng tư).
-- TL:
+- TL: A (25/12, chủ dự án chốt trong chat)
 
 ### 98. Khách đã ở xong mà quầy quên bấm nhận phòng (hoặc nhập bù đơn cũ) thì chốt đơn thế nào? (ghi 24/12)
 - Hiện giờ: quá giờ ra thì không bấm "Nhận phòng" được nữa, chỉ còn huỷ hoặc "không đến". Đơn kênh chốt "không đến" không vào công nợ kênh, nên báo cáo thiếu tiền kênh phải trả (vd. đơn G2J 300.000đ thiếu 255.000đ).
 - A: thêm nút "Khách đã ở xong" cho Chủ, Quản lý: chọn phòng, ghi lý do, giờ vào/ra lấy theo đơn, tính vào kỳ của giờ ra; kỳ đã khoá thì chặn. B: như A nhưng tính vào kỳ của ngày bấm nút (giống câu 80). C: giữ như hiện giờ.
 - Khuyến nghị: A. Chưa tự làm vì gần với câu 80 bạn đã chốt (kỳ tính theo giờ quầy bấm trả). Cách tạm: đánh dấu "không hoàn tiền" trước khi chốt.
-- TL:
+- TL: A (25/12, chủ dự án chốt trong chat)
 
 ### 101. Khách trả phòng xong, có cần người bấm "Đã dọn xong" thì phòng mới hiện là sạch không? (ghi 24/12)
 - Hiện giờ: phòng hiện "Đang dọn" rồi tự thành trống khi hết số phút đã cài, dù có thể chưa dọn xong.
 - A: thêm nút "Đã dọn xong" cho lễ tân; chưa bấm thì ô phòng ghi "Chưa dọn", chỉ để nhắc, vẫn bán và xếp khách được. B: như A nhưng chưa bấm thì không cho khách vào phòng đó. C: giữ như hiện giờ.
 - Khuyến nghị: A (quên bấm cũng không mất khách). Chưa tự làm vì là quy trình của khách sạn.
-- TL:
+- TL: A (25/12, chủ dự án chốt trong chat)
 
 ### 102. Khi đổi ca, lễ tân có cần chốt tiền mặt trong app không? (ghi 24/12)
 - Hiện giờ: app có Báo cáo ngày, chưa có theo ca.
 - A: nút "Kết ca": nhập tiền đầu ca và tiền đếm được, app so với tiền mặt đã ghi, hiện thừa/thiếu, Chủ và Quản lý xem lại. B: chưa cần, vẫn chốt bằng sổ hoặc Zalo.
 - Khuyến nghị: A. Chọn A thì cho biết thêm: mỗi ca một người hay nhiều người chung một két; tiền chi lặt vặt có lấy từ két không. Chưa tự làm vì là quy tắc tiền của khách sạn.
-- TL:
+- TL: A (25/12, chủ dự án chốt trong chat) — chưa cho biết: một két chung hay mỗi người một két, chi lặt vặt có lấy từ két không
 
 ### 103. Khách trả phòng muộn hơn giờ hẹn thì có chừa thêm phút dọn trước khi bán lại không? (ghi 25/12)
 - Hiện giờ: phút dọn tính từ giờ ra đã hẹn. Hẹn ra 10:00, dọn 30 phút, khách trả lúc 12:00 thì phòng bán lại được ngay lúc 12:00, dù chưa dọn. Khách trả đúng giờ thì vẫn được chừa 30 phút.
 - A: chừa phút dọn tính từ lúc bấm trả thật; vướng đơn kế tiếp thì vẫn cho trả phòng và báo quầy dọn gấp. B: giữ như hiện giờ.
 - Khuyến nghị: A, gộp làm cùng câu 101. Chưa tự làm vì là quy trình dọn của khách sạn và đụng cách tính phòng trống.
-- TL:
+- TL: A (25/12, chủ dự án chốt trong chat)
 
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.

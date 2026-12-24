@@ -27,6 +27,9 @@ class _BookingsScreenState extends State<BookingsScreen>
   ValueNotifier<int>? _tab;
   bool _started = false;
 
+  /// Đơn đã hiện một lần: cuộn tới lại không chạy hiệu ứng lần nữa.
+  final Set<String> _entered = {};
+
   /// Chỉ nhận kết quả của lần tải mới nhất.
   int _loads = 0;
 
@@ -71,6 +74,16 @@ class _BookingsScreenState extends State<BookingsScreen>
       // Đã có danh sách cũ thì vẫn hiện: khách cần mã đơn khi mạng chập chờn.
       if (mounted && load == _loads) setState(() => _error = e);
     }
+  }
+
+  void _open(Booking booking) {
+    // Bấm hai lần trước khi màn mới kịp che vẫn chỉ mở một màn.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BookingDetailScreen(booking: booking),
+      ),
+    );
   }
 
   void _retry() {
@@ -139,12 +152,7 @@ class _BookingsScreenState extends State<BookingsScreen>
         if (all != null && _error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Row(
-              children: [
-                const Expanded(child: Text('Chưa cập nhật được danh sách.')),
-                TextButton(onPressed: _retry, child: const Text('Thử lại')),
-              ],
-            ),
+            child: StaleNotice(onRetry: _retry),
           ),
         Expanded(
           child: all == null && _error != null
@@ -195,16 +203,12 @@ class _BookingsScreenState extends State<BookingsScreen>
                             final b = shown[i];
                             return FadeSlideIn(
                               index: i,
+                              animate: _entered.add(b.id),
                               child: Pressable(
                                 child: Card(
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(18),
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            BookingDetailScreen(booking: b),
-                                      ),
-                                    ),
+                                    onTap: () => _open(b),
                                     child: Padding(
                                       padding: const EdgeInsets.all(Space.l),
                                       child: Column(

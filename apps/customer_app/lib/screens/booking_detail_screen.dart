@@ -90,11 +90,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => popOnce(context, false),
             child: const Text('Giữ đơn'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => popOnce(context, true),
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),

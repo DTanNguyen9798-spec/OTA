@@ -86,3 +86,13 @@ Hotel hotel(String id) =>
 final standard = tierSpecs[0].roomType;
 final deluxe = tierSpecs[1].roomType;
 final luxury = tierSpecs[2].roomType;
+
+/// Danh sách khách sạn dựng lười: cuộn tới mục rồi mới tìm thấy được.
+Future<void> scrollToText(WidgetTester tester, String text) async {
+  await tester.scrollUntilVisible(
+    find.text(text),
+    200,
+    scrollable: find.byType(Scrollable).hitTestable().first,
+  );
+  await tester.pump();
+}

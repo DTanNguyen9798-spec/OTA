@@ -129,7 +129,11 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(find.byType(HotelListSkeleton), findsNothing);
 
-    await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, 400),
+      1000,
+    );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(HotelListSkeleton, skipOffstage: false), findsNothing);

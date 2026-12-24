@@ -73,10 +73,18 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
 
 /// Hiện dần và trượt lên nhẹ khi xuất hiện; [index] làm các thẻ lần lượt vào.
 class FadeSlideIn extends StatefulWidget {
-  const FadeSlideIn({super.key, required this.child, this.index = 0});
+  const FadeSlideIn({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.animate = true,
+  });
 
   final Widget child;
   final int index;
+
+  /// false: hiện ngay, cho mục của danh sách lười đã hiện một lần rồi.
+  final bool animate;
 
   @override
   State<FadeSlideIn> createState() => _FadeSlideInState();
@@ -102,7 +110,7 @@ class _FadeSlideInState extends State<FadeSlideIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (reduceMotion(context)) {
+    if (reduceMotion(context) || (!widget.animate && _c.isDismissed)) {
       _c.value = 1;
     } else if (_c.isDismissed) {
       _c.forward();

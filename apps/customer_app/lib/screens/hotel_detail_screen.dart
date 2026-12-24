@@ -37,6 +37,12 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
   bool _started = false;
   RoomType? _busy;
 
+  /// Số phòng tải được gần nhất, giữ trên màn khi tải lại hỏng.
+  _Offers? _shown;
+
+  /// Bảng chọn giờ đang mở: bấm đúp không mở bảng thứ hai.
+  bool _picking = false;
+
   /// Hạng khách chạm chọn; thanh đáy đặt hạng này nếu còn phòng.
   RoomType? _selected;
 
@@ -52,11 +58,18 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
 
   void _load() {
     final window = _window;
-    _offers =
-        AppScope.of(context).repository
-            .offers(hotelId: _hotel.id, window: window)
-            .then((offers) => (window: window, offers: offers))
-          ..ignore();
+    final future = AppScope.of(context).repository
+        .offers(hotelId: _hotel.id, window: window)
+        .then((offers) => (window: window, offers: offers));
+    _offers = future;
+    future.then<void>(
+      (result) {
+        if (identical(future, _offers)) _shown = result;
+      },
+      onError: (Object e) {
+        if (identical(future, _offers) && !keepsShownData(e)) _shown = null;
+      },
+    );
   }
 
   /// Tải lại số phòng. Giờ vào đã qua thì dời giờ trước (giữ loại ở và số giờ), không thì
@@ -81,6 +94,9 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
   }
 
   Future<void> _changeWindow() async {
+    // Đang giữ chỗ thì không đổi khung: màn giữ chỗ sắp mở đè lên bảng chọn.
+    if (_picking || _busy != null) return;
+    _picking = true;
     final now = AppScope.of(context).clock();
     final w = await showStayPicker(
       context,
@@ -88,6 +104,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
       now: now,
       rules: _hotel.rules,
     );
+    _picking = false;
     if (!mounted) return;
     // Đóng mà không chọn: chỉ tải lại khi khung đang hiện không còn đặt được.
     if (w == null &&
@@ -116,7 +133,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
 
   Future<void> _hold(RoomOffer offer) async {
     // Bấm hai lần trước khi nút kịp khoá vẫn chỉ gửi một lần giữ.
-    if (_busy != null) return;
+    if (_busy != null || _picking) return;
     _busy = offer.roomType;
     _selected = offer.roomType;
     HapticFeedback.lightImpact();
@@ -200,9 +217,10 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
       future: _offers,
       builder: (context, snap) {
         final loading = snap.connectionState != ConnectionState.done;
-        // Đang tải lại cùng khung giờ thì giữ danh sách đang hiện.
-        final offers = !snap.hasError && snap.data?.window == _window
-            ? snap.data!.offers
+        // Đang tải lại hoặc tải lại hỏng, cùng khung giờ: giữ danh sách đang hiện.
+        final usable = loading || !snap.hasError || keepsShownData(snap.error);
+        final offers = usable && _shown?.window == _window
+            ? _shown!.offers
             : null;
         return _scaffold(context, snap, loading, offers);
       },
@@ -340,6 +358,10 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
             const SizedBox(height: Space.xl),
             Text('Hạng phòng', style: t.textTheme.titleMedium),
             const SizedBox(height: Space.m),
+            if (offers != null && !loading && snap.hasError) ...[
+              StaleNotice(onRetry: () => setState(_reload)),
+              const SizedBox(height: Space.s),
+            ],
             list,
             Text(
               'Giữ chỗ trong ${holdDuration.inMinutes} phút. '

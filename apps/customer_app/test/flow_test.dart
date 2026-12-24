@@ -63,7 +63,7 @@ void main() {
     await pumpApp(tester, clock, repo);
 
     // Màn tìm: khoảng cách, giá mẫu, số phòng còn.
-    expect(find.text('Sắc Lam'), findsOneWidget);
+    await scrollToText(tester, 'Sắc Lam');
     expect(find.textContaining('cách trung tâm 600 m'), findsWidgets);
     expect(find.textContaining('giá mẫu'), findsWidgets);
     expect(find.textContaining('Còn 9 phòng'), findsWidgets);
@@ -288,6 +288,9 @@ void main() {
 
   testWidgets('đổi loại ở và khung giờ lọc lại danh sách', (tester) async {
     await pumpApp(tester, clock, makeRepo(clock));
+    // Danh sách dựng lười: màn thật cao để mọi thẻ đều được dựng.
+    tester.view.physicalSize = const Size(360, 4000);
+    await settle(tester);
     expect(find.text('Thanh Vân'), findsOneWidget);
 
     // Theo ngày: Thanh Vân không nhận.

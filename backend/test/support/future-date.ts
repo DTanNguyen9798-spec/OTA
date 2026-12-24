@@ -3,8 +3,8 @@ const VN_OFFSET = 7 * 60 * 60_000;
 
 /**
  * Chủ nhật đầu tiên (giờ Việt Nam) cách hôm nay ít nhất 14 ngày, cộng thêm `plusDays`, dạng
- * `YYYY-MM-DD`. Dùng thay ngày cứng cho booking phải nằm ở tương lai; luôn là cùng một thứ
- * trong tuần để giá không đổi theo ngày chạy test.
+ * `YYYY-MM-DD`. Dùng thay ngày cứng cho booking phải nằm ở tương lai; cùng `plusDays` thì cùng thứ
+ * trong tuần, để giá không đổi theo ngày chạy test.
  */
 export function futureDate(plusDays = 0): string {
   const earliest = new Date(Date.now() + VN_OFFSET + 14 * DAY);

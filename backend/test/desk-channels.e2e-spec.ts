@@ -9,6 +9,8 @@ import { PlatformAdminService } from '../src/platform/platform-admin.service.js'
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 import { futureDate } from './support/future-date.js';
 
+const DATE = futureDate();
+
 const PASSWORD = 'mat-khau-dung-1';
 
 let database: TestDatabase;
@@ -145,8 +147,8 @@ describe('GET /channels cho quầy lễ tân', () => {
           {
             roomTypeId,
             stayType: 'hour',
-            startsAt: `${futureDate()}T14:00:00+07:00`,
-            endsAt: `${futureDate()}T16:00:00+07:00`,
+            startsAt: `${DATE}T14:00:00+07:00`,
+            endsAt: `${DATE}T16:00:00+07:00`,
           },
         ],
       })

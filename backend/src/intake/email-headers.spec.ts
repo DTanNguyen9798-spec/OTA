@@ -94,6 +94,8 @@ describe('senderAddress', () => {
       ['From: <dat@kenh.vn> <gia@example.com>'],
       ['From: dat@kenh.vn, gia@example.com'],
       ['From: dat@kenh.vn', 'From: gia@example.com'],
+      ['From: gia@example.com, Kenh <dat@kenh.vn>'],
+      ['From: <dat@kenh.vn>, gia@example.com'],
     ]) {
       expect(senderAddress(parse(...lines))).toBeNull();
     }
@@ -104,16 +106,26 @@ describe('senderAddress', () => {
     for (const line of ['From: Khong dia chi', 'From: ', 'To: a@b.vn']) {
       expect(senderAddress(parse(line))).toBeNull();
     }
-    expect(senderAddress(parse('From: khách@example.com'))).toBeNull();
+    for (const from of [
+      'khách@example.com',
+      'khàch@example.com',
+      '<dat@kenh.vn@example.com>',
+      '<<dat@kenh.vn>gia@example.com>',
+      '<dat@kenh.vn',
+      `${'a'.repeat(120)}@${'b'.repeat(200)}`,
+    ]) {
+      expect(senderAddress(parse(`From: ${from}`)), from).toBeNull();
+    }
+    expect(senderAddress(parse('From: Kenh <VN>, HCM <a@b.vn>'))).toBe(
+      'a@b.vn',
+    );
   });
 
   it('header dài cố ý không làm treo máy chủ', () => {
     const started = Date.now();
     expect(senderAddress(parse(`From: ${'a'.repeat(1_000_000)}`))).toBeNull();
-    for (const char of ['"', '(', '<', '\\']) {
-      expect(
-        senderAddress(parse(`From: ${char.repeat(1_000_000)}`)),
-      ).toBeNull();
+    for (const char of ['"', '(', '<', '\\', '@', ',', ' ', '<>']) {
+      expect(senderAddress(parse(`From: ${char.repeat(9_000)}`))).toBeNull();
     }
     expect(code(`To: ${'a+'.repeat(500_000)}`)).toEqual({ kind: 'none' });
     expect(Date.now() - started).toBeLessThan(2_000);

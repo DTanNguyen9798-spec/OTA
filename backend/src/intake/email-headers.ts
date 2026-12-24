@@ -2,11 +2,17 @@ import { createHash } from 'node:crypto';
 
 const MESSAGE_ID_MAX = 500;
 const ADDRESS_MAX = 254;
+/** Header From thật không dài tới vậy; dài hơn là cố ý. */
+const FROM_MAX = 10_000;
 // Khớp CHECK `hotels_code_format`.
 const HOTEL_CODE = /^[A-Z][A-Z0-9]{1,15}$/;
 // Giới hạn độ dài và bắt đầu ở ranh giới: header dài cố ý không làm regex chạy bình phương.
 const ADDRESS =
   /(?<![^\s<>"(),:;@[\]\\])[^\s<>"(),:;@[\]\\]{1,128}@[^\s<>"(),:;@[\]\\]{1,255}/g;
+
+/** Trọn một địa chỉ, chỉ ký tự ASCII in được. */
+const WHOLE_ADDRESS =
+  /^(?:(?![<>"(),:;@[\]\\])[!-~]){1,128}@(?:(?![<>"(),:;@[\]\\])[!-~]){1,255}$/;
 
 export interface EmailHeader {
   name: string;
@@ -51,18 +57,27 @@ export function messageKey(headers: EmailHeader[], fallback: string): string {
  */
 export function senderAddress(headers: EmailHeader[]): string | null {
   const from = values(headers, 'from');
-  if (from.length !== 1) return null;
-  const plain = withoutQuotesAndComments(from[0]);
-  // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
-  const bracketed = plain.match(/<[^<>]*>/g);
-  const found = new Set(
-    (bracketed?.join(' ') ?? plain).toLowerCase().match(ADDRESS),
-  );
-  if (found.size !== 1) return null;
-  const [address] = found;
-  return address.length <= ADDRESS_MAX && /^[!-~]{3,}$/.test(address)
-    ? address
-    : null;
+  if (from.length !== 1 || from[0].length > FROM_MAX) return null;
+  const found = new Set<string>();
+  for (const part of withoutQuotesAndComments(from[0]).split(/[,;]/)) {
+    // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
+    const outside = part.replace(/<[^<>]*>/g, ' ');
+    if (/[<>]/.test(outside)) return null;
+    const inside = (part.match(/<[^<>]*>/g) ?? [])
+      .map((text) => text.slice(1, -1).trim())
+      .filter((text) => text.includes('@'));
+    // Chỉ tách ở dấu cách, tab: `\s` gồm cả byte 0xA0 nằm giữa một chữ có dấu.
+    const candidates = inside.length
+      ? inside
+      : outside.split(/[ \t]+/).filter((text) => text.includes('@'));
+    for (const candidate of candidates) {
+      // Phải khớp trọn: lấy một mẩu của chuỗi hỏng là lấy nhầm địa chỉ.
+      if (!WHOLE_ADDRESS.test(candidate) || candidate.length > ADDRESS_MAX)
+        return null;
+      found.add(candidate.toLowerCase());
+    }
+  }
+  return found.size === 1 ? [...found][0] : null;
 }
 
 /**

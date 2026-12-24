@@ -99,6 +99,45 @@ void main() {
     expect(find.textContaining('Quá giờ'), findsOneWidget);
   });
 
+  testWidgets('khách chuyển phòng: phòng cũ vẫn hiện đoạn đã ở', (
+    tester,
+  ) async {
+    await open(tester, [
+      Booking(
+        id: 'a',
+        code: 'MA-a',
+        channel: 'direct',
+        createdAt: at(-3),
+        status: BookingStatus.confirmed,
+        stays: [
+          stay('moi', at(-1), at(2), room: r102, status: StayStatus.checkedIn),
+        ],
+        vacated: [
+          Stay(
+            id: 'cu',
+            type: standard,
+            stayType: StayType.hour,
+            startsAt: at(-3),
+            endsAt: at(-1),
+            roomId: r101.id,
+            roomCode: r101.code,
+            status: StayStatus.checkedOut,
+            checkedInAt: at(-3),
+            checkedOutAt: at(-1),
+          ),
+        ],
+      ),
+    ]);
+
+    expect(bar('moi'), findsOneWidget);
+    expect(bar('cu'), findsOneWidget);
+    expect(tester.getSize(bar('cu')).width, 112);
+    expect(
+      tester.getTopLeft(bar('cu')).dy,
+      isNot(tester.getTopLeft(bar('moi')).dy),
+    );
+  });
+
   testWidgets('đổi ngày chỉ hiện lượt của ngày đó', (tester) async {
     await open(tester, [
       booking('a', [stay('a1', at(24), at(26), room: r101)]),

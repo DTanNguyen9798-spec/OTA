@@ -191,15 +191,17 @@ describe('PushNotifier.notify', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
-  it.each(['429_QUOTA_EXCEEDED', '403_SENDER_ID_MISMATCH', 'auth_400'])(
-    'lỗi %s thì không thử lại',
-    async (code) => {
-      devices = [device(TOKEN_OK)];
-      results.set(TOKEN_OK, { outcome: 'failed', code });
-      expect(await build().notify(event())).toBe(0);
-      expect(send).toHaveBeenCalledTimes(1);
-    },
-  );
+  it.each([
+    '401_THIRD_PARTY_AUTH_ERROR',
+    '429_QUOTA_EXCEEDED',
+    '403_SENDER_ID_MISMATCH',
+    'auth_400',
+  ])('lỗi %s thì không thử lại', async (code) => {
+    devices = [device(TOKEN_OK)];
+    results.set(TOKEN_OK, { outcome: 'failed', code });
+    expect(await build().notify(event())).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 
   it('máy không có quyền operateBookings không được gửi', async () => {
     devices = [device(TOKEN_OK), device(TOKEN_DEAD, 'accountant')];

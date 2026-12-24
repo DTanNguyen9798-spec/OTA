@@ -224,7 +224,8 @@ class _RoomTimelineState extends State<RoomTimeline> {
           booking.status != BookingStatus.held) {
         continue;
       }
-      for (final stay in booking.stays) {
+      // Gồm cả lượt ở phòng cũ của khách đã chuyển phòng.
+      for (final stay in [...booking.stays, ...booking.vacated]) {
         if (stay.status == StayStatus.cancelled ||
             stay.status == StayStatus.noShow) {
           continue;

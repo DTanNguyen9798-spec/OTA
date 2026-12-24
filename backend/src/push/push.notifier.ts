@@ -20,8 +20,12 @@ import {
 /** Sự kiện trễ hơn chừng này (hệ thống gián đoạn) thì không báo nữa: app mở lên tự tải lại. */
 export const PUSH_MAX_AGE_MS = 10 * 60_000;
 const SEND_TIMEOUT_MS = 10_000;
-/** Mã do `FcmClient` trả về khi lỗi tạm; `auth_` là bước xin access token. */
-const TRANSIENT = /^(401_|5\d\d_|network_|auth_(5\d\d$|TypeError$))/;
+/**
+ * Mã do `FcmClient` trả về khi lỗi tạm; `auth_` là bước xin access token.
+ * `THIRD_PARTY_AUTH_ERROR` là khoá APNs sai hoặc thiếu: lỗi cấu hình, thử lại vô ích.
+ */
+const TRANSIENT =
+  /^(401_(?!THIRD_PARTY_AUTH_ERROR)|5\d\d_|network_|auth_(5\d\d$|TypeError$))/;
 /** Phòng hờ: một khách sạn không có nhiều máy quầy tới vậy. */
 const MAX_DEVICES = 100;
 

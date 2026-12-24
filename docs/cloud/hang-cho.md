@@ -77,6 +77,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A. Chọn A thì cho biết thêm: mỗi ca một người hay nhiều người chung một két; tiền chi lặt vặt có lấy từ két không. Chưa tự làm vì là quy tắc tiền của khách sạn.
 - TL:
 
+### 103. Khách trả phòng muộn hơn giờ hẹn thì có chừa thêm phút dọn trước khi bán lại không? (ghi 25/12)
+- Hiện giờ: phút dọn tính từ giờ ra đã hẹn. Hẹn ra 10:00, dọn 30 phút, khách trả lúc 12:00 thì phòng bán lại được ngay lúc 12:00, dù chưa dọn. Khách trả đúng giờ thì vẫn được chừa 30 phút.
+- A: chừa phút dọn tính từ lúc bấm trả thật; vướng đơn kế tiếp thì vẫn cho trả phòng và báo quầy dọn gấp. B: giữ như hiện giờ.
+- Khuyến nghị: A, gộp làm cùng câu 101. Chưa tự làm vì là quy trình dọn của khách sạn và đụng cách tính phòng trống.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -153,8 +159,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 99. Báo cáo ngày (app Đối tác, chỉ đọc; Chủ, Quản lý, Kế toán): theo ngày lịch 00:00–24:00 giờ khách sạn, không theo ca. Lượt vào/ra theo giờ nhận/trả phòng; tiền theo lúc ghi khoản, hoàn/sửa bớt tính vào ngày hoàn/sửa; chuyển khoản chưa xác nhận tính trên số thu vào chưa trừ hoàn/sửa bớt; huỷ theo lúc huỷ (chỉ đơn đã xác nhận); không đến theo giờ hẹn (đơn có phòng khách đã đến, hoặc huỷ sau đó, thì không tính); khoản chờ duyệt là số lúc xem. Không cộng tiền mặt với chuyển khoản. Đổi ở `backend/src/report/daily-report.service.ts` và `daily_report_screen.dart`.
 - 100. App Đối tác: màn rộng từ 1000 px mở chi tiết đơn ở khung bên phải thay hộp giữa màn; bấm ra ngoài thì đóng. Đổi ở `booking_detail.dart` (`panelFrom`).
 
+- 104. Thông báo đẩy đơn mới: Firebase lỗi tạm thì thử lại 2 lần trong 10 giây, vì chưa có SMS dự phòng. Đổi ở `push.notifier.ts` (`retryDelaysMs`, để trống là tắt).
+
 ## Sẵn sàng
-Trống (24/12, 23h).
+Trống (25/12, 4h).
+- Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 

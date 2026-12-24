@@ -220,174 +220,182 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
       child: const Text('Áp dụng'),
     );
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Chọn khung giờ', style: t.textTheme.titleLarge),
-                  const SizedBox(height: 16),
-                  ChoiceRow(
-                    tiles: [
-                      for (final type in StayType.values)
-                        ChoiceTile(
-                          title: type.label,
-                          subtitle: type.hint,
-                          selected: _type == type,
-                          onTap: () => _selectType(type),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Text('Ngày', style: t.textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final d in _dates)
-                        ChoiceChip(
-                          label: Text(
-                            d == _yesterday
-                                ? 'Vào ngay'
-                                : formatDay(d, widget.now),
+    // Nút "Áp dụng" không nằm dưới thanh home của máy.
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Chọn khung giờ', style: t.textTheme.titleLarge),
+                    const SizedBox(height: 16),
+                    ChoiceRow(
+                      tiles: [
+                        for (final type in StayType.values)
+                          ChoiceTile(
+                            title: type.label,
+                            subtitle: type.hint,
+                            selected: _type == type,
+                            onTap: () => _selectType(type),
                           ),
-                          selected: d == _date,
-                          onSelected: _dateUsable(d, _type)
-                              ? (_) => _selectDate(d)
-                              : null,
-                        ),
-                    ],
-                  ),
-                  if (_type == StayType.hour) ...[
+                      ],
+                    ),
                     const SizedBox(height: 20),
-                    Text('Số giờ', style: t.textTheme.titleSmall),
+                    Text('Ngày', style: t.textTheme.titleSmall),
                     const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      key: const Key('hour-row'),
-                      controller: _hourScroll,
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (
-                            var h = minHours;
-                            h <= widget.rules.maxHours;
-                            h++
-                          ) ...[
-                            if (h > minHours) const SizedBox(width: 8),
-                            KeyedSubtree(
-                              key: h == _hours ? _initialHour : null,
-                              child: ChoiceChip(
-                                label: Text('$h giờ'),
-                                selected: h == _hours,
-                                onSelected: (_) => setState(() => _hours = h),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final d in _dates)
+                          ChoiceChip(
+                            label: Text(
+                              d == _yesterday
+                                  ? 'Vào ngay'
+                                  : formatDay(d, widget.now),
+                            ),
+                            selected: d == _date,
+                            onSelected: _dateUsable(d, _type)
+                                ? (_) => _selectDate(d)
+                                : null,
+                          ),
+                      ],
+                    ),
+                    if (_type == StayType.hour) ...[
+                      const SizedBox(height: 20),
+                      Text('Số giờ', style: t.textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        key: const Key('hour-row'),
+                        controller: _hourScroll,
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (
+                              var h = minHours;
+                              h <= widget.rules.maxHours;
+                              h++
+                            ) ...[
+                              if (h > minHours) const SizedBox(width: 8),
+                              KeyedSubtree(
+                                key: h == _hours ? _initialHour : null,
+                                child: ChoiceChip(
+                                  label: Text('$h giờ'),
+                                  selected: h == _hours,
+                                  onSelected: (_) => setState(() => _hours = h),
+                                ),
                               ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text('Giờ vào', style: t.textTheme.titleSmall),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Mỗi bước 30 phút, không chọn được giờ đã qua.',
+                        style: TextStyle(
+                          color: c.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (starts.isEmpty)
+                        Text(
+                          'Hôm nay không còn giờ vào, hãy chọn ngày khác.',
+                          style: TextStyle(color: c.error),
+                        )
+                      else
+                        for (final part in _dayParts)
+                          if (starts.any(part.has)) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 4),
+                              child: Text(
+                                part.label,
+                                style: TextStyle(
+                                  color: c.onSurfaceVariant,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            LayoutBuilder(
+                              builder: (context, box) {
+                                final width =
+                                    ((box.maxWidth - 8 * (columns - 1)) /
+                                            columns)
+                                        .floorToDouble();
+                                return Wrap(
+                                  key: Key('starts-${part.label}'),
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final m in starts.where(part.has))
+                                      SizedBox(
+                                        width: width,
+                                        child: ChoiceChip(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 2,
+                                            vertical: 8,
+                                          ),
+                                          labelPadding: EdgeInsets.zero,
+                                          // Phủ hết bề ngang để giờ nằm giữa ô.
+                                          label: SizedBox(
+                                            width: double.infinity,
+                                            child: Text(
+                                              formatMinuteOfDay(m),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ),
+                                          selected: m == _startMinute,
+                                          onSelected: (_) =>
+                                              setState(() => _startMinute = m),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
                             ),
                           ],
-                        ],
+                    ] else ...[
+                      const SizedBox(height: 20),
+                      Pill(
+                        'Vào ${formatTime(window.start)}, '
+                        'ra ${formatTime(window.end)}',
+                        icon: Icons.schedule,
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text('Giờ vào', style: t.textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Mỗi bước 30 phút, không chọn được giờ đã qua.',
-                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    if (starts.isEmpty)
-                      Text(
-                        'Hôm nay không còn giờ vào, hãy chọn ngày khác.',
-                        style: TextStyle(color: c.error),
-                      )
-                    else
-                      for (final part in _dayParts)
-                        if (starts.any(part.has)) ...[
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4, bottom: 4),
-                            child: Text(
-                              part.label,
-                              style: TextStyle(
-                                color: c.onSurfaceVariant,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          LayoutBuilder(
-                            builder: (context, box) {
-                              final width =
-                                  ((box.maxWidth - 8 * (columns - 1)) / columns)
-                                      .floorToDouble();
-                              return Wrap(
-                                key: Key('starts-${part.label}'),
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final m in starts.where(part.has))
-                                    SizedBox(
-                                      width: width,
-                                      child: ChoiceChip(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 2,
-                                          vertical: 8,
-                                        ),
-                                        labelPadding: EdgeInsets.zero,
-                                        // Phủ hết bề ngang để giờ nằm giữa ô.
-                                        label: SizedBox(
-                                          width: double.infinity,
-                                          child: Text(
-                                            formatMinuteOfDay(m),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                        ),
-                                        selected: m == _startMinute,
-                                        onSelected: (_) =>
-                                            setState(() => _startMinute = m),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                        ],
-                  ] else ...[
-                    const SizedBox(height: 20),
-                    Pill(
-                      'Vào ${formatTime(window.start)}, '
-                      'ra ${formatTime(window.end)}',
-                      icon: Icons.schedule,
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: stacked
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [summary, const SizedBox(height: 10), apply],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: summary),
-                      const SizedBox(width: 12),
-                      apply,
-                    ],
-                  ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: stacked
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [summary, const SizedBox(height: 10), apply],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: summary),
+                        const SizedBox(width: 12),
+                        apply,
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

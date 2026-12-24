@@ -88,6 +88,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        // Chữ to trên máy nhỏ: cuộn được, không mất câu "Không hoàn tác được".
+        scrollable: true,
         title: const Text('Huỷ đơn này?'),
         content: Text(
           'Đơn ${_booking.code} sẽ bị huỷ và phòng được trả lại cho khách sạn. '
@@ -209,201 +211,206 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết đơn')),
-      body: ListView(
-        controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          if (widget.justBooked && !cancelled) ...[
-            const SuccessBadge(),
-            const SizedBox(height: Space.m),
-            Text(
-              'Đã xác nhận đặt phòng',
-              textAlign: TextAlign.center,
-              style: t.textTheme.titleMedium,
-            ),
-            const SizedBox(height: Space.l),
-          ],
-          FadeSlideIn(
-            child: Card(
-              color: cancelled ? c.surfaceContainerHighest : c.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Text(
-                      'Mã check-in',
-                      style: TextStyle(
-                        color: codeColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        groupCode(b.checkinCode),
-                        key: const Key('checkin-code'),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            if (widget.justBooked && !cancelled) ...[
+              const SuccessBadge(),
+              const SizedBox(height: Space.m),
+              Text(
+                'Đã xác nhận đặt phòng',
+                textAlign: TextAlign.center,
+                style: t.textTheme.titleMedium,
+              ),
+              const SizedBox(height: Space.l),
+            ],
+            FadeSlideIn(
+              child: Card(
+                color: cancelled
+                    ? c.surfaceContainerHighest
+                    : c.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Mã check-in',
                         style: TextStyle(
-                          fontSize: 64,
-                          height: 1.15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 4,
-                          fontFeatures: const [FontFeature.tabularFigures()],
                           color: codeColor,
-                          decoration: cancelled
-                              ? TextDecoration.lineThrough
-                              : null,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: Space.m),
-                    Divider(color: codeColor.withValues(alpha: 0.25)),
-                    const SizedBox(height: Space.m),
-                    Text(
-                      'Mã đơn',
-                      style: TextStyle(
-                        color: codeColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        b.code,
-                        key: const Key('booking-code'),
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2,
-                          color: codeColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      children: [
-                        if (codeUsable)
-                          _CopyButton(
-                            label: 'Chép mã check-in',
-                            value: b.checkinCode,
-                            done: 'Đã chép mã check-in.',
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          groupCode(b.checkinCode),
+                          key: const Key('checkin-code'),
+                          style: TextStyle(
+                            fontSize: 64,
+                            height: 1.15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 4,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: codeColor,
+                            decoration: cancelled
+                                ? TextDecoration.lineThrough
+                                : null,
                           ),
-                        _CopyButton(
-                          label: 'Chép mã đơn',
-                          value: b.code,
-                          done: 'Đã chép mã đơn.',
+                        ),
+                      ),
+                      const SizedBox(height: Space.m),
+                      Divider(color: codeColor.withValues(alpha: 0.25)),
+                      const SizedBox(height: Space.m),
+                      Text(
+                        'Mã đơn',
+                        style: TextStyle(
+                          color: codeColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          b.code,
+                          key: const Key('booking-code'),
+                          style: TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 2,
+                            color: codeColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        children: [
+                          if (codeUsable)
+                            _CopyButton(
+                              label: 'Chép mã check-in',
+                              value: b.checkinCode,
+                              done: 'Đã chép mã check-in.',
+                            ),
+                          _CopyButton(
+                            label: 'Chép mã đơn',
+                            value: b.code,
+                            done: 'Đã chép mã đơn.',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (_cancelUnknown && !cancelled && !_gone)
+              Text(
+                'Chưa rõ đơn đã huỷ chưa do mạng hoặc máy chủ lỗi. '
+                'Hãy xem lại trong Đơn của tôi hoặc bấm Huỷ đơn lần nữa.',
+                key: const Key('cancel-unknown-notice'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.error),
+              )
+            else if (cancelled || codeUsable)
+              Text(
+                cancelled
+                    ? 'Đơn đã huỷ, mã không còn dùng được.'
+                    : 'Đưa mã check-in và mã đơn cho lễ tân khi đến.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.onSurfaceVariant),
+              ),
+            // Chỉ nhắc khi khách còn chờ nhận phòng.
+            if (steps == 1) ...[
+              const SizedBox(height: 8),
+              Text(
+                idCheckNote,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.onSurfaceVariant),
+              ),
+            ],
+            if (widget.justBooked && !cancelled) ...[
+              const SizedBox(height: 8),
+              Text(
+                deviceOnlyNotice,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(b.hotelName, style: cardTitleStyle),
+                        Pill(
+                          b.label(now),
+                          tone: switch (bucket) {
+                            BookingBucket.upcoming => PillTone.neutral,
+                            BookingBucket.done => PillTone.muted,
+                            BookingBucket.cancelled => PillTone.danger,
+                          },
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (b.areaName case final area?) InfoRow('Khu vực', area),
+                    HotelDirections(b.place),
+                    InfoRow('Hạng phòng', b.roomType.name),
+                    InfoRow('Khung giờ', formatWindow(b.window, now)),
+                    if (b.nickname case final name?) InfoRow('Biệt danh', name),
+                    const SizedBox(height: 6),
+                    SamplePrice(
+                      price: b.price,
+                      // Quầy gia hạn thì khung giờ đổi mà giá chụp lúc đặt không đổi.
+                      suffix: 'lúc đặt',
+                      large: true,
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 10),
-          if (_cancelUnknown && !cancelled && !_gone)
-            Text(
-              'Chưa rõ đơn đã huỷ chưa do mạng hoặc máy chủ lỗi. '
-              'Hãy xem lại trong Đơn của tôi hoặc bấm Huỷ đơn lần nữa.',
-              key: const Key('cancel-unknown-notice'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.error),
-            )
-          else if (cancelled || codeUsable)
-            Text(
-              cancelled
-                  ? 'Đơn đã huỷ, mã không còn dùng được.'
-                  : 'Đưa mã check-in và mã đơn cho lễ tân khi đến.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.onSurfaceVariant),
-            ),
-          // Chỉ nhắc khi khách còn chờ nhận phòng.
-          if (steps == 1) ...[
-            const SizedBox(height: 8),
-            Text(
-              idCheckNote,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.onSurfaceVariant),
-            ),
-          ],
-          if (widget.justBooked && !cancelled) ...[
-            const SizedBox(height: 8),
-            Text(
-              deviceOnlyNotice,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(b.hotelName, style: cardTitleStyle),
-                      Pill(
-                        b.label(now),
-                        tone: switch (bucket) {
-                          BookingBucket.upcoming => PillTone.neutral,
-                          BookingBucket.done => PillTone.muted,
-                          BookingBucket.cancelled => PillTone.danger,
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (b.areaName case final area?) InfoRow('Khu vực', area),
-                  HotelDirections(b.place),
-                  InfoRow('Hạng phòng', b.roomType.name),
-                  InfoRow('Khung giờ', formatWindow(b.window, now)),
-                  if (b.nickname case final name?) InfoRow('Biệt danh', name),
-                  const SizedBox(height: 6),
-                  SamplePrice(
-                    price: b.price,
-                    // Quầy gia hạn thì khung giờ đổi mà giá chụp lúc đặt không đổi.
-                    suffix: 'lúc đặt',
-                    large: true,
-                  ),
-                ],
+            if (steps != null) ...[
+              const SizedBox(height: Space.l),
+              _StaySteps(done: steps),
+            ],
+            if (_gone) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Đơn này không còn trên hệ thống nên không huỷ được nữa. '
+                'Hãy liên hệ khách sạn nếu cần hỗ trợ.',
+                key: const Key('booking-gone-notice'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.error),
               ),
-            ),
-          ),
-          if (steps != null) ...[
-            const SizedBox(height: Space.l),
-            _StaySteps(done: steps),
+            ] else if (b.canCancel(now)) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: _cancelling ? null : _cancel,
+                style: OutlinedButton.styleFrom(foregroundColor: c.error),
+                child: Text(_cancelling ? 'Đang huỷ...' : 'Huỷ đơn'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                cancelDeadlineNote(b.window),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+              ),
+            ],
           ],
-          if (_gone) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Đơn này không còn trên hệ thống nên không huỷ được nữa. '
-              'Hãy liên hệ khách sạn nếu cần hỗ trợ.',
-              key: const Key('booking-gone-notice'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.error),
-            ),
-          ] else if (b.canCancel(now)) ...[
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: _cancelling ? null : _cancel,
-              style: OutlinedButton.styleFrom(foregroundColor: c.error),
-              child: Text(_cancelling ? 'Đang huỷ...' : 'Huỷ đơn'),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              cancelDeadlineNote(b.window),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

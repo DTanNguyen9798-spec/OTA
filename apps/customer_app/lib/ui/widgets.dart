@@ -278,44 +278,54 @@ class ChoiceTile extends StatelessWidget {
       button: true,
       selected: selected,
       child: Pressable(
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(Radii.control),
-          child: Ink(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            decoration: BoxDecoration(
-              color: selected ? c.primaryContainer : c.surface,
-              borderRadius: BorderRadius.circular(Radii.control),
-              border: Border.all(
-                color: selected ? c.primary : c.outlineVariant,
-                width: selected ? 1.5 : 1,
+        // Nền của [Ink] vẽ lên Material gần nhất: có Material riêng thì nó cuộn và
+        // bị cắt cùng ô, không tràn ra ngoài vùng cuộn của bảng chọn.
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            borderRadius: BorderRadius.circular(Radii.control),
+            child: Ink(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              decoration: BoxDecoration(
+                color: selected ? c.primaryContainer : c.surface,
+                borderRadius: BorderRadius.circular(Radii.control),
+                border: Border.all(
+                  color: selected ? c.primary : c.outlineVariant,
+                  width: selected ? 1.5 : 1,
+                ),
               ),
-            ),
-            child: ConstrainedBox(
-              // Cộng đệm dọc 12 mỗi bên thành vùng chạm 48.
-              constraints: const BoxConstraints(minHeight: minTouchTarget - 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: selected ? c.onPrimaryContainer : c.onSurface,
-                    ),
-                  ),
-                  if (subtitle != null)
+              child: ConstrainedBox(
+                // Cộng đệm dọc 12 mỗi bên thành vùng chạm 48.
+                constraints: const BoxConstraints(
+                  minHeight: minTouchTarget - 24,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
                     Text(
-                      subtitle!,
+                      title,
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: selected ? c.onPrimaryContainer : c.onSurface,
+                      ),
                     ),
-                ],
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -325,7 +335,8 @@ class ChoiceTile extends StatelessWidget {
   }
 }
 
-/// Hàng các [ChoiceTile] cao bằng nhau, chia đều bề ngang.
+/// Hàng các [ChoiceTile] cao bằng nhau, chia đều bề ngang. Màn hẹp mà chữ rất to thì
+/// xếp dọc, để chữ và giờ không bị ngắt giữa chừng.
 class ChoiceRow extends StatelessWidget {
   const ChoiceRow({super.key, required this.tiles});
 
@@ -333,6 +344,18 @@ class ChoiceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    if (MediaQuery.sizeOf(context).width / scale < 180) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            tiles[i],
+          ],
+        ],
+      );
+    }
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

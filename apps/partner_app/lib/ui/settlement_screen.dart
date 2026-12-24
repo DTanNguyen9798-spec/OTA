@@ -39,13 +39,15 @@ String settlementReason(G2jLine line) => switch (line.state) {
 String _vnd(int? v) => v == null ? '—' : formatVnd(v);
 
 /// Báo cáo đối soát G2J theo kỳ nửa tháng (docs/nghiep-vu-khach-san.md, mục
-/// 3 và 12), và lối vào khoá kỳ. Báo cáo chỉ đọc: số do máy chủ tính, app không cộng hay sửa.
+/// 3 và 12), và lối vào khoá kỳ. Báo cáo chỉ đọc: số do máy chủ tính, app không cộng hay
+/// sửa; muốn sửa giá, khoản thu thì bấm vào dòng để mở đơn.
 class SettlementScreen extends StatefulWidget {
   const SettlementScreen({
     super.key,
     required this.api,
     this.canLock = false,
     this.canUnlock = false,
+    this.openLine,
     this.now,
   });
 
@@ -54,6 +56,10 @@ class SettlementScreen extends StatefulWidget {
   /// Khoá, mở khoá kỳ (backend `lockSettlements`, `unlockSettlements`).
   final bool canLock;
   final bool canUnlock;
+
+  /// Mở đơn của một dòng, xong khi người dùng đã đóng và mọi thao tác đã ghi. `null`:
+  /// người này không xem được đơn lẫn khoản thu, dòng không bấm được.
+  final Future<void> Function(BuildContext context, G2jLine line)? openLine;
 
   /// Chọn kỳ mặc định (kỳ chứa ngày này); `null` = hôm nay. Test truyền vào.
   final DateTime? now;
@@ -209,17 +215,46 @@ class _SettlementScreenState extends State<SettlementScreen> {
     child: Text(text, key: key, style: Theme.of(context).textTheme.titleSmall),
   );
 
+  /// Đang mở một đơn: chặn bấm hai lần mở hai hộp.
+  bool _lineOpen = false;
+
+  Future<void> _openLine(G2jLine line) async {
+    if (_lineOpen) return;
+    _lineOpen = true;
+    try {
+      await widget.openLine!(context, line);
+    } finally {
+      _lineOpen = false;
+    }
+    // Hết phiên hoặc bấm "Xem đơn mới" thì màn này cũng đang đóng: không tải nữa.
+    if (!mounted || !(ModalRoute.of(context)?.isActive ?? true)) return;
+    await _load();
+  }
+
   String _code(G2jLine l) => [l.bookingCode, ?l.externalCode].join(' · ');
 
-  Widget _line(G2jLine l, List<Widget> children) => Padding(
+  Widget _line(G2jLine l, List<Widget> children) => InkWell(
     key: ValueKey('line-${l.bookingId}'),
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(_code(l), style: Theme.of(context).textTheme.titleSmall),
-        ...children,
-      ],
+    onTap: widget.openLine == null ? null : () => _openLine(l),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _code(l),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (widget.openLine != null) const Icon(Icons.chevron_right),
+            ],
+          ),
+          ...children,
+        ],
+      ),
     ),
   );
 

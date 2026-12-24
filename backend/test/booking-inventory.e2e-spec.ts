@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import pg from 'pg';
 import { BookingModule } from '../src/booking/booking.module.js';
 import { BookingService } from '../src/booking/booking.service.js';
+import { FrontDeskService } from '../src/booking/front-desk.service.js';
 import { DatabaseModule } from '../src/database/database.module.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 import { futureDate } from './support/future-date.js';
@@ -259,6 +260,36 @@ describe('giữ chỗ 10 phút', () => {
     await expect(bookings.cancel(OTHER_ACTOR, id)).rejects.toThrow(
       NotFoundException,
     );
+  });
+});
+
+describe('đơn nhập muộn: giờ vào đã qua, giờ ra còn ở phía trước', () => {
+  // Phút tính từ bây giờ.
+  it.each([
+    ['vào trước 1 phút', -1, 119],
+    ['vào từ 10 giờ trước', -600, 240],
+  ])('%s: giữ chỗ, xác nhận rồi nhận phòng ngay', async (_, from, to) => {
+    const after = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    const { bookingId } = await bookings.hold(ACTOR, {
+      channelCode: 'zalo',
+      rooms: [
+        {
+          roomTypeId: standard,
+          stayType: 'hour',
+          startsAt: after(from),
+          endsAt: after(to),
+        },
+      ],
+    });
+    await bookings.confirm(ACTOR, bookingId);
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id FROM booking_rooms WHERE booking_id = $1',
+      [bookingId],
+    );
+    const stay = await moduleRef
+      .get(FrontDeskService)
+      .checkIn(ACTOR, rows[0].id, rooms['102']);
+    expect(stay.status).toBe('checked_in');
   });
 });
 

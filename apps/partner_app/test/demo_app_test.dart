@@ -206,6 +206,15 @@ void main() {
     await settlements.lockPeriod(period);
     await settlements.unlockPeriod(period, reason: 'thử');
 
+    // Đơn hai hôm trước: không có trong danh sách của quầy, mở riêng rồi sửa được.
+    final old = store.openBooking('bk-18');
+    await store.reloadOpened(old);
+    expect(old.booking!.code, 'MV7L4R');
+    expect(store.bookings.map((b) => b.id), isNot(contains('bk-18')));
+    await store.setCancelledBy(old.booking!, CancelledBy.hotel);
+    expect(old.booking!.cancelledBy, CancelledBy.hotel);
+    store.closeBooking(old);
+
     final staff = HttpStaffApi(client);
     await staff.list();
     final added = await staff.create(
@@ -288,6 +297,25 @@ void main() {
           .popUntil((route) => route.isFirst);
       await settle(tester);
     }
+    expect(server.unhandled, isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('bấm dòng đối soát thì mở chi tiết đơn', (tester) async {
+    final server = await open(tester, const Size(1400, 1400));
+    await tester.tap(find.byKey(const ValueKey('settlements')));
+    await settle(tester);
+    // Đơn MT6P2V ra hôm nay nên kỳ mặc định luôn có ít nhất một dòng.
+    final line = find.byWidgetPredicate(
+      (w) =>
+          w is InkWell &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('line-'),
+    );
+    await tester.tap(line.first);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('booking-menu')), findsOneWidget);
+    expect(tester.takeException(), isNull);
     expect(server.unhandled, isEmpty);
     await close(tester);
   });

@@ -16,16 +16,27 @@ class WarningRow extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    dense: true,
-    visualDensity: const VisualDensity(vertical: -4),
-    minVerticalPadding: 4,
-    horizontalTitleGap: 8,
-    leading: Icon(icon, size: 20),
-    title: Text(title),
-    subtitle: subtitle == null ? null : Text(subtitle!),
-    trailing: trailing,
-  );
+  Widget build(BuildContext context) {
+    // Chữ to: nút đứng cạnh thì ép tiêu đề còn một cột hẹp, nên cho xuống dòng.
+    final below =
+        trailing != null && MediaQuery.textScalerOf(context).scale(10) > 13;
+    final text = subtitle == null ? null : Text(subtitle!);
+    return ListTile(
+      dense: true,
+      visualDensity: const VisualDensity(vertical: -4),
+      minVerticalPadding: 4,
+      horizontalTitleGap: 8,
+      leading: Icon(icon, size: 20),
+      title: Text(title),
+      subtitle: below
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [?text, trailing!],
+            )
+          : text,
+      trailing: below ? null : trailing,
+    );
+  }
 }
 
 /// Một lời nhắc; [label] là tên ngắn ghi trên dòng gộp.

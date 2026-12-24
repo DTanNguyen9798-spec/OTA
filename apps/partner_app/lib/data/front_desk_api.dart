@@ -10,6 +10,10 @@ abstract interface class FrontDeskApi {
   /// và mọi đơn đang chờ nhận.
   Future<List<Booking>> bookings(DateTime from, DateTime to);
 
+  /// Một đơn theo id, kể cả đơn cũ không còn trong [bookings]. Đơn không có hoặc của
+  /// khách sạn khác thì máy chủ trả 404.
+  Future<Booking> bookingById(String bookingId);
+
   /// Kênh bán đang bật, theo tên.
   Future<List<SaleChannel>> channels();
 
@@ -137,6 +141,12 @@ class HttpFrontDeskApi implements FrontDeskApi {
     };
     return byId.values.toList();
   }
+
+  @override
+  Future<Booking> bookingById(String bookingId) async => Booking.fromJson(
+    await client.get('bookings/${Uri.encodeComponent(bookingId)}')
+        as Map<String, Object?>,
+  );
 
   @override
   Future<List<SaleChannel>> channels() async =>

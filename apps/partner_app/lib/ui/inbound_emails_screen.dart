@@ -192,9 +192,10 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
                           : 'Không có thư nào cần xem tay.',
                     ),
                   )
-                : ListView(
+                : ListView.builder(
                     padding: const EdgeInsets.all(8),
-                    children: [for (final e in items) _row(e)],
+                    itemCount: items.length,
+                    itemBuilder: (_, index) => _row(items[index]),
                   ),
           ),
         ],

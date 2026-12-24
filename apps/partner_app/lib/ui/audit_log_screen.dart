@@ -103,6 +103,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   bool _done = false;
   String? _error;
 
+  /// Lần "Tải lại" hỏng: danh sách đang hiện là của lần trước.
+  String? _reloadError;
+  bool _reloading = false;
+
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
 
   @override
@@ -111,30 +115,30 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     _more();
   }
 
-  Future<void> _reload() async {
-    setState(() {
-      _items.clear();
-      _done = false;
-    });
-    await _more();
-  }
+  /// Danh sách cũ chỉ bị thay khi trang đầu mới đã về.
+  Future<void> _reload() => _more(fromStart: true);
 
-  Future<void> _more() async {
-    if (_loading || _done) return;
+  Future<void> _more({bool fromStart = false}) async {
+    if (_loading || (_done && !fromStart)) return;
+    final keep = fromStart && _items.isNotEmpty;
     setState(() {
       _loading = true;
+      _reloading = keep;
       _error = null;
+      _reloadError = null;
     });
     String? error;
     try {
       final page = await widget.api.auditLog(
-        before: _items.isEmpty ? null : _items.last.id,
+        before: fromStart || _items.isEmpty ? null : _items.last.id,
       );
       if (!mounted) return;
+      if (fromStart) _items.clear();
       _items.addAll(page);
       _done = page.length < auditPageSize;
     } on ApiException catch (e) {
       error = e.message;
+      if (e.statusCode == 403) _items.clear();
     } on TypeError {
       error = _badData;
     } on FormatException {
@@ -143,7 +147,12 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     if (mounted) {
       setState(() {
         _loading = false;
-        _error = error;
+        _reloading = false;
+        if (keep && _items.isNotEmpty) {
+          _reloadError = error;
+        } else {
+          _error = error;
+        }
       });
     }
   }
@@ -171,7 +180,11 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     if (error != null) {
       return ListTile(
         title: Text(error),
-        trailing: TextButton(onPressed: _more, child: const Text('Thử lại')),
+        trailing: TextButton(
+          // Đã tải hết rồi mới lỗi thì _more bị bỏ qua: tải lại từ đầu.
+          onPressed: _items.isEmpty ? _reload : _more,
+          child: const Text('Thử lại'),
+        ),
       );
     }
     if (_loading) {
@@ -206,6 +219,28 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         ),
       ],
     ),
-    body: ListView(children: [for (final r in _items) _tile(r), _footer()]),
+    body: Column(
+      children: [
+        if (_reloading) const LinearProgressIndicator(),
+        if (_reloadError case final error?)
+          ListTile(
+            key: const ValueKey('auditStale'),
+            leading: const Icon(Icons.cloud_off),
+            title: const Text('Chưa tải lại được, đang hiện danh sách cũ'),
+            subtitle: Text(error),
+            trailing: TextButton(
+              onPressed: _reload,
+              child: const Text('Thử lại'),
+            ),
+          ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: _items.length + 1,
+            itemBuilder: (_, index) =>
+                index < _items.length ? _tile(_items[index]) : _footer(),
+          ),
+        ),
+      ],
+    ),
   );
 }

@@ -7,6 +7,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { PlatformAdminService } from '../src/platform/platform-admin.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
+import { futureDate } from './support/future-date.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 
@@ -50,15 +51,15 @@ const channelRow = async (code: string) =>
 let slot = 0;
 /** Mỗi lần giữ chỗ một khung giờ khác để không đụng nhau. */
 const holdBody = (channelCode: string) => {
-  const day = String(10 + slot++).padStart(2, '0');
+  const date = futureDate(slot++);
   return {
     channelCode,
     rooms: [
       {
         roomTypeId,
         stayType: 'hour',
-        startsAt: `2027-01-${day}T14:00:00+07:00`,
-        endsAt: `2027-01-${day}T16:00:00+07:00`,
+        startsAt: `${date}T14:00:00+07:00`,
+        endsAt: `${date}T16:00:00+07:00`,
       },
     ],
   };

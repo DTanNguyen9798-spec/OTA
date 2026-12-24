@@ -8,6 +8,7 @@ import { App } from 'supertest/types.js';
 import { BookingService } from '../src/booking/booking.service.js';
 import { StaffRole } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
+import { futureDate } from './support/future-date.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 
@@ -34,7 +35,8 @@ const newType = async (code: string, who = 'CHU') =>
     }
   ).id;
 
-const at = (time: string) => new Date(`2027-01-10T${time}:00+07:00`);
+const DATE = futureDate();
+const at = (time: string) => new Date(`${DATE}T${time}:00+07:00`);
 const hold = (roomTypeId: string, from = '14:00', to = '16:00') =>
   bookings.hold(
     { hotelId: hotelA, staffId: ids.LT },
@@ -1253,10 +1255,17 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
             endsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
           }),
         ]);
-        expect(walked.status).toBe(201);
-        expect([200, 409]).toContain(moved.status);
-        if (moved.status === 409)
-          expect(moved.body).toMatchObject({ errorCode: 'room_has_stays' });
+        // Đổi hạng commit trước lúc khách vào thẳng còn chờ khoá thì quầy được báo thử lại
+        // (room_changed); ngược lại thì phòng đã có lượt nên không đổi hạng được.
+        if (walked.status === 409) {
+          expect(walked.body).toMatchObject({ errorCode: 'room_changed' });
+          expect(moved.status).toBe(200);
+        } else {
+          expect(walked.status).toBe(201);
+          expect([200, 409]).toContain(moved.status);
+          if (moved.status === 409)
+            expect(moved.body).toMatchObject({ errorCode: 'room_has_stays' });
+        }
         // Mọi block lượt này chiếm đều tính vào hạng hiện tại của phòng.
         const { rows } = await pool.query(
           `SELECT u.block_start FROM room_block_usage u JOIN rooms r ON r.id = u.room_id

@@ -6,6 +6,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AuditService } from '../src/audit/audit.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
+import { futureDate } from './support/future-date.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 const NICKNAME = 'Gau Truc';
@@ -26,7 +27,8 @@ let app: INestApplication<App>;
 let a: Hotel;
 let b: Hotel;
 
-const at = (time: string) => `2027-01-10T${time}:00+07:00`;
+const DATE = futureDate();
+const at = (time: string) => `${DATE}T${time}:00+07:00`;
 const minutesFromNow = (minutes: number) =>
   new Date(Date.now() + minutes * 60_000).toISOString();
 
@@ -460,7 +462,7 @@ describe('dữ liệu nhập sai', () => {
         { ...valid, rooms: Array.from({ length: 21 }, () => stay(a)) },
       ],
       ['loại lưu trú lạ', withRoom({ stayType: 'week' })],
-      ['giờ thiếu múi giờ', withRoom({ startsAt: '2027-01-10T14:00:00' })],
+      ['giờ thiếu múi giờ', withRoom({ startsAt: `${DATE}T14:00:00` })],
       ['giờ ra trước giờ vào', withRoom({ endsAt: at('13:00') })],
       ['gõ nhầm năm', withRoom({ endsAt: '2127-01-10T16:00:00+07:00' })],
       ['kênh không có', { ...valid, channelCode: 'khong_co' }],
@@ -472,7 +474,7 @@ describe('dữ liệu nhập sai', () => {
     }
     await post(a.tokens.LT, '/bookings/khong-phai-uuid/confirm').expect(400);
     for (const [startsAt, endsAt] of [
-      ['2027-01-10T14:00:00', at('16:00')],
+      [`${DATE}T14:00:00`, at('16:00')],
       ['hom nay', 'ngay mai'],
       [at('16:00'), at('14:00')],
       [at('14:00'), '2127-01-10T16:00:00+07:00'],

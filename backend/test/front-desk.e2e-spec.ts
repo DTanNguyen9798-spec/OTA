@@ -10,6 +10,7 @@ import { type ClientOptions, WebSocket } from 'ws';
 import { FrontDeskGateway } from '../src/notification/front-desk.gateway.js';
 import { SessionService } from '../src/staff/session.service.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
+import { futureDate } from './support/future-date.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 const NICKNAME = 'Gau Truc';
@@ -86,8 +87,8 @@ async function hold(hotel: Hotel): Promise<string> {
       {
         roomTypeId: hotel.standard,
         stayType: 'hour',
-        startsAt: '2027-01-10T14:00:00+07:00',
-        endsAt: '2027-01-10T16:00:00+07:00',
+        startsAt: `${futureDate()}T14:00:00+07:00`,
+        endsAt: `${futureDate()}T16:00:00+07:00`,
       },
     ],
   }).expect(201);

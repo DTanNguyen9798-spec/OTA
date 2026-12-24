@@ -8,6 +8,7 @@ import { App } from 'supertest/types.js';
 import { BookingService } from '../src/booking/booking.service.js';
 import { StaffRole } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
+import { futureDate } from './support/future-date.js';
 
 const PASSWORD = 'mat-khau-dung-1';
 
@@ -34,7 +35,8 @@ const newType = async (code: string, who = 'CHU') =>
     }
   ).id;
 
-const at = (time: string) => new Date(`2027-01-10T${time}:00+07:00`);
+const DATE = futureDate();
+const at = (time: string) => new Date(`${DATE}T${time}:00+07:00`);
 const hold = (roomTypeId: string, from = '14:00', to = '16:00') =>
   bookings.hold(
     { hotelId: hotelA, staffId: ids.LT },

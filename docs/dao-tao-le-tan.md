@@ -91,9 +91,13 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - **Sơ đồ phòng theo giờ**: chỉ để xem, không kéo thả và không đổi giờ. Muốn đổi giờ thì dùng đơn đó.
 - Khai lưu trú: khai ở nơi khác (quầy, cổng khai), rồi bấm **Đánh dấu đã khai** trong hồ sơ lưu trú của lượt. App không gửi gì đi, nên chỉ bấm **Đánh dấu đã khai** khi đã khai xong thật.
 
+## 11. Lời nhắc trên màn chính
+- **Cần đóng kênh:** một hạng còn ít phòng tới ngưỡng Chủ, Quản lý đã đặt (xét 24 giờ tới). App **không tự đóng**: bấm vào lời nhắc xem hạng và kênh, rồi vào trang của từng kênh đóng tay. Không có chuông, nhớ để ý.
+- **Full Day:** đơn theo ngày đã lấp hết một hạng trong ngày đó, trong khi vẫn còn đơn giờ hoặc đêm. App chỉ nhắc, không chặn đặt: kiểm trước khi nhận thêm đơn cho hạng và ngày đó.
+
 ## Chưa chốt
 Chưa quyết, **không tự áp dụng**; hỏi Chủ hoặc Quản lý khi gặp:
-1. **Phụ thu quá giờ**, **tiền gia hạn**, giá khi chuyển phòng hoặc dời giờ, giá cuối tuần/lễ: chưa có quy tắc, lễ tân tự thoả thuận và ghi thu thực tế.
+1. **Phụ thu quá giờ**, **tiền gia hạn**, giá khi chuyển phòng hoặc dời giờ: chưa có quy tắc, lễ tân tự thoả thuận và ghi thu thực tế. Giá riêng cuối tuần/lễ (Bảng giá > Giá riêng) do Chủ, Quản lý khai và chỉ áp cho khách đặt qua app Khách.
 2. **Quyền ghi thu** (Chủ, Quản lý, Lễ tân) và **thu thêm có tính hoa hồng kênh không**: do lập trình tự chọn, chưa hỏi chủ dự án / chờ xác nhận.
 3. **Đơn trả trước thông thường khách không đến**: có tính công nợ, và huỷ sau hạn miễn phí thu bao nhiêu, chưa chốt (đơn nằm ở trạng thái cần xem lại).
 4. **Thời hạn lưu hồ sơ giấy tờ khách và xoá theo thời hạn:** chưa chốt. Xoá hồ sơ nhập nhầm đã có, chỉ Chủ được xoá (nghiep-vu mục 5).

@@ -201,7 +201,11 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
         SnackBar(
           content: Text(
             !onlyActive
-                ? 'Đã lưu phòng $code'
+                ? 'Đã lưu phòng $code${switch (active) {
+                    null => '',
+                    true => ', đã bật lại',
+                    false => ', đã ngừng',
+                  }}'
                 : active!
                 ? 'Đã bật lại phòng $code'
                 : 'Đã ngừng phòng $code',
@@ -222,9 +226,9 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     if (!loaded || widget.desk.loadError != null) {
       state = 'Chưa tải lại được danh sách. Tải lại khi có mạng rồi kiểm tra.';
     } else if (now != null &&
-        now.code == code &&
-        now.type.code == (newType?.code ?? room.type.code) &&
-        now.active == (active ?? room.active)) {
+        (newCode == null || now.code == newCode) &&
+        (newType == null || now.type.code == newType.code) &&
+        (active == null || now.active == active)) {
       state = 'Danh sách đã tải lại, phòng $code đã đổi như vừa chọn.';
     } else {
       state =
@@ -743,8 +747,8 @@ class _RoomDialogState extends State<_RoomDialog> {
             ),
             if (type != null)
               const Text(
-                'Chỉ đổi hạng được khi phòng chưa từng có lượt ở và không '
-                'đang khoá bán trên app.',
+                'Chỉ đổi hạng được khi phòng chưa từng có lượt ở, không '
+                'đang khoá bán trên app và hạng cũ còn đủ phòng cho đơn.',
               ),
             SwitchListTile(
               key: const ValueKey('roomActive'),

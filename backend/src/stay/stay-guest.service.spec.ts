@@ -1,10 +1,26 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { AuthorizationService } from '@nestjs/authorization';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { STAY_GUEST_FIELDS } from './stay-guest.schemas.js';
 import { PROFILE_HASH, StayGuestService } from './stay-guest.service.js';
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: user.role ?? 'owner' }),
+    );
+});
 
 const actor = { id: 'staff-1', hotelId: 'hotel-1' } as StaffUser;
 
@@ -47,11 +63,9 @@ function setup(
       .mockResolvedValueOnce({ rows: [{ channelCode: 'zalo' }] })
       .mockResolvedValueOnce({ rows: [flags] });
   }
-  query
-    .mockResolvedValueOnce({ rows: [] })
-    .mockResolvedValueOnce({
-      rows: [{ ...guestRow('declared'), declaredAt: new Date(1) }],
-    });
+  query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+    rows: [{ ...guestRow('declared'), declaredAt: new Date(1) }],
+  });
   const db = {
     transaction: vi.fn((work: (tx: unknown) => unknown) => work({ query })),
   } as unknown as DatabaseService;
@@ -390,21 +404,32 @@ describe('StayGuestService.view', () => {
   });
 
   it.each([
-    ['nut khach san bat', { hotelAnonymous: true, guestAppAnonymous: false }, 'zalo'],
-    ['don app Khach, nut app bat', { hotelAnonymous: false, guestAppAnonymous: true }, 'direct'],
-  ])('khach cu, %s: 404 nhu ho so khong ton tai, khong tra ho so', async (_, flags, channel) => {
-    const { service, record } = setupView(flags, channel);
-    const error = await service.view(actor, 'g1').catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(NotFoundException);
-    const body = (error as NotFoundException).getResponse();
-    // Giống hệt lỗi khi id không có trong khách sạn.
-    const missing = await missingView().catch((e: unknown) => e);
-    expect(body).toEqual((missing as NotFoundException).getResponse());
-    for (const secret of ['Khách', '079090001234', '1990-05-17', 'anonym']) {
-      expect(JSON.stringify(body)).not.toContain(secret);
-    }
-    expect(record).not.toHaveBeenCalled();
-  });
+    [
+      'nut khach san bat',
+      { hotelAnonymous: true, guestAppAnonymous: false },
+      'zalo',
+    ],
+    [
+      'don app Khach, nut app bat',
+      { hotelAnonymous: false, guestAppAnonymous: true },
+      'direct',
+    ],
+  ])(
+    'khach cu, %s: 404 nhu ho so khong ton tai, khong tra ho so',
+    async (_, flags, channel) => {
+      const { service, record } = setupView(flags, channel);
+      const error = await service.view(actor, 'g1').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(NotFoundException);
+      const body = (error as NotFoundException).getResponse();
+      // Giống hệt lỗi khi id không có trong khách sạn.
+      const missing = await missingView().catch((e: unknown) => e);
+      expect(body).toEqual((missing as NotFoundException).getResponse());
+      for (const secret of ['Khách', '079090001234', '1990-05-17', 'anonym']) {
+        expect(JSON.stringify(body)).not.toContain(secret);
+      }
+      expect(record).not.toHaveBeenCalled();
+    },
+  );
 
   /** Id không có trong khách sạn người gọi. */
   function missingView() {
@@ -775,5 +800,35 @@ describe('PROFILE_HASH', () => {
       last = at;
     }
     expect(STAY_GUEST_FIELDS).toHaveLength(8);
+  });
+});
+
+describe('StayGuestService: quyen doi trong luc cho khoa', () => {
+  const manager = { ...actor, role: 'manager' } as StaffUser;
+  const owner = { ...actor, role: 'owner' } as StaffUser;
+  const calls: [
+    string,
+    StaffUser,
+    (s: StayGuestService) => Promise<unknown>,
+  ][] = [
+    ['them', manager, (s) => s.create(manager, 'br1', sameProfile())],
+    ['sua', manager, (s) => s.replace(manager, 'g1', sameProfile())],
+    ['xoa', owner, (s) => s.remove(owner, 'g1')],
+  ];
+
+  it.each(calls)('%s: vua bi ha vai tro thi 403', async (_name, who, run) => {
+    vi.mocked(lockActor).mockResolvedValue({ ...who, role: 'accountant' });
+    const { service, query, record } = setupWrite([]);
+    await expect(run(service)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(lockActor).toHaveBeenCalledWith({ query }, who);
+    expect(query).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it.each(calls)('%s: phien vua bi thu hoi thi 401', async (_name, _w, run) => {
+    vi.mocked(lockActor).mockRejectedValue(new UnauthorizedException());
+    const { service, query } = setupWrite([]);
+    await expect(run(service)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(query).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,14 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import pg from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { PaymentReviewService } from './payment-review.service.js';
 import {
@@ -14,6 +20,14 @@ import {
   type SetPrice,
 } from './payment.js';
 import { PaymentService } from './payment.service.js';
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) => Promise.resolve(user));
+});
 
 const HOTEL = 'h1';
 const BOOKING = 'b1';
@@ -404,7 +418,7 @@ describe('PaymentService.record', () => {
     expect(entry.details).not.toHaveProperty('reviewStatus');
   });
 
-  it('khoá booking trước mọi truy vấn khác', async () => {
+  it('sau khoá nhân viên, khoá booking trước mọi truy vấn khác', async () => {
     const tx = fakeTx({ insert: echoInsert() });
     const { service } = setup(tx);
     await service.record(actor, BOOKING, input);
@@ -852,4 +866,50 @@ describe('PaymentService.setPrice', () => {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('Quyền đổi trong lúc chờ khoá', () => {
+  const price: SetPrice = {
+    listPriceVnd: 400_000,
+    hotelDiscountVnd: null,
+    channelDiscountVnd: null,
+  };
+  const pay = {
+    requestId: REQ,
+    kind: 'booking' as const,
+    method: 'cash' as const,
+    amountVnd: 1_000,
+  };
+  const calls: [string, (s: PaymentService) => Promise<unknown>][] = [
+    ['sửa giá', (s) => s.setPrice(actor, BOOKING, price)],
+    ['ghi thu', (s) => s.record(actor, BOOKING, pay)],
+    [
+      'sửa khoản',
+      (s) =>
+        s.correct(actor, BOOKING, {
+          requestId: REQ,
+          correctsId: 'p1',
+          method: 'cash',
+          amountVnd: 1_000,
+        }),
+    ],
+  ];
+
+  it.each(calls)('%s: vừa bị hạ xuống kế toán thì 403', async (_name, run) => {
+    vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'accountant' });
+    const tx = fakeTx({});
+    const { service, audit } = setup(tx);
+    await expect(run(service)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(lockActor).toHaveBeenCalledWith(tx, actor);
+    expect(tx.query).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it.each(calls)('%s: phiên vừa bị thu hồi thì 401', async (_name, run) => {
+    vi.mocked(lockActor).mockRejectedValue(new UnauthorizedException());
+    const tx = fakeTx({});
+    const { service } = setup(tx);
+    await expect(run(service)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(tx.query).not.toHaveBeenCalled();
+  });
 });

@@ -13,6 +13,7 @@ import {
   readSettlementPeriod,
   translatePeriodLocked,
 } from '../settlement/settlement-period.js';
+import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { PaymentReviewService } from './payment-review.service.js';
@@ -66,8 +67,8 @@ const canTakeMoney = (b: LockedBooking) =>
  * `payments` chỉ thêm; hoàn hoặc sửa bớt là một dòng âm trỏ về khoản gốc. Khoản `banking`
  * gốc vào hàng chờ duyệt (mục 3, `PaymentReviewService`) trong cùng transaction.
  *
- * Luôn khoá dòng `bookings` trước (cùng thứ tự với code đổi trạng thái lượt ở) và lọc theo
- * khách sạn của người đăng nhập.
+ * Thứ tự khoá: nhân viên (`lockActor`), `bookings` (rồi mới tới các bảng khác, như code đổi
+ * trạng thái lượt ở), dòng duyệt. Luôn lọc theo khách sạn của người đăng nhập.
  */
 @Injectable()
 export class PaymentService {
@@ -107,11 +108,11 @@ export class PaymentService {
     bookingId: string,
     input: SetPrice,
   ): Promise<BookingPrice> {
-    return this.write(async (tx) => {
+    return this.write(actor, async (tx, current) => {
       const before = await this.lockBooking(tx, bookingId, actor);
       if (!canTakeMoney(before)) throw notPayable();
       // Kiểm dưới khoá booking: ghi thu cũng khoá dòng này trước, nên không đua được.
-      if (!this.policy.editLockedPrice(actor)) {
+      if (!this.policy.editLockedPrice(current)) {
         const { rows: paid } = await tx.query(
           'SELECT 1 FROM payments WHERE booking_id = $1 AND hotel_id = $2 LIMIT 1',
           [bookingId, actor.hotelId],
@@ -175,7 +176,7 @@ export class PaymentService {
     bookingId: string,
     input: RecordPayment,
   ): Promise<PaymentRow> {
-    return this.write(async (tx) => {
+    return this.write(actor, async (tx) => {
       const booking = await this.lockBooking(tx, bookingId, actor);
       const existing = await this.findRequest(tx, actor, input.requestId);
       if (existing) {
@@ -230,7 +231,7 @@ export class PaymentService {
     bookingId: string,
     input: CorrectPayment,
   ): Promise<PaymentRow> {
-    return this.write(async (tx) => {
+    return this.write(actor, async (tx) => {
       await this.lockBooking(tx, bookingId, actor);
       const existing = await this.findRequest(tx, actor, input.requestId);
       if (existing) {
@@ -306,9 +307,23 @@ export class PaymentService {
     });
   }
 
-  /** Kỳ bị khoá giữa lúc đang ghi thì trigger trong database chặn: báo như kiểm ở trên. */
-  private write<T>(work: (tx: pg.PoolClient) => Promise<T>): Promise<T> {
-    return translatePeriodLocked(() => this.db.transaction(work));
+  /**
+   * Người vừa bị khoá, hạ quyền hay đăng xuất không ghi nốt được: `current` là quyền vừa đọc
+   * lại. Kỳ bị khoá giữa lúc đang ghi thì trigger trong database chặn: báo như kiểm ở trên.
+   */
+  private write<T>(
+    actor: StaffUser,
+    work: (tx: pg.PoolClient, current: StaffUser) => Promise<T>,
+  ): Promise<T> {
+    return translatePeriodLocked(() =>
+      this.db.transaction(async (tx) => {
+        const current = await lockActor(tx, actor);
+        if (!this.policy.recordPayments(current)) {
+          throw new ForbiddenException('Không có quyền ghi giá và khoản thu');
+        }
+        return work(tx, current);
+      }),
+    );
   }
 
   private async lockBooking(

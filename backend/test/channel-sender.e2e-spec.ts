@@ -189,6 +189,9 @@ describe('khai người gửi của kênh', () => {
     await patch('00000000-0000-4000-8000-000000000000', {
       isActive: false,
     }).expect(404);
+    for (const code of ['direct', 'walk_in']) {
+      await post(sender('x@kenh.example', code)).expect(400);
+    }
     await post(sender('khong-phai-email')).expect(400);
     await post({ ...sender('x@kenh.example'), hotelCode: 'KSA' }).expect(400);
     await patch(row.id, {}).expect(400);
@@ -196,6 +199,27 @@ describe('khai người gửi của kênh', () => {
     await patch('khong-phai-id', { isActive: false }).expect(400);
     await http().delete(`${URL}/${row.id}`).set(auth('QTHT')).expect(404);
     expect(await audit()).toEqual(before);
+  });
+
+  it('dòng cũ của kênh app Khách, tại quầy: chỉ tắt được', async () => {
+    for (const code of ['direct', 'walk_in']) {
+      const { id } = (
+        await pool.query<{ id: string }>(
+          `INSERT INTO channel_senders (channel_code, address, dkim_domain)
+           VALUES ($1, 'cu@kenh.example', 'kenh.example') RETURNING id`,
+          [code],
+        )
+      ).rows[0];
+      await patch(id, { dkimDomain: 'khac.example' }).expect(400);
+      await patch(id, { isActive: false }).expect(200);
+      const before = await audit();
+      await patch(id, { isActive: true }).expect(400);
+      expect(await audit()).toEqual(before);
+      expect((await list()).find((s) => s.id === id)).toMatchObject({
+        isActive: false,
+        dkimDomain: 'kenh.example',
+      });
+    }
   });
 
   it('database từ chối địa chỉ, tên miền chưa chuẩn hoá', async () => {

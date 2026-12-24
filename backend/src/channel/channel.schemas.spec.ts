@@ -5,13 +5,14 @@ import {
 } from './channel.schemas.js';
 
 describe('createChannelSchema', () => {
-  it('chuẩn hoá tên (NFC, gọn khoảng trắng); mặc định không có mã đơn', () => {
+  it('chuẩn hoá tên (NFC, gọn khoảng trắng); mặc định không có mã đơn, không nhắn tin', () => {
     expect(
       createChannelSchema.parse({ code: 'traveloka', name: '  Trave   loka ' }),
     ).toEqual({
       code: 'traveloka',
       name: 'Trave loka',
       hasExternalCode: false,
+      isMessaging: false,
     });
     // Chữ tổ hợp (e + dấu mũ, e + dấu nặng + dấu mũ) thành một ký tự.
     const decomposed = 'Ke\u0302nh Vie\u0323\u0302t';
@@ -27,8 +28,14 @@ describe('createChannelSchema', () => {
         code,
         name: 'x'.repeat(100),
         hasExternalCode: true,
+        isMessaging: true,
       }),
-    ).toEqual({ code, name: 'x'.repeat(100), hasExternalCode: true });
+    ).toEqual({
+      code,
+      name: 'x'.repeat(100),
+      hasExternalCode: true,
+      isMessaging: true,
+    });
     expect(createChannelSchema.parse({ code: 'g2', name: 'G' }).code).toBe(
       'g2',
     );
@@ -51,6 +58,8 @@ describe('createChannelSchema', () => {
     [{ code: 'agoda', name: 1 }],
     [{ code: 'agoda', name: 'Agoda', hasExternalCode: 'true' }],
     [{ code: 'agoda', name: 'Agoda', isActive: false }],
+    [{ code: 'agoda', name: 'Agoda', isMessaging: 'true' }],
+    [{ code: 'agoda', name: 'Agoda', isMessaging: null }],
   ])('từ chối %j', (body) => {
     expect(createChannelSchema.safeParse(body).success).toBe(false);
   });
@@ -73,6 +82,9 @@ describe('updateChannelSchema', () => {
     [{ isActive: 'false' }],
     [{ code: 'moi' }],
     [{ hasExternalCode: true }],
+    // Đổi loại kênh làm lệch số đối soát kỳ cũ: chỉ chọn lúc tạo.
+    [{ isMessaging: true }],
+    [{ name: 'X', isMessaging: false }],
     [{ name: 'X', code: 'moi' }],
   ])('từ chối %j', (body) => {
     expect(updateChannelSchema.safeParse(body).success).toBe(false);

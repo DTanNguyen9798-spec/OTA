@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -29,6 +30,9 @@ const SELECT = `SELECT s.id, s.channel_code AS "channelCode", c.name AS "channel
   FROM channel_senders s
   JOIN channels c ON c.code = s.channel_code`;
 
+/** App Khách và khách tại quầy: đơn không bao giờ về qua email. */
+const SYSTEM_CHANNELS = ['direct', 'walk_in'];
+
 /**
  * Địa chỉ email mà kênh dùng để gửi booking (`channel_senders`,
  * docs/thiet-ke-nhan-don-email.md mục 3 và 4). Mới chỉ khai và xem: chưa dùng để lọc thư.
@@ -52,6 +56,11 @@ export class ChannelSenderService {
     actor: PlatformAdmin,
     input: CreateChannelSender,
   ): Promise<ChannelSenderView> {
+    if (SYSTEM_CHANNELS.includes(input.channelCode)) {
+      throw new BadRequestException(
+        'Kênh app Khách và kênh tại quầy không nhận đơn qua email',
+      );
+    }
     return this.db.transaction(async (tx) => {
       const id = await this.insert(tx, input);
       await this.platformAudit.record(tx, {
@@ -89,6 +98,15 @@ export class ChannelSenderService {
         }
       }
       if (Object.keys(details).length === 0) return before;
+      // Dòng khai từ trước khi `create` chặn: chỉ còn tắt được.
+      if (
+        SYSTEM_CHANNELS.includes(before.channelCode) &&
+        ('dkimDomainTo' in details || details.isActiveTo === true)
+      ) {
+        throw new BadRequestException(
+          'Kênh app Khách và kênh tại quầy không nhận đơn qua email, chỉ tắt được dòng này',
+        );
+      }
       await tx.query(
         `UPDATE channel_senders SET dkim_domain = COALESCE($2, dkim_domain),
            is_active = COALESCE($3, is_active)

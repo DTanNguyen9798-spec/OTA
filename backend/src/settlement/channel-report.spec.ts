@@ -26,6 +26,7 @@ const dbRow = (over: Partial<ChannelReportDbRow> = {}): ChannelReportDbRow => ({
   setReview: 0,
   setBanking: 0,
   hasTerms: true,
+  isMessaging: false,
   ...over,
 });
 
@@ -93,11 +94,29 @@ describe('toChannelReport', () => {
     const [a, b, c] = toChannelReport(query, [
       dbRow({ ...own, hasTerms: false }),
       dbRow({ ...own, setBookings: 1 }),
-      dbRow({ ...own, channelCode: 'zalo' }),
+      dbRow({ ...own, channelCode: 'zalo', isMessaging: true }),
     ]).channels;
     expect(a.settled).toBeNull();
     expect(b.settled).toMatchObject({ bookings: 1, missingTerms: 3 });
     // Đã khai mà thiếu số: chưa biết.
     expect(c.settled).toMatchObject({ channelNetVnd: null, missingTerms: 3 });
+  });
+
+  it('kênh nhắn tin theo cờ, không theo mã: kênh mới giống Zalo, Zalo không cờ thì như kênh thường', () => {
+    const base = { setBookings: 0, setMissing: 3, hasTerms: false };
+    const [fresh, zalo, plain] = toChannelReport(query, [
+      dbRow({ ...base, channelCode: 'tiktok', isMessaging: true }),
+      dbRow({ ...base, channelCode: 'zalo', isMessaging: false }),
+      dbRow({ ...base, channelCode: 'traveloka', isMessaging: false }),
+    ]).channels;
+    expect(fresh.settled).toBeNull();
+    expect(zalo.settled).toMatchObject({
+      channelNetVnd: null,
+      missingTerms: 3,
+    });
+    expect(plain.settled).toMatchObject({
+      channelNetVnd: null,
+      missingTerms: 3,
+    });
   });
 });

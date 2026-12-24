@@ -381,6 +381,20 @@ void main() {
       });
       expect(marked.nonRefundable, isTrue);
       expect(marked.confirmedAt, DateTime.utc(2026, 12, 12, 11));
+
+      // Cờ kênh nhắn tin: máy chủ cũ không gửi thì theo mã Zalo, Facebook.
+      expect(plain.channelIsMessaging, isNull);
+      Booking channel(String code, [bool? messaging]) => Booking.fromJson({
+        ...bookingJson('a'),
+        'channelCode': code,
+        'channelIsMessaging': ?messaging,
+      });
+      expect(channel('tiktok', true).paysHotel, isTrue);
+      expect(channel('tiktok', true).channelIsMessaging, isTrue);
+      expect(channel('zalo', false).paysHotel, isFalse);
+      expect(channel('zalo').paysHotel, isTrue);
+      expect(channel('facebook').paysHotel, isTrue);
+      expect(channel('tiktok').paysHotel, isFalse);
     },
   );
 

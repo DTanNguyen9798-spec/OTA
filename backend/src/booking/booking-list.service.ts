@@ -67,6 +67,8 @@ interface BookingInfo extends GuestFields {
   code: string;
   channelCode: string;
   channelName: string;
+  /** Kênh nhắn tin (Zalo, Facebook...): khách trả thẳng khách sạn (câu 71, 86). */
+  channelIsMessaging: boolean;
   externalCode: string | null;
   /** Chỉ đơn khách đặt trên app mới có; khách đọc mã này khi nhận phòng. */
   checkinCode: string | null;
@@ -130,7 +132,8 @@ interface RoomRow extends RoomInfo, RoomStay {
 }
 
 const BOOKING_COLUMNS = `b.id AS "bookingId", b.code, b.channel_code AS "channelCode",
-  c.name AS "channelName", b.external_code AS "externalCode",
+  c.name AS "channelName", c.is_messaging AS "channelIsMessaging",
+  b.external_code AS "externalCode",
   b.guest_nickname AS "guestNickname", b.guest_full_name AS "guestFullName",
   b.checkin_code AS "checkinCode", b.quoted_price_vnd AS "quotedPriceVnd",
   b.non_refundable AS "nonRefundable", b.confirmed_at AS "confirmedAt",

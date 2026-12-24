@@ -650,9 +650,12 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                         : (value) =>
                               setState(() => _nonRefundable = value ?? false),
                     title: const Text('Không hoàn tiền'),
-                    subtitle: const Text(
-                      'Khách huỷ hay không đến vẫn tính công nợ đối soát. '
-                      'Có ghi nhật ký.',
+                    subtitle: Text(
+                      channel.paysHotel
+                          ? 'Khách huỷ hay không đến mà chưa thu đồng nào thì '
+                                'không tính doanh thu. Có ghi nhật ký.'
+                          : 'Khách huỷ hay không đến vẫn tính công nợ đối soát. '
+                                'Có ghi nhật ký.',
                     ),
                   ),
               ],

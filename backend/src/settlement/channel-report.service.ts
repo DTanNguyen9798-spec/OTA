@@ -61,9 +61,10 @@ SELECT x.channel_code AS "channelCode", c.name AS "channelName",
   -- Hiệu lực từ trước kỳ vẫn áp dụng trong kỳ, như view chọn theo settle_on.
   EXISTS (SELECT 1 FROM channel_terms t
     WHERE t.hotel_id = $1 AND t.channel_code = x.channel_code
-      AND t.effective_from <= $3::date) AS "hasTerms"
+      AND t.effective_from <= $3::date) AS "hasTerms",
+  c.is_messaging AS "isMessaging"
 FROM x JOIN channels c ON c.code = x.channel_code
-GROUP BY x.channel_code, c.name
+GROUP BY x.channel_code, c.name, c.is_messaging
 ORDER BY c.name, x.channel_code`;
 
 /** Báo cáo tổng theo kênh. Chỉ đọc, không ghi database, không trả thông tin khách. */

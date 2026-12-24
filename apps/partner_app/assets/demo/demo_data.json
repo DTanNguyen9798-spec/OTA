@@ -1,0 +1,58 @@
+{
+  "_ghiChu": "Du lieu gia. start/end la so phut tinh tu luc mo app, hoac chuoi 'D+1 14:00' (ngay tuong doi, gio khach san). Khong ghi so dien thoai, ten khach chi la biet danh.",
+  "hotelName": "Khách sạn mẫu",
+  "cleaningMinutes": 15,
+  "roomTypes": [
+    {"id": "rt-std", "code": "STANDARD", "name": "Standard", "rate": {"hourFirstHours": 2, "hourFirstVnd": 160000, "hourExtraVnd": 40000, "nightVnd": 300000, "dayVnd": 420000}},
+    {"id": "rt-dlx", "code": "DELUXE", "name": "Deluxe", "rate": {"hourFirstHours": 2, "hourFirstVnd": 220000, "hourExtraVnd": 60000, "nightVnd": 420000, "dayVnd": 580000}},
+    {"id": "rt-lux", "code": "LUXURY", "name": "Luxury", "rate": {"hourFirstHours": 2, "hourFirstVnd": 320000, "hourExtraVnd": 80000, "nightVnd": 600000, "dayVnd": 800000}}
+  ],
+  "rooms": [
+    {"code": "101", "type": "STANDARD"}, {"code": "102", "type": "STANDARD"}, {"code": "103", "type": "STANDARD"}, {"code": "104", "type": "STANDARD"},
+    {"code": "201", "type": "STANDARD"}, {"code": "202", "type": "STANDARD"}, {"code": "203", "type": "STANDARD"}, {"code": "204", "type": "STANDARD"},
+    {"code": "301", "type": "DELUXE"}, {"code": "302", "type": "DELUXE"}, {"code": "303", "type": "DELUXE"}, {"code": "304", "type": "DELUXE"},
+    {"code": "401", "type": "DELUXE"}, {"code": "402", "type": "DELUXE"}, {"code": "403", "type": "LUXURY"},
+    {"code": "501", "type": "LUXURY"}, {"code": "502", "type": "LUXURY"}, {"code": "503", "type": "LUXURY"}
+  ],
+  "channels": [
+    {"code": "direct", "name": "App Khách", "hasExternalCode": false, "isMessaging": false},
+    {"code": "walk_in", "name": "Tại quầy", "hasExternalCode": false, "isMessaging": false},
+    {"code": "zalo", "name": "Zalo", "hasExternalCode": false, "isMessaging": true, "threshold": 2},
+    {"code": "facebook", "name": "Facebook", "hasExternalCode": false, "isMessaging": true},
+    {"code": "g2j", "name": "G2J", "hasExternalCode": true, "isMessaging": false, "threshold": 1, "commissionPercent": 15, "serviceFeeVnd": 5000},
+    {"code": "ez", "name": "EZ", "hasExternalCode": true, "isMessaging": false, "commissionPercent": 12, "serviceFeeVnd": 0}
+  ],
+  "bookings": [
+    {"code": "MA7K2Q", "channel": "walk_in", "nickname": "Mèo Mập", "stays": [{"room": "101", "start": -70, "end": 50, "status": "checked_in"}], "payments": [{"method": "cash", "amountVnd": 160000}]},
+    {"code": "MB3N8D", "channel": "g2j", "externalCode": "G2J-10482", "nickname": "Gấu Trúc", "stays": [{"room": "102", "start": -105, "end": 15, "status": "checked_in"}], "payments": [{"method": "banking", "amountVnd": 100000}]},
+    {"code": "MC9T4H", "channel": "zalo", "nickname": "Thỏ Con", "stays": [{"room": "502", "start": -150, "end": -25, "status": "checked_in"}]},
+    {"code": "MD2F6L", "channel": "facebook", "nickname": "Cá Vàng", "stays": [{"room": "104", "start": -122, "end": -2, "status": "checked_out"}], "payments": [{"method": "cash", "amountVnd": 160000}]},
+    {"code": "ME5R1W", "channel": "direct", "nickname": "Sóc Nâu", "checkinCode": "482913", "stays": [{"room": "201", "start": -10, "end": 110, "status": "reserved"}]},
+    {"code": "MF8J3P", "channel": "facebook", "nickname": "Mây Hồng", "stays": [{"room": "203", "stayType": "night", "start": -600, "end": 165, "status": "checked_in"}], "payments": [{"method": "banking", "amountVnd": 300000}]},
+    {"code": "MG4V7C", "channel": "ez", "externalCode": "EZ-55217", "nickname": "Cú Đêm", "stays": [{"room": "301", "start": -40, "end": 140, "status": "checked_in"}]},
+    {"code": "MH6B2X", "channel": "zalo", "nickname": "Nắng Sớm", "stays": [{"room": "302", "start": 180, "end": 300, "status": "reserved"}]},
+    {"code": "MJ1Y9S", "channel": "walk_in", "nickname": "Kẹo Bông", "stays": [{"room": "304", "start": -121, "end": -1, "status": "checked_out"}], "payments": [{"method": "cash", "amountVnd": 220000}]},
+    {"code": "MK7D5M", "channel": "g2j", "externalCode": "G2J-10490", "nickname": "Biển Xanh", "stays": [{"room": "401", "stayType": "day", "start": -300, "end": 1140, "status": "checked_in"}]},
+    {"code": "ML3G8A", "channel": "direct", "nickname": "Hạt Dẻ", "checkinCode": "105772", "stays": [{"room": "403", "start": -106, "end": 14, "status": "checked_in"}], "payments": [{"method": "banking", "amountVnd": 320000}]},
+    {"code": "MN9E4T", "channel": "walk_in", "nickname": "Trà Sữa", "stays": [{"room": "501", "start": -25, "end": 155, "status": "checked_in"}]},
+    {"code": "MP2K6U", "channel": "direct", "nickname": "Bồ Công Anh", "checkinCode": "660241", "waitingSeconds": 20, "stays": [{"type": "LUXURY", "start": 90, "end": 210, "status": "reserved"}]},
+    {"code": "MQ8H1Z", "channel": "zalo", "status": "held", "nickname": "Chim Sẻ", "stays": [{"type": "DELUXE", "start": 240, "end": 360, "status": "reserved"}]},
+    {"code": "MR5W3N", "channel": "g2j", "externalCode": "G2J-10501", "nickname": "Dâu Tây", "stays": [{"room": "202", "stayType": "night", "start": "D+1 22:00", "end": "D+2 12:00", "status": "reserved"}]},
+    {"code": "MS4C7J", "channel": "ez", "externalCode": "EZ-55301", "nickname": "Lá Phong", "stays": [{"type": "DELUXE", "stayType": "day", "start": "D+2 14:00", "end": "D+3 12:00", "status": "reserved"}]},
+    {"code": "MT6P2V", "channel": "g2j", "externalCode": "G2J-10388", "nickname": "Sao Băng", "stays": [{"room": "303", "stayType": "night", "start": "D-1 22:00", "end": "D+0 08:00", "status": "checked_out"}], "payments": [{"method": "banking", "amountVnd": 420000}]},
+    {"code": "MU1A9F", "channel": "facebook", "nickname": "Mưa Rào", "stays": [{"room": "103", "start": "D-1 14:00", "end": "D-1 17:00", "status": "checked_out"}], "payments": [{"method": "cash", "amountVnd": 400000}]},
+    {"code": "MV7L4R", "channel": "g2j", "externalCode": "G2J-10340", "nickname": "Cỏ May", "status": "cancelled", "cancelledBy": "guest", "stays": [{"type": "STANDARD", "start": "D-2 15:00", "end": "D-2 17:00", "status": "cancelled"}]}
+  ],
+  "staff": [
+    {"id": "st-owner", "code": "CHU", "role": "owner", "displayName": "Khách sạn mẫu"},
+    {"id": "st-ql", "code": "QL1", "role": "manager", "displayName": "Quản lý Hoa", "permissions": ["approve_payments"]},
+    {"id": "st-lt1", "code": "LT1", "role": "receptionist", "displayName": "Lễ tân ca sáng"},
+    {"id": "st-lt2", "code": "LT2", "role": "receptionist", "displayName": "Lễ tân ca đêm"},
+    {"id": "st-kt", "code": "KT1", "role": "accountant", "displayName": "Kế toán Lan"}
+  ],
+  "inboundEmails": [
+    {"minutesAgo": 35, "sender": "kenh-mau@example.com", "reason": "not_parsed"},
+    {"minutesAgo": 190, "sender": "dat-phong@example.com", "reason": "no_hotel_code"}
+  ],
+  "areas": [{"id": "area-q1", "name": "Quận 1"}, {"id": "area-bt", "name": "Bình Thạnh"}]
+}

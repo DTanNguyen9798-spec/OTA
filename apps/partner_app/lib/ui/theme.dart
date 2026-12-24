@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
 
-ThemeData buildTheme(Brightness brightness) => ThemeData(
+ThemeData buildTheme(Brightness brightness, {String? fontFamily}) => ThemeData(
+  fontFamily: fontFamily,
   colorScheme: ColorScheme.fromSeed(
     seedColor: const Color(0xFF1F5E6B),
     brightness: brightness,

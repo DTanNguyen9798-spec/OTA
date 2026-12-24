@@ -109,6 +109,7 @@ class PartnerApp extends StatefulWidget {
     this.createChannel,
     this.ring = playAlarm,
     this.push,
+    this.fontFamily,
   });
 
   final AuthController auth;
@@ -119,6 +120,9 @@ class PartnerApp extends StatefulWidget {
   /// Mỗi phiên đăng nhập một kho dữ liệu riêng, đăng xuất là bỏ.
   final FrontDeskStore Function() createDesk;
   final void Function() ring;
+
+  /// Chỉ bản xem thử đặt; `null` giữ phông mặc định.
+  final String? fontFamily;
 
   /// Kênh báo đơn của phiên đăng nhập, sống cùng kho dữ liệu.
   final FrontDeskChannel Function(FrontDeskStore desk)? createChannel;
@@ -187,8 +191,8 @@ class _PartnerAppState extends State<PartnerApp> {
     title: 'Lễ tân',
     navigatorKey: _navigator,
     debugShowCheckedModeBanner: false,
-    theme: buildTheme(Brightness.light),
-    darkTheme: buildTheme(Brightness.dark),
+    theme: buildTheme(Brightness.light, fontFamily: widget.fontFamily),
+    darkTheme: buildTheme(Brightness.dark, fontFamily: widget.fontFamily),
     home: switch (widget.auth.status) {
       AuthStatus.starting => const Scaffold(
         body: Center(child: CircularProgressIndicator()),

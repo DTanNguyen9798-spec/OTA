@@ -157,6 +157,7 @@ class _UnblockScreenState extends State<UnblockScreen> {
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(labelText: 'Mã khách sạn'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('unblockBookingCode'),
                   controller: _bookingCode,

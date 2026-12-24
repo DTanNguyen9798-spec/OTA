@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:admin_web/data/admin_api.dart';
 import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/ui/audit_log_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -84,6 +85,51 @@ void main() {
     expect(find.text('moi.chua_co_ten'), findsOneWidget);
     expect(text('Lệnh trên máy chủ'), findsWidgets);
     expect(find.byKey(const ValueKey('moreAudit')), findsNothing);
+  });
+
+  testWidgets('UUID rút gọn, chép được bản đầy đủ; mã đọc được giữ nguyên', (
+    tester,
+  ) async {
+    const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final api = FakeAdminApi()
+      ..auditList.addAll([
+        PlatformAuditEntry(
+          id: '2',
+          at: DateTime(2026, 12, 24),
+          action: 'area.created',
+          actorCode: 'QTHT',
+          targetType: 'area',
+          targetId: id,
+        ),
+        entry(1),
+      ]);
+    await pump(tester, api);
+    expect(
+      find.textContaining('Khu vực: 1b4e28ba…', findRichText: true),
+      findsWidgets,
+    );
+    expect(find.textContaining(id, findRichText: true), findsNothing);
+    expect(find.byKey(const ValueKey('copyTarget-1')), findsNothing);
+    expect(find.byTooltip('Chép mã đầy đủ: $id'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('copyTarget-2')));
+    await tester.pumpAndSettle();
+    expect(copied, id);
   });
 
   testWidgets('mọi hành động backend ghi đều có tên', (tester) async {

@@ -8,6 +8,7 @@ import 'package:admin_web/ui/channel_terms_screen.dart';
 import 'package:admin_web/ui/channels_screen.dart';
 import 'package:admin_web/ui/hotels_screen.dart';
 import 'package:admin_web/ui/theme.dart';
+import 'package:admin_web/ui/unblock_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,7 +93,9 @@ void main() {
   setUpAll(() async {
     // Font thật: đo bằng font thử của Flutter thì chữ rộng hơn nhiều.
     final roboto = FontLoader('Roboto')
-      ..addFont(rootBundle.load('assets/fonts/Roboto-Regular.ttf'));
+      ..addFont(rootBundle.load('assets/fonts/Roboto-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Roboto-Medium.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Roboto-Bold.ttf'));
     await roboto.load();
   });
 
@@ -129,18 +132,39 @@ void main() {
     ], hotelCodeField: 'mapHotelCode');
   });
 
+  testWidgets('mở chặn: hai ô nhập không dính nhau', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(body: UnblockScreen(api: _api())),
+      ),
+    );
+    Rect field(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    expect(
+      field('unblockBookingCode').top - field('unblockHotelCode').bottom,
+      greaterThanOrEqualTo(12),
+    );
+  });
+
   test('chữ giao diện không dùng ký tự ngoài Roboto', () {
     // Mũi tên, ký hiệu... không có trong font đóng gói nên bản web tải font
-    // dự phòng từ fonts.gstatic.com.
-    final symbol = RegExp(r'[\u2190-\u2BFF]');
+    // dự phòng từ fonts.gstatic.com. Trừ − ≤ ≥ vì Roboto có.
+    final symbol = RegExp(r'(?![\u2212\u2264\u2265])[\u2190-\u2BFF]');
+    // Khớp cả chuỗi để "//" trong chuỗi không bị coi là chú thích.
+    final stringOrComment = RegExp(
+      r"""('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")|//[^\n]*|/\*[\s\S]*?\*/""",
+    );
     final found = [
       for (final file in Directory(
         'lib',
       ).listSync(recursive: true).whereType<File>())
         if (file.path.endsWith('.dart'))
-          for (final line in file.readAsLinesSync())
-            if (!line.trimLeft().startsWith('//') && symbol.hasMatch(line))
-              '${file.path}: ${line.trim()}',
+          for (final line
+              in file
+                  .readAsStringSync()
+                  .replaceAllMapped(stringOrComment, (m) => m[1] ?? '')
+                  .split('\n'))
+            if (symbol.hasMatch(line)) '${file.path}: ${line.trim()}',
     ];
     expect(found, isEmpty);
   });

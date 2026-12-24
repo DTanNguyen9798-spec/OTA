@@ -19,7 +19,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 2. Kênh có cấp mã đơn (G2J, EZ) thì nhập mã đơn của kênh. Quên thì bổ sung sau ở chi tiết đơn (nút "Bổ sung mã"). Mã đã có thì không sửa được. Trùng mã thì app báo lỗi.
 3. Một đơn nhiều phòng: bấm thêm phòng theo hạng (tối đa 20 phòng/đơn, không quá số còn trống). Các phòng dùng chung giờ và loại khách.
 4. Bấm **Lưu đơn**. Không bấm hai lần; nút tự khoá khi đang gửi.
-- Giờ vào đã qua thì không gửi được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
+- Nhập muộn: giờ vào đã qua mà giờ ra chưa tới thì app **cảnh báo**, vẫn lưu được. Khách qua đêm vào từ tối hôm qua thì chọn lại ngày hôm qua. Giờ ra đã qua thì không lưu được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
 - Mất mạng giữa chừng: **mở danh sách đơn xem đã có chưa** trước khi nhập lại, vì quầy khác có thể vừa nhập. Chỗ giữ thừa tự hết hạn sau 10 phút.
 - "Bỏ đơn" chỉ dùng được khi đơn còn đang giữ chỗ. Đơn đã xác nhận muốn bỏ thì huỷ trong danh sách.
 - Huỷ đơn kênh đã xác nhận: app hỏi **Khách huỷ** hay **Khách sạn huỷ**. Chọn đúng, vì khách sạn huỷ thì kênh không còn nợ tiền đơn đó. Chọn nhầm thì bấm **Sửa bên huỷ** ở chi tiết đơn.

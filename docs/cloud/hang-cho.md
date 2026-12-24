@@ -70,6 +70,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: giữ nguyên cho tới khi chủ dự án chốt chính sách; không tự đổi.
 - TL:
 
+### 98. Khách đã ở xong mà quầy quên bấm nhận phòng (hoặc nhập bù đơn cũ) thì chốt đơn thế nào? (ghi 24/12)
+- Hiện giờ: quá giờ ra thì không bấm "Nhận phòng" được nữa, chỉ còn huỷ hoặc "không đến". Đơn kênh chốt "không đến" không vào công nợ kênh, nên báo cáo thiếu tiền kênh phải trả (vd. đơn G2J 300.000đ thiếu 255.000đ).
+- A: thêm nút "Khách đã ở xong" cho Chủ, Quản lý: chọn phòng, ghi lý do, giờ vào/ra lấy theo đơn, tính vào kỳ của giờ ra; kỳ đã khoá thì chặn. B: như A nhưng tính vào kỳ của ngày bấm nút (giống câu 80). C: giữ như hiện giờ.
+- Khuyến nghị: A. Chưa tự làm vì gần với câu 80 bạn đã chốt (kỳ tính theo giờ quầy bấm trả). Cách tạm: đánh dấu "không hoàn tiền" trước khi chốt.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -138,8 +144,9 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 88. Đơn mới ở app Đối tác: ghim đầu danh sách ở mọi nhóm; có đơn mới thì tự đóng ngăn kéo. Đổi ở `booking_list.dart`, `home_shell.dart`.
 - 89. Sơ đồ giờ: chạm ô trống ở khối 30 phút hiện tại mở nhận khách vãng lai, ở khối sau mở nhập đơn kênh (điền sẵn giờ và hạng, không giữ đúng phòng vì đơn kênh đặt theo hạng). Đổi ở `room_timeline.dart`.
 - 90. Giới hạn tần suất route app Khách theo IP: nhả, xác nhận, huỷ 120/phút; danh sách 300/phút; giữ chỗ vẫn 20/phút (khách chung IP di động có thể chạm, theo dõi sau khi chạy thật). Đổi ở `guest.controller.ts`.
-- 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác vẫn không cho nhập giờ đã qua, nên chưa nhập bù được ngay trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
+- 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác cho nhập khi giờ vào đã qua mà giờ ra chưa tới (câu 96), giờ ra đã qua thì vẫn chưa nhập bù được trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
 - 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
+- 96. App Đối tác cho nhập đơn kênh khi giờ vào đã qua mà giờ ra còn ở phía trước, có cảnh báo trong form, vì khoảng 18% đơn thật nhập sau giờ vào; giờ ra đã qua thì vẫn chặn. Ngày vào lùi được 1 ngày, theo ngày thì bằng số đêm. Đổi ở `channel_booking_dialog.dart` (`_windowError`, `_lateWarning`, `_firstDate`).
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

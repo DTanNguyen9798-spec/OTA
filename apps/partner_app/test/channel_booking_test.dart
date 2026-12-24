@@ -421,18 +421,104 @@ void main() {
     },
   );
 
-  testWidgets('giờ vào đã qua: kiểm lúc bấm gửi, không giữ chỗ', (
+  /// Chọn ngày (và giờ) vào như lễ tân gõ tay.
+  Future<void> pickStart(WidgetTester tester, DateTime start) async {
+    await tap(tester, key('pickDate'));
+    await tap(tester, find.byTooltip('Chuyển sang chế độ nhập'));
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == 'ngày/tháng/năm',
+      ),
+      '${start.day}/${start.month}/${start.year}',
+    );
+    await tap(tester, find.text('OK'));
+    await tap(tester, key('pickTime'));
+    // Hộp giờ kiểu mặt đồng hồ: trả thẳng giờ như khi bấm OK.
+    Navigator.of(tester.element(find.byType(TimePickerDialog)))
+        .pop(TimeOfDay.fromDateTime(start));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('giờ vào vừa qua 1 phút, giờ ra còn: cảnh báo, vẫn lưu được', (
     tester,
   ) async {
     await open(tester);
     await fill(tester);
-    // Màn mở lâu, giờ vào 15:30 đã qua.
-    current = DateTime.utc(2026, 12, 12, 15, 45);
+    // Đúng phút giờ vào 15:30 thì chưa tính là qua.
+    current = DateTime.utc(2026, 12, 12, 15, 30, 59);
+    await tester.pump(const Duration(seconds: 30));
+    expect(key('lateEntry'), findsNothing);
+    // Màn mở lâu: cảnh báo tự hiện, không cần chạm.
+    current = DateTime.utc(2026, 12, 12, 15, 31);
+    await tester.pump(const Duration(seconds: 30));
+    expect(
+      find.textContaining('Giờ vào đã qua (15:30), vẫn lưu được'),
+      findsOneWidget,
+    );
     await tap(tester, key('save'));
-    expect(find.textContaining('Giờ vào đã qua'), findsWidgets);
+    expect(writes(), ['hold zalo rt-std hour $window null', 'confirm h1 null']);
+    expect(find.byType(ChannelBookingDialog), findsNothing);
+  });
+
+  testWidgets('giờ ra vừa qua: kiểm lúc bấm gửi, không giữ chỗ', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester);
+    current = DateTime.utc(2026, 12, 12, 17, 29);
+    await tester.pump(const Duration(seconds: 30));
+    expect(key('windowError'), findsNothing);
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNotNull);
+
+    // Đúng giờ ra 17:30 là hết giờ, như máy chủ lúc nhận phòng.
+    current = DateTime.utc(2026, 12, 12, 17, 30);
+    await tap(tester, key('save'));
+    expect(find.textContaining('Giờ ra 17:30 đã qua'), findsWidgets);
     expect(writes(), isEmpty);
     await tap(tester, find.text('Đã hiểu'));
+    expect(key('lateEntry'), findsNothing);
     expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+  });
+
+  testWidgets('qua đêm vào tối hôm qua, ra trưa nay: chọn được và lưu được', (
+    tester,
+  ) async {
+    await open(tester, clock: DateTime.utc(2026, 12, 13, 8));
+    await fill(tester);
+    await tap(tester, find.text('Qua đêm'));
+    await pickStart(tester, DateTime.utc(2026, 12, 12, 22));
+    expect(
+      find.textContaining('Giờ vào đã qua (22:00 12/12), vẫn lưu được'),
+      findsOneWidget,
+    );
+    expect(key('shortStay'), findsNothing);
+    await tap(tester, key('save'));
+    expect(writes(), [
+      'hold zalo rt-std night '
+          '2026-12-12T22:00:00.000Z 2026-12-13T12:00:00.000Z null',
+      'confirm h1 null',
+    ]);
+  });
+
+  testWidgets('theo giờ vào tối hôm qua, đã ra: chặn và nói rõ giờ ra', (
+    tester,
+  ) async {
+    await open(tester, clock: DateTime.utc(2026, 12, 13, 8));
+    await fill(tester);
+    await pickStart(tester, DateTime.utc(2026, 12, 12, 22));
+    expect(find.textContaining('Giờ ra 00:00 đã qua'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('save')).onPressed, isNull);
+  });
+
+  testWidgets('theo ngày: lùi ngày vào được bằng số đêm', (tester) async {
+    await open(tester);
+    await tap(tester, find.text('Theo ngày'));
+    await tap(tester, key('moreNights'));
+    await tap(tester, key('pickDate'));
+    expect(
+      tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).firstDate,
+      DateUtils.dateOnly(now.subtract(const Duration(days: 2))),
+    );
   });
 
   testWidgets(
@@ -459,7 +545,11 @@ void main() {
     final picker = tester.widget<DatePickerDialog>(
       find.byType(DatePickerDialog),
     );
-    expect(picker.firstDate, DateUtils.dateOnly(now));
+    // Lùi được một ngày cho khách vào từ tối hôm trước.
+    expect(
+      picker.firstDate,
+      DateUtils.dateOnly(now.subtract(const Duration(days: 1))),
+    );
     expect(
       picker.lastDate,
       DateUtils.dateOnly(

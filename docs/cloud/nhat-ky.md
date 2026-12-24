@@ -39,3 +39,4 @@ Mỗi PR một dòng, mới nhất ở cuối (`LUAT.md` mục 6). Không ghi t�
 - 24/12 17h (cloud) | PR nút sửa mã, đổi hạng phòng | App Đối tác: một hộp thoại phòng để sửa mã, đổi hạng, ngừng/bật | tự quyết: ngừng phòng bằng công tắc rồi Lưu | analyze sạch, test app đạt; review Opus không lỗi chặn; chưa thử máy thật
 - 24/12 17h (cloud) | PR quầy đọc lại hạng | Walk-in, xếp, nhận, chuyển phòng: hạng phòng vừa đổi trong lúc chờ khoá thì 409 room_changed | tự quyết: không | lint, build, 1505 test, 897 e2e đạt; review Opus không lỗi chặn
 - 24/12 17h (cloud) | PR việc nhỏ web quản trị | Khoảng cách ô ở màn Mở chặn, nhật ký rút gọn UUID có nút chép, test bố cục đo đúng hơn | tự quyết: không | analyze sạch, 175 test; review không lỗi chặn; chưa mở trên trình duyệt
+- 24/12 17h (cloud) | PR nút Nhận đơn màn ngang | Màn ngang thấp, chữ to: nút Nhận đơn luôn ở bên phải, thấy ngay | tự quyết: không | analyze sạch, 678 test; review không lỗi chặn; chưa thử máy thật

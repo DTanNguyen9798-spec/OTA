@@ -221,4 +221,19 @@ void main() {
     // 370 trừ thanh trên 56 còn 314, thông báo tối đa 40%.
     expect(tester.getSize(key('notices')).height, lessThanOrEqualTo(314 * 0.4));
   });
+
+  // Lễ tân phải nhận đơn trong vài giây: xoay ngang, chữ to vẫn không phải cuộn.
+  for (final size in [const Size(844, 370), const Size(640, 360)]) {
+    testWidgets('$size chữ x2: thấy trọn nút Nhận đơn mà không cuộn', (
+      tester,
+    ) async {
+      await open(tester, size, 2);
+      expect(tester.takeException(), isNull);
+      final frame = tester.getRect(key('notices'));
+      final button = tester.getRect(key('acknowledge'));
+      expect(button.top, greaterThanOrEqualTo(frame.top));
+      expect(button.bottom, lessThanOrEqualTo(frame.bottom));
+      expect(key('acknowledge').hitTestable(), findsOneWidget);
+    });
+  }
 }

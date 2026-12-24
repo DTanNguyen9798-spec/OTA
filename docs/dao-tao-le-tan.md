@@ -81,6 +81,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Không chụp ảnh, không gửi giấy tờ qua Zalo cá nhân; không ghi tên, số điện thoại vào ghi chú hay tin nhắn.
 
 ## 9. Đăng nhập
+- Mỗi lần đăng nhập dùng được 12 giờ. App nhắc từ 30 phút cuối: lúc rảnh thì bấm **Đăng nhập lại**. Để hết phiên thì app reo ở màn đăng nhập tới khi có người chạm; **chưa đăng nhập thì đơn mới không kêu**, nên đăng nhập ngay.
 - Sai mật khẩu 5 lần thì máy đó phải chờ 15 phút. Đừng gõ thử liên tục; quên mật khẩu thì nhờ Chủ hoặc Quản lý đặt lại.
 - Không dùng chung tài khoản: nhật ký và thống kê nhận đơn ghi theo mã nhân viên.
 - Chủ đổi vai trò hoặc cấp quyền duyệt có thể phải đặt lại mật khẩu. Nhận mật khẩu tạm trực tiếp từ Chủ rồi đổi ngay.

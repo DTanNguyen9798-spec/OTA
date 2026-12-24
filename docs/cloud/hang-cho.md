@@ -140,6 +140,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 90. Giới hạn tần suất route app Khách theo IP: nhả, xác nhận, huỷ 120/phút; danh sách 300/phút; giữ chỗ vẫn 20/phút (khách chung IP di động có thể chạm, theo dõi sau khi chạy thật). Đổi ở `guest.controller.ts`.
 - 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác vẫn không cho nhập giờ đã qua, nên chưa nhập bù được ngay trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
 - 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
+- 97. App Đối tác, phiên 12 giờ hết giữa ca: nhắc từ 30 phút cuối, nút "Đăng nhập lại" là đăng xuất rồi vào lại (ẩn khi mất mạng). Phiên tự hết thì màn đăng nhập reo mỗi 3 giây tới khi chạm; chạm rồi mà không đăng nhập thì không reo lại, chỉ còn dòng chữ. Kế toán không nhắc, không reo. Máy không nhận được thông báo đẩy thì màn chính báo kèm cách sửa. Đổi ở `session.dart`, `login_screen.dart`, `home_shell.dart`, `push_service.dart`.
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

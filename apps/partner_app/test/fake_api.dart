@@ -431,9 +431,13 @@ class FakeApi implements FrontDeskApi {
 
   ApiException? releaseFailure;
 
+  /// Đặt thì lệnh bỏ giữ chỗ chờ tới khi hoàn tất.
+  Completer<void>? releaseGate;
+
   @override
   Future<BookingStatus> releaseHold(String bookingId) async {
     calls.add('release $bookingId');
+    if (releaseGate case final gate?) await gate.future;
     if (releaseFailure case final failure?) throw failure;
     final b = bookingList.firstWhere((b) => b.id == bookingId);
     if (b.status != BookingStatus.held) return b.status;

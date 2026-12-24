@@ -198,7 +198,7 @@ class _PartnerAppState extends State<PartnerApp> {
         body: Center(child: CircularProgressIndicator()),
       ),
       AuthStatus.unreachable => UnreachableScreen(auth: widget.auth),
-      AuthStatus.signedOut => LoginScreen(auth: widget.auth),
+      AuthStatus.signedOut => LoginScreen(auth: widget.auth, ring: widget.ring),
       AuthStatus.passwordChange => PasswordScreen(auth: widget.auth),
       AuthStatus.signedIn => HomeShell(
         store: _desk!,

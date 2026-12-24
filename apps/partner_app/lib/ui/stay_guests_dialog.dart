@@ -154,10 +154,11 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       } finally {
         if (mounted) setState(() => _busy = false);
       }
+      final message = failed; // né lỗi dart2js, xem apps/README.md
       if (!mounted) return;
       await _load();
-      if (failed != null && mounted) {
-        setState(() => _error = _error == null ? failed : '$failed\n$_error');
+      if (message != null && mounted) {
+        setState(() => _error = _error == null ? message : '$message\n$_error');
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -178,6 +179,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
         if (mounted) setState(() => _busy = false);
       }
     }
+    final viewed = current; // né lỗi dart2js, xem apps/README.md
     if (!mounted) return;
     // Không chặn được việc máy chủ đã lưu dù trả lỗi (vd mất mạng giữa chừng),
     // nên đóng form kiểu gì cũng tải lại để lễ tân thấy đúng danh sách, không
@@ -185,14 +187,14 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
     await showDialog<bool>(
       context: context,
       builder: (_) => StayGuestForm(
-        initial: current?.profile,
+        initial: viewed?.profile,
         save: (profile) async {
-          final saved = current == null
+          final saved = viewed == null
               ? await widget.api.create(widget.bookingRoomId, profile)
               : await widget.api.update(
-                  current.id,
+                  viewed.id,
                   profile,
-                  seen: current.updatedAt,
+                  seen: viewed.updatedAt,
                 );
           _seen[saved.id] = saved.updatedAt;
         },

@@ -137,9 +137,12 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
         finished = true;
       } finally {
         _loads.remove(part);
+        // Né lỗi dart2js (xem apps/README.md): closure chỉ bắt bản chép `final`.
+        final done = finished;
+        final message = error;
         if (mounted) {
           setState(() {
-            if (finished) showError(error);
+            if (done) showError(message);
           });
         }
       }
@@ -259,6 +262,11 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  /// Không báo "Đã lưu": máy chủ có thể đang giữ số khác số trên màn.
+  void _nothingChanged() => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(const SnackBar(content: Text('Chưa đổi gì nên không gửi.')));
+
   Future<void> _saveDailyLimit() async {
     final text = _dailyLimit.text.trim();
     final limit = text.isEmpty ? null : int.tryParse(text);
@@ -267,6 +275,8 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail('Hạn mức tin mỗi ngày từ ${b.min} đến ${b.max}');
       return;
     }
+    // Không đổi thì không gửi, để không đè số người khác vừa sửa.
+    if (limit == _alerts!.dailyLimit) return _nothingChanged();
     final ok = await _run(
       () async => _showAlerts(await widget.api.updateAlertDailyLimit(limit)),
       reload: _loadAlerts,
@@ -367,6 +377,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (text.isNotEmpty && (value == null || value < b.min || value > b.max)) {
       await _fail('Ngưỡng đóng kênh từ ${b.min} đến ${b.max}');
       return;
+    }
+    if (value ==
+        _thresholds!.firstWhere((t) => t.channelCode == code).threshold) {
+      return _nothingChanged();
     }
     // Chỉ thay dòng vừa lưu: ô của kênh khác đang nhập dở giữ nguyên.
     final ok = await _run(() async {
@@ -490,13 +504,23 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail(problem);
       return;
     }
-    final rules = BookingRules(
-      maxHours: maxHours!,
-      bookableDays: days!,
-      dayLastStartHour: last!,
-    );
+    // Chỉ gửi trường đã đổi, để không đè phần người khác vừa sửa.
+    final rules = _rules!;
+    int? changed(int value, int loaded) => value == loaded ? null : value;
+    final newMaxHours = changed(maxHours!, rules.maxHours);
+    final newDays = changed(days!, rules.bookableDays);
+    final newLast = changed(last!, rules.dayLastStartHour);
+    if (newMaxHours == null && newDays == null && newLast == null) {
+      return _nothingChanged();
+    }
     final ok = await _run(
-      () async => _showRules(await widget.api.updateBookingRules(rules)),
+      () async => _showRules(
+        await widget.api.updateBookingRules(
+          maxHours: newMaxHours,
+          bookableDays: newDays,
+          dayLastStartHour: newLast,
+        ),
+      ),
       reload: _loadRules,
     );
     if (ok && mounted) {
@@ -512,6 +536,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       await _fail('Phút dọn phòng từ ${l.min} đến ${l.max}');
       return;
     }
+    if (minutes == _cleaning) return _nothingChanged();
     final ok = await _run(
       () async =>
           _showCleaning(await widget.api.updateCleaningMinutes(minutes)),

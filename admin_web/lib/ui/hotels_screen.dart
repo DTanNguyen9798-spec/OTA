@@ -201,6 +201,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
       return Navigator.pop(context, false);
     }
     // Không đổi thì không gửi, để không đè phần người khác vừa sửa.
+    final sentBefore = (_sentLocation, _sentAddress, _sentPhone);
     _sentLocation = _sentLocation || moved;
     _sentAddress = _sentAddress || addressChanged;
     _sentPhone = _sentPhone || phoneChanged;
@@ -217,6 +218,12 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
         phone: _sentPhone ? phone : null,
       );
     } on ApiException catch (error) {
+      // Máy chủ từ chối rõ là chưa ghi gì: chỉ giữ cờ của các lần không rõ trước.
+      if (!error.outcomeUnknown) {
+        _sentLocation = sentBefore.$1;
+        _sentAddress = sentBefore.$2;
+        _sentPhone = sentBefore.$3;
+      }
       _unknown = _unknown || error.outcomeUnknown;
       failure = error.outcomeUnknown
           ? '${error.message}\nBấm Lưu lần nữa cũng không sao.'
@@ -229,11 +236,15 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
       _unknown = true;
       failure = 'Có lỗi không mong đợi.\nBấm Lưu lần nữa cũng không sao.';
     }
+    // Né lỗi dart2js (Dart 3.14.2, chỉ bản release): biến cục bộ gán trong try/catch mà
+    // bị closure bắt thì lần đọc sau đó có thể ra biến tạm khác, `== null` sai. Chép
+    // sang `final` ngay sau try/catch rồi chỉ dùng bản chép.
+    final message = failure;
     if (!mounted) return;
-    if (failure == null) return Navigator.pop(context, true);
+    if (message == null) return Navigator.pop(context, true);
     setState(() {
       _busy = false;
-      _error = failure;
+      _error = message;
     });
   }
 

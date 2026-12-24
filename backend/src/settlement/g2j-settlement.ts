@@ -163,16 +163,16 @@ export function reportNotes(
     locked
       ? 'Kỳ đã khoá: đơn trong kỳ không sửa được giá, tiền, giờ. Duyệt chuyển khoản vẫn làm được.'
       : 'Kỳ chưa khoá: số có thể đổi khi đơn được sửa giá, thu tiền, sửa giờ hoặc đánh dấu không hoàn tiền.',
-    'Chưa tính VAT 8% (mục 12 có nhắc, công thức đối soát mục 3 chưa có).',
+    'Chưa tính VAT 8%: công thức đối soát chưa có phần này.',
   ];
   if (termsCycle !== 'semi_monthly') {
     notes.push(
-      'Điều khoản G2J của khách sạn không ghi kỳ nửa tháng (semi_monthly); báo cáo vẫn chia hai kỳ theo mục 3.',
+      'Điều khoản G2J của khách sạn không ghi kỳ nửa tháng (semi_monthly); báo cáo vẫn chia hai kỳ mỗi tháng.',
     );
   }
   if (pending.extraNotCommissionedVnd > 0) {
     notes.push(
-      'Tiền thu thêm tại quầy chưa tính hoa hồng (câu 13 mục 10 chờ xác nhận).',
+      'Tiền thu thêm tại quầy chưa tính hoa hồng (chờ xác nhận).',
     );
   }
   if (pending.bookingsWithUnconfirmedBanking > 0) {
@@ -182,7 +182,7 @@ export function reportNotes(
   }
   if (pending.needsReview > 0) {
     notes.push(
-      'Đơn "cần xem" không vào tổng: thiếu giá, thiếu điều khoản, không đến hoặc huỷ trễ của đơn thường (câu 14 mục 10), hoặc khách sạn huỷ mà còn giữ tiền khách.',
+      'Đơn "cần xem" không vào tổng: thiếu giá, thiếu điều khoản, không đến hoặc huỷ trễ của đơn thường (chưa có quy tắc), hoặc khách sạn huỷ mà còn giữ tiền khách.',
     );
   }
   if (pending.open > 0) {

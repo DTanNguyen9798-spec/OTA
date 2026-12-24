@@ -69,11 +69,12 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     } on FormatException {
       error = _badData;
     }
+    final loaded = list; // né lỗi dart2js, xem apps/README.md
     if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
-      if (list != null) {
-        _rates = list;
+      if (loaded != null) {
+        _rates = loaded;
         _stale = false;
       } else {
         _error = error;

@@ -203,6 +203,10 @@ class _AreaDialogState extends State<AreaDialog> {
   /// là tải lại, và không dựa vào giá trị cũ để coi là "không đổi gì".
   bool _unknown = false;
 
+  bool _sentName = false;
+  bool _sentOrder = false;
+  bool _sentCenter = false;
+
   @override
   void dispose() {
     _center.dispose();
@@ -228,12 +232,16 @@ class _AreaDialogState extends State<AreaDialog> {
       );
     }
     final area = widget.area;
-    if (!_unknown &&
-        area != null &&
-        name == area.name &&
-        order == area.sortOrder &&
-        center == area.center) {
-      return Navigator.pop(context, false);
+    final sentBefore = (_sentName, _sentOrder, _sentCenter);
+    if (area != null) {
+      // Không đổi thì không gửi, để không đè phần người khác vừa sửa.
+      _sentName = _sentName || name != area.name;
+      _sentOrder = _sentOrder || order != area.sortOrder;
+      _sentCenter = _sentCenter || center != area.center;
+      // Chưa gửi trường nào thì cũng chưa thể có lần gửi không rõ kết quả.
+      if (!_sentName && !_sentOrder && !_sentCenter) {
+        return Navigator.pop(context, false);
+      }
     }
     setState(() {
       _busy = true;
@@ -249,14 +257,20 @@ class _AreaDialogState extends State<AreaDialog> {
       } else {
         await widget.api.updateArea(
           area.id,
-          name: !_unknown && name == area.name ? null : name,
-          sortOrder: !_unknown && order == area.sortOrder ? null : order,
-          center: !_unknown && center == area.center ? null : center,
+          name: _sentName ? name : null,
+          sortOrder: _sentOrder ? order : null,
+          center: _sentCenter ? center : null,
         );
       }
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (error) {
       if (!mounted) return;
+      // Máy chủ từ chối rõ là chưa ghi gì: chỉ giữ cờ của các lần không rõ trước.
+      if (!error.outcomeUnknown) {
+        _sentName = sentBefore.$1;
+        _sentOrder = sentBefore.$2;
+        _sentCenter = sentBefore.$3;
+      }
       setState(() {
         _busy = false;
         _unknown = _unknown || error.outcomeUnknown;

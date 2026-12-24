@@ -78,7 +78,11 @@ class _ChannelReportScreenState extends State<ChannelReportScreen> {
   }
 
   void _shiftMonth(int delta) {
-    _month = _shifted(delta);
+    setState(() {
+      _month = _shifted(delta);
+      // Số tháng cũ không được đứng dưới tiêu đề tháng mới.
+      _report = null;
+    });
     _load();
   }
 

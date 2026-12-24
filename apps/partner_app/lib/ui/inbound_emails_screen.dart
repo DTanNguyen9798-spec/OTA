@@ -67,14 +67,16 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
         'Chưa tải được danh sách thư: ${e.message}',
       ].join('\n');
     }
+    final loaded = list; // né lỗi dart2js, xem apps/README.md
+    final shown = message;
     if (!mounted || seq != _seq) return;
     setState(() {
       _busy = false;
-      _error = message;
+      _error = shown;
       // Tải hỏng thì giữ danh sách cũ, có câu báo lỗi ở trên.
-      if (list != null) {
-        _items = list.items;
-        _truncated = list.truncated;
+      if (loaded != null) {
+        _items = loaded.items;
+        _truncated = loaded.truncated;
       }
     });
   }

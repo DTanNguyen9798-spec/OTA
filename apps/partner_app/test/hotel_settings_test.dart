@@ -130,10 +130,18 @@ class FakeSettingsApi implements HotelSettingsApi {
   }
 
   @override
-  Future<BookingRules> updateBookingRules(BookingRules next) async {
+  Future<BookingRules> updateBookingRules({
+    int? maxHours,
+    int? bookableDays,
+    int? dayLastStartHour,
+  }) async {
     calls.add('update');
     if (failUpdate != null) throw failUpdate!;
-    return rules = next;
+    return rules = BookingRules(
+      maxHours: maxHours ?? rules.maxHours,
+      bookableDays: bookableDays ?? rules.bookableDays,
+      dayLastStartHour: dayLastStartHour ?? rules.dayLastStartHour,
+    );
   }
 
   @override
@@ -443,7 +451,9 @@ void main() {
     final api = HttpHotelSettingsApi(client);
     expect((await api.bookingRules()).maxHours, 6);
     await api.updateBookingRules(
-      const BookingRules(maxHours: 6, bookableDays: 2, dayLastStartHour: 26),
+      maxHours: 6,
+      bookableDays: 2,
+      dayLastStartHour: 26,
     );
     expect(await api.cleaningMinutes(), 20);
     expect(await api.updateCleaningMinutes(20), 20);
@@ -559,6 +569,7 @@ void main() {
     final api = _SlowCleaning();
     await open(tester, canManage: true, fake: api);
     expect(blocksPop(tester, HotelSettingsScreen), isFalse);
+    await tester.enterText(key('cleaningMinutes'), '30');
     await tester.tap(key('saveCleaning'));
     await tester.pump();
     expect(blocksPop(tester, HotelSettingsScreen), isTrue);
@@ -1184,6 +1195,7 @@ void main() {
   ) async {
     final fake = FakeSettingsApi()..failUpdate = const FormatException();
     await open(tester, canManage: true, fake: fake);
+    await tester.enterText(key('maxHours'), '6');
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     expect(
@@ -1201,6 +1213,7 @@ void main() {
     final fake = FakeSettingsApi()..failUpdate = TypeError();
     await open(tester, canManage: true, fake: fake);
     expect(fake.rulesLoads, 1);
+    await tester.enterText(key('maxHours'), '6');
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     // Tải lại xong trước khi báo, lời báo nói đã tải lại.
@@ -1233,6 +1246,7 @@ void main() {
     fake
       ..failUpdate = const ApiException('Không kết nối được máy chủ.')
       ..rulesGate = Completer<BookingRules>();
+    await tester.enterText(key('maxHours'), '6');
     await tester.tap(key('saveRules'));
     await tester.pump();
     await tester.pump();
@@ -1254,6 +1268,7 @@ void main() {
   ) async {
     final fake = await open(tester, canManage: true);
     fake.failUpdate = StateError('lạ');
+    await tester.enterText(key('maxHours'), '6');
     final errors = await tapCatching(tester, key('saveRules'));
     expect(errors.single, isStateError);
     expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -1268,6 +1283,7 @@ void main() {
     fake
       ..failUpdate = const ApiException('Không kết nối được máy chủ.')
       ..failRules = const ApiException('Không kết nối được máy chủ.');
+    await tester.enterText(key('maxHours'), '6');
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
@@ -1304,6 +1320,7 @@ void main() {
     fake
       ..failUpdate = const ApiException('Không kết nối được máy chủ.')
       ..failRules = const ApiException('Không kết nối được máy chủ.');
+    await tester.enterText(key('maxHours'), '6');
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Đã hiểu'));
@@ -1343,6 +1360,7 @@ void main() {
     fake
       ..failUpdate = const ApiException('Không kết nối được máy chủ.')
       ..failRules = const ApiException('Không kết nối được máy chủ.');
+    await tester.enterText(key('maxHours'), '6');
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     expect(find.textContaining('tải lại cũng không được'), findsOneWidget);
@@ -1726,5 +1744,63 @@ void main() {
       await show(tester, key('guestAnonymous'));
       expect(tile(tester).value, isTrue);
     });
+  });
+
+  testWidgets('lưu quy tắc: chỉ gửi trường đã đổi, không đổi thì không gửi', (
+    tester,
+  ) async {
+    final bodies = <Object?>[];
+    final api = HttpHotelSettingsApi(
+      ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient((request) async {
+          if (request.url.path != '/hotel/booking-rules') {
+            return http.Response('', 500);
+          }
+          if (request.method == 'PATCH') bodies.add(jsonDecode(request.body));
+          return http.Response(
+            jsonEncode({
+              'maxHours': 8,
+              'bookableDays': 3,
+              'dayLastStartHour': 27,
+            }),
+            200,
+          );
+        }),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: HotelSettingsScreen(api: api, canManage: true)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(bodies, isEmpty);
+    expect(find.text('Chưa đổi gì nên không gửi.'), findsOneWidget);
+    expect(find.text('Đã lưu quy tắc'), findsNothing);
+
+    await tester.enterText(key('bookableDays'), '5');
+    await tester.tap(key('saveRules'));
+    await tester.pumpAndSettle();
+    expect(bodies, [
+      {'bookableDays': 5},
+    ]);
+  });
+
+  testWidgets('phút dọn, hạn mức tin không đổi thì không gửi', (tester) async {
+    final api = await open(tester, canManage: true);
+    await tester.tap(key('saveCleaning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa đổi gì nên không gửi.'), findsOneWidget);
+    expect(find.text('Đã lưu phút dọn phòng'), findsNothing);
+    await tester.scrollUntilVisible(
+      key('saveDailyLimit'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(key('saveDailyLimit'));
+    await tester.pumpAndSettle();
+    expect(api.calls, isNot(contains('updateCleaning')));
+    expect(api.calls.where((c) => c.startsWith('dailyLimit')), isEmpty);
   });
 }

@@ -59,5 +59,7 @@ flutter test
 
 ## Lưu ý
 
+- **Tránh (lỗi dart2js của Dart 3.14.2, chỉ bản web release):** biến cục bộ `X? loi;` gán trong try/catch, sau đó vừa so `null` vừa bị closure (`setState`) bắt. Chép sang `final` ngay sau try/catch rồi chỉ dùng bản chép.
+
 - Token lưu trong trình duyệt bằng `flutter_secure_storage` (bản web: localStorage, có mã hoá nhưng khoá cũng nằm trong trình duyệt). Dùng máy riêng; xong việc bấm **Đăng xuất** để thu hồi token trên máy chủ.
 - Không ghi log body hay header (có token).

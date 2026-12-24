@@ -90,11 +90,12 @@ class _RateRulesScreenState extends State<RateRulesScreen> {
     } on FormatException {
       error = _badData;
     }
+    final loaded = list; // né lỗi dart2js, xem apps/README.md
     if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
-      if (list != null) {
-        _rules = list;
+      if (loaded != null) {
+        _rules = loaded;
         _stale = false;
       } else {
         _error = error;

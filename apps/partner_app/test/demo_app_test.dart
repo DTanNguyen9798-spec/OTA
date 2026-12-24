@@ -166,7 +166,8 @@ void main() {
     expect(await closing.closeAlerts(), isNotEmpty);
 
     final settings = HttpHotelSettingsApi(client);
-    await settings.updateBookingRules(await settings.bookingRules());
+    final rules = await settings.bookingRules();
+    await settings.updateBookingRules(maxHours: rules.maxHours);
     await settings.updateCleaningMinutes(await settings.cleaningMinutes());
     await settings.guestPrivacy();
     await settings.updateGuestPrivacy(anonymous: false);

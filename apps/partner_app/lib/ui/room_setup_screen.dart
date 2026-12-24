@@ -60,13 +60,14 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     } on FormatException {
       error = _badData;
     }
+    final loaded = types; // né lỗi dart2js, xem apps/README.md
     if (!mounted || seq != _loadSeq) return false;
     setState(() {
       _loading = false;
-      _types = types ?? _types;
+      _types = loaded ?? _types;
       _error = error;
     });
-    return types != null;
+    return loaded != null;
   }
 
   Future<void> _reload() async {
@@ -510,14 +511,15 @@ class _AddDialogState extends State<_AddDialog> {
       failure = _badData;
       unknown = true;
     }
+    final message = failure; // né lỗi dart2js, xem apps/README.md
     if (!mounted) return;
-    if (failure == null || unknown) {
-      Navigator.pop<_Result>(context, (unknownFailure: failure));
+    if (message == null || unknown) {
+      Navigator.pop<_Result>(context, (unknownFailure: message));
       return;
     }
     setState(() {
       _busy = false;
-      _failure = failure;
+      _failure = message;
     });
   }
 
@@ -679,14 +681,15 @@ class _RoomDialogState extends State<_RoomDialog> {
       failure = _badData;
       unknown = true;
     }
+    final message = failure; // né lỗi dart2js, xem apps/README.md
     if (!mounted) return;
-    if (failure == null || unknown || stale) {
-      Navigator.pop<_RoomResult>(context, (failure: failure, unknown: unknown));
+    if (message == null || unknown || stale) {
+      Navigator.pop<_RoomResult>(context, (failure: message, unknown: unknown));
       return;
     }
     setState(() {
       _busy = false;
-      _failure = failure;
+      _failure = message;
     });
   }
 

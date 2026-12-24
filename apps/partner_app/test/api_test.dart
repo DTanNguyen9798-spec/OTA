@@ -74,6 +74,24 @@ Matcher apiError(int? status, [String? message]) => throwsA(
 );
 
 void main() {
+  test('lỗi kiểm dữ liệu: bỏ tên trường kỹ thuật', () async {
+    final (client, _) = clientWith(
+      (_) => reply({
+        'message': ['endsAt: Giờ ra không hợp lệ', 'Lưu ý: giữ nguyên'],
+      }, 400),
+    );
+    await expectLater(
+      client.get('x'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          'Giờ ra không hợp lệ\nLưu ý: giữ nguyên',
+        ),
+      ),
+    );
+  });
+
   test('bên huỷ đơn: gửi lúc huỷ, sửa sau, đọc lại', () async {
     final (client, sent) = clientWith((_) => reply(<String, Object?>{}));
     final api = HttpFrontDeskApi(client);

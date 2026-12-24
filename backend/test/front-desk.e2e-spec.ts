@@ -1,4 +1,4 @@
-import type { AddressInfo, Server } from 'node:net';
+import type { AddressInfo, Server, Socket } from 'node:net';
 import { INestApplication } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { WsAdapter } from '@nestjs/platform-ws';
@@ -197,13 +197,40 @@ describe('mở kênh', () => {
     });
   });
 
-  it('tin quá lớn chỉ ngắt máy gửi, máy khác vẫn nhận đơn', async () => {
-    const desk = await openDesk(a.tokens.LT);
-    const flood = await new Desk().send('x'.repeat(2_000));
-    expect((await flood.closed).code).toBe(1009);
-    await hold(a);
-    await vi.waitFor(() => expect(desk.orders()).toHaveLength(1), 5_000);
-  });
+  it.each([
+    [
+      'tin 2 KB trước khi đăng nhập (quá maxPayload)',
+      1009,
+      (socket: WebSocket) => socket.send('x'.repeat(2_000)),
+    ],
+    [
+      // Khung từ client bắt buộc có mặt nạ, ghi thẳng vào TCP để gửi khung sai.
+      'khung hỏng (không có mặt nạ)',
+      1002,
+      (socket: WebSocket) =>
+        (socket as unknown as { _socket: Socket })._socket.write(
+          Buffer.from([0x81, 0x02, 0x68, 0x69]),
+        ),
+    ],
+  ])(
+    '%s: chỉ đóng kết nối đó, tiến trình không sập',
+    async (_, code, attack) => {
+      const uncaught = vi.fn();
+      process.on('uncaughtExceptionMonitor', uncaught);
+      try {
+        const desk = await openDesk(a.tokens.LT);
+        const bad = new Desk();
+        await new Promise((resolve) => bad.socket.once('open', resolve));
+        attack(bad.socket);
+        expect((await bad.closed).code).toBe(code);
+        await hold(a);
+        await vi.waitFor(() => expect(desk.orders()).toHaveLength(1), 5_000);
+        expect(uncaught).not.toHaveBeenCalled();
+      } finally {
+        process.off('uncaughtExceptionMonitor', uncaught);
+      }
+    },
+  );
 
   it('nối mà không đăng nhập thì bị ngắt sau 5 giây', async () => {
     const desk = new Desk();

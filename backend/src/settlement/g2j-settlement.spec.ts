@@ -120,7 +120,7 @@ describe('summarize', () => {
     });
     expect(reportNotes(pending, 'semi_monthly', false)).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('câu 13'),
+        expect.stringContaining('chưa tính hoa hồng'),
         expect.stringContaining('chưa duyệt'),
         expect.stringContaining('cần xem'),
       ]),

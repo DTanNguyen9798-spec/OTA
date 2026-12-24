@@ -361,10 +361,10 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     final roomsNote = _roomCount > 1 ? ' ($_roomCount phòng)' : '';
     setState(() => _sending = true);
     try {
-      var held = _held;
-      if (held == null) {
+      var pending = _held;
+      if (pending == null) {
         try {
-          held = await _store.holdChannelBooking(
+          pending = await _store.holdChannelBooking(
             channel: channel!,
             roomTypeIds: _roomTypeIds!,
             stayType: _stayType,
@@ -386,11 +386,14 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
           return;
         }
         if (!mounted) return;
+        final fresh = pending; // né lỗi dart2js, xem apps/README.md
         setState(() {
-          _held = held;
+          _held = fresh;
           _heldChannel = channel;
         });
       }
+
+      final held = pending;
 
       // Kênh không cấp mã (hoặc chưa biết) thì không gửi mã.
       final code = (channel?.hasExternalCode ?? false)

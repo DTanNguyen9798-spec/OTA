@@ -158,7 +158,7 @@ void main() {
     expect(server.posts.single.$1, '/hotel/rooms');
     expect(server.posts.single.$2, {'roomTypeId': 't1', 'code': 'A-03'});
     expect(store.rooms.map((r) => r.code), contains('A-03'));
-    expect(find.widgetWithText(Chip, 'A-03'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'A-03'), findsOneWidget);
   });
 
   testWidgets('trùng mã: báo trong hộp thoại, giữ chữ để sửa', (tester) async {
@@ -259,6 +259,109 @@ void main() {
 
     expect(find.text('Chưa biết đã lưu hay chưa'), findsOneWidget);
     expect(find.textContaining('chưa thấy tên mới'), findsOneWidget);
+  });
+
+  testWidgets('ngừng phòng: hỏi trước, huỷ thì không gửi; phòng ngừng có '
+      'biểu tượng và chữ', (tester) async {
+    final server = _Server();
+    final (desk, _) = await _open(tester, server);
+    server.post = () async {
+      desk.roomList[1] = Room(
+        id: r102.id,
+        code: r102.code,
+        type: r102.type,
+        active: false,
+      );
+      return _json({});
+    };
+    await _tap(tester, 'room-${r102.id}');
+    expect(find.text('Ngừng phòng 102?'), findsOneWidget);
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(server.posts, isEmpty);
+
+    await _tap(tester, 'room-${r102.id}');
+    await _tap(tester, 'toggleRoomSubmit');
+
+    expect(server.method, 'PATCH');
+    expect(server.posts.single.$1, '/hotel/rooms/${r102.id}');
+    expect(server.posts.single.$2, {'isActive': false});
+    expect(find.text('Đã ngừng phòng 102'), findsOneWidget);
+    final chip = find.widgetWithText(ActionChip, '102 (ngừng)');
+    expect(
+      find.descendant(of: chip, matching: find.byIcon(Icons.block)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('bật lại phòng: gửi isActive true', (tester) async {
+    final server = _Server()..post = () async => _json({});
+    final (desk, store) = await _open(tester, server);
+    desk.roomList[1] = Room(
+      id: r102.id,
+      code: r102.code,
+      type: r102.type,
+      active: false,
+    );
+    await store.refresh();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'room-${r102.id}');
+    expect(find.text('Bật lại phòng 102?'), findsOneWidget);
+    await _tap(tester, 'toggleRoomSubmit');
+
+    expect(server.posts.single.$2, {'isActive': true});
+    expect(find.text('Đã bật lại phòng 102'), findsOneWidget);
+  });
+
+  for (final (code, message) in [
+    (
+      'room_in_use',
+      'Phòng đang có khách hoặc đã xếp cho đơn, hãy chuyển phòng trước',
+    ),
+    (
+      'room_needed_for_bookings',
+      'Còn đơn hoặc chỗ đang giữ cần đến phòng này, hãy xử lý các đơn đó trước',
+    ),
+  ]) {
+    testWidgets('ngừng phòng bị $code: báo trong hộp thoại', (tester) async {
+      final server = _Server()
+        ..post = () async => _json({
+          'statusCode': 409,
+          'message': message,
+          'errorCode': code,
+        }, 409);
+      await _open(tester, server);
+      await _tap(tester, 'room-${r102.id}');
+      await _tap(tester, 'toggleRoomSubmit');
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Ngừng phòng 102?'), findsOneWidget);
+    });
+  }
+
+  testWidgets('đang ngừng phòng thì khoá nút; hết giờ thì tải lại và báo', (
+    tester,
+  ) async {
+    final server = _Server()..post = () => Completer<http.Response>().future;
+    await _open(tester, server);
+    await _tap(tester, 'room-${r102.id}');
+    await tester.tap(find.byKey(const ValueKey('toggleRoomSubmit')));
+    await tester.pump();
+
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('toggleRoomSubmit')),
+    );
+    expect(button.onPressed, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Ngừng phòng 102?'), findsOneWidget);
+    expect(server.posts, hasLength(1));
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chưa biết đã lưu hay chưa'), findsOneWidget);
+    expect(find.textContaining('phòng 102 chưa đổi'), findsOneWidget);
   });
 
   testWidgets('rộng 320 phóng chữ 1,3: màn và hộp thoại không tràn', (

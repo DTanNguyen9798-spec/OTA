@@ -44,7 +44,7 @@ class _RoomBoardState extends State<RoomBoard> {
     final floor = floors.length > 1 && floors.contains(_floor) ? _floor : null;
     final type = types.length > 1 && types.contains(_type) ? _type : null;
     final state = _state;
-    // Đơn mới chờ nhận của từng phòng, đơn chờ lâu nhất được giữ.
+    // Đơn mới chờ nhận của từng phòng, giữ đơn đứng đầu newBookings.
     final newByRoom = <String, Booking>{};
     for (final booking in store.newBookings) {
       for (final stay in booking.stays) {

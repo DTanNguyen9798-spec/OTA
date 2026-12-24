@@ -120,13 +120,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 87. Đọc thư gốc (G12): khách sạn đang bật ẩn danh thì không đọc được (409), vì thư có tên và số điện thoại khách; mỗi lần xem ghi nhật ký. Ẩn danh mặc định bật. Đổi ở `inbound-email.service.ts` (`viewRaw`).
 - 88. Đơn mới ở app Đối tác: ghim đầu danh sách ở mọi nhóm; có đơn mới thì tự đóng ngăn kéo. Đổi ở `booking_list.dart`, `home_shell.dart`.
 - 89. Sơ đồ giờ: chạm ô trống ở khối 30 phút hiện tại mở nhận khách vãng lai, ở khối sau mở nhập đơn kênh (điền sẵn giờ và hạng, không giữ đúng phòng vì đơn kênh đặt theo hạng). Đổi ở `room_timeline.dart`.
+- 90. Giới hạn tần suất route app Khách theo IP: nhả, xác nhận, huỷ 120/phút; danh sách 300/phút; giữ chỗ vẫn 20/phút (khách chung IP di động có thể chạm, theo dõi sau khi chạy thật). Đổi ở `guest.controller.ts`.
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
-- App Đối tác: nút ngừng và bật lại phòng (API `PATCH hotel/rooms/:id` đã có; Chủ, Quản lý; phòng đang có khách hoặc đã xếp đơn thì báo rõ) | `apps/partner_app` room_setup | Sonnet
-- Sửa giờ lượt cũ của phòng đã ngừng có thể bị 409 oan: block đã qua giữ tổng cũ (review 24/12) | migration mới, e2e | Opus
-- Web quản trị sửa địa chỉ không gửi kèm toạ độ cũ đè sửa của người khác | `admin_web` hotels_screen, `backend/src/area` | Sonnet
-- Test e2e đua ngừng phòng với nhận khách vào thẳng quầy | `backend/test/hotel-room-setup` | Sonnet
+- Nhập đơn lùi giờ vào kỳ đối soát đã kết thúc không hỏi xác nhận (`hold` không gọi `checkSettlementPeriod`, khác huỷ/sửa giờ; vẫn phải cho nhập bù) | backend booking, app Đối tác | Opus
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

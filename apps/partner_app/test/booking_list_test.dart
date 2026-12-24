@@ -246,6 +246,29 @@ void main() {
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
   });
 
+  test('đơn chờ nhận đã quá giờ đứng sau đơn còn hạn', () async {
+    final store = FrontDeskStore(
+      FakeApi(
+        bookings: [
+          booking('cu', [
+            stay('c1', at(-300), at(-200)),
+          ], waitingSince: at(-500)),
+          booking('moi', [stay('m1', at(60), at(90))], waitingSince: at(-1)),
+          booking('huy', [
+            stay('h1', at(-300), at(-200)),
+            stay('h2', at(60), at(90), status: StayStatus.cancelled),
+          ], waitingSince: at(-400)),
+          booking('dang', [stay('n1', at(-30), at(30))], waitingSince: at(-10)),
+        ],
+      ),
+      clock: () => now,
+    );
+    addTearDown(store.dispose);
+    await store.refresh();
+
+    expect(store.newBookings.map((b) => b.id), ['dang', 'moi', 'cu', 'huy']);
+  });
+
   testWidgets('chạm vào dòng mở chi tiết đơn', (tester) async {
     await open(tester, [arriving]);
     await tap(tester, find.textContaining('MA-den'));

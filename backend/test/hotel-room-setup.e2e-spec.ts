@@ -746,4 +746,188 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
       });
     });
   });
+
+  it('sửa giờ ra lượt cũ của phòng đã ngừng vào block đã qua: không báo hết phòng oan', async () => {
+    await withCleaning(60, async () => {
+      const { type, rooms } = await typeWithRooms('GIOCU', 2);
+      const [a, b] = rooms;
+      const { rows: now } = await pool.query<{ base: Date }>(
+        `SELECT date_bin('30 minutes', now(), 'epoch'::timestamptz) AS base`,
+      );
+      const h = (hours: number) =>
+        new Date(now[0].base.getTime() + hours * 3_600_000);
+      // Giờ trong quá khứ thì service không cho tạo, ghi thẳng. Kênh walk_in không đối soát.
+      const stayIn = async (roomId: string, from: Date, to: Date) => {
+        const { rows } = await pool.query<{ id: string }>(
+          `WITH bk AS (
+             INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'walk_in') RETURNING id
+           )
+           INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, room_id, stay_type,
+             starts_at, ends_at)
+           SELECT $1, id, $2, $3, 'hour', $4, $5 FROM bk RETURNING id`,
+          [hotelA, type, roomId, from, to],
+        );
+        await pool.query(
+          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at
+           WHERE id = $1`,
+          [rows[0].id],
+        );
+        return rows[0].id;
+      };
+      // B có khách suốt. A hẹn ra -4h, thực trả -2h: phòng chỉ bị chiếm tới giờ hẹn + dọn (-3h).
+      await stayIn(b, h(-6), h(6));
+      const stay = await stayIn(a, h(-6), h(-4));
+      await pool.query(
+        `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = $2 WHERE id = $1`,
+        [stay, h(-2)],
+      );
+      await stop(a).expect(200);
+      // Ngừng A lúc -2h + 5 phút thì các block từ -2h lúc đó còn ở tương lai, nên bị trừ A.
+      // Không lùi được giờ của database, nên ghi thẳng kết quả trigger đã để lại.
+      const past = await pool.query(
+        `UPDATE room_availability SET total_rooms = 1
+         WHERE room_type_id = $1 AND block_start >= $2 AND block_start < $3
+         RETURNING booked`,
+        [type, h(-2), h(0)],
+      );
+      expect(past.rows).toEqual(Array(4).fill({ booked: 1 }));
+
+      // Sửa giờ ra về giờ trả thật: lượt A chiếm thêm block -2h và -1h30 (dọn tới -1h).
+      const res = await post('LT', `/booking-rooms/${stay}/amend`, {
+        reason: 'Khach tra muon',
+        endsAt: h(-2).toISOString(),
+      });
+      expect(res.status).toBe(200);
+      const { rows } = await pool.query<{
+        total_rooms: number;
+        booked: number;
+      }>(
+        `SELECT total_rooms, booked FROM room_availability
+         WHERE room_type_id = $1 AND block_start >= $2 AND block_start < $3
+         ORDER BY block_start`,
+        [type, h(-2), h(0)],
+      );
+      expect(rows).toEqual([
+        { total_rooms: 2, booked: 2 },
+        { total_rooms: 2, booked: 2 },
+        { total_rooms: 1, booked: 1 },
+        { total_rooms: 1, booked: 1 },
+      ]);
+      // Từ block đang chạy không nới: chỉ còn B, đã có khách.
+      expect(await wrongTotals(type)).toEqual([]);
+      await expect(holdNow(type, 60)).rejects.toMatchObject({ status: 409 });
+
+      // Co lại như cũ: block đã qua giữ tổng (lịch sử), không vi phạm CHECK.
+      await post('LT', `/booking-rooms/${stay}/amend`, {
+        reason: 'Sua lai',
+        endsAt: h(-4).toISOString(),
+      }).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+    });
+  });
+
+  it('ngừng rồi bật lại phòng, sau đó sửa giờ ra lượt cũ vào block đã qua: không báo hết phòng oan', async () => {
+    await withCleaning(60, async () => {
+      const { type, rooms } = await typeWithRooms('GIOBAT', 2);
+      const [a, b] = rooms;
+      const { rows: now } = await pool.query<{ base: Date }>(
+        `SELECT date_bin('30 minutes', now(), 'epoch'::timestamptz) AS base`,
+      );
+      const h = (hours: number) =>
+        new Date(now[0].base.getTime() + hours * 3_600_000);
+      const stayIn = async (roomId: string, from: Date, to: Date) => {
+        const { rows } = await pool.query<{ id: string }>(
+          `WITH bk AS (
+             INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'walk_in') RETURNING id
+           )
+           INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, room_id, stay_type,
+             starts_at, ends_at)
+           SELECT $1, id, $2, $3, 'hour', $4, $5 FROM bk RETURNING id`,
+          [hotelA, type, roomId, from, to],
+        );
+        await pool.query(
+          `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at
+           WHERE id = $1`,
+          [rows[0].id],
+        );
+        return rows[0].id;
+      };
+      await stayIn(b, h(-6), h(6));
+      const stay = await stayIn(a, h(-6), h(-4));
+      await pool.query(
+        `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = $2 WHERE id = $1`,
+        [stay, h(-2)],
+      );
+      // Ngừng A lúc -2h + 5 phút (ghi thẳng tổng trigger để lại), bật lại lúc -10 phút: tổng chỉ
+      // được tính lại từ block đang chạy, các block đã qua giữ tổng 1.
+      await stop(a).expect(200);
+      await pool.query(
+        `UPDATE room_availability SET total_rooms = 1
+         WHERE room_type_id = $1 AND block_start >= $2 AND block_start < $3`,
+        [type, h(-2), h(0)],
+      );
+      await start(a).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+
+      const res = await post('LT', `/booking-rooms/${stay}/amend`, {
+        reason: 'Khach tra muon',
+        endsAt: h(-2).toISOString(),
+      });
+      expect(res.status).toBe(200);
+      const { rows } = await pool.query<{
+        total_rooms: number;
+        booked: number;
+      }>(
+        `SELECT total_rooms, booked FROM room_availability
+         WHERE room_type_id = $1 AND block_start >= $2 AND block_start < $3
+         ORDER BY block_start`,
+        [type, h(-2), h(0)],
+      );
+      // Nới vừa đủ, không dư chỗ.
+      expect(rows).toEqual([
+        { total_rooms: 2, booked: 2 },
+        { total_rooms: 2, booked: 2 },
+        { total_rooms: 1, booked: 1 },
+        { total_rooms: 1, booked: 1 },
+      ]);
+      // Từ block đang chạy không đổi: A trống nên bán đúng một lần.
+      expect(await wrongTotals(type)).toEqual([]);
+      await holdNow(type, 60);
+      await expect(holdNow(type, 60)).rejects.toMatchObject({ status: 409 });
+
+      await post('LT', `/booking-rooms/${stay}/amend`, {
+        reason: 'Sua lai',
+        endsAt: h(-4).toISOString(),
+      }).expect(200);
+      expect(await wrongTotals(type)).toEqual([]);
+    });
+  });
+
+  it('đua ngừng phòng với khách vào thẳng cùng phòng: chỉ một bên thắng', async () => {
+    for (let round = 0; round < 6; round++) {
+      const { type, rooms } = await typeWithRooms(`DW${round}X`, 2);
+      const [stopped, walked] = await Promise.all([
+        stop(rooms[0]),
+        post('LT', '/bookings/walk-in', {
+          roomId: rooms[0],
+          stayType: 'hour',
+          endsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
+        }),
+      ]);
+      if (stopped.status === 200) {
+        expect(walked.status).toBe(409);
+      } else {
+        expect(stopped.status).toBe(409);
+        expect(stopped.body).toMatchObject({ errorCode: 'room_in_use' });
+        expect(walked.status).toBe(201);
+      }
+      const { rows } = await pool.query(
+        `SELECT br.id FROM booking_rooms br JOIN rooms r ON r.id = br.room_id
+         WHERE br.room_id = $1 AND NOT r.is_active AND br.counted_as IS NOT NULL`,
+        [rooms[0]],
+      );
+      expect(rows).toEqual([]);
+      expect(await wrongTotals(type)).toEqual([]);
+    }
+  });
 });

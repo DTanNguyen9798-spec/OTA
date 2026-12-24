@@ -9,7 +9,7 @@ import 'format.dart';
 /// Quá mốc này backend gửi thêm SMS/Zalo, nên banner đổi sang màu báo động.
 const escalationAfter = Duration(seconds: 60);
 
-/// Nằm trên mọi tab tới khi đơn được nhận. Nhiều đơn thì hiện đơn chờ lâu nhất.
+/// Nằm trên mọi tab tới khi đơn được nhận. Thứ tự theo [FrontDeskStore.newBookings].
 class NewBookingBanner extends StatelessWidget {
   const NewBookingBanner({super.key, required this.store});
 
@@ -25,9 +25,13 @@ class NewBookingBanner extends StatelessWidget {
     final booking = pending.first;
     final stay = booking.stays.first;
     // Giờ máy này chậm hơn máy chủ thì không đếm số âm.
+    // Màu báo động theo đơn chờ lâu nhất, kể cả khi nó không đứng đầu.
+    final oldest = pending
+        .map((b) => b.waitingSince!)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
     final since = store.now.difference(booking.waitingSince!);
     final waited = since.isNegative ? Duration.zero : since;
-    final late = waited >= escalationAfter;
+    final late = store.now.difference(oldest) >= escalationAfter;
     final background = late ? scheme.error : scheme.tertiaryContainer;
     final foreground = late ? scheme.onError : scheme.onTertiaryContainer;
     final more = pending.length > 1 ? ' (còn ${pending.length - 1} đơn)' : '';

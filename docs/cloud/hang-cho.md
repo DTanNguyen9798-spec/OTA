@@ -82,7 +82,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 13. Khu vực chưa phân cấp thành phố/quận, làm khi có thành phố thứ hai.
 - 14. Chưa chạy 2 bản backend cùng lúc; khi cần thì dùng PostgreSQL báo tin, không thêm Redis.
   TL: Đồng ý (22/12, bạn trả lời trong app)
-- 27. Không cho đổi mã kênh sau khi tạo; cho tắt kênh dù còn đơn. Còn để ngỏ: kênh nhắn tin mới có đối soát giống Zalo/Facebook không.
+- 27. Không cho đổi mã kênh sau khi tạo; cho tắt kênh dù còn đơn. Kênh nhắn tin mới đối soát giống Zalo/Facebook (chủ dự án chốt 24/12/2026, việc ở "Sẵn sàng").
   TL: Giữ như đang làm (24/12, chủ dự án chốt trong chat)
 
 - 51. Duyệt chuyển khoản: hoàn bằng tiền mặt không đổi số phải nhận; chọn "Không nhận tiền, đã huỷ đơn" không tự huỷ đơn; chỉ người có quyền duyệt xem được hàng chờ.
@@ -117,6 +117,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
 
 ## Sẵn sàng
+- Kênh nhắn tin thêm sau phải đối soát giống Zalo/Facebook (chủ dự án chốt 24/12/2026). Hiện danh sách `zalo`, `facebook` viết cứng trong view `booking_settlement`, `channel-report.ts`, `settlement-lock.service.ts`: khai loại kênh trên bảng `channels` (migration mới, web quản trị chọn khi tạo kênh). Đụng tiền: Opus làm và review.
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

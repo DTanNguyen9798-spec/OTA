@@ -985,6 +985,18 @@ class DemoBackend {
     return items;
   }
 
+  /// Giờ hẹn sớm nhất trong các phòng không đến; `null` khi không có, hoặc khi
+  /// có phòng khách đã đến.
+  String? _noShowAt(Json booking) {
+    final stays = _maps(booking['stays']);
+    if (stays.any((s) => s['checkedInAt'] != null)) return null;
+    final starts = [
+      for (final s in stays)
+        if (s['status'] == 'no_show') _start(s),
+    ]..sort();
+    return starts.isEmpty ? null : _iso(starts.first);
+  }
+
   Json _dailyReport(String date) {
     final today = _day(_now);
     if (date.compareTo(today) > 0) {
@@ -1046,13 +1058,7 @@ class DemoBackend {
             )
             .length,
         'noShow': _bookings
-            .where(
-              (b) =>
-                  b['status'] != 'cancelled' &&
-                  _maps(
-                    b['stays'],
-                  ).any((s) => s['status'] == 'no_show' && on(s['startsAt'])),
-            )
+            .where((b) => b['status'] != 'cancelled' && on(_noShowAt(b)))
             .length,
       },
       'now': {'pendingReviews': _reviewQueue(null).length},

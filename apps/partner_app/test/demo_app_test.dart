@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/channel_closing_api.dart';
+import 'package:partner_app/data/daily_report_api.dart';
 import 'package:partner_app/data/front_desk_api.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/guest_lookup_api.dart';
@@ -301,6 +302,51 @@ void main() {
     expect(server.unhandled, isEmpty);
     await close(tester);
   });
+
+  test(
+    'báo cáo ngày: không đến theo giờ hẹn sớm nhất, bỏ đơn có khách đến',
+    () async {
+      Map<String, Object?> stay(String start, String end, String status) => {
+        'type': 'STANDARD',
+        'start': start,
+        'end': end,
+        'status': status,
+      };
+      final data = jsonDecode(
+        File('assets/demo/demo_data.json').readAsStringSync(),
+      ) as Map<String, Object?>;
+      data['bookings'] = [
+        {
+          'code': 'A',
+          'channel': 'zalo',
+          'stays': [
+            stay('D-1 01:00', 'D-1 03:00', 'no_show'),
+            stay('D-2 23:00', 'D-1 01:00', 'no_show'),
+          ],
+        },
+        {
+          'code': 'B',
+          'channel': 'zalo',
+          'stays': [
+            stay('D-2 09:00', 'D-2 10:00', 'no_show'),
+            {...stay('D-2 09:00', 'D-2 10:00', 'checked_out'), 'room': '101'},
+          ],
+        },
+      ];
+      final api = HttpDailyReportApi(
+        ApiClient(
+          Uri.parse('https://demo.invalid/'),
+          client: MockClient(DemoBackend(data).handle),
+        ),
+      );
+      String day(int back) => hotelNow()
+          .subtract(Duration(days: back))
+          .toIso8601String()
+          .substring(0, 10);
+      expect((await api.daily(day(2))).noShow, 1);
+      expect((await api.daily(day(1))).noShow, 0);
+    },
+  );
 
   testWidgets('bấm dòng đối soát thì mở chi tiết đơn', (tester) async {
     final server = await open(tester, const Size(1400, 1400));

@@ -293,17 +293,50 @@ describe('GET /reports/daily', () => {
       await pay(id, 'banking', 50_000_000, day),
       'reconciled_direct',
     );
-    // Hoàn hết bằng chuyển khoản khi chưa nhận tiền: không báo chưa xác nhận.
+    // Hoàn hết khi còn chờ duyệt: vẫn nằm trong số thu vào nên vẫn là chưa xác nhận.
     const refunded = await pay(id, 'banking', 600_000_000, day);
     await review(refunded, 'pending');
     await pay(id, 'banking', -600_000_000, day, { corrects: refunded });
     expect((await report('2026-11-11')).money.banking).toEqual({
       receivedVnd: 654_321_000,
       reducedVnd: 600_000_000,
-      unconfirmedVnd: 321_000,
+      unconfirmedVnd: 600_321_000,
     });
     // Ngày khác vẫn thấy: pending, re_review, và khoản đã hoàn còn nằm trong hàng chờ.
     expect((await report('2026-11-20')).now.pendingReviews).toBe(before + 3);
+  });
+
+  it('ghi nhầm chuyển khoản 23:50, sửa hết 00:10 hôm sau: ngày ghi vẫn báo chưa xác nhận', async () => {
+    const id = await booking();
+    const wrong = await pay(id, 'banking', 5_000_000, '2026-11-12T23:50:00');
+    await review(wrong, 'pending');
+    await pay(id, 'banking', -5_000_000, '2026-11-13T00:10:00', {
+      corrects: wrong,
+    });
+    expect((await report('2026-11-12')).money.banking).toEqual({
+      receivedVnd: 5_000_000,
+      reducedVnd: 0,
+      unconfirmedVnd: 5_000_000,
+    });
+    expect((await report('2026-11-13')).money.banking).toEqual({
+      receivedVnd: 0,
+      reducedVnd: 5_000_000,
+      unconfirmedVnd: 0,
+    });
+  });
+
+  it('hoàn một phần cùng ngày: chưa xác nhận tính cả khoản gốc, chưa trừ', async () => {
+    const id = await booking();
+    const part = await pay(id, 'banking', 500_000, '2026-11-15T09:00:00');
+    await review(part, 'pending');
+    await pay(id, 'banking', -200_000, '2026-11-15T10:00:00', {
+      corrects: part,
+    });
+    expect((await report('2026-11-15')).money.banking).toEqual({
+      receivedVnd: 500_000,
+      reducedVnd: 200_000,
+      unconfirmedVnd: 500_000,
+    });
   });
 
   it('huỷ: theo lúc huỷ, bỏ giữ chỗ chưa xác nhận', async () => {

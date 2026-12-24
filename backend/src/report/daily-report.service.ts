@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
-import { UNCONFIRMED_REVIEW } from '../settlement/unconfirmed-banking.js';
+import { REVIEW_NOT_MATCHED } from '../settlement/unconfirmed-banking.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
   type DailyReport,
@@ -17,6 +17,7 @@ import {
  * `$1` khách sạn, `$2` ngày, `$3` múi giờ khách sạn.
  * - Chuyển phòng = đóng lượt cũ, mở lượt mới có `moved_from_id`: lượt vào bỏ lượt mới, lượt ra
  *   bỏ lượt cũ.
+ * - Chuyển khoản chưa xác nhận là phần của số thu vào chưa trừ, nên khoản đã hoàn/sửa hết vẫn tính.
  * - Huỷ: đơn chưa từng xác nhận (giữ chỗ bị bỏ, hết hạn) không tính.
  * - Không đến: mỗi đơn một lần, theo giờ hẹn sớm nhất trong các phòng không đến. Bỏ đơn đã huỷ
  *   sau đó (đã nằm ở số huỷ) và đơn có phòng khách đã đến.
@@ -29,7 +30,7 @@ WITH d AS (
 ), money AS (
   SELECT p.method, p.amount_vnd,
     p.amount_vnd > 0 AND EXISTS (SELECT 1 FROM payment_reviews r
-      WHERE r.payment_id = p.id AND ${UNCONFIRMED_REVIEW}) AS unconfirmed
+      WHERE r.payment_id = p.id AND ${REVIEW_NOT_MATCHED}) AS unconfirmed
   FROM payments p, d
   WHERE p.hotel_id = $1 AND p.created_at >= day_start AND p.created_at < day_end
 ), sums AS (

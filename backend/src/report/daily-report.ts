@@ -26,7 +26,10 @@ export interface DailyReport {
   /** Theo lúc ghi khoản thu. Cố ý không có tổng tiền mặt cộng chuyển khoản. */
   money: {
     cash: DailyMoney;
-    /** `unconfirmedVnd` nằm trong `receivedVnd`, xét theo trạng thái duyệt lúc này. */
+    /**
+     * `unconfirmedVnd` là phần của `receivedVnd` (chưa trừ hoàn/sửa bớt), xét theo trạng thái
+     * duyệt lúc này.
+     */
     banking: DailyMoney & { unconfirmedVnd: number };
   };
   /** Đơn vị là đơn. */

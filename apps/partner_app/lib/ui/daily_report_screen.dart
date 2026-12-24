@@ -170,7 +170,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
   );
 
   Widget _row(String label, String value, String key, {bool strong = true}) =>
-      MoneyRow(label, value, valueKey: ValueKey(key), strong: strong);
+      _NumberRow(label, value, valueKey: ValueKey(key), strong: strong);
 
   Widget _money(DailyReport r) => _card(
     'Tiền khách sạn ghi nhận',
@@ -199,8 +199,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
       ),
     ],
     'Tiền ghi nhận trong ngày, không phải số đối soát, không gồm tiền kênh '
-        'thu hộ. Tính theo lúc ghi khoản tiền; "chưa xác nhận" là đang chờ duyệt '
-        'hoặc duyệt không khớp, xét lúc này.',
+        'thu hộ. Tính theo lúc ghi khoản tiền.\n'
+        '"Chưa xác nhận": khoản lúc này còn chờ duyệt hoặc duyệt không khớp, '
+        'chưa trừ hoàn/sửa bớt. Chuyển khoản sau khi nhận phòng không qua '
+        'duyệt nên không nằm trong đó.',
   );
 
   Widget _stays(DailyReport r) => _card('Khách vào, khách ra', [
@@ -313,6 +315,66 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Như [MoneyRow], nhưng khi phải xuống dòng thì nhãn vẫn canh trái, số canh phải.
+class _NumberRow extends StatelessWidget {
+  const _NumberRow(
+    this.label,
+    this.value, {
+    required this.valueKey,
+    required this.strong,
+  });
+
+  final String label;
+  final String value;
+  final Key valueKey;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontWeight: strong ? FontWeight.bold : null,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    double width(String text) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final result = painter.width;
+      painter.dispose();
+      return result;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 8 là khoảng cách trong [MoneyRow], 1 để bù làm tròn.
+        if (width(label) + width(value) + 9 <= constraints.maxWidth) {
+          return MoneyRow(label, value, valueKey: valueKey, strong: strong);
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, style: style),
+              Text(
+                value,
+                key: valueKey,
+                textAlign: TextAlign.end,
+                style: style,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

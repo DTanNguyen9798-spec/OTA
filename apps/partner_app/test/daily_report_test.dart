@@ -265,6 +265,21 @@ void main() {
     });
   }
 
+  testWidgets('chữ to phải xuống dòng: nhãn canh trái, số canh phải', (
+    tester,
+  ) async {
+    await _pump(tester, _Fake(), size: const Size(320, 2400), textScale: 1.5);
+    final label = tester.getRect(find.text('Trong đó chưa xác nhận'));
+    final value = tester.getRect(_key('bankingUnconfirmed'));
+    expect(value.top, greaterThanOrEqualTo(label.bottom));
+    expect(label.left, tester.getRect(find.text('Tiền mặt')).left);
+    expect(
+      tester.widget<Text>(_key('bankingUnconfirmed')).textAlign,
+      TextAlign.end,
+    );
+    expect(value.right, tester.getRect(_key('checkedIn')).right);
+  });
+
   testWidgets('màn rộng xếp hai cột, điện thoại dọc một cột', (tester) async {
     await _pump(tester, _Fake(), size: const Size(1280, 800));
     expect(

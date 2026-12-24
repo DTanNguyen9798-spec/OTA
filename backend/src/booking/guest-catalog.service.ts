@@ -18,6 +18,7 @@ import { guestLeftSql } from './sale-limits.js';
 const HOTEL_SELECT = `
   SELECT h.id, h.name, h.timezone, a.id AS "areaId", a.name AS "areaName", now() AS now,
     a.center_lat AS "areaLat", a.center_lng AS "areaLng", h.lat AS "hotelLat", h.lng AS "hotelLng",
+    h.address,
     ${BOOKING_RULES_SELECT} AS rules
   FROM hotels h JOIN areas a ON a.id = h.area_id`;
 
@@ -36,6 +37,10 @@ export interface HotelListingView {
    * vị trí khách. null: khu vực hoặc khách sạn chưa có toạ độ.
    */
   distanceKm: number | null;
+  /** Của khách sạn, để khách tìm đường. null: chưa nhập. */
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
   stayTypes: StayType[];
   /** Quy tắc nhận khách của khách sạn này. */
   rules: BookingRules;
@@ -68,6 +73,7 @@ interface HotelRow {
   areaLng: number | null;
   hotelLat: number | null;
   hotelLng: number | null;
+  address: string | null;
   now: Date;
   rules: BookingRules;
 }
@@ -138,6 +144,9 @@ export class GuestCatalogService {
           { lat: hotel.areaLat, lng: hotel.areaLng },
           { lat: hotel.hotelLat, lng: hotel.hotelLng },
         ),
+        address: hotel.address,
+        lat: hotel.hotelLat,
+        lng: hotel.hotelLng,
         stayTypes: [...STAY_TYPES],
         rules: hotel.rules,
         fromPriceVnd: this.fromPrice(

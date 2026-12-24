@@ -241,9 +241,13 @@ class FakeAdminApi implements AdminApi {
   @override
   Future<HotelLocation> setHotelLocation(
     String hotelCode,
-    AreaCenter location,
-  ) async {
-    calls.add('locate $hotelCode ${location.lat},${location.lng}');
+    AreaCenter location, {
+    String? address,
+  }) async {
+    calls.add(
+      'locate $hotelCode ${location.lat},${location.lng}'
+      '${address == null ? '' : ' [$address]'}',
+    );
     await _maybeFail(write: true);
     final i = hotelList.indexWhere((h) => h.code == hotelCode);
     final hotel = HotelLocation(
@@ -251,6 +255,9 @@ class FakeAdminApi implements AdminApi {
       name: hotelList[i].name,
       areaName: hotelList[i].areaName,
       location: location,
+      address: address == null
+          ? hotelList[i].address
+          : (address.isEmpty ? null : address),
     );
     hotelList[i] = hotel;
     _afterWrite();

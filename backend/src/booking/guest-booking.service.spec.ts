@@ -42,6 +42,18 @@ describe('GuestBookingService: khu vuc trong don cua khach', () => {
     expect(sql).toMatch(/LEFT JOIN areas a ON a\.id = h\.area_id/);
   });
 
+  it('lay dia chi va toa do cua khach san', async () => {
+    const place = {
+      hotelAddress: '1 Duong Mau',
+      hotelLat: 10.5,
+      hotelLng: 106.5,
+    };
+    const { svc, query } = service([{ ...ROW, ...place }]);
+    const [view] = await svc.list(Buffer.from('may'));
+    expect(view).toMatchObject(place);
+    expect(query.mock.calls[0][0]).toContain('h.address AS "hotelAddress"');
+  });
+
   it('khach san chua gan khu vuc thi areaName la null, van tra don', async () => {
     const { svc } = service([{ ...ROW, areaName: null }]);
     const [view] = await svc.list(Buffer.from('may'));

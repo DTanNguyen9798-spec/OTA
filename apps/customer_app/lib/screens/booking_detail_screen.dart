@@ -10,6 +10,7 @@ import '../ui/app_scope.dart';
 import '../ui/format.dart';
 import '../ui/motion.dart';
 import '../ui/widgets.dart';
+import '../widgets/hotel_directions.dart';
 
 /// Màn 5b: chi tiết đơn, mã to để đưa lễ tân, huỷ đơn.
 class BookingDetailScreen extends StatefulWidget {
@@ -40,6 +41,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
   /// Lệnh huỷ không có câu trả lời chắc chắn và tải lại cũng lỗi.
   bool _cancelUnknown = false;
 
+  final _scroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +52,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -126,6 +130,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
         if (!loaded) {
           // Tải lại cũng lỗi: ghi chú trên màn hình, không hiện thêm snackbar.
           setState(() => _cancelUnknown = true);
+          // Ghi chú nằm gần đầu màn, nút huỷ ở cuối: cuộn lên để khách thấy.
+          if (_scroll.hasClients) _scroll.jumpTo(0);
           return;
         }
         if (_gone) return;
@@ -201,6 +207,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết đơn')),
       body: ListView(
+        controller: _scroll,
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           if (widget.justBooked && !cancelled) ...[
@@ -346,6 +353,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                   ),
                   const SizedBox(height: 8),
                   if (b.areaName case final area?) InfoRow('Khu vực', area),
+                  HotelDirections(b.place),
                   InfoRow('Hạng phòng', b.roomType.name),
                   InfoRow('Khung giờ', formatWindow(b.window, now)),
                   if (b.nickname case final name?) InfoRow('Biệt danh', name),

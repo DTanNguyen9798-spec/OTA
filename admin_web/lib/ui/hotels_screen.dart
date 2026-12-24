@@ -5,8 +5,8 @@ import '../data/api_client.dart';
 import 'areas_screen.dart' show formatCenter, parseCenter;
 import 'common.dart';
 
-/// Khách sạn và toạ độ của từng khách sạn. App Khách hiện khoảng cách từ tâm
-/// khu vực tới toạ độ này; thiếu một trong hai thì không hiện.
+/// Khách sạn, địa chỉ và toạ độ. App Khách hiện khoảng cách từ tâm khu vực tới
+/// toạ độ này (thiếu một trong hai thì không hiện), hiện địa chỉ và mở chỉ đường.
 class HotelsScreen extends StatefulWidget {
   const HotelsScreen({super.key, required this.api});
 
@@ -71,6 +71,7 @@ class _HotelsScreenState extends State<HotelsScreen> {
     h.code,
     h.areaName ?? 'chưa gán khu vực',
     h.location == noAreaCenter ? 'chưa có toạ độ' : formatCenter(h.location),
+    ?h.address,
   ].join(' · ');
 
   @override
@@ -94,7 +95,8 @@ class _HotelsScreenState extends State<HotelsScreen> {
         ),
         const Text(
           'App Khách hiện khoảng cách từ tâm khu vực tới khách sạn, nên cần cả '
-          'toạ độ khách sạn ở đây và toạ độ tâm ở mục Khu vực.',
+          'toạ độ khách sạn ở đây và toạ độ tâm ở mục Khu vực. Khách thấy địa '
+          'chỉ và bấm Chỉ đường theo toạ độ, chưa có toạ độ thì theo địa chỉ.',
         ),
         if (_loading && hotels != null) const Reloading(),
         if (_error != null)
@@ -127,7 +129,7 @@ class _HotelsScreenState extends State<HotelsScreen> {
                 subtitle: Text(_subtitle(hotel)),
                 trailing: IconButton(
                   key: ValueKey('editHotel-${hotel.code}'),
-                  tooltip: 'Sửa toạ độ',
+                  tooltip: 'Sửa địa chỉ, toạ độ',
                   icon: const Icon(Icons.edit_location_alt_outlined),
                   onPressed: () => _edit(hotel),
                 ),
@@ -138,7 +140,7 @@ class _HotelsScreenState extends State<HotelsScreen> {
   }
 }
 
-/// Đặt hoặc xoá toạ độ của [hotel]. Trả `true` khi máy chủ đã ghi.
+/// Đặt hoặc xoá địa chỉ, toạ độ của [hotel]. Trả `true` khi máy chủ đã ghi.
 class HotelLocationDialog extends StatefulWidget {
   const HotelLocationDialog({
     super.key,
@@ -157,6 +159,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
   late final _location = TextEditingController(
     text: formatCenter(widget.hotel.location),
   );
+  late final _address = TextEditingController(text: widget.hotel.address ?? '');
   bool _busy = false;
   String? _error;
 
@@ -167,6 +170,7 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
   @override
   void dispose() {
     _location.dispose();
+    _address.dispose();
     super.dispose();
   }
 
@@ -178,7 +182,9 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
         () => _error = 'Toạ độ dạng "vĩ độ, kinh độ", vd. 10.7725, 106.6678.',
       );
     }
-    if (!_unknown && location == widget.hotel.location) {
+    final address = _address.text.trim();
+    final addressChanged = address != (widget.hotel.address ?? '');
+    if (!_unknown && !addressChanged && location == widget.hotel.location) {
       return Navigator.pop(context, false);
     }
     setState(() {
@@ -187,7 +193,12 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     });
     String? failure;
     try {
-      await widget.api.setHotelLocation(widget.hotel.code, location);
+      await widget.api.setHotelLocation(
+        widget.hotel.code,
+        location,
+        // Không đổi thì không gửi, để không đè địa chỉ người khác vừa sửa.
+        address: addressChanged || _unknown ? address : null,
+      );
     } on ApiException catch (error) {
       _unknown = _unknown || error.outcomeUnknown;
       failure = error.outcomeUnknown
@@ -215,13 +226,24 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     canPop: !_busy,
     child: AlertDialog(
       scrollable: true,
-      title: Text('Toạ độ ${widget.hotel.name}'),
+      title: Text('Vị trí ${widget.hotel.name}'),
       content: SizedBox(
         width: 360,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            TextField(
+              key: const ValueKey('hotelAddress'),
+              controller: _address,
+              enabled: !_busy,
+              maxLength: hotelAddressMax,
+              decoration: const InputDecoration(
+                labelText: 'Địa chỉ',
+                helperText: 'Số nhà, đường, phường, quận. Để trống là xoá.',
+              ),
+            ),
+            const SizedBox(height: 12),
             TextField(
               key: const ValueKey('hotelLocation'),
               controller: _location,

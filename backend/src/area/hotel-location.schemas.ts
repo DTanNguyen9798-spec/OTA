@@ -9,9 +9,27 @@ const degrees = (label: string, max: number) => {
   return z.number(text).min(-max, text).max(max, text).nullable();
 };
 
-/** Toạ độ khách sạn (WGS84), luôn gửi đủ cặp. Cả hai `null` là xoá. */
+export const HOTEL_ADDRESS_MAX = 300;
+
+const addressText = `Địa chỉ là chữ trên một dòng, tối đa ${HOTEL_ADDRESS_MAX} ký tự`;
+/** Không gửi: giữ nguyên. Chuỗi rỗng hoặc `null`: xoá. */
+const address = z
+  .string(addressText)
+  .normalize('NFC')
+  .trim()
+  .max(HOTEL_ADDRESS_MAX, addressText)
+  .regex(/^[^\p{Cc}\u2028\u2029]*$/u, addressText)
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+
+/** Toạ độ khách sạn (WGS84), luôn gửi đủ cặp. Cả hai `null` là xoá. Kèm địa chỉ nếu sửa. */
 export const hotelLocationSchema = z
-  .strictObject({ lat: degrees('Vĩ độ', 90), lng: degrees('Kinh độ', 180) })
+  .strictObject({
+    lat: degrees('Vĩ độ', 90),
+    lng: degrees('Kinh độ', 180),
+    address,
+  })
   .refine(
     (v) => (v.lat === null) === (v.lng === null),
     'Vĩ độ và kinh độ phải đi cùng nhau',

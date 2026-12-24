@@ -6,6 +6,7 @@ import '../domain/models.dart';
 import 'app_scope.dart';
 import 'format.dart';
 import 'motion.dart';
+import 'theme.dart';
 
 String amenityLabel(Amenity a) => switch (a) {
   Amenity.aircon => 'Máy lạnh',
@@ -41,7 +42,8 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final (bg, fg) = switch (tone) {
-      PillTone.neutral => (c.primaryContainer, c.onPrimaryContainer),
+      // Còn phòng, đã xác nhận, sắp tới.
+      PillTone.neutral => (c.secondaryContainer, c.onSecondaryContainer),
       PillTone.accent => (c.tertiaryContainer, c.onTertiaryContainer),
       PillTone.muted => (
         c.outlineVariant.withValues(alpha: 0.5),
@@ -52,7 +54,7 @@ class Pill extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -128,9 +130,9 @@ class SamplePrice extends StatelessWidget {
           TextSpan(
             text: formatPrice(price),
             style: TextStyle(
-              color: c.tertiary,
-              fontSize: large ? 22 : 17,
-              fontWeight: FontWeight.w800,
+              color: c.primary,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
             ),
           ),
           if (suffix != null)
@@ -143,7 +145,7 @@ class SamplePrice extends StatelessWidget {
               text: ' · giá mẫu',
               style: TextStyle(
                 color: c.onSurfaceVariant,
-                fontSize: 12,
+                fontSize: 13,
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -277,19 +279,20 @@ class ChoiceTile extends StatelessWidget {
             HapticFeedback.selectionClick();
             onTap();
           },
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(Radii.control),
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
               color: selected ? c.primaryContainer : c.surface,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(Radii.control),
               border: Border.all(
                 color: selected ? c.primary : c.outlineVariant,
                 width: selected ? 1.5 : 1,
               ),
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 24),
+              // Cộng đệm dọc 12 mỗi bên thành vùng chạm 48.
+              constraints: const BoxConstraints(minHeight: minTouchTarget - 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -306,7 +309,7 @@ class ChoiceTile extends StatelessWidget {
                     Text(
                       subtitle!,
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: c.onSurfaceVariant),
+                      style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
                     ),
                 ],
               ),

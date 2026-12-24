@@ -244,7 +244,15 @@ void main() {
           'onSurface/nền': (c.onSurface, bg),
           'onSurfaceVariant/surface': (c.onSurfaceVariant, c.surface),
           'onSurfaceVariant/nền': (c.onSurfaceVariant, bg),
-          'tertiary (giá)/surface': (c.tertiary, c.surface),
+          'primary (giá)/surface': (c.primary, c.surface),
+          'primary/nền': (c.primary, bg),
+          'secondary/surface': (c.secondary, c.surface),
+          'onSecondary/secondary': (c.onSecondary, c.secondary),
+          'onSecondaryContainer/secondaryContainer': (
+            c.onSecondaryContainer,
+            c.secondaryContainer,
+          ),
+          'tertiary/nền': (c.tertiary, bg),
           'onPrimary/primary': (c.onPrimary, c.primary),
           'onPrimaryContainer/primaryContainer': (
             c.onPrimaryContainer,

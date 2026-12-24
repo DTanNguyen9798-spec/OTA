@@ -58,20 +58,53 @@ export async function readSettlementPeriod(
   return rows[0] ?? null;
 }
 
+/**
+ * Kỳ đối soát đơn vừa nhập (đang giữ chỗ, chưa có trong `booking_settlement` vì còn `open`)
+ * sẽ rơi vào: ngày ra muộn nhất của các lượt, theo múi giờ khách sạn, như
+ * `settlement_assert_unlocked`. `null` = kênh khách trả thẳng, không đối soát.
+ */
+export async function readNewBookingPeriod(
+  tx: pg.ClientBase,
+  bookingId: string,
+): Promise<SettlementPeriod | null> {
+  const { rows } = await tx.query<SettlementPeriod>(
+    `SELECT p.period_from::text AS "from", p.period_to::text AS "to",
+       p.period_to < (now() AT TIME ZONE h.timezone)::date AS ended,
+       EXISTS (SELECT 1 FROM settlement_locks l
+         WHERE l.hotel_id = b.hotel_id AND l.channel_code = b.channel_code
+           AND d.settle_on BETWEEN l.period_from AND l.period_to) AS locked
+     FROM bookings b JOIN hotels h ON h.id = b.hotel_id
+     CROSS JOIN LATERAL (
+       SELECT (max(br.ends_at) AT TIME ZONE h.timezone)::date AS settle_on
+       FROM booking_rooms br WHERE br.booking_id = b.id) d
+     CROSS JOIN LATERAL settlement_period(b.hotel_id, b.channel_code, d.settle_on) p
+     WHERE b.id = $1 AND d.settle_on IS NOT NULL
+       AND ${settledChannelSql('b.hotel_id', 'b.channel_code')}`,
+    [bookingId],
+  );
+  return rows[0] ?? null;
+}
+
 /** Kỳ đã khoá: 409. Kỳ đã qua mà chưa xác nhận: 409. Trả phần ghi thêm vào nhật ký. */
 export function checkSettlementPeriod(
   period: SettlementPeriod | null,
   confirmed = false,
+  /** Nhập đơn mới (giữ chỗ): lời báo nói về nhập đơn, không phải sửa đơn. */
+  newBooking = false,
 ): { endedPeriodFrom: string; endedPeriodTo: string } | undefined {
   if (!period) return undefined;
-  if (period.locked) throw periodLocked(period);
+  if (period.locked) throw periodLocked(period, undefined, newBooking);
   if (!period.ended) return undefined;
   if (!confirmed) {
+    const label = periodLabel(period.from, period.to);
     throw new ConflictException({
       statusCode: 409,
-      message:
-        `Đơn thuộc kỳ đối soát ${periodLabel(period.from, period.to)} đã qua. ` +
-        'Đổi lúc này có thể làm lệch số đã đối soát với kênh.',
+      message: newBooking
+        ? `Giờ ra của đơn thuộc kỳ đối soát ${label} đã qua. Nhập đơn lúc này làm ` +
+          'đổi số đã đối soát với kênh nên cần xác nhận. App không hiện hộp xác ' +
+          'nhận thì cập nhật app rồi nhập lại.'
+        : `Đơn thuộc kỳ đối soát ${label} đã qua. ` +
+          'Đổi lúc này có thể làm lệch số đã đối soát với kênh.',
       errorCode: 'settlement_period_ended',
     });
   }
@@ -81,13 +114,17 @@ export function checkSettlementPeriod(
 export const periodLocked = (
   period?: Pick<SettlementPeriod, 'from' | 'to'>,
   cause?: unknown,
+  newBooking = false,
 ) =>
   new ConflictException(
     {
       statusCode: 409,
       message:
-        `Đơn thuộc kỳ đối soát ${period ? `${periodLabel(period.from, period.to)} ` : ''}` +
-        'đã khoá, không sửa được. Cần sửa thì Chủ mở khoá kỳ trước.',
+        `${newBooking ? 'Giờ ra của đơn' : 'Đơn'} thuộc kỳ đối soát ` +
+        `${period ? `${periodLabel(period.from, period.to)} ` : ''}` +
+        (newBooking
+          ? 'đã khoá, không nhập được. Cần nhập thì Chủ mở khoá kỳ trước.'
+          : 'đã khoá, không sửa được. Cần sửa thì Chủ mở khoá kỳ trước.'),
       errorCode: 'settlement_period_locked',
     },
     { cause },

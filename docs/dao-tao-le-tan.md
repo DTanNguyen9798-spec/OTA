@@ -60,6 +60,12 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - App báo **kỳ đã khoá**: lễ tân không sửa được. Báo Chủ, chỉ Chủ mở khoá.
 - Khoản chuyển khoản vào hàng chờ duyệt (mục 7), trừ khi khách đã check-in trước khi thanh toán.
 
+## 6a. Đơn không hoàn tiền
+- Khách huỷ nhưng vẫn phải trả tiền: mở đơn, bật **Không hoàn tiền**. Bỏ đánh dấu khi đánh nhầm.
+- Lễ tân, Quản lý và Chủ đều làm được. Mọi lần bật hoặc tắt đều được ghi lịch sử, ai làm và lúc nào.
+- Chỉ áp cho kênh Chủ đã bật ở app Đối tác, mục Cài đặt khách sạn. Đơn app Khách và khách vãng lai không có ô này.
+- Sửa đơn thuộc **kỳ đối soát đã qua**: app cảnh báo, đọc lại rồi xác nhận; việc vẫn được ghi lịch sử. Nếu kỳ đã khoá thì không sửa được, báo Chủ.
+
 ## 7. Duyệt chuyển khoản
 - **Chỉ Chủ duyệt**, hoặc người Chủ cấp quyền riêng. Lễ tân không có quyền thì chỉ ghi thu, không duyệt.
 - Người duyệt nhập **số thực nhận** rồi chọn: Đã khớp / Lệch tiền / Chưa thấy tiền / Không nhận tiền – Đã huỷ booking. Duyệt hàng loạt được.

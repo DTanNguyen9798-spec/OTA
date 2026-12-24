@@ -350,7 +350,7 @@ class OfferListSkeleton extends StatelessWidget {
           children: [
             for (var i = 0; i < count; i++) ...[
               _SkeletonCard(
-                photoHeight: lowPhotoHeight,
+                photoHeight: offerPhotoHeight,
                 lines: [
                   const SkeletonBox(width: 160, height: 20),
                   const SizedBox(height: Space.s),

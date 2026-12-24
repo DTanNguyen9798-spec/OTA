@@ -142,11 +142,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
 
 ## Sẵn sàng
-- App Khách, màn đặt xong: dòng giá cuối nằm dưới thanh cử chỉ, chừa thêm khoảng đáy | `booking_detail_screen.dart` | Sonnet
-- App Khách, trang khách sạn: khối dính đáy cao, che hạng phòng thứ hai trên máy 411×914 dp; gọn lại mà vẫn thấy hạn huỷ trước khi giữ chỗ | `hotel_detail_screen.dart` | Sonnet
-- App Khách, màn giữ chỗ: bàn phím mở thì che nút Xác nhận | `hold_screen.dart` | Sonnet
-- App Khách: hàng "Số giờ" chỉ ló một mẩu viền của ô thứ sáu, trông như bị cắt | `stay_picker_sheet.dart` | Sonnet
-- App Khách: thêm test màn 320, chữ 2.0 cho bảng chọn giờ, chi tiết đơn, thẻ tìm; dòng tóm tắt ghim đang phủ đầu danh sách | `home_screen.dart`, `test/` | Sonnet
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 
 ## Bị chặn (không làm)

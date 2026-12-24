@@ -74,7 +74,10 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
 
   /// Cuộn hàng "Số giờ" tới số đang chọn khi mở bảng.
   final _hourScroll = ScrollController();
-  final _initialHour = GlobalKey();
+
+  /// Bề ngang một ô giờ cộng khoảng cách, và số ô hiện đủ.
+  double _hourPitch = 0;
+  int _wholeHours = 0;
 
   DateTime get _today => dateOnly(widget.now);
 
@@ -106,11 +109,12 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     _startMinute = w.start.hour * 60 + w.start.minute;
     _hours = w.type == StayType.hour ? min(w.hours, widget.rules.maxHours) : 2;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final chip = _initialHour.currentContext?.findRenderObject();
-      if (chip != null && _hourScroll.hasClients) {
-        // Chỉ cuộn hàng ngang, không kéo cả tấm trượt.
-        _hourScroll.position.ensureVisible(chip, alignment: 0.5);
-      }
+      if (!_hourScroll.hasClients) return;
+      // Cuộn trọn từng ô để mép phải luôn là nửa ô, không phải mẩu viền.
+      final steps = max(0, _hours - minHours - _wholeHours + 1);
+      _hourScroll.jumpTo(
+        min(steps * _hourPitch, _hourScroll.position.maxScrollExtent),
+      );
     });
   }
 
@@ -175,6 +179,61 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     StayType.night => nightWindow(_date, now: widget.now),
     StayType.day => dayWindow(_date, now: widget.now, rules: widget.rules),
   };
+
+  /// Một hàng cuộn ngang. Không đủ chỗ cho mọi ô thì ô ở mép ló đúng một nửa.
+  Widget _hourRow(double rowWidth) {
+    const gap = 8.0;
+    final max = widget.rules.maxHours;
+    final count = max - minHours + 1;
+    final t = Theme.of(context);
+    final text = TextPainter(
+      text: TextSpan(
+        text: '$max giờ',
+        style: t.textTheme.labelLarge?.merge(t.chipTheme.labelStyle),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final minWidth = text.width + 24;
+    text.dispose();
+
+    final double width;
+    if (count * (minWidth + gap) - gap <= rowWidth) {
+      _wholeHours = count;
+      width = (rowWidth - gap * (count - 1)) / count;
+    } else {
+      final fit = ((rowWidth - minWidth / 2) / (minWidth + gap)).floor();
+      _wholeHours = fit < 1 ? 1 : fit;
+      width = (rowWidth - gap * _wholeHours) / (_wholeHours + 0.5);
+    }
+    _hourPitch = width + gap;
+
+    return SingleChildScrollView(
+      key: const Key('hour-row'),
+      controller: _hourScroll,
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var h = minHours; h <= max; h++) ...[
+            if (h > minHours) const SizedBox(width: gap),
+            SizedBox(
+              width: width,
+              child: ChoiceChip(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+                labelPadding: EdgeInsets.zero,
+                label: SizedBox(
+                  width: double.infinity,
+                  child: Text('$h giờ', textAlign: TextAlign.center),
+                ),
+                selected: h == _hours,
+                onSelected: (_) => setState(() => _hours = h),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -274,29 +333,8 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                       const SizedBox(height: 20),
                       Text('Số giờ', style: t.textTheme.titleSmall),
                       const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        key: const Key('hour-row'),
-                        controller: _hourScroll,
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (
-                              var h = minHours;
-                              h <= widget.rules.maxHours;
-                              h++
-                            ) ...[
-                              if (h > minHours) const SizedBox(width: 8),
-                              KeyedSubtree(
-                                key: h == _hours ? _initialHour : null,
-                                child: ChoiceChip(
-                                  label: Text('$h giờ'),
-                                  selected: h == _hours,
-                                  onSelected: (_) => setState(() => _hours = h),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                      LayoutBuilder(
+                        builder: (context, box) => _hourRow(box.maxWidth),
                       ),
                       const SizedBox(height: 20),
                       Text('Giờ vào', style: t.textTheme.titleSmall),

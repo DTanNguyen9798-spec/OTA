@@ -310,7 +310,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                 child: RoomPhoto(
                   seed: _hotel.name,
                   height: 168,
-                  placeholderHeight: 120,
+                  placeholderHeight: 104,
                   heroTag: 'hotel-photo-${_hotel.id}',
                 ),
               ),
@@ -474,7 +474,7 @@ class _BookBar extends StatelessWidget {
               Space.xl,
               Space.s,
               Space.xl,
-              Space.m,
+              Space.s,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -487,11 +487,12 @@ class _BookBar extends StatelessWidget {
                       children: [
                         if (stacked)
                           summary
-                        else
+                        else ...[
+                          // Khung giờ chiếm cả bề ngang: một dòng, thanh thấp hơn.
+                          if (price != null && !priceFirst) label,
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: summary),
+                              Expanded(child: price ?? label),
                               const SizedBox(width: Space.m),
                               ConstrainedBox(
                                 constraints: BoxConstraints(
@@ -502,9 +503,12 @@ class _BookBar extends StatelessWidget {
                               ),
                             ],
                           ),
+                          if (price != null && priceFirst) label,
+                        ],
                         if (offer != null) ...[
                           const SizedBox(height: Space.xs),
-                          Text(cancelDeadlineNote(window), style: muted),
+                          // Bản đủ điều kiện ở màn giữ chỗ, trước khi xác nhận.
+                          Text(cancelDeadlineShort(window), style: muted),
                         ],
                       ],
                     ),
@@ -607,6 +611,7 @@ class _OfferCard extends StatelessWidget {
               seed: offer.roomType.name,
               imageUrl: offer.roomType.imageUrl,
               height: 120,
+              placeholderHeight: offerPhotoHeight,
               dimmed: soldOut,
               badge: soldOut
                   ? const Pill('Hết phòng', tone: PillTone.muted)

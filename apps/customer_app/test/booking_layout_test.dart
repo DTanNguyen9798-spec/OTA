@@ -261,7 +261,7 @@ void main() {
     expect(
       find.descendant(
         of: bar,
-        matching: find.textContaining('Huỷ đơn được trước 22:30'),
+        matching: find.textContaining('Huỷ trước 22:30'),
       ),
       findsOneWidget,
     );

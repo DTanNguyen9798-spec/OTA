@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:customer_app/app.dart';
 import 'package:customer_app/data/fake_booking_repository.dart';
 import 'package:customer_app/data/sample_data.dart';
 import 'package:customer_app/domain/models.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -101,4 +104,17 @@ Future<void> scrollToText(WidgetTester tester, String text) async {
     alignment: 0.5,
   );
   await tester.pump();
+}
+
+/// Phông thật của Flutter SDK: phông test mặc định rộng hơn nhiều, đo số dòng sai.
+Future<void> loadRoboto() async {
+  final dir =
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+  final loader = FontLoader('Roboto');
+  for (final weight in const ['Regular', 'Medium', 'Bold', 'Black']) {
+    loader.addFont(
+      File('$dir/Roboto-$weight.ttf').readAsBytes().then(ByteData.sublistView),
+    );
+  }
+  await loader.load();
 }

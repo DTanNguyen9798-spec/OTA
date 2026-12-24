@@ -1,11 +1,8 @@
 // Màn nhỏ, xoay ngang, chữ 2x: không tràn, không mất chữ, nút không bị che.
-import 'dart:io';
-
 import 'package:customer_app/domain/stay_window.dart';
 import 'package:customer_app/ui/stay_picker_sheet.dart';
 import 'package:customer_app/ui/widgets.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,21 +12,8 @@ const _small = Size(320, 568);
 const _landscape = Size(844, 390);
 const _notch = FakeViewPadding(left: 47, right: 47, bottom: 21);
 
-/// Phông thật của Flutter SDK: phông test mặc định rộng hơn nhiều, đo số dòng sai.
-Future<void> _loadRoboto() async {
-  final dir =
-      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
-  final loader = FontLoader('Roboto');
-  for (final weight in const ['Regular', 'Medium', 'Bold', 'Black']) {
-    loader.addFont(
-      File('$dir/Roboto-$weight.ttf').readAsBytes().then(ByteData.sublistView),
-    );
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadRoboto);
+  setUpAll(loadRoboto);
   late FakeClock clock;
   setUp(() => clock = FakeClock(testNow()));
 

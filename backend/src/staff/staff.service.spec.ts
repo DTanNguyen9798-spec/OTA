@@ -248,11 +248,8 @@ describe('StaffService.create', () => {
     expect(check[1]).toEqual(['actor', 'ss-actor']);
   });
 
-  // LỖ HỔNG ĐÃ BIẾT, CHƯA SỬA (chờ chủ dự án duyệt): lockActor chỉ kiểm revoked_at, không
-  // kiểm expires_at. Phiên hết hạn giữa lúc findUser và lúc vào transaction vẫn thao tác được.
-  // SessionService.findUser/findActiveIds/revokeAll đều đã kiểm `expires_at > now()`.
-  // `it.fails`: pass khi lỗ hổng còn; khi sửa lockActor test này sẽ báo đỏ, lúc đó đổi về `it`.
-  it.fails('[ĐỎ - lỗ hổng] lockActor phải loại phiên đã hết hạn', async () => {
+  // Phiên có thể hết hạn giữa lúc findUser và lúc giữ được khoá trong transaction.
+  it('lockActor loại phiên đã hết hạn', async () => {
     const { service, txQuery } = setup('owner');
     await service.create(actorOf('owner'), {
       code: 'LT03',
@@ -260,7 +257,7 @@ describe('StaffService.create', () => {
       role: 'receptionist',
     });
     const check = txQuery.mock.calls.find((c) => c[0].includes('JOIN staff_sessions'))!;
-    expect(check[0]).toMatch(/\bexpires_at\s*>\s*now\(\s*\)/i);
+    expect(check[0]).toContain('ss.expires_at > clock_timestamp()');
   });
 
   it('trùng mã nhân viên thì Conflict', async () => {

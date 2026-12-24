@@ -352,6 +352,8 @@ export class StaffService {
        ORDER BY id FOR UPDATE`,
       [actor.hotelId, [actor.id, targetId]],
     );
+    // clock_timestamp() chứ không phải now(): now() đứng yên từ đầu transaction, phiên hết hạn
+    // trong lúc chờ khoá ở trên sẽ lọt.
     // Đọc lại cả quyền duyệt: dòng staff đã khoá ở trên nên không ai cấp, thu xen vào được
     // (bảng staff_permissions trỏ khoá ngoại tới dòng này).
     const { rows } = await tx.query<{
@@ -362,7 +364,8 @@ export class StaffService {
          ARRAY(SELECT sp.permission FROM staff_permissions sp
                WHERE sp.staff_id = s.id ORDER BY sp.permission) AS permissions
        FROM staff s JOIN staff_sessions ss ON ss.staff_id = s.id
-       WHERE s.id = $1 AND s.is_active AND ss.id = $2 AND ss.revoked_at IS NULL`,
+       WHERE s.id = $1 AND s.is_active AND ss.id = $2 AND ss.revoked_at IS NULL
+         AND ss.expires_at > clock_timestamp()`,
       [actor.id, actor.sessionId],
     );
     if (!rows[0]) {

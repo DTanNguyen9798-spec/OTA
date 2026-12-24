@@ -341,6 +341,12 @@ export class PaymentReviewService {
     tx: pg.ClientBase,
     actor: StaffUser,
   ): Promise<StaffUser> {
+    // Khoá ở câu riêng: trong cùng một câu, WHERE được xét trước khi chờ khoá, nên phiên hoặc
+    // quyền mất trong lúc chờ vẫn lọt. Câu sau chạy sau khi có khoá nên thấy dữ liệu mới.
+    await tx.query(
+      'SELECT id FROM staff WHERE id = $1 AND hotel_id = $2 FOR SHARE',
+      [actor.id, actor.hotelId],
+    );
     const { rows } = await tx.query<{
       role: StaffRole;
       permissions: StaffPermission[];
@@ -351,7 +357,7 @@ export class PaymentReviewService {
        FROM staff s JOIN staff_sessions ss ON ss.staff_id = s.id
        WHERE s.id = $1 AND s.hotel_id = $2 AND s.is_active
          AND ss.id = $3 AND ss.revoked_at IS NULL
-       FOR SHARE OF s`,
+         AND ss.expires_at > clock_timestamp()`,
       [actor.id, actor.hotelId, actor.sessionId],
     );
     if (!rows[0]) {

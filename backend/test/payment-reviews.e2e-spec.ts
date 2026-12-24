@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { INestApplication } from '@nestjs/common';
+import {
+  ForbiddenException,
+  INestApplication,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import pg from 'pg';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { StaffRole } from '../src/staff/staff.types.js';
+import { PaymentReviewService } from '../src/payment/payment-review.service.js';
+import { StaffRole, StaffUser } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
 
 const PASSWORD = 'mat-khau-dung-1';
@@ -469,6 +474,81 @@ describe('Quyền và khách sạn', () => {
       requestId: randomUUID(),
       items: [{ paymentId: p, receivedVnd: 10_000, outcome: 'matched' }],
     }).expect(403);
+  });
+
+  // Cổng đăng nhập đã cho qua, rồi phiên hoặc quyền mất trong lúc lượt duyệt chờ khoá dòng staff.
+  it.each([
+    [
+      'phiên hết hạn',
+      UnauthorizedException,
+      `UPDATE staff_sessions SET expires_at = clock_timestamp() + interval '1 second'
+       WHERE id = $1`,
+    ],
+    [
+      'phiên bị thu hồi',
+      UnauthorizedException,
+      'UPDATE staff_sessions SET revoked_at = now() WHERE id = $1',
+    ],
+    [
+      'bị thu quyền duyệt',
+      ForbiddenException,
+      `DELETE FROM staff_permissions
+       WHERE staff_id = (SELECT staff_id FROM staff_sessions WHERE id = $1)`,
+    ],
+  ])('%s trong lúc chờ khoá thì không duyệt được', async (_, error, change) => {
+    const id = await booking();
+    const p = await banking(id, 10_000);
+    await pool.query(
+      `INSERT INTO staff_permissions (staff_id, hotel_id, permission)
+       VALUES ($1, $2, 'approve_payments') ON CONFLICT DO NOTHING`,
+      [staffIds.QL2, hotelA],
+    );
+    const { body } = await http()
+      .post('/auth/login')
+      .send({ hotelCode: 'KSA', staffCode: 'QL2', password: PASSWORD })
+      .expect(200);
+    const me = await http()
+      .get('/auth/me')
+      .set({ Authorization: `Bearer ${(body as { token: string }).token}` })
+      .expect(200);
+    const { rows } = await pool.query<{ id: string }>(
+      `SELECT id FROM staff_sessions WHERE staff_id = $1
+       ORDER BY created_at DESC LIMIT 1`,
+      [staffIds.QL2],
+    );
+    const actor = { ...(me.body as StaffUser), sessionId: rows[0].id };
+
+    const holder = await pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM staff WHERE id = $1 FOR UPDATE', [
+        staffIds.QL2,
+      ]);
+      // Gắn then ngay để lỗi đến sớm không thành unhandled rejection.
+      const result = app
+        .get(PaymentReviewService)
+        .approve(actor, {
+          requestId: randomUUID(),
+          items: [{ paymentId: p, receivedVnd: 10_000, outcome: 'matched' }],
+        })
+        .then(
+          () => 'đã duyệt',
+          (e: unknown) => e,
+        );
+      await holder.query('SELECT pg_sleep(0.3)');
+      await holder.query(change, [actor.sessionId]);
+      await holder.query('SELECT pg_sleep(1.2)');
+      await holder.query('COMMIT');
+      expect(await result).toBeInstanceOf(error);
+    } finally {
+      // Đóng hẳn kết nối: nếu lỗi giữa chừng thì không trả về pool khi còn giữ khoá.
+      holder.release(true);
+    }
+    expect((await reviewOf(p)).status).toBe('pending');
+    expect(await logOf(p)).toHaveLength(0);
+    await pool.query('DELETE FROM staff_permissions WHERE staff_id = $1', [
+      staffIds.QL2,
+    ]);
   });
 
   it('khách sạn khác không thấy, không duyệt được', async () => {

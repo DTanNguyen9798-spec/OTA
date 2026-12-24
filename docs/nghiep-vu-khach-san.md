@@ -346,7 +346,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 **Kênh báo đơn cho quầy:** WebSocket `/front-desk` (chạy thật phải là `wss://`), quyền `operateBookings`. Mỗi tin là JSON `{ event, data }`. Code: `backend/src/notification/`.
 1. Nối xong, app gửi trong 5 giây: `{ "event": "auth", "data": { "token": "..." } }`. Token không để trên URL.
 2. Máy chủ trả `ready` (`heartbeatSeconds`). App **tải lại danh sách booking sau mỗi lần nhận `ready`**, vì tin gửi lúc mất kết nối không được gửi lại.
-3. Đơn tới: `booking.held`, `booking.confirmed`, `booking.cancelled`, `booking.expired`, `booking.acknowledged` (đã có người nhận, tắt chuông), với `eventId`, `bookingId`, `createdAt`, `ageSeconds`. Trùng `eventId` thì bỏ qua. `ageSeconds` lớn thì chỉ cập nhật màn hình, không reo. Thao tác của chính quầy cũng có tin.
+3. Đơn tới: `booking.held`, `booking.confirmed`, `booking.cancelled`, `booking.expired`, `booking.acknowledged` (đã có người nhận, tắt chuông), `booking.checked_in`, `booking.checked_out`, `booking.room_moved` (đổi phòng), với `eventId`, `bookingId`, `createdAt`, `ageSeconds`. Trùng `eventId` thì bỏ qua. `ageSeconds` lớn thì chỉ cập nhật màn hình, không reo. Thao tác của chính quầy cũng có tin.
    - `alert.daily_limit_reached` (`data` rỗng, không `eventId`): khách sạn vừa hết hạn mức tin nhắn dự phòng trong ngày. App tải lại; trạng thái thật đọc ở `GET /hotel/alert-settings`.
 4. Cứ 25 giây có `heartbeat`. Quá 2 nhịp không thấy thì app tự nối lại.
 5. Mã đóng: `4401` phải đăng nhập lại, `4403` không có quyền hoặc chưa đổi mật khẩu tạm. Mã khác thì tự nối lại.

@@ -629,6 +629,40 @@ describe('bảng giá theo hạng phòng', () => {
 
   afterEach(async () => {
     await pool.query('DELETE FROM room_type_rates');
+    await pool.query('DELETE FROM room_rate_rules');
+  });
+
+  /** Ngày của khách sạn lúc `at`. */
+  const dateOf = (at: string) =>
+    new Date(Date.parse(at) + VN).toISOString().slice(0, 10);
+  const addRule = (hotel: Hotel, typeCode: string, date: string, vnd: number) =>
+    pool.query(
+      `INSERT INTO room_rate_rules (hotel_id, room_type_id, name, date_from, date_to,
+         hour_first_hours, hour_first_vnd, hour_extra_vnd, night_vnd, day_vnd)
+       VALUES ($1, $2, 'Le', $3, $3, 2, $4, 0, $4, $4)`,
+      [hotel.id, hotel.types[typeCode], date, vnd],
+    );
+
+  it('giá riêng khớp giờ nhận phòng đè giá thường, cả giá từ; ngày khác không đổi', async () => {
+    await setRate(beta, 'STANDARD', 150000);
+    await setRate(beta, 'DELUXE', 200000);
+    await addRule(beta, 'STANDARD', dateOf(nightWindow.startsAt), 990000);
+    // Hạng khác và khách sạn khác không bị ảnh hưởng.
+    expect(await priceOf(beta, 'STANDARD', nightWindow)).toBe(990000);
+    expect(await priceOf(beta, 'DELUXE', nightWindow)).toBe(400000);
+    expect((await listing(beta, nightWindow))?.fromPriceVnd).toBe(400000);
+    await addRule(beta, 'DELUXE', dateOf(nightWindow.startsAt), 100000);
+    expect((await listing(beta, nightWindow))?.fromPriceVnd).toBe(100000);
+    // Ngày trả phòng có giá riêng thì không tính: chỉ xét giờ nhận phòng.
+    await pool.query('DELETE FROM room_rate_rules');
+    await addRule(beta, 'STANDARD', dateOf(nightWindow.endsAt), 990000);
+    expect(await priceOf(beta, 'STANDARD', nightWindow)).toBe(400000);
+  });
+
+  it('chưa có giá thường thì giá riêng không tạo ra giá', async () => {
+    await addRule(beta, 'STANDARD', dateOf(hourWindow.startsAt), 990000);
+    expect(await priceOf(beta, 'STANDARD', hourWindow)).toBeNull();
+    expect((await listing(beta))?.fromPriceVnd).toBeNull();
   });
 
   it('trả giá theo loại lưu trú; hạng chưa có giá thì null', async () => {

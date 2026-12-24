@@ -733,6 +733,9 @@ void main() {
   test('nhật ký: có tên cho sửa bảng giá và sửa giờ đơn đã chốt', () {
     expect(auditActionLabels['hotel.room_rate_updated'], 'Sửa bảng giá phòng');
     expect(auditActionLabels['hotel.room_rate_deleted'], 'Xoá giá hạng phòng');
+    expect(auditActionLabels['hotel.rate_rule_created'], 'Thêm giá riêng');
+    expect(auditActionLabels['hotel.rate_rule_updated'], 'Sửa giá riêng');
+    expect(auditActionLabels['hotel.rate_rule_deleted'], 'Xoá giá riêng');
     expect(auditActionLabels['staff.permission_granted'], 'Cấp quyền duyệt');
     expect(auditActionLabels['staff.permission_revoked'], 'Thu quyền duyệt');
     expect(auditActionLabels['booking.amended'], 'Sửa giờ đơn đã chốt');

@@ -29,6 +29,19 @@ final _seenRate = [
   _rate.dayVnd,
 ].join(',');
 
+RateRule _saved(String id, RateRuleInput r) => RateRule(
+  id: id,
+  updatedAt: '2026-12-24T00:00:00.000Z',
+  roomTypeId: r.roomTypeId,
+  name: r.name,
+  dateFrom: r.dateFrom,
+  dateTo: r.dateTo,
+  weekdays: r.weekdays,
+  timeFrom: r.timeFrom,
+  timeTo: r.timeTo,
+  rate: r.rate,
+);
+
 class FakeRoomRatesApi implements RoomRatesApi {
   List<RoomTypeRate> rates = [
     const RoomTypeRate(
@@ -48,6 +61,49 @@ class FakeRoomRatesApi implements RoomRatesApi {
   final List<String> calls = [];
   RoomRate? sent;
   RoomRate? sentExpected;
+
+  List<RateRule> rules = [];
+  RateRuleInput? sentRule;
+  String? sentUpdatedAt;
+  Object? failRuleWrite;
+
+  @override
+  Future<List<RateRule>> rateRules() async {
+    calls.add('rules');
+    if (failList != null) throw failList!;
+    return rules;
+  }
+
+  @override
+  Future<void> createRateRule(RateRuleInput rule) async {
+    calls.add('post');
+    sentRule = rule;
+    if (failRuleWrite != null) throw failRuleWrite!;
+    rules = [...rules, _saved('new', rule)];
+  }
+
+  @override
+  Future<void> updateRateRule(
+    String id,
+    RateRuleInput rule, {
+    required String expectedUpdatedAt,
+  }) async {
+    calls.add('put rule $id');
+    sentRule = rule;
+    sentUpdatedAt = expectedUpdatedAt;
+    if (failRuleWrite != null) throw failRuleWrite!;
+    rules = [for (final r in rules) r.id == id ? _saved(id, rule) : r];
+  }
+
+  @override
+  Future<void> deleteRateRule(String id) async {
+    calls.add('delete rule $id');
+    if (failRuleWrite != null) throw failRuleWrite!;
+    rules = [
+      for (final r in rules)
+        if (r.id != id) r,
+    ];
+  }
 
   @override
   Future<List<RoomTypeRate>> roomRates() async {
@@ -492,6 +548,183 @@ void main() {
     expect(find.text('Chưa có hạng phòng nào.'), findsOneWidget);
   });
 
+  const overnight = RateRule(
+    id: 'r1',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    roomTypeId: 't1',
+    name: 'Tối cuối tuần',
+    weekdays: [6, 7],
+    timeFrom: '22:00',
+    timeTo: '02:00',
+    rate: _rate,
+  );
+
+  Future<FakeRoomRatesApi> openRules(
+    WidgetTester tester, {
+    bool canManage = true,
+    String type = 't1',
+    List<RateRule> rules = const [overnight],
+  }) async {
+    final api = await open(
+      tester,
+      canManage: canManage,
+      fake: FakeRoomRatesApi()..rules = rules,
+    );
+    await tester.tap(key('rules-$type'));
+    await tester.pumpAndSettle();
+    return api;
+  }
+
+  Future<void> tapOn(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
+  test('HTTP: đọc, thêm, sửa, xoá giá riêng', () async {
+    final seen = <String>[];
+    final bodies = <Object?>[];
+    final json = {'id': 'r1', 'updatedAt': 'u1', ...overnight.toJson()};
+    final client = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient((request) async {
+        seen.add('${request.method} ${request.url.path}');
+        if (request.body.isNotEmpty) bodies.add(jsonDecode(request.body));
+        if (request.method == 'DELETE') return http.Response('', 204);
+        return http.Response(
+          jsonEncode(request.method == 'GET' ? [json] : json),
+          request.method == 'POST' ? 201 : 200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final api = HttpRoomRatesApi(client);
+    final rule = (await api.rateRules()).single;
+    expect(rule.weekdays, [6, 7]);
+    expect(rule.dateFrom, isNull);
+    expect(rule.rate.nightVnd, 350000);
+    await api.createRateRule(rule);
+    await api.updateRateRule('r1', rule, expectedUpdatedAt: rule.updatedAt);
+    await api.deleteRateRule('r1');
+    expect(seen, [
+      'GET /hotel/rate-rules',
+      'POST /hotel/rate-rules',
+      'PUT /hotel/rate-rules/r1',
+      'DELETE /hotel/rate-rules/r1',
+    ]);
+    expect(bodies, [
+      overnight.toJson(),
+      {...overnight.toJson(), 'expectedUpdatedAt': 'u1'},
+    ]);
+    expect(overnight.toJson().containsKey('dateTo'), isTrue);
+  });
+
+  testWidgets('giá riêng: chỉ hiện của hạng đang xem, lễ tân chỉ xem', (
+    tester,
+  ) async {
+    await openRules(tester, canManage: false);
+    expect(find.text('Tối cuối tuần'), findsOneWidget);
+    expect(
+      find.textContaining('T7, CN · 22:00–02:00 (qua đêm)'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Chỉ áp cho giá app Khách.'), findsOneWidget);
+    expect(key('addRule'), findsNothing);
+    expect(key('editRule-r1'), findsNothing);
+    expect(key('deleteRule-r1'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(key('rules-t2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có giá riêng.'), findsOneWidget);
+  });
+
+  testWidgets('thêm giá riêng: điền sẵn giá thường, chặn thiếu điều kiện', (
+    tester,
+  ) async {
+    final api = await openRules(tester, rules: const []);
+    await tester.tap(key('addRule'));
+    await tester.pumpAndSettle();
+    expect(find.text('150000'), findsOneWidget);
+    await tester.enterText(key('ruleName'), 'Tết');
+    await tapOn(tester, key('ruleSubmit'));
+    expect(find.text('Chọn ít nhất ngày, thứ hoặc khung giờ'), findsOneWidget);
+
+    await tapOn(tester, key('ruleDateFrom'));
+    await tapOn(tester, find.text('OK'));
+    await tapOn(tester, key('ruleSubmit'));
+    expect(find.text('Chọn đủ ngày từ và đến'), findsOneWidget);
+    await tapOn(tester, key('ruleDateTo'));
+    await tapOn(tester, find.text('OK'));
+
+    await tapOn(tester, key('ruleTimeFrom'));
+    await tapOn(tester, find.text('OK'));
+    await tapOn(tester, key('ruleSubmit'));
+    expect(find.text('Chọn đủ giờ từ và đến'), findsOneWidget);
+    await tapOn(tester, key('ruleTimeTo'));
+    await tapOn(tester, find.text('OK'));
+
+    await tapOn(tester, key('ruleDay7'));
+    await tapOn(tester, key('ruleDay1'));
+    expect(api.calls.contains('post'), isFalse);
+    await tapOn(tester, key('ruleSubmit'));
+    final sent = api.sentRule!;
+    expect(sent.name, 'Tết');
+    expect(sent.roomTypeId, 't1');
+    expect(sent.dateFrom, matches(r'^\d{4}-\d{2}-\d{2}$'));
+    expect(sent.dateTo, sent.dateFrom);
+    expect(sent.weekdays, [1, 7]);
+    expect((sent.timeFrom, sent.timeTo), ('18:00', '22:00'));
+    expect(sent.rate.dayVnd, 500000);
+    expect(api.calls.last, 'rules');
+    expect(find.text('Đã lưu giá riêng Tết'), findsOneWidget);
+    expect(key('rule-new'), findsOneWidget);
+  });
+
+  testWidgets('sửa giá riêng qua đêm gửi kèm bản đang thấy', (tester) async {
+    final api = await openRules(tester);
+    await tester.tap(key('editRule-r1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('nightVnd'), '400000');
+    await tapOn(tester, key('ruleSubmit'));
+    expect(api.sentUpdatedAt, overnight.updatedAt);
+    expect((api.sentRule!.timeFrom, api.sentRule!.timeTo), ('22:00', '02:00'));
+    expect(api.sentRule!.dateFrom, isNull);
+    expect(find.textContaining('400.000 đ'), findsOneWidget);
+  });
+
+  testWidgets('giá riêng đã bị người khác sửa thì báo và tải lại', (
+    tester,
+  ) async {
+    final api = await openRules(tester);
+    api.failRuleWrite = const ApiException(
+      'Giá riêng vừa được sửa từ nơi khác.',
+      statusCode: 409,
+      errorCode: rateRuleChanged,
+    );
+    await tester.tap(key('editRule-r1'));
+    await tester.pumpAndSettle();
+    await tapOn(tester, key('ruleSubmit'));
+    expect(find.text('Giá riêng vừa được sửa từ nơi khác.'), findsOneWidget);
+    await tapOn(tester, find.widgetWithText(FilledButton, 'Đã hiểu'));
+    expect(api.calls, ['list', 'rules', 'put rule r1', 'rules']);
+    expect(key('staleRules'), findsNothing);
+  });
+
+  testWidgets('xoá giá riêng phải xác nhận', (tester) async {
+    final api = await openRules(tester);
+    await tester.tap(key('deleteRule-r1'));
+    await tester.pumpAndSettle();
+    await tapOn(tester, find.text('Huỷ'));
+    expect(api.calls, ['list', 'rules']);
+    await tester.tap(key('deleteRule-r1'));
+    await tester.pumpAndSettle();
+    await tapOn(tester, key('ruleDeleteConfirm'));
+    expect(api.calls, ['list', 'rules', 'delete rule r1', 'rules']);
+    expect(find.text('Chưa có giá riêng.'), findsOneWidget);
+  });
+
   testWidgets('đang lưu thì chặn đóng màn', (tester) async {
     final api = _SlowDelete();
     await open(tester, canManage: true, fake: api);
@@ -509,6 +742,22 @@ void main() {
 
 class _BrokenListApi implements RoomRatesApi {
   bool broken = true;
+
+  @override
+  Future<List<RateRule>> rateRules() async => const [];
+
+  @override
+  Future<void> createRateRule(RateRuleInput rule) => throw UnimplementedError();
+
+  @override
+  Future<void> updateRateRule(
+    String id,
+    RateRuleInput rule, {
+    required String expectedUpdatedAt,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteRateRule(String id) => throw UnimplementedError();
 
   @override
   Future<List<RoomTypeRate>> roomRates() async {

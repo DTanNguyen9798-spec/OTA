@@ -30,7 +30,8 @@ const HOUR_MS = 3_600_000;
  * - Theo giờ: gói giờ đầu, rồi mỗi giờ thêm. App Khách chỉ gửi số giờ chẵn; giờ lẻ (nếu
  *   sau này có) tính tròn một giờ, giả định chưa chốt.
  * - Qua đêm, theo ngày: giá một đêm. App Khách chỉ cho đặt một đêm (guest-window.ts).
- * Chưa có giá cuối tuần, lễ, phụ thu quá giờ.
+ * `rate` là bảng giá đã chọn cho lượt này: giá riêng theo ngày, thứ, khung giờ nằm ở
+ * `effectiveRate` (rate-rule.ts). Chưa có phụ thu quá giờ, gia hạn: quầy nhập tay.
  */
 export function quoteVnd(
   rate: RoomRate,

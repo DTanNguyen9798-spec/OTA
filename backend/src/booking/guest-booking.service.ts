@@ -44,6 +44,7 @@ import {
 } from './guest-verification.js';
 import { isGuestWindow } from './guest-window.js';
 import { assertTypeCapacity, EMPTY_TYPE_BLOCKS } from './overstay.js';
+import { effectiveRate, RATE_RULES_JSON, type RateRule } from './rate-rule.js';
 import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 import { assertGuestSaleable } from './sale-limits.js';
 
@@ -283,13 +284,19 @@ export class GuestBookingService {
           }
         }
 
-        // Chụp giá đang hiện cho khách (cùng cách tính với tìm phòng). Hạng chưa có giá thì null.
-        const { rows: rates } = await tx.query<{ rate: RoomRate | null }>(
-          `SELECT ${ROOM_RATE_JSON} AS rate
+        // Chụp giá đang hiện cho khách (cùng cách tính với tìm phòng), kể cả giá
+        // riêng theo ngày, thứ, khung giờ. Hạng chưa có giá thì null.
+        const { rows: rates } = await tx.query<{
+          rate: RoomRate | null;
+          rules: RateRule[];
+        }>(
+          `SELECT ${ROOM_RATE_JSON} AS rate, ${RATE_RULES_JSON} AS rules
            FROM room_types rt WHERE rt.id = $1 AND rt.hotel_id = $2`,
           [request.roomTypeId, request.hotelId],
         );
-        const rate = rates[0]?.rate ?? null;
+        const rate = rates[0]
+          ? effectiveRate(rates[0].rate, rates[0].rules, startsAt, timezone)
+          : null;
         const quoted = rate && quoteVnd(rate, stayType, startsAt, endsAt);
         const { rows } = await tx.query<{ id: string; expiresAt: Date }>(
           // needs_ack: quầy phải bấm nhận đơn này. Máy chủ tự đặt, không nhận từ app.

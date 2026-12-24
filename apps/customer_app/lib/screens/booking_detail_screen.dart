@@ -9,6 +9,7 @@ import '../domain/models.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
 import '../ui/motion.dart';
+import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../widgets/hotel_directions.dart';
 
@@ -193,6 +194,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
     final b = _booking;
     final cancelled = b.isCancelled;
     final bucket = b.bucket(now);
+    // Đơn huỷ, đã kết thúc hoặc không còn trên hệ thống thì không mời dùng mã.
+    final codeUsable = !_gone && bucket == BookingBucket.upcoming;
     // Mã đã huỷ: nền xám, chữ phụ, gạch ngang (vẫn đọc được).
     final codeColor = cancelled ? c.onSurfaceVariant : c.onPrimaryContainer;
     // Số bước đã qua, chỉ theo trạng thái quầy ghi. Đơn huỷ, không đến, không
@@ -217,11 +220,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
             if (widget.justBooked && !cancelled) ...[
               const SuccessBadge(),
               const SizedBox(height: Space.m),
-              const Center(
-                child: Pill(
-                  'Đã xác nhận đặt phòng',
-                  icon: Icons.check_circle_outline,
-                ),
+              Text(
+                'Đã xác nhận đặt phòng',
+                textAlign: TextAlign.center,
+                style: t.textTheme.titleMedium,
               ),
               const SizedBox(height: Space.l),
             ],
@@ -284,15 +286,22 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                         ),
                       ),
                       const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: b.code));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Đã chép mã đơn.')),
-                          );
-                        },
-                        icon: const Icon(Icons.copy, size: 18),
-                        label: const Text('Chép mã đơn'),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        children: [
+                          if (codeUsable)
+                            _CopyButton(
+                              label: 'Chép mã check-in',
+                              value: b.checkinCode,
+                              done: 'Đã chép mã check-in.',
+                            ),
+                          _CopyButton(
+                            label: 'Chép mã đơn',
+                            value: b.code,
+                            done: 'Đã chép mã đơn.',
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -308,7 +317,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.error),
               )
-            else
+            else if (cancelled || codeUsable)
               Text(
                 cancelled
                     ? 'Đơn đã huỷ, mã không còn dùng được.'
@@ -316,6 +325,15 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.onSurfaceVariant),
               ),
+            // Chỉ nhắc khi khách còn chờ nhận phòng.
+            if (steps == 1) ...[
+              const SizedBox(height: 8),
+              Text(
+                idCheckNote,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.onSurfaceVariant),
+              ),
+            ],
             if (widget.justBooked && !cancelled) ...[
               const SizedBox(height: 8),
               Text(
@@ -323,10 +341,6 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
               ),
-            ],
-            if (steps != null) ...[
-              const SizedBox(height: Space.l),
-              _StaySteps(done: steps),
             ],
             const SizedBox(height: 16),
             Card(
@@ -340,13 +354,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          b.hotelName,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        Text(b.hotelName, style: cardTitleStyle),
                         Pill(
                           b.label(now),
                           tone: switch (bucket) {
@@ -374,6 +382,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
                 ),
               ),
             ),
+            if (steps != null) ...[
+              const SizedBox(height: Space.l),
+              _StaySteps(done: steps),
+            ],
             if (_gone) ...[
               const SizedBox(height: 16),
               Text(
@@ -402,6 +414,32 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
       ),
     );
   }
+}
+
+class _CopyButton extends StatelessWidget {
+  const _CopyButton({
+    required this.label,
+    required this.value,
+    required this.done,
+  });
+
+  final String label;
+  final String value;
+
+  /// Câu báo sau khi chép.
+  final String done;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: () {
+      Clipboard.setData(ClipboardData(text: value));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(done)));
+    },
+    icon: const Icon(Icons.copy, size: 18),
+    label: Text(label),
+  );
 }
 
 /// Ba bước của lượt ở. [done] là số bước đã qua.

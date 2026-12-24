@@ -2,18 +2,22 @@ import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
 
+/// Chiều cao khối ảnh ở danh sách và hạng phòng khi chưa có ảnh.
+const lowPhotoHeight = 88.0;
+
 /// Vùng ảnh của thẻ khách sạn/hạng phòng.
 ///
-/// Không có [imageUrl] thì hiện nền gradient và biểu tượng (ảnh khách sạn hiện
-/// chưa truyền URL). Ảnh lỗi hoặc đang tải cũng rơi về nền này.
+/// Không có [imageUrl] thì chỉ là khối gradient thấp cao [placeholderHeight] (ảnh
+/// khách sạn hiện chưa truyền URL). Có URL thì cao [height]; ảnh lỗi hoặc đang tải
+/// rơi về cùng nền gradient.
 /// [heroTag] chỉ có tác dụng khi có ảnh.
 class RoomPhoto extends StatelessWidget {
   const RoomPhoto({
     super.key,
     required this.seed,
     this.imageUrl,
-    this.icon = Icons.king_bed_outlined,
     this.height = 132,
+    this.placeholderHeight = lowPhotoHeight,
     this.heroTag,
     this.badge,
     this.dimmed = false,
@@ -22,8 +26,8 @@ class RoomPhoto extends StatelessWidget {
   /// Chuỗi (tên) để chọn màu nền ổn định cho cùng một mục.
   final String seed;
   final String? imageUrl;
-  final IconData icon;
   final double height;
+  final double placeholderHeight;
   final Object? heroTag;
 
   /// Nhãn đặt ở góc dưới trái (vd. số phòng còn).
@@ -36,8 +40,9 @@ class RoomPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final url = imageUrl;
-    final placeholder = _Placeholder(seed: seed, icon: icon);
-    Widget photo = url == null || url.isEmpty
+    final placeholder = _Placeholder(seed: seed);
+    final hasUrl = url != null && url.isNotEmpty;
+    Widget photo = !hasUrl
         ? placeholder
         : Image.network(
             url,
@@ -60,7 +65,7 @@ class RoomPhoto extends StatelessWidget {
                     child: child,
                   ),
           );
-    if (heroTag != null && url != null && url.isNotEmpty) {
+    if (heroTag != null && hasUrl) {
       // Tắt hiệu ứng thì ảnh không bay giữa hai màn.
       photo = HeroMode(
         enabled: !reduceMotion(context),
@@ -68,7 +73,7 @@ class RoomPhoto extends StatelessWidget {
       );
     }
     return SizedBox(
-      height: height,
+      height: hasUrl ? height : placeholderHeight,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
@@ -90,10 +95,9 @@ class RoomPhoto extends StatelessWidget {
 }
 
 class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.seed, required this.icon});
+  const _Placeholder({required this.seed});
 
   final String seed;
-  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -124,13 +128,6 @@ class _Placeholder extends StatelessWidget {
             left: -20,
             bottom: -40,
             child: _Disc(size: 110, color: c.surface.withValues(alpha: 0.12)),
-          ),
-          Center(
-            child: Icon(
-              icon,
-              size: 44,
-              color: c.onPrimaryContainer.withValues(alpha: 0.75),
-            ),
           ),
         ],
       ),

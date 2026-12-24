@@ -92,6 +92,7 @@ class SamplePrice extends StatelessWidget {
     this.prefix,
     this.suffix,
     this.large = false,
+    this.priceSize = 20,
   });
 
   /// null: khách sạn chưa có bảng giá. Hiện chữ trung tính, không đoán giá.
@@ -99,6 +100,9 @@ class SamplePrice extends StatelessWidget {
   final String? prefix;
   final String? suffix;
   final bool large;
+
+  /// Cỡ chữ con số; trang khách sạn dùng 22.
+  final double priceSize;
 
   /// Chữ hiện khi chưa có giá.
   static const noPriceText = 'Chưa có giá';
@@ -131,8 +135,8 @@ class SamplePrice extends StatelessWidget {
             text: formatPrice(price),
             style: TextStyle(
               color: c.primary,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
+              fontSize: priceSize,
+              fontWeight: FontWeight.w800,
             ),
           ),
           if (suffix != null)
@@ -430,6 +434,9 @@ class ErrorState extends StatelessWidget {
     );
   }
 }
+
+/// Nhắc mang giấy tờ lúc nhận phòng.
+const idCheckNote = 'Khách sạn cần xem giấy tờ để khai báo lưu trú.';
 
 /// Khách không có tài khoản: đơn gắn với mã ẩn danh của máy (device_key.dart).
 const deviceOnlyNotice =

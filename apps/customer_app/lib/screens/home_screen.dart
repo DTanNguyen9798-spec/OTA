@@ -9,6 +9,7 @@ import '../ui/format.dart';
 import '../ui/motion.dart';
 import '../ui/room_photo.dart';
 import '../ui/stay_picker_sheet.dart';
+import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'hotel_detail_screen.dart';
 
@@ -348,7 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         appName,
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 1.2,
                           color: c.primary,
                         ),
@@ -356,9 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 4),
                       Text(
                         'Tìm phòng theo giờ',
-                        style: t.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: t.textTheme.headlineSmall,
                       ),
                       const SizedBox(height: 16),
                       _searchCard(now),
@@ -500,6 +499,7 @@ class _HomeScreenState extends State<HomeScreen> {
               'Hãy chọn khung giờ khác.',
           action: 'Đổi khung giờ',
           onAction: _pickWindow,
+          onChangeArea: _pickArea,
         ),
       );
     }
@@ -524,6 +524,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   : 'Chưa có khách sạn nhận khung giờ này trong khu vực.',
               action: noAreas ? 'Tải lại' : 'Đổi khung giờ',
               onAction: noAreas ? _retryAreas : _pickWindow,
+              onChangeArea: noAreas ? null : _pickArea,
             ),
           ),
         ],
@@ -571,11 +572,13 @@ class _NoResult extends StatelessWidget {
     required this.message,
     required this.action,
     required this.onAction,
+    this.onChangeArea,
   });
 
   final String message;
   final String action;
   final VoidCallback onAction;
+  final VoidCallback? onChangeArea;
 
   @override
   Widget build(BuildContext context) {
@@ -583,6 +586,10 @@ class _NoResult extends StatelessWidget {
       children: [
         EmptyState(icon: Icons.search_off, message: message),
         OutlinedButton(onPressed: onAction, child: Text(action)),
+        if (onChangeArea != null) ...[
+          const SizedBox(height: Space.s),
+          TextButton(onPressed: onChangeArea, child: const Text('Đổi khu vực')),
+        ],
       ],
     );
   }
@@ -717,7 +724,6 @@ class _HotelCard extends StatelessWidget {
               // Chưa có ảnh từ backend: truyền imageUrl vào đây khi có.
               RoomPhoto(
                 seed: hotel.name,
-                icon: Icons.apartment_outlined,
                 heroTag: 'hotel-photo-${hotel.id}',
                 dimmed: soldOut,
                 badge: soldOut
@@ -735,18 +741,22 @@ class _HotelCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      hotel.name,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    Text(hotel.name, style: cardTitleStyle),
                     const SizedBox(height: Space.xs),
                     Text(
                       formatPlace(hotel.areaName, listing.distanceKm),
                       style: TextStyle(color: c.onSurfaceVariant),
                     ),
+                    if (hotel.place.address case final address?)
+                      Text(
+                        address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
                     const SizedBox(height: Space.m),
                     if (listing.fromPrice != null)
                       SamplePrice(

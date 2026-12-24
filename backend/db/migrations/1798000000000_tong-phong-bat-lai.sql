@@ -8,10 +8,10 @@
 -- thành 12:00: A đang bán đúng hạng nên rơi vào nhánh giữ total_rooms, CHECK chặn.
 --
 -- Nay ở block đã qua, lượt đã gán phòng (new_room có giá trị) cũng được nới
--- total_rooms = GREATEST(total_rooms, booked + held + blocked sau thay đổi): vừa đủ chỗ, không dư
--- chỗ nào để bán thêm. Phần tăng chỉ đến từ một phòng thật được đếm một lần mỗi block
--- (room_block_usage), nên không vượt số phòng vật lý. Lượt chưa gán phòng ở block đã qua không
--- được nới. Từ block đang chạy giữ nguyên cách tính của 1797990000000.
+-- total_rooms = GREATEST(total_rooms, booked + held + blocked sau thay đổi): vừa đủ chỗ lúc nới.
+-- Đây là số liệu lịch sử: còn đơn chưa gán phòng thì tổng có thể hơn số phòng thật, và sửa giờ
+-- co lại thì tổng không hạ. Lượt chưa gán phòng ở block đã qua không được nới (trừ khi gỡ phòng
+-- đã thôi bán khỏi lượt). Từ block đang chạy giữ nguyên cách tính của 1797990000000.
 -- Chép nguyên hàm của 1797990000000, chỉ đổi chỗ tính total_rooms.
 -- ---------------------------------------------------------------------------
 

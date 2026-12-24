@@ -117,8 +117,8 @@ Future<void> _showDetail(
   },
 );
 
-/// Khung bên phải che nút "Nhận đơn" của banner phía sau, nên đơn mới khác với đơn
-/// đang xem (đơn đang xem đã có nút riêng) được nhắc lại ngay trên đầu khung.
+/// Khung bên phải che nút "Nhận đơn" của banner phía sau, nên đơn mới đầu tiên khác
+/// đơn đang xem (đơn đang xem đã có nút riêng) được nhắc lại ngay trên đầu khung.
 class _PendingInPanel extends StatefulWidget {
   const _PendingInPanel({required this.store, required this.bookingId});
 
@@ -150,14 +150,9 @@ class _PendingInPanelState extends State<_PendingInPanel> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
-    builder: (context, _) {
-      final first = widget.store.newBookings.firstOrNull;
-      if (first == null || first.id == widget.bookingId) {
-        return const SizedBox.shrink();
-      }
-      // Không `const`: mỗi nhịp phải vẽ lại giờ chờ.
-      return NewBookingBanner(store: widget.store);
-    },
+    // Không `const`: mỗi nhịp phải vẽ lại giờ chờ.
+    builder: (_, _) =>
+        NewBookingBanner(store: widget.store, viewing: widget.bookingId),
   );
 }
 
@@ -220,9 +215,15 @@ class _FetchedDetailState extends State<_FetchedDetail> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: _errorLine('Đơn bên dưới có thể đã cũ. $error'),
+              // Màn thấp, chữ to: dòng lỗi tự cuộn, chừa chỗ cho đơn bên dưới.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height / 3,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: _errorLine('Đơn bên dưới có thể đã cũ. $error'),
+                ),
               ),
             Flexible(
               child: _BookingDetail(store: widget.store, booking: booking),
@@ -230,7 +231,7 @@ class _FetchedDetailState extends State<_FetchedDetail> {
           ],
         );
       }
-      return Padding(
+      return SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,

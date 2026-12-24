@@ -103,62 +103,6 @@ void main() {
     expect(rect.bottom, lessThan(844));
   });
 
-  testWidgets('1000: nút "Xem đơn mới" không đè tên khách trong khung', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(1000, 700)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    // Phông giả của test rộng hơn chữ thật nhiều: đo bằng Roboto.
-    await tester.runAsync(() async {
-      final loader = FontLoader('Roboto');
-      for (final weight in ['Regular', 'Medium', 'Bold']) {
-        loader.addFont(rootBundle.load('assets/fonts/Roboto-$weight.ttf'));
-      }
-      await loader.load();
-    });
-    final platform = FakePlatform();
-    final client = ApiClient(
-      Uri.parse('https://api.example/'),
-      client: MockClient((_) async => http.Response('', 204)),
-    );
-    final push = PushService(
-      api: client,
-      platform: platform,
-      platformName: 'android',
-    );
-    await tester.runAsync(push.init);
-    final store = FrontDeskStore(FakeApi(bookings: [seen()]), clock: () => now);
-    addTearDown(store.dispose);
-    await store.refresh();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeShell(
-          store: store,
-          auth: AuthController(api: client, storage: MemoryStorage()),
-          ring: () {},
-          push: push,
-        ),
-      ),
-    );
-    unawaited(
-      showBookingDetail(tester.element(find.byType(HomeShell)), store, 'a'),
-    );
-    await tester.pumpAndSettle();
-    platform.opened.add(null);
-    await tester.pumpAndSettle();
-
-    final button = tester.getRect(key('openNewBookings'));
-    final name = inPanel(find.text(seen().guestLabel));
-    expect(
-      button.overlaps(tester.getRect(name)),
-      isFalse,
-      reason: '$button ${tester.getRect(name)}',
-    );
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets('bấm ra ngoài thì đóng', (tester) async {
     await open(tester);
     await tester.tapAt(const Offset(100, 300));
@@ -222,5 +166,113 @@ void main() {
       bookings: [seen(), waiting()],
     );
     expect(inPanel(find.text('Đơn mới MA-b')), findsNothing);
+  });
+
+  testWidgets('đang xem đơn mới đứng đầu: vẫn nhắc đơn mới phía sau', (
+    tester,
+  ) async {
+    Booking later() =>
+        booking('c', [stay('c1', at(90), at(180))], waitingSince: at(0));
+    await open(tester, bookings: [waiting(), later()], id: 'b');
+    expect(inPanel(find.text('Đơn mới MA-b')), findsNothing);
+    expect(inPanel(find.text('Đơn mới MA-c')), findsOneWidget);
+  });
+
+  testWidgets('bấm thân lời nhắc trong khung không mở chồng khung', (
+    tester,
+  ) async {
+    await open(tester, bookings: [seen(), waiting()]);
+    await tester.tap(inPanel(find.text('Đơn mới MA-b')));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+  });
+
+  testWidgets('tải đơn lỗi ở màn thấp, chữ to: cuộn được, không tràn', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1000, 240)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = FrontDeskStore(FakeApi(bookings: []), clock: () => now);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(3)),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (context) => TextButton(
+            key: const ValueKey('open'),
+            onPressed: () => showFetchedBookingDetail(context, store, 'x'),
+            child: const Text('mở'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(key('open'));
+    await tester.pumpAndSettle();
+    expect(key('booking-load-error'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Để cuối file: nạp Roboto đổi phông của mọi test chạy sau.
+  testWidgets('1000: nút "Xem đơn mới" không đè tên khách trong khung', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1000, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Phông giả của test rộng hơn chữ thật nhiều: đo bằng Roboto.
+    await tester.runAsync(() async {
+      final loader = FontLoader('Roboto');
+      for (final weight in ['Regular', 'Medium', 'Bold']) {
+        loader.addFont(rootBundle.load('assets/fonts/Roboto-$weight.ttf'));
+      }
+      await loader.load();
+    });
+    final platform = FakePlatform();
+    final client = ApiClient(
+      Uri.parse('https://api.example/'),
+      client: MockClient((_) async => http.Response('', 204)),
+    );
+    final push = PushService(
+      api: client,
+      platform: platform,
+      platformName: 'android',
+    );
+    await tester.runAsync(push.init);
+    final store = FrontDeskStore(FakeApi(bookings: [seen()]), clock: () => now);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          store: store,
+          auth: AuthController(api: client, storage: MemoryStorage()),
+          ring: () {},
+          push: push,
+        ),
+      ),
+    );
+    unawaited(
+      showBookingDetail(tester.element(find.byType(HomeShell)), store, 'a'),
+    );
+    await tester.pumpAndSettle();
+    platform.opened.add(null);
+    await tester.pumpAndSettle();
+
+    final button = tester.getRect(key('openNewBookings'));
+    final name = inPanel(find.text(seen().guestLabel));
+    expect(
+      button.overlaps(tester.getRect(name)),
+      isFalse,
+      reason: '$button ${tester.getRect(name)}',
+    );
+    await tester.pumpWidget(const SizedBox());
   });
 }

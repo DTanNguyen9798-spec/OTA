@@ -570,6 +570,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                     ? null
                     : (value) => setState(() => _channel = value),
               ),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('termsEffectiveFrom'),
                 controller: _date,
@@ -579,11 +580,12 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                   helperText: 'Mặc định ngày mai theo giờ khách sạn.',
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Text(
                 'Ô nào chưa biết thì để trống, đừng điền 0.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('termsCommission'),
                 controller: _commission,
@@ -593,6 +595,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                   helperText: 'Vd. 16,2. Để trống = chưa biết.',
                 ),
               ),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('termsServiceFee'),
                 controller: _fee,
@@ -604,6 +607,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                       'Để trống = chưa biết.',
                 ),
               ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
                 isExpanded: true,
                 key: const ValueKey('termsSettlement'),
@@ -624,6 +628,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                     ? null
                     : (value) => setState(() => _cycle = value),
               ),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('termsFreeCancel'),
                 controller: _minutes,

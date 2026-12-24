@@ -234,10 +234,24 @@ class FrontDeskStore extends ChangeNotifier {
     _ => 'Dữ liệu máy chủ gửi về không đọc được. Hãy cập nhật app.',
   };
 
-  /// Đơn chờ nhận, chờ lâu nhất đứng đầu.
-  List<Booking> get newBookings =>
-      _bookings.where(isNew).toList()
-        ..sort((a, b) => a.waitingSince!.compareTo(b.waitingSince!));
+  /// Đơn chờ nhận: đơn còn hạn đứng trước, trong mỗi nhóm chờ lâu nhất đứng
+  /// đầu. Đơn đã quá giờ trả vẫn phải nhận nhưng không được che đơn còn hạn.
+  List<Booking> get newBookings {
+    final at = now;
+    // Khách đang trong phòng thì chưa coi là quá giờ; lượt đã huỷ không tính.
+    int past(Booking b) =>
+        b.stays.any(
+          (s) =>
+              s.status == StayStatus.checkedIn ||
+              s.status == StayStatus.reserved && s.endsAt.isAfter(at),
+        )
+        ? 0
+        : 1;
+    return _bookings.where(isNew).toList()..sort((a, b) {
+      final byPast = past(a).compareTo(past(b));
+      return byPast != 0 ? byPast : a.waitingSince!.compareTo(b.waitingSince!);
+    });
+  }
 
   /// Máy chủ quyết định, nên đơn tới lúc mất mạng hay trước khi mở app vẫn reo.
   bool isNew(Booking booking) =>

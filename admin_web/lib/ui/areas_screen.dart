@@ -298,6 +298,7 @@ class _AreaDialogState extends State<AreaDialog> {
               maxLength: 100,
               decoration: const InputDecoration(labelText: 'Tên khu vực'),
             ),
+            const SizedBox(height: 12),
             TextField(
               key: const ValueKey('areaOrder'),
               controller: _order,

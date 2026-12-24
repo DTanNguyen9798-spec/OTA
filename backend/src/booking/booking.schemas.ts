@@ -53,6 +53,7 @@ export const holdSchema = z.strictObject({
     )
     .min(1)
     .max(MAX_ROOMS),
+  confirmEndedPeriod: confirmEndedPeriodSchema,
 });
 export type Hold = z.infer<typeof holdSchema>;
 

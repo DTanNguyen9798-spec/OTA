@@ -348,6 +348,81 @@ describe('giữ chỗ', () => {
   });
 });
 
+describe('giới hạn tần suất của nhả, xác nhận, huỷ, danh sách', () => {
+  const bookings = '/public/bookings';
+  const routes: [
+    string,
+    'get' | 'post' | 'delete',
+    string,
+    number,
+    number,
+    object?,
+  ][] = [
+    ['nhả', 'delete', `/public/holds/${UNKNOWN}`, 120, 404],
+    [
+      'xác nhận',
+      'post',
+      `/public/holds/${UNKNOWN}/confirm`,
+      120,
+      404,
+      { nickname: NICKNAME },
+    ],
+    ['huỷ', 'post', `${bookings}/${UNKNOWN}/cancel`, 120, 404],
+    ['danh sách', 'get', bookings, 300, 200],
+  ];
+
+  it.each(routes)(
+    '%s: quá mức từ một IP thì 429, IP khác không sao',
+    async (_, method, path, limit, normal, payload) => {
+      const ip = newIp();
+      const from = (address: string, device = newDevice()) =>
+        send(method, path, device, payload, address);
+      // Sai mã máy cũng bị đếm: giới hạn chạy trước khi đọc mã.
+      await from(ip, 'sai').expect(401);
+      for (let i = 1; i < limit; i += 1) await from(ip).expect(normal);
+      await from(ip).expect(429);
+      await from(ip, 'sai').expect(429);
+      await from(newIp()).expect(normal);
+    },
+    30_000,
+  );
+
+  it('đếm riêng từng route: hết lượt giữ chỗ vẫn xác nhận, xem, huỷ được', async () => {
+    const ip = newIp();
+    const device = newDevice();
+    const id = await hold(device);
+    for (let i = 0; i < 20; i += 1) {
+      await send('post', '/public/holds', 'sai', body(), ip).expect(401);
+    }
+    await send('post', '/public/holds', device, body(), ip).expect(429);
+    await send(
+      'post',
+      `/public/holds/${id}/confirm`,
+      device,
+      { nickname: NICKNAME },
+      ip,
+    ).expect(200);
+    await send('get', bookings, device, undefined, ip).expect(200);
+    await send(
+      'post',
+      `${bookings}/${id}/cancel`,
+      device,
+      undefined,
+      ip,
+    ).expect(200);
+  });
+
+  it('IPv6 đếm chung theo /64', async () => {
+    const path = `/public/holds/${UNKNOWN}`;
+    const from = (ip: string) => send('delete', path, 'sai', undefined, ip);
+    for (let i = 1; i <= 120; i += 1) {
+      await from(`2001:db8:1:1::${i.toString(16)}`).expect(401);
+    }
+    await from('2001:db8:1:1:ffff::1').expect(429);
+    await from('2001:db8:1:2::1').expect(401);
+  });
+});
+
 describe('nhả, xác nhận, huỷ, danh sách', () => {
   it('nhả thì phòng trống lại, gọi lại được, không thành đơn đã huỷ', async () => {
     const device = newDevice();

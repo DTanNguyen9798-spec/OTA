@@ -70,14 +70,14 @@ void main() {
 
     await add(tester, ' Deluxe ', 'Thường (STD)');
     expect(api.calls, contains('create map KSA g2j Deluxe STD'));
-    expect(find.text('Deluxe → Thường (STD)'), findsOneWidget);
+    expect(find.text('Deluxe › Thường (STD)'), findsOneWidget);
 
     await tap(tester, key('editMap-m1'));
     await tap(tester, key('mapRoomType'));
     await tap(tester, find.text('Víp (VIP)').last);
     await tap(tester, key('saveMap'));
     expect(api.calls, contains('update map KSA m1 VIP'));
-    expect(find.text('Deluxe → Víp (VIP)'), findsOneWidget);
+    expect(find.text('Deluxe › Víp (VIP)'), findsOneWidget);
 
     await tap(tester, key('deleteMap-m1'));
     await tap(tester, key('confirmDeleteMap'));
@@ -106,7 +106,7 @@ void main() {
     await add(tester, 'Deluxe', 'Thường (STD)');
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.textContaining('Không rõ thay đổi'), findsOneWidget);
-    expect(find.text('Deluxe → Thường (STD)'), findsOneWidget);
+    expect(find.text('Deluxe › Thường (STD)'), findsOneWidget);
   });
 
   test('gọi đúng đường dẫn và body, đọc phản hồi', () async {

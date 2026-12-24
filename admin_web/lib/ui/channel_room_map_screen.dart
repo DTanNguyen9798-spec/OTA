@@ -145,7 +145,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
         builder: (context) => AlertDialog(
           title: const Text('Xoá ánh xạ này?'),
           content: Text(
-            '"${map.externalName}" (${map.channelName}) → '
+            '"${map.externalName}" (${map.channelName}) › '
             '${map.roomTypeName}.\n'
             'Thư đọc sau này mang tên đó sẽ vào "cần xem tay". '
             'Đơn đã tạo giữ nguyên hạng phòng.',
@@ -283,7 +283,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
                       ListTile(
                         key: ValueKey('map-${map.id}'),
                         title: Text(
-                          '${map.externalName} → '
+                          '${map.externalName} › '
                           '${map.roomTypeName} (${map.roomTypeCode})',
                         ),
                         subtitle: Text(map.channelName),
@@ -440,16 +440,18 @@ class _MapDialogState extends State<_MapDialog> {
                         ? null
                         : (value) => setState(() => _channel = value),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     key: const ValueKey('mapExternalName'),
                     controller: _name,
                     enabled: !_busy,
                     maxLength: externalRoomNameMax,
                     decoration: const InputDecoration(
-                      labelText: 'Tên hạng phòng trong email của kênh',
+                      labelText: 'Tên hạng phòng trong email',
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   isExpanded: true,
                   key: const ValueKey('mapRoomType'),

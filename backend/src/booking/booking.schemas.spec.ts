@@ -107,6 +107,18 @@ describe('holdSchema', () => {
     expect(parsed.guestNickname).toBeUndefined();
   });
 
+  it('nhan xac nhan ky doi soat da qua, chi la boolean', () => {
+    const body = { channelCode: 'g2j', rooms: [room] };
+    expect(
+      holdSchema.parse({ ...body, confirmEndedPeriod: true })
+        .confirmEndedPeriod,
+    ).toBe(true);
+    expect(holdSchema.parse(body).confirmEndedPeriod).toBeUndefined();
+    expect(
+      holdSchema.safeParse({ ...body, confirmEndedPeriod: 'true' }).success,
+    ).toBe(false);
+  });
+
   it.each(['Booking', '1abc', 'agoda-x', 'a'.repeat(33), ''])(
     'tu choi ma kenh %j',
     (channelCode) => {

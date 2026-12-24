@@ -389,6 +389,7 @@ class _SenderDialogState extends State<_SenderDialog> {
                         ? null
                         : (value) => setState(() => _channel = value),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     key: const ValueKey('senderAddress'),
                     controller: _address,
@@ -400,10 +401,10 @@ class _SenderDialogState extends State<_SenderDialog> {
                       helperText:
                           'Không đổi được sau khi khai. Khai sai thì tắt và '
                           'khai dòng mới.',
-                      helperMaxLines: 2,
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('senderDomain'),
                   controller: _domain,
@@ -414,7 +415,6 @@ class _SenderDialogState extends State<_SenderDialog> {
                     helperText:
                         'Trong Gmail: mở thư của kênh, "Hiển thị thư gốc", '
                         'dòng DKIM.',
-                    helperMaxLines: 2,
                   ),
                 ),
                 if (_error != null) ...[

@@ -921,6 +921,16 @@ class _HomeShellState extends State<HomeShell> {
                           _tab == _timelineTab
                               ? RoomTimeline(
                                   store: store,
+                                  onNewChannelBooking:
+                                      me != null && me.receivesBookings
+                                      ? (start, typeCode) =>
+                                            showChannelBookingDialog(
+                                              context,
+                                              store,
+                                              start: start,
+                                              typeCode: typeCode,
+                                            )
+                                      : null,
                                   lockedRoomCodes: {
                                     for (final lock
                                         in _sales.locks ?? const <RoomLock>[])

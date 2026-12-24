@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:customer_app/app.dart';
 import 'package:customer_app/data/fake_booking_repository.dart';
 import 'package:customer_app/domain/models.dart';
+import 'package:customer_app/screens/booking_detail_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -89,9 +91,15 @@ void main() {
       await pumpNarrow(tester, clock, repo, brightness);
       await openHold(tester);
 
-      // Giờ nhận–trả và giá luôn thấy ở thanh đáy.
-      expect(find.textContaining('giá mẫu').hitTestable(), findsWidgets);
-      expect(find.textContaining('20:30 – 22:30').hitTestable(), findsWidgets);
+      // Giá và giờ nằm trong thẻ, thanh đáy chỉ còn nút.
+      expect(find.textContaining('giá mẫu'), findsOneWidget);
+      expect(find.textContaining('20:30 – 22:30'), findsOneWidget);
+      await Scrollable.ensureVisible(
+        tester.element(find.textContaining('giá mẫu')),
+        alignment: 0.5,
+      );
+      await tester.pump();
+      expect(find.textContaining('giá mẫu').hitTestable(), findsOneWidget);
       expectNoTinyText(tester);
       expectNoOverflow(tester);
 
@@ -107,12 +115,49 @@ void main() {
 
       expect(find.byKey(const Key('checkin-code')), findsOneWidget);
       expect(tester.hasRunningAnimations, isFalse);
+      final booking = (await repo.bookings()).single;
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tapText(tester, 'Chép mã check-in');
+      expect(copied, booking.checkinCode);
+      await scrollToText(
+        tester,
+        'Khách sạn cần xem giấy tờ để khai báo lưu trú.',
+      );
       await tester.scrollUntilVisible(
         find.byKey(const Key('stay-steps')),
         200,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await settle(tester);
+      // Các bước nằm dưới thẻ khách sạn.
+      expect(
+        tester.getTopLeft(find.byKey(const Key('stay-steps'))).dy,
+        greaterThan(
+          tester
+              .getBottomLeft(
+                find.descendant(
+                  of: find.byType(BookingDetailScreen),
+                  matching: find.text('Khung giờ', skipOffstage: false),
+                ),
+              )
+              .dy,
+        ),
+      );
       expectNoTinyText(tester);
       expectNoOverflow(tester);
 
@@ -139,6 +184,7 @@ void main() {
       expect(repo.cancels, 1);
       // Đơn huỷ không còn các bước.
       expect(find.byKey(const Key('stay-steps')), findsNothing);
+      expect(find.text('Chép mã check-in'), findsNothing);
       expectNoOverflow(tester);
 
       await goBack(tester);
@@ -150,6 +196,25 @@ void main() {
       expectNoOverflow(tester);
     });
   }
+
+  testWidgets('đơn đã qua giờ không còn nút chép mã check-in', (tester) async {
+    final clock = FakeClock(testNow());
+    final repo = makeRepo(clock);
+    await pumpNarrow(tester, clock, repo, Brightness.light);
+    await openHold(tester);
+    await tester.enterText(find.byKey(const Key('nickname')), 'Mây Trắng');
+    await tester.pump();
+    await tapText(tester, 'Xác nhận đặt phòng');
+    expect(find.text('Chép mã check-in'), findsOneWidget);
+
+    clock.advance(const Duration(days: 2));
+    // Màn không tự đếm giờ: vẽ lại như khi mở lại app.
+    tester.element(find.byType(BookingDetailScreen)).markNeedsBuild();
+    await settle(tester);
+
+    expect(find.text('Chép mã check-in'), findsNothing);
+    expect(find.text('Chép mã đơn'), findsOneWidget);
+  });
 
   testWidgets('thẻ đơn sắp tới có mã check-in lớn', (tester) async {
     final clock = FakeClock(testNow());

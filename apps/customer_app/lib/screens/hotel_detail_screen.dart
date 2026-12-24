@@ -377,8 +377,9 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
             HotelDirections(_hotel.place),
             Text(
               'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
-              '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu; ' : ''}'
-              'Thanh toán, đặt cọc và phụ thu chưa có trong bản này.',
+              '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'
+              'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
+              'sinh tại khách sạn (nếu có).',
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
             ),
           ],

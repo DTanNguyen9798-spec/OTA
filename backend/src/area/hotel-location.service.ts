@@ -52,8 +52,8 @@ export class HotelLocationService {
       }
       const { id, ...before } = rows[0];
       const after = {
-        lat: input.lat,
-        lng: input.lng,
+        lat: input.lat === undefined ? before.lat : input.lat,
+        lng: input.lng === undefined ? before.lng : input.lng,
         address: input.address === undefined ? before.address : input.address,
       };
       const moved = before.lat !== after.lat || before.lng !== after.lng;

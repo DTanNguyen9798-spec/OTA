@@ -124,9 +124,8 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 - App Đối tác: nút ngừng và bật lại phòng (API `PATCH hotel/rooms/:id` đã có; Chủ, Quản lý; phòng đang có khách hoặc đã xếp đơn thì báo rõ) | `apps/partner_app` room_setup | Sonnet
-- Sửa giờ lượt cũ của phòng đã ngừng có thể bị 409 oan: block đã qua giữ tổng cũ (review 24/12) | migration mới, e2e | Opus
-- Web quản trị sửa địa chỉ không gửi kèm toạ độ cũ đè sửa của người khác | `admin_web` hotels_screen, `backend/src/area` | Sonnet
-- Test e2e đua ngừng phòng với nhận khách vào thẳng quầy | `backend/test/hotel-room-setup` | Sonnet
+- Sửa giờ lượt cũ vẫn có thể 409 oan khi phòng đã ngừng rồi bật lại (block đã qua giữ tổng cũ; review 24/12) | migration mới, e2e | Opus
+- Giữ chỗ phía nhân viên không chặn giờ vào trong quá khứ (`booking.service.ts` checkPeriod): kiểm và quyết | backend booking | Opus
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

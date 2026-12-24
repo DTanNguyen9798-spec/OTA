@@ -356,7 +356,12 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 12),
               Text(
-                'Chưa chốt: thanh toán và đặt cọc. Bản này chưa thu tiền.',
+                cancelDeadlineNote(hold.window),
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+              ),
+              const SizedBox(height: Space.s),
+              Text(
+                'App chưa thu tiền khi bạn đặt phòng.',
                 style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
               ),
             ],

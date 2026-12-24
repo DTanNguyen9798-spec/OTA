@@ -163,6 +163,53 @@ describe('POST /hotel/room-types', () => {
   });
 });
 
+describe('PATCH /hotel/room-types/:id', () => {
+  const rename = (who: string, id: string, body: object) =>
+    http()
+      .patch(`/hotel/room-types/${id}`)
+      .set('Authorization', `Bearer ${tokens[who]}`)
+      .send(body);
+
+  it('đổi tên, giữ mã và thứ tự; chỗ đang giữ không đổi; chỉ ghi nhật ký khi đổi thật', async () => {
+    const type = await newType('TEN');
+    await addRoom('CHU', { roomTypeId: type, code: 'TEN1' }).expect(201);
+    await hold(type);
+    for (const who of ['QL', 'CHU']) {
+      const res = await rename(who, type, { name: ' Tên mới ' }).expect(200);
+      expect(res.body).toEqual({
+        id: type,
+        code: 'TEN',
+        name: 'Tên mới',
+        sortOrder: expect.any(Number) as number,
+      });
+    }
+    expect(await stock(type)).toEqual([{ total_rooms: 1, held: 1 }]);
+    const { rows } = await pool.query(
+      `SELECT actor_id, details FROM audit_log
+       WHERE target_id = $1 AND action = 'room_type.updated'`,
+      [type],
+    );
+    expect(rows).toEqual([
+      { actor_id: ids.QL, details: { nameFrom: 'TEN', nameTo: 'Tên mới' } },
+    ]);
+  });
+
+  it('phân quyền, khách sạn khác 404, sai dạng 400', async () => {
+    const type = await newType('TENPQ');
+    const body = { name: 'Khac' };
+    for (const who of ['LT', 'KT']) await rename(who, type, body).expect(403);
+    await http().patch(`/hotel/room-types/${type}`).send(body).expect(401);
+    await rename('CHUB', type, body).expect(404);
+    await rename('CHU', 'x', body).expect(400);
+    await rename('CHU', type, { ...body, code: 'KHAC' }).expect(400);
+    const { rows } = await pool.query(
+      'SELECT code, name FROM room_types WHERE id = $1',
+      [type],
+    );
+    expect(rows).toEqual([{ code: 'TENPQ', name: 'TENPQ' }]);
+  });
+});
+
 describe('POST /hotel/rooms', () => {
   it('phân quyền, hạng khách sạn khác 404, trùng mã 409 kể cả phòng đang ngừng', async () => {
     const type = await newType('PQ');

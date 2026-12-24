@@ -21,6 +21,7 @@ const _all = [
   'guestLookup',
   'stayDeclarations',
   'paymentReviews',
+  'dailyReport',
   'settlements',
   'roomSales',
   'roomRates',
@@ -51,6 +52,7 @@ const _cases = <(String, String, List<String>, Set<String>)>[
       ..._receptionist,
       'guestLookup',
       'paymentReviews',
+      'dailyReport',
       'settlements',
       'inboundEmails',
       'staffManage',
@@ -65,6 +67,7 @@ const _cases = <(String, String, List<String>, Set<String>)>[
     {
       ..._receptionist,
       'guestLookup',
+      'dailyReport',
       'settlements',
       'staffManage',
       'roomSetup',
@@ -81,7 +84,7 @@ const _cases = <(String, String, List<String>, Set<String>)>[
     'kế toán',
     'accountant',
     [],
-    {'settlements', 'roomRates', 'hotelSettings', 'logout'},
+    {'dailyReport', 'settlements', 'roomRates', 'hotelSettings', 'logout'},
   ),
 ];
 

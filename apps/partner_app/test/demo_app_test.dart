@@ -285,6 +285,7 @@ void main() {
       'staffManage',
       'paymentReviews',
       'inboundEmails',
+      'dailyReport',
       'settlements',
       'auditLog',
     ]) {

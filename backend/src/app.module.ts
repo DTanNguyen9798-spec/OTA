@@ -17,6 +17,7 @@ import { OutboxModule } from './outbox/outbox.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
 import { DeviceTokenModule } from './push/device-token.module.js';
+import { ReportModule } from './report/report.module.js';
 import { SettlementModule } from './settlement/settlement.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { StayModule } from './stay/stay.module.js';
@@ -51,6 +52,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     IntakeModule,
     PrivacyModule,
     DeviceTokenModule,
+    ReportModule,
     SettlementModule,
     StayModule,
   ],

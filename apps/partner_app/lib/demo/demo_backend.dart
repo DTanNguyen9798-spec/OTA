@@ -203,6 +203,7 @@ class DemoBackend {
       'nonRefundable': spec['nonRefundable'] ?? false,
       'confirmedAt': status == 'held' ? null : _iso(created),
       'cancelledBy': spec['cancelledBy'],
+      'cancelledAt': status == 'cancelled' ? _iso(created) : null,
       'stays': stays,
     };
     // Có khoá listPriceVnd (kể cả null: chưa có giá) thì không tự tính theo bảng giá.
@@ -408,6 +409,8 @@ class DemoBackend {
         return _stayRoute(method, id, action, body);
       case (_, ['hotel', ...final rest]):
         return _hotelRoute(method, rest, query, body);
+      case ('GET', ['reports', 'daily']):
+        return _dailyReport(query['date']!);
       case (_, ['settlements', ...final rest]):
         return _settlementRoute(method, rest, query, body);
       case (_, ['staff', ...final rest]):
@@ -612,6 +615,7 @@ class DemoBackend {
   void _cancel(Json booking, Object? by) {
     booking['status'] = 'cancelled';
     booking['cancelledBy'] = by;
+    booking['cancelledAt'] = _now;
     booking['ack'] = null;
     for (final s in _maps(booking['stays'])) {
       s['status'] = 'cancelled';
@@ -979,6 +983,80 @@ class DemoBackend {
       }
     }
     return items;
+  }
+
+  Json _dailyReport(String date) {
+    final today = _day(_now);
+    if (date.compareTo(today) > 0) {
+      throw const _Fail(400, 'Chưa tới ngày này, chưa có báo cáo');
+    }
+    bool on(Object? iso) => iso != null && _day(iso) == date;
+    final stays = [for (final b in _bookings) ..._maps(b['stays'])];
+    final moved = {for (final s in stays) s['movedFromId']};
+    final payments = [
+      for (final b in _bookings)
+        for (final p in _maps(b['payments']))
+          if (on(p['createdAt'])) p,
+    ];
+    Json money(String method) {
+      var received = 0;
+      var reduced = 0;
+      for (final p in payments.where((p) => p['method'] == method)) {
+        final amount = p['amountVnd'] as int;
+        amount > 0 ? received += amount : reduced -= amount;
+      }
+      return {'receivedVnd': received, 'reducedVnd': reduced};
+    }
+
+    return {
+      'date': date,
+      'today': today,
+      'stays': {
+        'checkedIn': stays
+            .where((s) => s['movedFromId'] == null && on(s['checkedInAt']))
+            .length,
+        'checkedOut': stays
+            .where(
+              (s) =>
+                  !moved.contains(s['bookingRoomId']) && on(s['checkedOutAt']),
+            )
+            .length,
+      },
+      'money': {
+        'cash': money('cash'),
+        'banking': {
+          ...money('banking'),
+          'unconfirmedVnd': payments
+              .where(
+                (p) =>
+                    p['method'] == 'banking' &&
+                    (p['amountVnd'] as int) > 0 &&
+                    _reviews[p['id']]?['outcome'] != 'matched',
+              )
+              .fold<int>(0, (sum, p) => sum + (p['amountVnd'] as int)),
+        },
+      },
+      'bookings': {
+        'cancelled': _bookings
+            .where(
+              (b) =>
+                  b['status'] == 'cancelled' &&
+                  b['confirmedAt'] != null &&
+                  on(b['cancelledAt']),
+            )
+            .length,
+        'noShow': _bookings
+            .where(
+              (b) =>
+                  b['status'] != 'cancelled' &&
+                  _maps(
+                    b['stays'],
+                  ).any((s) => s['status'] == 'no_show' && on(s['startsAt'])),
+            )
+            .length,
+      },
+      'now': {'pendingReviews': _reviewQueue(null).length},
+    };
   }
 
   // ---- Đối soát (số minh hoạ, không phải quy tắc tính tiền thật) ----

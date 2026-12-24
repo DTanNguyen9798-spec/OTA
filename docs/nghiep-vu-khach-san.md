@@ -100,6 +100,17 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Kênh chưa có điều khoản (EZCloud, câu 1 và 15) hiện công nợ "Chưa biết", không điền 0.
 - **Tự chọn, chưa hỏi chủ dự án:** "ngày ghi nhận" = ngày đơn được xác nhận; `walk_in`, `direct`, `zalo`, `facebook` coi là khách trả thẳng, không hiện công nợ (trừ khi có khai điều khoản).
 
+### Báo cáo ngày
+- **Đã làm (chỉ đọc, 24/12/2026):** `GET /reports/daily?date=YYYY-MM-DD` (`backend/src/report/`), quyền `viewSettlements` (Chủ, Quản lý, Kế toán; lễ tân 403). Ngày lịch 00:00–24:00 theo múi giờ khách sạn, không nhận ngày tương lai. Không trả tên, số điện thoại khách, mã đơn. App Đối tác: mục "Báo cáo ngày" trong nhóm Tiền.
+- Mỗi số một mốc ngày:
+  - **Lượt vào, lượt ra** (đơn vị phòng): giờ nhận phòng, giờ trả phòng. Chuyển phòng không thêm lượt: lượt vào bỏ lượt có `moved_from_id`, lượt ra bỏ lượt cũ đã chuyển đi.
+  - **Tiền khách sạn ghi nhận**: lúc ghi khoản tiền (`payments.created_at`), gồm cả thu thêm tại quầy, không gồm tiền kênh thu hộ. Tiền mặt và chuyển khoản tách riêng, không cộng chung. "Hoàn/sửa bớt" nằm ở ngày ghi hoàn/sửa và theo hình thức của lần hoàn/sửa; database không phân biệt hoàn với sửa.
+  - **Chuyển khoản chưa xác nhận**: nằm trong số thu vào, cùng điều kiện với báo cáo theo kênh (`UNCONFIRMED_REVIEW`), xét trạng thái duyệt lúc xem nên số của ngày cũ có thể đổi.
+  - **Huỷ** (đơn vị đơn): theo `cancelled_at`, chỉ đơn đã xác nhận; giữ chỗ bị bỏ không tính.
+  - **Không đến** (đơn vị đơn): theo giờ hẹn vào. Đơn nhiều phòng tính một lần; đơn có phòng khách đã đến, hoặc đã huỷ sau đó, thì không tính.
+  - **Khoản chờ duyệt**: đếm lúc xem, mọi ngày, gồm chờ duyệt lại.
+- Đây không phải số đối soát, cũng không phải kết ca hay quỹ. Chưa có: giờ phòng có khách, công suất, đơn theo kênh trong ngày.
+
 [Đề xuất] Tỷ lệ, phí, kỳ và mốc ngày là **cấu hình theo kênh, có ngày hiệu lực**. Không viết cứng trong code.
 
 ## 4. Hoá đơn [Có]

@@ -11,6 +11,7 @@ import '../ui/room_photo.dart';
 import '../ui/stay_picker_sheet.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../widgets/hotel_directions.dart';
 import 'hold_screen.dart';
 
 /// Màn 2: chi tiết khách sạn, các hạng phòng và số phòng còn theo khung giờ.
@@ -249,18 +250,24 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
         message: 'Chưa có hạng phòng cho khung giờ này.',
       );
     } else {
+      // Hạng hết phòng xếp cuối; trong mỗi nhóm giữ thứ tự máy chủ trả về.
+      final sorted = [
+        ...offers.where((o) => o.roomsLeft > 0),
+        ...offers.where((o) => o.roomsLeft == 0),
+      ];
       list = Column(
         children: [
-          for (var i = 0; i < offers.length; i++) ...[
+          for (var i = 0; i < sorted.length; i++) ...[
             FadeSlideIn(
               index: i,
               child: _OfferCard(
-                offer: offers[i],
+                offer: sorted[i],
                 window: _window,
-                selected: offers[i].roomType == current?.roomType,
-                onSelect: _busy == null && offers[i].roomsLeft > 0
-                    ? () => _select(offers[i].roomType)
+                selected: sorted[i].roomType == current?.roomType,
+                onSelect: _busy == null && sorted[i].roomsLeft > 0
+                    ? () => _select(sorted[i].roomType)
                     : null,
+                onChangeWindow: _busy == null ? _changeWindow : null,
               ),
             ),
             const SizedBox(height: Space.m),
@@ -363,9 +370,13 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
               const SizedBox(height: Space.s),
             ],
             list,
+            const SizedBox(height: Space.s),
+            const _CheckInNote(),
+            const SizedBox(height: Space.m),
+            // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
+            HotelDirections(_hotel.place),
             Text(
               'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
-              'Đặt bằng biệt danh, không cần tên thật; khi nhận phòng cần giấy tờ. '
               '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu; ' : ''}'
               'Thanh toán, đặt cọc và phụ thu chưa có trong bản này.',
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
@@ -444,6 +455,14 @@ class _BookBar extends StatelessWidget {
                             suffix: '/ ${formatUnit(window)}',
                             large: true,
                           ),
+                        if (offer != null)
+                          Text(
+                            'Không cần tài khoản · đặt bằng biệt danh',
+                            style: TextStyle(
+                              color: c.onSurfaceVariant,
+                              fontSize: 13,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -469,13 +488,54 @@ class _BookBar extends StatelessWidget {
   }
 }
 
+/// Giấy tờ lúc nhận phòng: khối riêng để khách thấy trước khi đặt.
+class _CheckInNote extends StatelessWidget {
+  const _CheckInNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final c = t.colorScheme;
+    return Card(
+      key: const Key('check-in-note'),
+      child: Padding(
+        padding: const EdgeInsets.all(Space.l),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.badge_outlined, color: c.primary),
+            const SizedBox(width: Space.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Khi nhận phòng', style: t.textTheme.titleMedium),
+                  const SizedBox(height: Space.xs),
+                  Text(
+                    'Khách sạn cần xem giấy tờ để khai báo lưu trú.',
+                    style: TextStyle(color: c.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OfferCard extends StatelessWidget {
   const _OfferCard({
     required this.offer,
     required this.window,
     required this.selected,
     required this.onSelect,
+    required this.onChangeWindow,
   });
+
+  /// Hạng hết phòng: mở bảng chọn khung giờ.
+  final VoidCallback? onChangeWindow;
 
   final RoomOffer offer;
   final StayWindow window;
@@ -566,7 +626,13 @@ class _OfferCard extends StatelessWidget {
                     suffix: '/ ${formatUnit(window)}',
                     large: true,
                   ),
-                  if (!soldOut) ...[
+                  if (soldOut) ...[
+                    const SizedBox(height: Space.s),
+                    OutlinedButton(
+                      onPressed: onChangeWindow,
+                      child: const Text('Đổi khung giờ'),
+                    ),
+                  ] else ...[
                     const SizedBox(height: Space.s),
                     Row(
                       children: [

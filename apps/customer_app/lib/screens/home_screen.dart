@@ -9,7 +9,6 @@ import '../ui/format.dart';
 import '../ui/motion.dart';
 import '../ui/room_photo.dart';
 import '../ui/stay_picker_sheet.dart';
-import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'hotel_detail_screen.dart';
 
@@ -50,6 +49,12 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Lần tìm gần nhất: hết khung đặt được trong hạn đặt trước.
   bool _closed = false;
 
+  final _scroll = ScrollController();
+
+  /// Phần đầu trang chứa thẻ tìm: cuộn qua hết thì ghim dòng tóm tắt.
+  final _searchKey = GlobalKey();
+  final _pinned = ValueNotifier(false);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -58,13 +63,30 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = AppScope.of(context);
     _window = defaultWindowFor(StayType.hour, s.clock());
     _clockChanges = s.clockChanges?..addListener(_onClockChanged);
+    _scroll.addListener(_updatePinned);
     _loadAreas();
   }
 
   @override
   void dispose() {
     _clockChanges?.removeListener(_onClockChanged);
+    _scroll.dispose();
+    _pinned.dispose();
     super.dispose();
+  }
+
+  void _updatePinned() {
+    final box = _searchKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !_scroll.hasClients) return;
+    _pinned.value = _scroll.offset >= Space.l + box.size.height;
+  }
+
+  void _scrollToSearch() {
+    if (reduceMotion(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0, duration: Motion.page, curve: Curves.easeOutCubic);
+    }
   }
 
   /// Đồng hồ vừa chỉnh theo máy chủ: khung mặc định tính theo giờ sai thì tính lại.
@@ -302,9 +324,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final t = Theme.of(context);
     final c = t.colorScheme;
 
-    return RefreshIndicator(
+    final scrollView = RefreshIndicator(
       onRefresh: _refresh,
       child: CustomScrollView(
+        controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
@@ -316,54 +339,32 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             sliver: SliverMainAxisGroup(
               slivers: [
-                SliverList.list(
-                  children: [
-                    Text(
-                      appName,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                        color: c.primary,
+                SliverToBoxAdapter(
+                  child: Column(
+                    key: _searchKey,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        appName,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                          color: c.primary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Tìm phòng theo giờ',
-                      style: t.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Tìm phòng theo giờ',
+                        style: t.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    _SelectorCard(
-                      icon: Icons.place_outlined,
-                      label: 'Khu vực',
-                      value: _area?.name ?? '...',
-                      onTap: _areas.isEmpty ? null : _pickArea,
-                    ),
-                    const SizedBox(height: 12),
-                    ChoiceRow(
-                      tiles: [
-                        for (final type in StayType.values)
-                          ChoiceTile(
-                            title: type.label,
-                            subtitle: type.hint,
-                            selected: _window.type == type,
-                            onTap: () => _setWindow(
-                              defaultWindowFor(type, now, rules: _rules),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    _SelectorCard(
-                      icon: Icons.schedule,
-                      label: 'Khung giờ',
-                      value: formatWindow(_window, now),
-                      onTap: _pickWindow,
-                    ),
-                    const SizedBox(height: 20),
-                  ],
+                      const SizedBox(height: 16),
+                      _searchCard(now),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
                 ),
                 if (_areasError != null)
                   SliverToBoxAdapter(
@@ -392,6 +393,81 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SliverToBoxAdapter(child: SizedBox(height: 8)),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+
+    return NotificationListener<ScrollMetricsNotification>(
+      // Danh sách ngắn lại cũng đổi vị trí cuộn mà controller không báo.
+      onNotification: (_) {
+        _updatePinned();
+        return false;
+      },
+      child: Stack(
+        children: [
+          scrollView,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _pinned,
+              builder: (context, pinned, _) => AnimatedSwitcher(
+                duration: motionDuration(context, Motion.state),
+                child: pinned
+                    ? _SearchSummary(
+                        text: [
+                          ?_area?.name,
+                          _window.type.label,
+                          formatWindow(_window, now),
+                        ].join(' · '),
+                        onTap: _scrollToSearch,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Khu vực, loại ở và khung giờ trong một thẻ.
+  Widget _searchCard(DateTime now) {
+    return Card(
+      key: const Key('search-card'),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _SelectorRow(
+            icon: Icons.place_outlined,
+            label: 'Khu vực',
+            value: _area?.name ?? '...',
+            onTap: _areas.isEmpty ? null : _pickArea,
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.all(Space.s),
+            child: ChoiceRow(
+              tiles: [
+                for (final type in StayType.values)
+                  ChoiceTile(
+                    title: type.label,
+                    subtitle: type.hint,
+                    selected: _window.type == type,
+                    onTap: () =>
+                        _setWindow(defaultWindowFor(type, now, rules: _rules)),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(),
+          _SelectorRow(
+            icon: Icons.schedule,
+            label: 'Khung giờ',
+            value: formatWindow(_window, now),
+            onTap: _pickWindow,
           ),
         ],
       ),
@@ -512,8 +588,8 @@ class _NoResult extends StatelessWidget {
   }
 }
 
-class _SelectorCard extends StatelessWidget {
-  const _SelectorCard({
+class _SelectorRow extends StatelessWidget {
+  const _SelectorRow({
     required this.icon,
     required this.label,
     required this.value,
@@ -528,44 +604,83 @@ class _SelectorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return Pressable(
-      enabled: onTap != null,
-      child: Card(
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.l,
+          vertical: Space.s,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: c.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                  ),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.expand_more, color: c.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dòng tóm tắt ghim trên đầu khi thẻ tìm đã cuộn khỏi màn; chạm để quay lên.
+class _SearchSummary extends StatelessWidget {
+  const _SearchSummary({required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Material(
+      key: const Key('search-summary'),
+      color: c.surface,
+      shape: Border(bottom: BorderSide(color: c.outlineVariant)),
+      child: Semantics(
+        button: true,
+        hint: 'Quay lên thẻ tìm',
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(Radii.card),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.l,
-              vertical: Space.m,
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: c.primary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          color: c.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        value,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.xl,
+                vertical: Space.s,
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.search, size: 20, color: c.primary),
+                  const SizedBox(width: Space.s),
+                  Expanded(
+                    child: Text(
+                      text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
-                Icon(Icons.expand_more, color: c.onSurfaceVariant),
-              ],
+                ],
+              ),
             ),
           ),
         ),

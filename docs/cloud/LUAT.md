@@ -15,8 +15,32 @@ Chủ dự án, 24/12/2026: "Giờ mày có quyền tự quyết tất cả, l�
 - Có câu hỏi mới: chọn theo khuyến nghị và làm luôn, ghi một dòng vào "Đã tự chọn" của hàng chờ (chọn gì, vì sao, đổi lại ở đâu). Ưu tiên cách đổi lại được dễ.
 - Câu cũ ở "Chờ bạn" chưa có `TL:` và không có `TREO:` cũng vậy, kể cả câu ghi "chưa tự làm": được làm theo khuyến nghị.
 - Một việc bị chặn, thiếu công cụ hoặc hỏng 2 lần: ghi một dòng lý do, bỏ qua, làm việc kế.
-- Hết "Sẵn sàng" thì nạp thêm (mục 6). Vẫn hết thì quay vòng: thêm test chỗ thiếu, review code đã merge để tìm lỗi, sửa tài liệu lệch code.
-- **Không được im lặng dừng.** Chỉ kết thúc khi thật sự không còn việc nào làm được, hoặc chạm hạn mức. Khi đó nhắn chủ dự án ngay: đã xong gì, vì sao dừng, cần gì để chạy tiếp. Dừng vì hạn mức thì hẹn giờ tự chạy lại nếu có công cụ hẹn giờ.
+- **Không được im lặng dừng.** Điều kiện dừng ở mục 1b; khi dừng nhắn chủ dự án: đã xong gì, vì sao dừng, cần gì để chạy tiếp.
+
+## 1b. Chạy tới khi hết việc (chủ dự án chốt 24/12/2026)
+Một ca đã bắt đầu thì làm liên tục, bất kể ngày hay đêm.
+
+**Số agent phụ (chủ dự án chốt 24/12/2026).** Đến hết ngày 03/01/2027: càng nhiều càng tốt, từ 12 agent cùng lúc trở lên khi đủ việc không đụng cùng file; con số tối đa ghi ở mục khác trong file này không áp dụng. Từ 04/01/2027: tối đa 4 agent cùng lúc.
+
+**Điều phối phải nhìn trước (chủ dự án chốt 24/12/2026).** Lúc mở ca, và mỗi khi một việc hay một agent xong, phiên điều phối phân tích lại:
+- Việc hiện tại: đang dở, đang chờ, bị chặn, lỗi còn mở.
+- Việc tương lai: phần chưa làm trong kế hoạch và yêu cầu, rủi ro, việc sẽ phát sinh sau các việc đang làm.
+- Ghi vào hàng chờ theo thứ tự ưu tiên, luôn giữ ít nhất 4 việc sẵn sàng, rồi giao ngay cho agent rảnh. Không đợi hàng trống mới nghĩ.
+
+**Không phải lý do dừng:** xong việc được giao; xong một đợt hay một PR; agent phụ đã trả kết quả; "Sẵn sàng" trống; trời đã sáng; hết giờ của ca; việc còn lại lớn hoặc khó; còn câu chờ chủ dự án.
+
+**Hết việc trong "Sẵn sàng" thì làm lần lượt, có việc nào làm ngay việc đó rồi quay lại đầu:**
+1. Test đỏ, PR hoặc nhánh còn dở, nhánh máy bàn giao.
+2. Nạp thêm việc: so kế hoạch và tài liệu yêu cầu trong `docs/` với code, lấy phần chưa làm.
+3. Chạy toàn bộ test và thử giao diện ở điện thoại dọc, điện thoại ngang, máy tính; sửa lỗi bố cục, lỗi console.
+4. Agent khác người viết review code mới gộp để tìm lỗi, nhất là tiền/chip, đăng nhập, phân quyền, dữ liệu cá nhân.
+5. Thêm test chỗ thiếu; sửa tài liệu lệch code.
+
+**Trước khi ghi `dung`** phải viết vào sổ hoặc hàng chờ: đã làm từng bước 1-5 ra sao, còn việc nào và vì sao không làm được. Thiếu phần này hoặc còn một việc làm được thì không được dừng. Không bịa việc vô ích, không đổi qua đổi lại để cho có.
+
+**Chỉ được dừng khi:** đã đi hết 1-5 mà không ra việc; chạm hạn mức (hẹn chạy lại nếu có công cụ); có cờ `tam-dung`; hoặc phiên khác đang làm (chỉ xét lúc mở phiên).
+
+**Báo còn sống:** ít nhất 30 phút một lần ghi trạng thái `dang-lam` và push phần đã đạt, để ca sau không chạy chồng.
 
 ## 2. Việc không tự làm
 Gặp các việc này thì bỏ qua phần đó và làm việc khác, không dừng cả phiên.
@@ -51,7 +75,7 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - `git fetch` và xem PR mới trước mỗi việc: có thể có phiên khác cùng làm. Đã có trên `main` thì xoá khỏi hàng chờ.
 - Mỗi việc một nhánh, một PR. Không xếp chồng lên nhánh chưa merge quá 2 tầng. Commit và push sau mỗi bước, để phiên bị ngắt thì phiên sau làm tiếp được.
 - Thứ tự: test đỏ trên `main`, câu vừa có `TL:`, PR hoặc nhánh dở, "Sẵn sàng".
-- Chạy càng nhiều agent phụ song song càng tốt (tối đa 8 cùng lúc), không giới hạn tổng số. Chỉ chạy song song các việc không đụng cùng file; migration mỗi lúc một việc. Agent phụ đọc, sửa, review; git và `gh` do phiên chính chạy.
+- Chạy càng nhiều agent phụ song song càng tốt (số cùng lúc theo mục 1b), không giới hạn tổng số. Chỉ chạy song song các việc không đụng cùng file; migration mỗi lúc một việc. Agent phụ đọc, sửa, review; git và `gh` do phiên chính chạy.
 - Lúc sửa chỉ chạy test liên quan, trước khi merge mới chạy toàn bộ. Test dùng chung database hoặc cổng thì chạy lần lượt. Không chạy lại một test quá 3 lần để "tái hiện" lỗi.
 - E2e trên cloud không cần Docker: dùng PostgreSQL 16 + PostGIS cài sẵn, dựng một cụm tạm, chạy `infra/db-init/01-extensions.sql`, đặt `DATABASE_URL` rồi `npm run test:e2e`. Thiếu PostGIS thì `apt-get install postgresql-16-postgis-3`.
 
@@ -86,7 +110,7 @@ Deploy, migration, dependency mới, sửa CI, xoá dữ liệu (kể cả dev/t
 - Trước khi kết thúc, ghi trạng thái: `bash docs/cloud/trang-thai.sh <ten-phien> dung "tam dung theo yeu cau"`.
 
 ## 9. Ca hằng ngày 17:00 đến sáng (chủ dự án chốt 23/12/2026)
-- Lịch cloud chạy 2 tiếng một lần, từ 17:00 đến sáng hôm sau (giờ Việt Nam).
+- Lịch cloud tự mở ca định kỳ; giờ ghi trong lịch chỉ là giờ mở ca, không phải giờ kết thúc.
 - Trước hàng chờ, làm nốt việc máy bàn giao: nhánh `ban-giao/*` (đọc commit "Ban giao" để biết còn dở gì). Xong và đã vào PR thì không làm lại.
 - Được tự quyết theo luật này; ghi vào "Đã tự chọn" của hàng chờ để chủ dự án review sáng hôm sau. Mục 2 (việc không tự làm) và mục 8 (tạm dừng) vẫn giữ nguyên.
 - Code đụng tiền (tính tiền, hoàn tiền, đối soát, số dư) được tự sửa và tự merge (chủ dự án chốt 23/12/2026): review bằng agent Opus trước khi merge và ghi vào "Đã tự chọn" để chủ dự án review. Giao dịch tiền thật và khoá thanh toán thật vẫn theo mục 2.

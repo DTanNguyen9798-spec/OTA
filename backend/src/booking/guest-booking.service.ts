@@ -68,6 +68,10 @@ export interface GuestBookingView {
   hotelName: string;
   /** Tên khu vực của khách sạn. null: khách sạn chưa gán khu vực. */
   areaName: string | null;
+  /** Địa chỉ và toạ độ khách sạn để khách tìm đường. null: chưa nhập. */
+  hotelAddress: string | null;
+  hotelLat: number | null;
+  hotelLng: number | null;
   roomTypeId: string;
   roomTypeName: string;
   stayType: StayType;
@@ -444,6 +448,7 @@ export class GuestBookingService {
       // Quầy chuyển phòng thì có nhiều lượt: lấy lượt chưa chuyển đi, giờ vào lấy lượt gốc.
       `SELECT b.id, b.code, b.checkin_code AS "checkinCode",
          h.id AS "hotelId", h.name AS "hotelName", a.name AS "areaName",
+         h.address AS "hotelAddress", h.lat AS "hotelLat", h.lng AS "hotelLng",
          rt.id AS "roomTypeId", rt.name AS "roomTypeName", s.stay_type AS "stayType",
          s.first_start AS "startsAt", s.ends_at AS "endsAt", b.quoted_price_vnd AS "priceVnd",
          b.guest_nickname AS nickname, b.status, s.status AS "stayStatus"

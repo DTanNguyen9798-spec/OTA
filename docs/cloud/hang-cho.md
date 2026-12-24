@@ -57,6 +57,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
   TL: Không có điện thoại thật, nên chỉ có thể dùng giả lập thôi, m tự chạy xem giải lập nào là tốt nhất rồi tự chạy luôn đi. (22/12, bạn trả lời trong app)
+- Thử chuông bản web app Lễ tân trên Chrome thật: để tab ẩn hơn 5 phút rồi đặt một đơn, xem chuông có kêu ngay không (chưa kiểm được trên cloud; Chrome có thể làm chậm bộ đếm giờ của tab ẩn tới khoảng 1 phút).
 - Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`); đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
   TL: Tự đề xuất rồi làm việc đi. (22/12, bạn trả lời trong app)
 

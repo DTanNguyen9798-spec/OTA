@@ -56,6 +56,8 @@ class PushService extends ChangeNotifier {
   bool _wantsBookings = false;
   final _subscriptions = <StreamSubscription<void>>[];
   StreamSubscription<String>? _refresh;
+  Future<void>? _sending;
+  int _turn = 0;
 
   /// Đã đăng ký được với máy chủ chưa (để test và hiển thị).
   bool get registered =>
@@ -138,14 +140,26 @@ class PushService extends ChangeNotifier {
     }
   }
 
-  Future<void> _send(String token) async {
+  /// Gửi lần lượt, để máy chủ không nhận token cũ sau token mới. Chỉ lượt mới
+  /// nhất được coi là đã đăng ký: lượt cũ xong muộn không che lượt mới bị hỏng.
+  Future<void> _send(String token) {
     final session = api.token;
-    await api.put('device-tokens/current', {
-      'token': token,
-      'platform': platformName,
-    });
-    _registered = token;
-    _registeredFor = session;
+    final turn = ++_turn;
+    Future<void> put() async {
+      // Đã đăng xuất hoặc đổi phiên trong lúc chờ.
+      if (api.token != session) return;
+      await api.put('device-tokens/current', {
+        'token': token,
+        'platform': platformName,
+      });
+      _registered = token;
+      if (turn == _turn) _registeredFor = session;
+    }
+
+    final previous = _sending;
+    final next = previous == null ? put() : previous.then((_) => put());
+    _sending = next.catchError((Object _) {});
+    return next;
   }
 
   void _openBookings() {

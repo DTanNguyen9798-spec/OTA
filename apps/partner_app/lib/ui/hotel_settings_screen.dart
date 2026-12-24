@@ -213,16 +213,15 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     (error) => _alertsError = error,
   );
 
-  /// [saved]: vừa lưu chính hạn mức.
-  void _showAlerts(AlertSettings settings, {bool saved = false}) {
+  /// [keepDraft]: gạt công tắc thành công thì giữ hạn mức đang gõ dở. Mọi đường khác
+  /// (lưu, tải lại sau lỗi) phải hiện đúng số của máy chủ.
+  void _showAlerts(AlertSettings settings, {bool keepDraft = false}) {
     if (!mounted) return;
     setState(() {
-      // Đang gõ dở hạn mức mà gạt công tắc: giữ số đang gõ, chỉ thay khi ô còn
-      // đúng số cũ của máy chủ.
       final untouched =
           _dailyLimit.text.trim() == (_alerts?.dailyLimit?.toString() ?? '');
       _alerts = settings;
-      if (untouched || saved) {
+      if (!keepDraft || untouched) {
         _dailyLimit.text = settings.dailyLimit?.toString() ?? '';
       }
     });
@@ -263,8 +262,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       if (!ok || !mounted) return;
     }
     await _run(
-      () async =>
-          _showAlerts(await widget.api.updateAlertEnabled(enabled: enabled)),
+      () async => _showAlerts(
+        await widget.api.updateAlertEnabled(enabled: enabled),
+        keepDraft: true,
+      ),
       reload: _loadAlerts,
     );
   }
@@ -285,10 +286,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     // Không đổi thì không gửi, để không đè số người khác vừa sửa.
     if (limit == _alerts!.dailyLimit) return _nothingChanged();
     final ok = await _run(
-      () async => _showAlerts(
-        await widget.api.updateAlertDailyLimit(limit),
-        saved: true,
-      ),
+      () async => _showAlerts(await widget.api.updateAlertDailyLimit(limit)),
       reload: _loadAlerts,
     );
     if (ok && mounted) {

@@ -38,22 +38,29 @@ export const updateRoomTypeSchema = z.strictObject({
 });
 export type UpdateRoomType = z.infer<typeof updateRoomTypeSchema>;
 
+const roomCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .max(16, 'Mã phòng tối đa 16 ký tự')
+  .regex(
+    /^[A-Z0-9]+(-[A-Z0-9]+)*$/,
+    'Mã phòng gồm chữ cái không dấu, số, có thể có dấu gạch ngang ở giữa',
+  );
+
 export const createRoomSchema = z.strictObject({
   roomTypeId: idSchema,
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .max(16, 'Mã phòng tối đa 16 ký tự')
-    .regex(
-      /^[A-Z0-9]+(-[A-Z0-9]+)*$/,
-      'Mã phòng gồm chữ cái không dấu, số, có thể có dấu gạch ngang ở giữa',
-    ),
+  code: roomCodeSchema,
 });
 export type CreateRoom = z.infer<typeof createRoomSchema>;
 
-// Chỉ ngừng hoặc bật lại. Sửa mã và đổi hạng của phòng chưa làm.
-export const updateRoomSchema = z.strictObject({
-  isActive: z.boolean(),
-});
+// Ngừng hoặc bật lại, sửa mã, đổi hạng; gửi một hoặc nhiều trường. Đổi hạng chỉ được khi
+// phòng chưa từng có lượt ở nào (xem RoomSetupService.updateRoom).
+export const updateRoomSchema = z
+  .strictObject({
+    isActive: z.boolean().optional(),
+    code: roomCodeSchema.optional(),
+    roomTypeId: idSchema.optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Không có gì để sửa');
 export type UpdateRoom = z.infer<typeof updateRoomSchema>;

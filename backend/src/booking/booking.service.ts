@@ -16,7 +16,7 @@ import {
   readNewBookingPeriod,
   readSettlementPeriod,
 } from '../settlement/settlement-period.js';
-import { translateErrors } from './booking.errors.js';
+import { roomChanged, translateErrors } from './booking.errors.js';
 import { markDepositRefund } from './guest-verification.js';
 import {
   assertTypeCapacity,
@@ -588,8 +588,8 @@ export class BookingService {
         ]);
         // Rồi tới các hạng liên quan (phòng cũ, phòng mới, hạng đã bán) theo thứ tự id.
         // Nhờ vậy các lần chuyển phòng đụng nhau thì xếp hàng chờ, không deadlock.
-        await tx.query(
-          `SELECT 1 FROM room_types WHERE id IN (
+        const { rows: lockedTypes } = await tx.query<{ id: string }>(
+          `SELECT id FROM room_types WHERE id IN (
              SELECT br.room_type_id FROM booking_rooms br WHERE br.id = $1
              UNION
              SELECT r.room_type_id FROM rooms r
@@ -599,6 +599,16 @@ export class BookingService {
            ORDER BY id FOR NO KEY UPDATE`,
           [bookingRoomId, newRoomId],
         );
+        // Truy vấn con đọc hạng phòng trước lúc chờ khoá. Đổi hạng vừa xong trong lúc chờ thì
+        // mình đang giữ hạng cũ: đọc lại, khác thì báo thử lại.
+        const { rowCount: retyped } = await tx.query(
+          `SELECT 1 FROM rooms r
+           WHERE (r.id = $2
+                  OR r.id = (SELECT br.room_id FROM booking_rooms br WHERE br.id = $1))
+             AND r.room_type_id <> ALL ($3::uuid[])`,
+          [bookingRoomId, newRoomId, lockedTypes.map((t) => t.id)],
+        );
+        if (retyped) throw roomChanged();
 
         const before = await snapshotTypeBlocks(tx, [bookingRoomId]);
         // Lấy giờ sau khi đã có khoá: now() là lúc mở transaction, có thể sớm hơn lúc khách

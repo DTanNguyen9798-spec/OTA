@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
-import { AuditService } from '../audit/audit.service.js';
+import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { BookingService } from '../booking/booking.service.js';
 import { overstayBlocksSql } from '../booking/overstay.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -30,6 +30,18 @@ const roomNeeded = () =>
     'room_needed_for_bookings',
   );
 
+const roomHasStays = () =>
+  conflict(
+    'Phòng đã có lượt ở nên không đổi hạng được (giữ đúng số liệu cũ và tồn phòng); có thể ngừng phòng này và thêm phòng mới ở hạng kia',
+    'room_has_stays',
+  );
+
+const roomLocked = () =>
+  conflict(
+    'Phòng đang khoá bán app, hãy mở khoá trước khi đổi hạng',
+    'room_locked',
+  );
+
 /** Ràng buộc và trigger của database từ chối thì báo 409, lỗi khác giữ nguyên. */
 function rethrow(error: unknown): never {
   if (error instanceof pg.DatabaseError) {
@@ -49,14 +61,16 @@ function rethrow(error: unknown): never {
       );
     }
     if (error.constraint === 'room_availability_capacity') throw roomNeeded();
+    if (error.constraint === 'rooms_type_has_stays') throw roomHasStays();
+    if (error.constraint === 'rooms_type_locked') throw roomLocked();
   }
   throw error;
 }
 
 /**
  * Thêm hạng phòng và phòng, sửa tên hạng, ngừng và bật lại phòng cho khách sạn người đăng
- * nhập. Không nhận `hotelId` từ client; hạng, phòng của khách sạn khác trả 404. Chưa có sửa
- * mã hay đổi hạng của phòng.
+ * nhập; sửa mã và đổi hạng của phòng. Không nhận `hotelId` từ client; hạng, phòng của khách
+ * sạn khác trả 404.
  */
 @Injectable()
 export class RoomSetupService {
@@ -178,54 +192,133 @@ export class RoomSetupService {
   }
 
   /**
-   * Ngừng hoặc bật lại phòng. Không đổi gì thì trả nguyên, không ghi nhật ký.
+   * Ngừng hoặc bật lại, sửa mã, đổi hạng của phòng; gửi một hoặc nhiều trường. Không đổi gì
+   * thì trả nguyên, không ghi nhật ký.
    *
    * Ngừng thì database chặn hai việc: trigger `rooms_check_in_use` (phòng đang có khách hoặc
    * đã xếp cho lượt chưa kết thúc) và CHECK `room_availability_capacity` khi trigger
    * `rooms_refresh_totals` giảm tổng phòng từ block đang chạy trở đi. Phần database không
    * thấy (khách quá giờ) do `assertRoomSpare` kiểm. Code không tự ghi tồn phòng.
    *
-   * Thứ tự khoá: room_types -> rooms -> room_availability, như giữ chỗ và xếp phòng.
+   * Đổi hạng chỉ được khi phòng chưa từng có lượt ở nào và không đang khoá bán app (trigger
+   * `rooms_check_type_change` chặn lại lần nữa, xem migration `doi-hang-phong`). Khi đó phòng
+   * không có dòng nào trong room_block_usage, nên `rooms_refresh_totals` tính đúng tổng phòng
+   * của cả hai hạng từ block đang chạy; block đã qua giữ nguyên. Hạng cũ mất một phòng đang
+   * bán thì kiểm như ngừng phòng.
+   *
+   * Thứ tự khoá: room_types (theo id) -> rooms -> room_availability, như giữ chỗ và xếp phòng.
+   * Sửa mã hoặc đổi hạng thì khoá dòng phòng FOR UPDATE, để xếp hàng với lệnh gán phòng (khoá
+   * FOR KEY SHARE qua khoá ngoại của booking_rooms): lượt vừa gán xong thì thấy được.
    */
   async updateRoom(
     actor: StaffUser,
     roomId: string,
     input: UpdateRoom,
   ): Promise<RoomCreated> {
-    // Chỗ giữ đã hết 10 phút không được chặn việc ngừng phòng. Transaction riêng vì nó khoá
-    // bookings trước room_types.
-    if (!input.isActive) await this.bookings.releaseExpiredHolds(actor.hotelId);
+    // Chỗ giữ đã hết 10 phút không được chặn việc ngừng hay đổi hạng phòng. Transaction riêng
+    // vì nó khoá bookings trước room_types.
+    if (input.isActive === false || input.roomTypeId !== undefined) {
+      await this.bookings.releaseExpiredHolds(actor.hotelId);
+    }
     try {
       return await this.db.transaction(async (tx) => {
         await this.authorize(tx, actor);
-        const { rowCount } = await tx.query(
-          `SELECT 1 FROM room_types WHERE id = (
-             SELECT room_type_id FROM rooms WHERE id = $1 AND hotel_id = $2
-           ) FOR NO KEY UPDATE`,
-          [roomId, actor.hotelId],
+        const { rows: types } = await tx.query<{ id: string; code: string }>(
+          `SELECT id, code FROM room_types
+           WHERE hotel_id = $2 AND (
+             id = (SELECT room_type_id FROM rooms WHERE id = $1 AND hotel_id = $2)
+             OR id = $3
+           )
+           ORDER BY id FOR NO KEY UPDATE`,
+          [roomId, actor.hotelId, input.roomTypeId ?? null],
         );
-        if (!rowCount) throw new NotFoundException('Không tìm thấy phòng');
         // Đọc sau khi đã có khoá hạng, để hai người bấm cùng lúc chỉ ghi một lần.
+        const strong =
+          input.code !== undefined || input.roomTypeId !== undefined;
         const { rows } = await tx.query<RoomCreated>(
           `SELECT id, room_type_id AS "roomTypeId", code, is_active AS "isActive"
-           FROM rooms WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,
+           FROM rooms WHERE id = $1 AND hotel_id = $2
+           FOR ${strong ? 'UPDATE' : 'NO KEY UPDATE'}`,
           [roomId, actor.hotelId],
         );
         const before = rows[0];
-        if (before.isActive === input.isActive) return before;
+        if (!before) throw new NotFoundException('Không tìm thấy phòng');
+        const typeCode = (id: string) => types.find((t) => t.id === id)?.code;
+        // Người khác vừa đổi hạng của phòng sau lúc mình đọc: chưa khoá đúng hạng.
+        if (typeCode(before.roomTypeId) === undefined) {
+          throw conflict(
+            'Phòng vừa được người khác sửa, hãy thử lại',
+            'room_changed',
+          );
+        }
+        if (input.roomTypeId !== undefined && !typeCode(input.roomTypeId)) {
+          throw new NotFoundException('Không tìm thấy hạng phòng');
+        }
+        const after: RoomCreated = {
+          id: before.id,
+          roomTypeId: input.roomTypeId ?? before.roomTypeId,
+          code: input.code ?? before.code,
+          isActive: input.isActive ?? before.isActive,
+        };
+        const codeChanged = after.code !== before.code;
+        const typeChanged = after.roomTypeId !== before.roomTypeId;
+        const activeChanged = after.isActive !== before.isActive;
+        if (!codeChanged && !typeChanged && !activeChanged) return before;
+
+        if (typeChanged) await this.assertTypeChangeable(tx, roomId);
+        // Chỉ ghi cột đổi thật: trigger tồn phòng chạy theo cột có trong SET.
+        const set: string[] = [];
+        const values: unknown[] = [roomId, actor.hotelId];
+        const assign = (column: string, value: unknown) => {
+          values.push(value);
+          set.push(column + ' = $' + String(values.length));
+        };
+        if (codeChanged) assign('code', after.code);
+        if (typeChanged) assign('room_type_id', after.roomTypeId);
+        if (activeChanged) assign('is_active', after.isActive);
         await tx.query(
-          'UPDATE rooms SET is_active = $3 WHERE id = $1 AND hotel_id = $2',
-          [roomId, actor.hotelId, input.isActive],
+          `UPDATE rooms SET ${set.join(', ')} WHERE id = $1 AND hotel_id = $2`,
+          values,
         );
-        if (!input.isActive) await this.assertRoomSpare(tx, before, actor);
-        await this.audit.record(tx, {
-          hotelId: actor.hotelId,
-          actorId: actor.id,
-          action: input.isActive ? 'room.activated' : 'room.deactivated',
-          target: { type: 'room', id: roomId },
-          details: { code: before.code, roomTypeId: before.roomTypeId },
-        });
-        return { ...before, isActive: input.isActive };
+        // Hạng cũ mất một phòng đang bán (ngừng, hoặc chuyển sang hạng khác).
+        if (before.isActive && (typeChanged || !after.isActive)) {
+          await this.assertRoomSpare(tx, before, actor);
+        }
+
+        const record = (
+          action: AuditAction,
+          details: Record<string, string | boolean | null>,
+        ) =>
+          this.audit.record(tx, {
+            hotelId: actor.hotelId,
+            actorId: actor.id,
+            action,
+            target: { type: 'room', id: roomId },
+            details,
+          });
+        if (codeChanged) {
+          await record('room.code_updated', {
+            codeFrom: before.code,
+            codeTo: after.code,
+            roomTypeId: before.roomTypeId,
+          });
+        }
+        if (typeChanged) {
+          await record('room.type_changed', {
+            code: after.code,
+            roomTypeIdFrom: before.roomTypeId,
+            roomTypeIdTo: after.roomTypeId,
+            roomTypeCodeFrom: typeCode(before.roomTypeId) ?? null,
+            roomTypeCodeTo: typeCode(after.roomTypeId) ?? null,
+          });
+        }
+        if (activeChanged) {
+          await record(after.isActive ? 'room.activated' : 'room.deactivated', {
+            code: after.code,
+            roomTypeId: after.roomTypeId,
+          });
+        }
+        return after;
       });
     } catch (error) {
       rethrow(error);
@@ -233,7 +326,25 @@ export class RoomSetupService {
   }
 
   /**
-   * Gọi SAU khi đã ngừng phòng, cùng transaction: tổng phòng trigger vừa tính phải đủ cho cả
+   * Đổi hạng chỉ khi phòng chưa từng có lượt ở nào (mọi trạng thái, kể cả đã trả, đã huỷ) và
+   * không đang khoá bán app. Gọi sau khi đã khoá dòng phòng FOR UPDATE.
+   */
+  private async assertTypeChangeable(
+    tx: pg.ClientBase,
+    roomId: string,
+  ): Promise<void> {
+    const { rows } = await tx.query<{ used: boolean; locked: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM booking_rooms WHERE room_id = $1) AS used,
+         EXISTS (SELECT 1 FROM room_locks WHERE room_id = $1) AS locked`,
+      [roomId],
+    );
+    if (rows[0].used) throw roomHasStays();
+    if (rows[0].locked) throw roomLocked();
+  }
+
+  /**
+   * Gọi SAU khi đã ngừng phòng hoặc đổi hạng, cùng transaction, với hạng cũ của phòng: tổng
+   * phòng trigger vừa tính phải đủ cho cả
    * khách quá giờ, ở mọi block từ block đang chạy (CHECK không biết khách quá giờ). Block chưa
    * có dòng là chưa có đơn nào; khách quá giờ ở đó luôn nằm trong phòng còn hoạt động.
    */

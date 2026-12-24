@@ -48,11 +48,14 @@ describe('RoomSalesService khoá phòng', () => {
   it('lock: khoá mới thì ghi nhật ký room.locked', async () => {
     const { service, audit } = setup([
       { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
       { rows: [], rowCount: 1 },
       { rows: [{ roomId: ROOM, locked: true }] },
     ]);
     const view = await service.lock(actor, ROOM);
-    expect(lockRoomTypesForSale).toHaveBeenCalledWith(expect.anything(), [TYPE]);
+    expect(lockRoomTypesForSale).toHaveBeenCalledWith(expect.anything(), [
+      TYPE,
+    ]);
     expect(audit.record).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ action: 'room.locked', actorId: actor.id }),
@@ -63,10 +66,24 @@ describe('RoomSalesService khoá phòng', () => {
   it('lock: đã khoá rồi thì không ghi nhật ký', async () => {
     const { service, audit } = setup([
       { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
       { rows: [], rowCount: 0 },
       { rows: [{ roomId: ROOM, locked: true }] },
     ]);
     await service.lock(actor, ROOM);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('lock: hạng của phòng vừa đổi trong lúc chờ khoá thì 409 room_changed, không ghi gì', async () => {
+    const { service, audit, query } = setup([
+      { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(service.lock(actor, ROOM)).rejects.toMatchObject({
+      response: { errorCode: 'room_changed' },
+    });
+    expect(query.mock.calls[1][1]).toEqual([ROOM, TYPE]);
+    expect(query).toHaveBeenCalledTimes(2);
     expect(audit.record).not.toHaveBeenCalled();
   });
 
@@ -81,6 +98,7 @@ describe('RoomSalesService khoá phòng', () => {
   it('unlock: đang khoá thì ghi room.unlocked, không khoá thì im lặng', async () => {
     const locked = setup([
       { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
       { rows: [{ lockedAt: new Date('2026-12-20T01:00:00Z') }] },
       { rows: [{ roomId: ROOM, locked: false }] },
     ]);
@@ -92,6 +110,7 @@ describe('RoomSalesService khoá phòng', () => {
 
     const free = setup([
       { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
       { rows: [] },
       { rows: [{ roomId: ROOM, locked: false }] },
     ]);
@@ -119,7 +138,10 @@ describe('RoomSalesService số phòng mở bán', () => {
   });
 
   it('setCap: mốc cuối đã qua thì 400 và không ghi nhật ký', async () => {
-    const { service, audit } = setup([{ rows: [{ '?column?': 1 }] }, { rows: [] }]);
+    const { service, audit } = setup([
+      { rows: [{ '?column?': 1 }] },
+      { rows: [] },
+    ]);
     await expect(service.setCap(actor, capInput)).rejects.toBeInstanceOf(
       BadRequestException,
     );
@@ -133,7 +155,9 @@ describe('RoomSalesService số phòng mở bán', () => {
       { rows: [{ id: '7', rooms: 3 }] },
     ]);
     const view = await service.setCap(actor, capInput);
-    expect(lockRoomTypesForSale).toHaveBeenCalledWith(expect.anything(), [TYPE]);
+    expect(lockRoomTypesForSale).toHaveBeenCalledWith(expect.anything(), [
+      TYPE,
+    ]);
     expect(query.mock.calls[1][1]).toEqual([
       actor.hotelId,
       TYPE,
@@ -155,14 +179,28 @@ describe('RoomSalesService số phòng mở bán', () => {
   it('listCaps: hạng chưa nhập thì latest null', async () => {
     const { service, db } = setup([]);
     db.query
-      .mockResolvedValueOnce([{ today: '2026-12-21', timezone: 'Asia/Ho_Chi_Minh' }])
       .mockResolvedValueOnce([
-        { roomTypeId: TYPE, code: 'A', name: 'Hạng A', id: null, enteredToday: false },
+        { today: '2026-12-21', timezone: 'Asia/Ho_Chi_Minh' },
+      ])
+      .mockResolvedValueOnce([
+        {
+          roomTypeId: TYPE,
+          code: 'A',
+          name: 'Hạng A',
+          id: null,
+          enteredToday: false,
+        },
       ]);
     const out = await service.listCaps(actor.hotelId);
     expect(out.today).toBe('2026-12-21');
     expect(out.types).toEqual([
-      { roomTypeId: TYPE, code: 'A', name: 'Hạng A', latest: null, enteredToday: false },
+      {
+        roomTypeId: TYPE,
+        code: 'A',
+        name: 'Hạng A',
+        latest: null,
+        enteredToday: false,
+      },
     ]);
   });
 });

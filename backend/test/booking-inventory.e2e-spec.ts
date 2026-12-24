@@ -9,6 +9,7 @@ import { BookingModule } from '../src/booking/booking.module.js';
 import { BookingService } from '../src/booking/booking.service.js';
 import { DatabaseModule } from '../src/database/database.module.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
+import { futureDate } from './support/future-date.js';
 
 const HOTEL = '00000000-0000-4000-8000-00000000000a';
 const OTHER_HOTEL = '00000000-0000-4000-8000-00000000000b';
@@ -29,7 +30,8 @@ let standard: string;
 let deluxe: string;
 let rooms: Record<string, string>;
 
-const at = (time: string) => new Date(`2027-01-10T${time}:00+07:00`);
+const DATE = futureDate();
+const at = (time: string) => new Date(`${DATE}T${time}:00+07:00`);
 
 const request = (
   from: string,
@@ -466,10 +468,26 @@ describe('thao tác tại quầy khi hạng đang đầy', () => {
         )
         .then((r) => r.rows);
     const before = await counts();
-    await pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
-      rooms['101'],
-      standard,
-    ]);
+    const retype = () =>
+      pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
+        rooms['101'],
+        standard,
+      ]);
+    // Từ migration doi-hang-phong database chặn đổi hạng phòng đã có lượt. Test này vẫn kiểm
+    // trigger tồn phòng chịu được khi ai đó tắt chốt chặn để sửa tay.
+    await expect(retype()).rejects.toMatchObject({
+      constraint: 'rooms_type_has_stays',
+    });
+    await pool.query(
+      'ALTER TABLE rooms DISABLE TRIGGER rooms_check_type_change',
+    );
+    try {
+      await retype();
+    } finally {
+      await pool.query(
+        'ALTER TABLE rooms ENABLE TRIGGER rooms_check_type_change',
+      );
+    }
     await pool.query(
       'UPDATE booking_rooms SET price_vnd = 1000 WHERE id = $1',
       [id],

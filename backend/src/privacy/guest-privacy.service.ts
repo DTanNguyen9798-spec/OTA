@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -7,6 +8,8 @@ import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { readGuestPrivacy } from './guest-privacy.js';
 
@@ -37,6 +40,8 @@ export class GuestPrivacyService {
     private readonly platformAudit: PlatformAuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   async getHotel(actor: StaffUser): Promise<HotelGuestPrivacy> {
     const rows = await this.db.query<{ id: string }>(
       'SELECT id FROM hotels WHERE id = $1',
@@ -56,6 +61,10 @@ export class GuestPrivacyService {
     anonymous: boolean,
   ): Promise<HotelGuestPrivacy> {
     await this.db.transaction(async (tx) => {
+      // Khoá nhân viên trước mọi khoá khác, xem `lockActor`.
+      if (!this.policy.manageGuestPrivacy(await lockActor(tx, actor))) {
+        throw new ForbiddenException('Không có quyền bật, tắt ẩn danh khách');
+      }
       const { rows } = await tx.query<{ anonymous: boolean }>(
         `SELECT guest_anonymous AS anonymous FROM hotels
          WHERE id = $1 FOR NO KEY UPDATE`,

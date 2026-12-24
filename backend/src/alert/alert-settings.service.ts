@@ -1,7 +1,14 @@
 import type pg from 'pg';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { ALERT_PROVIDER, type AlertProvider } from './alert-provider.js';
 import {
@@ -34,6 +41,8 @@ export class AlertSettingsService {
     @Inject(ALERT_PROVIDER) private readonly provider: AlertProvider | null,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   async get(actor: StaffUser): Promise<AlertSettingsView> {
     const [row] = await this.db.query<Row>(
       `SELECT s.enabled_at AS "enabledAt", s.daily_limit AS "dailyLimit", h.timezone
@@ -55,7 +64,11 @@ export class AlertSettingsService {
     input: UpdateAlertSettings,
   ): Promise<AlertSettingsView> {
     return this.db.transaction(async (tx) => {
-      // Chỉ khoá đúng dòng này (worker khoá nó sau cùng), nên không deadlock với worker.
+      // Khoá nhân viên trước mọi khoá khác, xem `lockActor`.
+      if (!this.policy.manageAlertSettings(await lockActor(tx, actor))) {
+        throw new ForbiddenException('Không có quyền sửa cài đặt báo lại');
+      }
+      // Sau nhân viên chỉ khoá đúng dòng này (worker khoá nó sau cùng), nên không deadlock với worker.
       // Thêm dòng trống trước để có dòng mà khoá; dòng trống cũng là tắt.
       await tx.query(
         `INSERT INTO hotel_alert_settings (hotel_id)

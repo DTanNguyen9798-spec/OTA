@@ -1,7 +1,22 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { updateNonRefundableChannelSchema } from './non-refundable-channels.js';
 import { NonRefundableChannelsService } from './non-refundable-channels.service.js';
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: 'owner' }),
+    );
+});
 
 const actor = { id: 's1', hotelId: 'h1' } as StaffUser;
 const g2j = { code: 'g2j', name: 'G2J', isActive: true, enabled: true };
@@ -37,6 +52,16 @@ describe('NonRefundableChannelsService.update', () => {
       target: { type: 'hotel', id: 'h1' },
       details: { channelCode: 'g2j', enabledFrom: true, enabledTo: false },
     });
+  });
+
+  it('vừa bị hạ vai trò: 403, chưa chạm gì', async () => {
+    vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'manager' });
+    const { service, query, audit } = setup([g2j]);
+    await expect(
+      service.update(actor, 'g2j', { enabled: false }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(query).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('không đổi thì không ghi gì', async () => {

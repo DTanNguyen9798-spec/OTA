@@ -35,13 +35,16 @@ class Area {
   final String name;
 }
 
-/// Địa chỉ và toạ độ khách sạn để khách tìm đường. Thiếu gì thì null.
+/// Địa chỉ, toạ độ và số điện thoại khách sạn để khách tìm đường, gọi. Thiếu gì thì null.
 class HotelPlace {
-  const HotelPlace({this.address, this.lat, this.lng});
+  const HotelPlace({this.address, this.lat, this.lng, this.phone});
 
   final String? address;
   final double? lat;
   final double? lng;
+
+  /// Số công khai của khách sạn, chỉ gồm chữ số.
+  final String? phone;
 
   String? get coordinates => lat == null || lng == null ? null : '$lat,$lng';
 

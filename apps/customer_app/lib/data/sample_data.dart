@@ -99,6 +99,7 @@ class SampleHotel {
 const _all = {StayType.hour, StayType.night, StayType.day};
 const _noDay = {StayType.hour, StayType.night};
 
+/// Địa chỉ và số điện thoại (028 0000 00xx) đều là giả.
 const sampleHotels = <SampleHotel>[
   SampleHotel(
     hotel: Hotel(
@@ -106,7 +107,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Sắc Lam',
       areaId: 'q1',
       areaName: 'Quận 1',
-      place: HotelPlace(address: '11 Đường Mẫu, Quận 1 (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '11 Đường Mẫu, Quận 1 (địa chỉ giả)',
+        phone: '02800000011',
+      ),
       stayTypes: _all,
       rules: BookingRules(maxHours: 12, bookableDays: 7),
     ),
@@ -119,7 +123,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Thanh Vân',
       areaId: 'q1',
       areaName: 'Quận 1',
-      place: HotelPlace(address: '22 Đường Mẫu, Quận 1 (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '22 Đường Mẫu, Quận 1 (địa chỉ giả)',
+        phone: '02800000022',
+      ),
       stayTypes: _noDay,
     ),
     distances: [1.4, 1.9, 4.0, 3.2, 5.5],
@@ -131,7 +138,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Nguyệt Quế',
       areaId: 'q3',
       areaName: 'Quận 3',
-      place: HotelPlace(address: '33 Đường Mẫu, Quận 3 (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '33 Đường Mẫu, Quận 3 (địa chỉ giả)',
+        phone: '02800000033',
+      ),
       stayTypes: _all,
       // Theo ngày chỉ nhận khách vào tới 22:00.
       rules: BookingRules(dayLastStartHour: 22),
@@ -145,7 +155,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Bạch Dương',
       areaId: 'bt',
       areaName: 'Bình Thạnh',
-      place: HotelPlace(address: '44 Đường Mẫu, Bình Thạnh (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '44 Đường Mẫu, Bình Thạnh (địa chỉ giả)',
+        phone: '02800000044',
+      ),
       stayTypes: _all,
     ),
     distances: [3.4, 3.9, 0.8, 2.6, 6.8],
@@ -157,7 +170,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Hải Đường',
       areaId: 'pn',
       areaName: 'Phú Nhuận',
-      place: HotelPlace(address: '55 Đường Mẫu, Phú Nhuận (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '55 Đường Mẫu, Phú Nhuận (địa chỉ giả)',
+        phone: '02800000055',
+      ),
       stayTypes: _noDay,
     ),
     distances: [3.7, 2.0, 2.9, 0.4, 3.3],
@@ -169,7 +185,10 @@ const sampleHotels = <SampleHotel>[
       name: 'An Nhiên',
       areaId: 'pn',
       areaName: 'Phú Nhuận',
-      place: HotelPlace(address: '66 Đường Mẫu, Phú Nhuận (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '66 Đường Mẫu, Phú Nhuận (địa chỉ giả)',
+        phone: '02800000066',
+      ),
       stayTypes: _all,
     ),
     distances: [4.1, 2.6, 3.4, 1.1, 2.8],
@@ -181,7 +200,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Trúc Lâm',
       areaId: 'tb',
       areaName: 'Tân Bình',
-      place: HotelPlace(address: '77 Đường Mẫu, Tân Bình (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '77 Đường Mẫu, Tân Bình (địa chỉ giả)',
+        phone: '02800000077',
+      ),
       stayTypes: _all,
     ),
     distances: [6.0, 4.5, 6.5, 3.0, 0.7],
@@ -193,7 +215,10 @@ const sampleHotels = <SampleHotel>[
       name: 'Vọng Nguyệt',
       areaId: 'tb',
       areaName: 'Tân Bình',
-      place: HotelPlace(address: '88 Đường Mẫu, Tân Bình (địa chỉ giả)'),
+      place: HotelPlace(
+        address: '88 Đường Mẫu, Tân Bình (địa chỉ giả)',
+        phone: '02800000088',
+      ),
       stayTypes: _noDay,
     ),
     distances: [6.4, 4.9, 7.0, 3.6, 1.5],

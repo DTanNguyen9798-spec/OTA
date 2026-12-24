@@ -178,8 +178,10 @@ export class SettlementLockService {
   }
 
   /**
-   * Chờ mọi thay đổi dở của kênh xong, kiểm lại quyền (có thể vừa bị khoá, hạ vai trò trong lúc
-   * chờ) rồi mới đọc kỳ. Khoá tư vấn lấy trước dòng nhân viên để không deadlock với lượt sửa đơn.
+   * Kiểm lại quyền, chờ mọi thay đổi dở của kênh xong rồi mới đọc kỳ. Giữ dòng nhân viên trong
+   * lúc chờ nên không ai khoá, hạ vai trò xen vào được. Khoá nhân viên trước khoá tư vấn, cùng
+   * thứ tự với ghi tiền (trigger lấy khoá tư vấn chung), nếu không thì deadlock qua lượt sửa
+   * nhân viên đang giữ một dòng và chờ dòng kia.
    */
   private async lockedRead(
     tx: pg.ClientBase,
@@ -187,13 +189,13 @@ export class SettlementLockService {
     input: LockPeriod,
     can: 'lockSettlements' | 'unlockSettlements',
   ): Promise<SettlementPeriodRow> {
+    if (!this.policy[can](await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền khoá, mở kỳ đối soát');
+    }
     await tx.query(
       'SELECT pg_advisory_xact_lock(settlement_lock_key($1, $2))',
       [actor.hotelId, input.channelCode],
     );
-    if (!this.policy[can](await lockActor(tx, actor))) {
-      throw new ForbiddenException('Không có quyền khoá, mở kỳ đối soát');
-    }
     return this.find(tx, actor, input);
   }
 

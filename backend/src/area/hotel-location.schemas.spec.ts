@@ -22,6 +22,54 @@ describe('hotelLocationSchema: dia chi', () => {
   });
 });
 
+describe('hotelLocationSchema: so dien thoai', () => {
+  const phone = (value: unknown) =>
+    hotelLocationSchema.safeParse({ phone: value });
+
+  it.each([
+    ['0901 234 567', '0901234567'],
+    ['+84 901.234.567', '0901234567'],
+    ['0084901234567', '0901234567'],
+    ['84901234567', '0901234567'],
+    ['(028) 3822-1234', '02838221234'],
+    ['+84 (0)28 3822 1234', '02838221234'],
+    ['+84 28 3822 1234', '02838221234'],
+    ['0254 3822 123', '02543822123'],
+    ['1900 1234', '19001234'],
+    ['1800-1234-56', '1800123456'],
+  ])('%s luu thanh %s', (typed, stored) => {
+    expect(phone(typed).data).toEqual({ phone: stored });
+  });
+
+  it('rong hoac null la xoa, khong gui thi giu', () => {
+    expect(phone('  ').data).toEqual({ phone: null });
+    expect(phone(null).data).toEqual({ phone: null });
+    expect(phone('---').success).toBe(false);
+    expect(phone('()').success).toBe(false);
+    expect(hotelLocationSchema.parse({ address: 'x' })).not.toHaveProperty(
+      'phone',
+    );
+  });
+
+  it.each([
+    '0123456789', // đầu số di động cũ
+    '090123456',
+    '09012345678',
+    '0283822123',
+    '190012345',
+    '19001234567',
+    '+84 1900 1234',
+    '+1 202 555 0100',
+    '0901234567 máy lẻ 1',
+    '*100#',
+    '113',
+    '0901234567\n0901234568',
+    901234567,
+  ])('tu choi %s', (typed) => {
+    expect(phone(typed).success).toBe(false);
+  });
+});
+
 describe('hotelLocationSchema: toa do', () => {
   it('ca cap vang mat la giu nguyen, ca cap null la xoa', () => {
     expect(hotelLocationSchema.parse({ address: 'x' })).toEqual({

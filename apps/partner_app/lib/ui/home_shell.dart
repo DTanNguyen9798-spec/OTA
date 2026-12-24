@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../alarm/alarm.dart';
 import '../data/api_client.dart';
 import '../data/channel_closing_api.dart';
+import '../data/daily_report_api.dart';
 import '../data/front_desk_store.dart';
 import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
@@ -25,6 +26,7 @@ import 'desk_action.dart' show confirmAction;
 import 'booking_detail.dart';
 import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
+import 'daily_report_screen.dart';
 import 'channel_close_notice.dart';
 import 'ending_soon_banner.dart';
 import 'format.dart';
@@ -526,6 +528,13 @@ class _HomeShellState extends State<HomeShell> {
     ];
   }
 
+  void _openDailyReport() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          DailyReportScreen(api: HttpDailyReportApi(widget.auth.api)),
+    ),
+  );
+
   void _openSettlements(Staff me) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SettlementScreen(
@@ -761,7 +770,14 @@ class _HomeShellState extends State<HomeShell> {
         _openPaymentReviews,
         group: ShellGroup.money,
       ),
-    if (me != null && me.canViewSettlements)
+    if (me != null && me.canViewSettlements) ...[
+      ShellItem(
+        'dailyReport',
+        'Báo cáo ngày',
+        Icons.today_outlined,
+        _openDailyReport,
+        group: ShellGroup.money,
+      ),
       ShellItem(
         'settlements',
         'Đối soát và báo cáo kênh',
@@ -769,6 +785,7 @@ class _HomeShellState extends State<HomeShell> {
         () => _openSettlements(me),
         group: ShellGroup.money,
       ),
+    ],
     if (_sellsRooms)
       ShellItem(
         'roomSales',

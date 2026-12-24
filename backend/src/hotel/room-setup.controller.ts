@@ -16,7 +16,10 @@ import {
 } from './room-setup.js';
 import { RoomSetupService } from './room-setup.service.js';
 
-/** Thêm hạng phòng và phòng, sửa tên hạng, ngừng và bật lại phòng của khách sạn người đăng nhập (chủ, quản lý). */
+/**
+ * Thêm hạng phòng và phòng, sửa tên hạng; ngừng, bật lại, sửa mã, đổi hạng của phòng, cho
+ * khách sạn người đăng nhập (chủ, quản lý).
+ */
 @Controller('hotel')
 export class RoomSetupController {
   constructor(private readonly setup: RoomSetupService) {}

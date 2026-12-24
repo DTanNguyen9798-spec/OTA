@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/admin_api.dart';
@@ -94,6 +95,22 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     _ => type,
   };
 
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  /// UUID chỉ hiện 8 ký tự đầu; mã đọc được (mã kênh...) giữ nguyên.
+  static String _shortId(String id) =>
+      _uuid.hasMatch(id) ? '${id.substring(0, 8)}…' : id;
+
+  Future<void> _copy(String id) async {
+    await Clipboard.setData(ClipboardData(text: id));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Đã chép mã đầy đủ.')));
+  }
+
   /// Giờ của máy đang mở web.
   static String _time(DateTime value) {
     final t = value.toLocal();
@@ -155,8 +172,16 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
               title: Text(_action(entry.action)),
               subtitle: SelectableText(
                 '${_time(entry.at)} · ${entry.actorCode ?? 'Lệnh trên máy chủ'}'
-                '${entry.targetType == null ? '' : '\n${_target(entry.targetType!)}: ${entry.targetId}'}',
+                '${entry.targetType == null ? '' : '\n${_target(entry.targetType!)}: ${_shortId(entry.targetId!)}'}',
               ),
+              trailing: _uuid.hasMatch(entry.targetId ?? '')
+                  ? IconButton(
+                      key: ValueKey('copyTarget-${entry.id}'),
+                      tooltip: 'Chép mã đầy đủ: ${entry.targetId}',
+                      icon: const Icon(Icons.copy),
+                      onPressed: () => _copy(entry.targetId!),
+                    )
+                  : null,
             ),
           ),
         if (_loading && _loadingMore) const Reloading(label: 'Đang tải thêm…'),

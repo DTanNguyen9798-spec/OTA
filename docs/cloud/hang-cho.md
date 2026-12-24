@@ -122,6 +122,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 89. Sơ đồ giờ: chạm ô trống ở khối 30 phút hiện tại mở nhận khách vãng lai, ở khối sau mở nhập đơn kênh (điền sẵn giờ và hạng, không giữ đúng phòng vì đơn kênh đặt theo hạng). Đổi ở `room_timeline.dart`.
 - 90. Giới hạn tần suất route app Khách theo IP: nhả, xác nhận, huỷ 120/phút; danh sách 300/phút; giữ chỗ vẫn 20/phút (khách chung IP di động có thể chạm, theo dõi sau khi chạy thật). Đổi ở `guest.controller.ts`.
 - 91. Nhập đơn (API) rơi vào kỳ đối soát đã qua thì hỏi xác nhận, kỳ khoá thì chặn. App Đối tác vẫn không cho nhập giờ đã qua, nên chưa nhập bù được ngay trong app; chốt không đến, huỷ, thu tiền của đơn chưa kết thúc chưa hỏi kỳ (kỳ khoá vẫn chặn).
+- 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
 
 ## Sẵn sàng
 - E2e dùng ngày cứng 10/01/2027 với kênh có đối soát sẽ hỏng từ 16/01/2027: đổi sang ngày tương đối | `backend/test` booking-api, front-desk, desk-channels | Sonnet

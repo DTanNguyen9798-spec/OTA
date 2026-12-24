@@ -415,7 +415,7 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     await http().patch(`/hotel/rooms/${rooms[0]}`).send(body).expect(401);
     await setActive('CHUB', rooms[0], body).expect(404);
     await setActive('CHU', 'x', body).expect(400);
-    for (const bad of [{}, { isActive: 'false' }, { ...body, code: 'K' }])
+    for (const bad of [{}, { isActive: 'false' }, { ...body, hotelId: hotelB }])
       await setActive('CHU', rooms[0], bad).expect(400);
     expect(await isActive(rooms[0])).toBe(true);
     expect(await auditOf(rooms[0])).toEqual([]);
@@ -730,20 +730,23 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     });
   });
 
-  it('đổi hạng phòng đang dọn (sửa thẳng database): hạng cũ và hạng mới đều đúng', async () => {
+  it('đổi hạng phòng đã có lượt (sửa thẳng database) thì database chặn, tồn phòng giữ nguyên', async () => {
     await withCleaning(60, async () => {
       const from = await typeWithRooms('HC', 2);
       const to = await typeWithRooms('HM', 1);
       await usedAndLeft(from.rooms[0]);
       await holdNow(from.type, 120);
       await holdNow(to.type, 120);
-      await pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
-        from.rooms[0],
-        to.type,
-      ]);
+      await expect(
+        pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
+          from.rooms[0],
+          to.type,
+        ]),
+      ).rejects.toMatchObject({ constraint: 'rooms_type_has_stays' });
       expect(await wrongTotals(from.type)).toEqual([]);
       expect(await wrongTotals(to.type)).toEqual([]);
-      await expect(holdNow(from.type, 120)).rejects.toMatchObject({
+      // Phòng đang dọn không được bán cho hạng mới.
+      await expect(holdNow(to.type, 120)).rejects.toMatchObject({
         status: 409,
       });
     });
@@ -931,5 +934,341 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
       expect(rows).toEqual([]);
       expect(await wrongTotals(type)).toEqual([]);
     }
+  });
+
+  describe('sửa mã và đổi hạng', () => {
+    const edit = (id: string, body: object, who = 'CHU') =>
+      setActive(who, id, body);
+    const roomRow = async (id: string) =>
+      (
+        await pool.query<{
+          code: string;
+          room_type_id: string;
+          is_active: boolean;
+        }>('SELECT code, room_type_id, is_active FROM rooms WHERE id = $1', [
+          id,
+        ])
+      ).rows[0];
+    const editAudit = async (id: string) =>
+      (
+        await pool.query<{ action: string; actor_id: string; details: object }>(
+          `SELECT action, actor_id, details FROM audit_log
+           WHERE target_id = $1 AND action IN ('room.code_updated', 'room.type_changed')
+           ORDER BY id`,
+          [id],
+        )
+      ).rows;
+    const typeCode = async (id: string) =>
+      (
+        await pool.query<{ code: string }>(
+          'SELECT code FROM room_types WHERE id = $1',
+          [id],
+        )
+      ).rows[0].code;
+
+    it('sửa mã: viết hoa, ghi nhật ký cũ và mới, trùng mã 409 kể cả phòng đang ngừng', async () => {
+      const { type, rooms } = await typeWithRooms('MA', 3);
+      await stop(rooms[2]).expect(200);
+      const res = await edit(rooms[0], { code: ' ma-101 ' }, 'QL').expect(200);
+      expect(res.body).toEqual({
+        id: rooms[0],
+        roomTypeId: type,
+        code: 'MA-101',
+        isActive: true,
+      });
+      // Gửi lại mã đang có: không ghi gì.
+      await edit(rooms[0], { code: 'MA-101' }).expect(200);
+      expect(await editAudit(rooms[0])).toEqual([
+        {
+          action: 'room.code_updated',
+          actor_id: ids.QL,
+          details: { codeFrom: 'MA1', codeTo: 'MA-101', roomTypeId: type },
+        },
+      ]);
+      for (const taken of ['MA2', 'ma3']) {
+        const conflict = await edit(rooms[0], { code: taken }).expect(409);
+        expect(conflict.body).toMatchObject({ errorCode: 'room_code_taken' });
+      }
+      expect((await roomRow(rooms[0])).code).toBe('MA-101');
+      expect(await editAudit(rooms[0])).toHaveLength(1);
+      // Khách sạn khác dùng lại mã được.
+      const other = await post('CHUB', '/hotel/room-types', {
+        code: 'MAB',
+        name: 'MAB',
+      }).expect(201);
+      await post('CHUB', '/hotel/rooms', {
+        roomTypeId: (other.body as { id: string }).id,
+        code: 'MA-101',
+      }).expect(201);
+    });
+
+    it('phân quyền, khách sạn khác 404, sai dạng 400', async () => {
+      const { rooms } = await typeWithRooms('MAPQ', 1);
+      const other = await newType('MAPQ2');
+      for (const body of [{ code: 'X1' }, { roomTypeId: other }]) {
+        for (const who of ['LT', 'KT'])
+          await edit(rooms[0], body, who).expect(403);
+        await edit(rooms[0], body, 'CHUB').expect(404);
+      }
+      for (const bad of [
+        { code: '' },
+        { code: 'A B' },
+        { code: 'Á1' },
+        { code: 'A'.repeat(17) },
+        { roomTypeId: 'x' },
+      ])
+        await edit(rooms[0], bad).expect(400);
+      // Hạng của khách sạn khác thì 404.
+      const typeB = await post('CHUB', '/hotel/room-types', {
+        code: 'MAPQB',
+        name: 'MAPQB',
+      }).expect(201);
+      await edit(rooms[0], {
+        roomTypeId: (typeB.body as { id: string }).id,
+      }).expect(404);
+      expect(await roomRow(rooms[0])).toEqual({
+        code: 'MAPQ1',
+        room_type_id: expect.any(String) as string,
+        is_active: true,
+      });
+      expect(await editAudit(rooms[0])).toEqual([]);
+    });
+
+    it('đổi hạng phòng chưa từng có lượt: tổng phòng hai hạng đi theo, không bán vượt', async () => {
+      const from = await typeWithRooms('DH', 2);
+      const to = await typeWithRooms('DHM', 1);
+      await hold(from.type);
+      await hold(to.type);
+      const res = await edit(from.rooms[1], { roomTypeId: to.type }).expect(
+        200,
+      );
+      expect(res.body).toEqual({
+        id: from.rooms[1],
+        roomTypeId: to.type,
+        code: 'DH2',
+        isActive: true,
+      });
+      expect(await stock(from.type)).toEqual([{ total_rooms: 1, held: 1 }]);
+      expect(await stock(to.type)).toEqual([{ total_rooms: 2, held: 1 }]);
+      expect(await wrongTotals(from.type)).toEqual([]);
+      expect(await wrongTotals(to.type)).toEqual([]);
+      await expect(hold(from.type)).rejects.toMatchObject({ status: 409 });
+      await hold(to.type);
+      await expect(hold(to.type)).rejects.toMatchObject({ status: 409 });
+      // Đổi về hạng đang có: không ghi gì.
+      await edit(from.rooms[1], { roomTypeId: to.type }).expect(200);
+      expect(await editAudit(from.rooms[1])).toEqual([
+        {
+          action: 'room.type_changed',
+          actor_id: ids.CHU,
+          details: {
+            code: 'DH2',
+            roomTypeIdFrom: from.type,
+            roomTypeIdTo: to.type,
+            roomTypeCodeFrom: await typeCode(from.type),
+            roomTypeCodeTo: 'DHM',
+          },
+        },
+      ]);
+    });
+
+    it('sửa mã và đổi hạng cùng lúc, phòng đang ngừng cũng đổi được', async () => {
+      const from = await typeWithRooms('CL', 2);
+      const to = await newType('CLM');
+      await stop(from.rooms[1]).expect(200);
+      await hold(from.type);
+      await edit(from.rooms[1], { code: 'CL-9', roomTypeId: to }).expect(200);
+      expect(await roomRow(from.rooms[1])).toEqual({
+        code: 'CL-9',
+        room_type_id: to,
+        is_active: false,
+      });
+      expect(await stock(from.type)).toEqual([{ total_rooms: 1, held: 1 }]);
+      // Phòng ngừng không bán ở hạng mới.
+      await expect(hold(to)).rejects.toMatchObject({ status: 409 });
+      expect((await editAudit(from.rooms[1])).map((r) => r.action)).toEqual([
+        'room.code_updated',
+        'room.type_changed',
+      ]);
+      // Bật lại ở hạng mới thì bán được ở hạng mới.
+      await start(from.rooms[1]).expect(200);
+      await hold(to);
+    });
+
+    /** Bị từ chối đổi hạng thì phòng giữ nguyên hạng, không có nhật ký. */
+    const typeRefused = async (id: string, to: string, errorCode: string) => {
+      const before = await roomRow(id);
+      const res = await edit(id, { roomTypeId: to, code: 'DOIMA' });
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ errorCode });
+      expect(await roomRow(id)).toEqual(before);
+      expect(await editAudit(id)).toEqual([]);
+    };
+
+    it('hạng cũ không đủ phòng cho đơn đã nhận hoặc chỗ đang giữ thì 409 room_needed_for_bookings', async () => {
+      const from = await typeWithRooms('THIEU', 2);
+      const to = await newType('THIEUM');
+      const first = await hold(from.type);
+      await bookings.confirm(actor(), first.bookingId);
+      const second = await hold(from.type);
+      await typeRefused(from.rooms[0], to, 'room_needed_for_bookings');
+      expect(await stock(from.type)).toEqual([{ total_rooms: 2, held: 1 }]);
+      await bookings.cancel(actor(), second.bookingId);
+      await edit(from.rooms[0], { roomTypeId: to }).expect(200);
+      await typeRefused(from.rooms[1], to, 'room_needed_for_bookings');
+    });
+
+    it('chỗ giữ đã hết hạn mà chưa nhả thì không chặn đổi hạng', async () => {
+      const from = await typeWithRooms('DHHH', 1);
+      const to = await newType('DHHHM');
+      const { bookingId } = await hold(from.type);
+      await typeRefused(from.rooms[0], to, 'room_needed_for_bookings');
+      await pool.query(
+        `UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1`,
+        [bookingId],
+      );
+      await edit(from.rooms[0], { roomTypeId: to }).expect(200);
+      const { rows } = await pool.query(
+        'SELECT status FROM bookings WHERE id = $1',
+        [bookingId],
+      );
+      expect(rows).toEqual([{ status: 'expired' }]);
+      await expect(hold(from.type)).rejects.toMatchObject({ status: 409 });
+      await hold(to);
+    });
+
+    it('khách quá giờ chưa trả: hạng cũ còn cần phòng thì không đổi được', async () => {
+      const from = await typeWithRooms('QG', 2);
+      const to = await newType('QGM');
+      // Giờ ra trong quá khứ thì service không cho tạo, ghi thẳng.
+      const { rows } = await pool.query<{ id: string }>(
+        `WITH b AS (
+           INSERT INTO bookings (hotel_id, channel_code) VALUES ($1, 'zalo') RETURNING id
+         )
+         INSERT INTO booking_rooms (hotel_id, booking_id, room_type_id, room_id, stay_type,
+           starts_at, ends_at)
+         SELECT $1, id, $2, $3, 'hour', now() - interval '5 hours', now() - interval '2 hours'
+         FROM b RETURNING id`,
+        [hotelA, from.type, from.rooms[0]],
+      );
+      await pool.query(
+        `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at WHERE id = $1`,
+        [rows[0].id],
+      );
+      await bookings.hold(actor(), {
+        channelCode: 'direct',
+        rooms: [
+          {
+            roomTypeId: from.type,
+            stayType: 'hour',
+            startsAt: new Date(Date.now() + 60_000),
+            endsAt: new Date(Date.now() + 120 * 60_000),
+          },
+        ],
+      });
+      await typeRefused(from.rooms[1], to, 'room_needed_for_bookings');
+    });
+
+    it('phòng đã từng có lượt (đang ở, đã trả, đang dọn) thì 409 room_has_stays, dù hạng cũ dư phòng', async () => {
+      await withCleaning(60, async () => {
+        const from = await typeWithRooms('COLUOT', 3);
+        const to = await newType('COLUOTM');
+        await walkIn(from.rooms[0], 90);
+        await typeRefused(from.rooms[0], to, 'room_has_stays');
+        await usedAndLeft(from.rooms[1]);
+        await typeRefused(from.rooms[1], to, 'room_has_stays');
+        // Đã trả từ lâu, hết phút dọn, vẫn là lịch sử của hạng cũ.
+        await pool.query(
+          `UPDATE booking_rooms SET cleaning_minutes = 0 WHERE room_id = $1`,
+          [from.rooms[1]],
+        );
+        await typeRefused(from.rooms[1], to, 'room_has_stays');
+        // Sửa mã vẫn được.
+        await edit(from.rooms[1], { code: 'CO-LUOT-2B' }).expect(200);
+        expect(await wrongTotals(from.type)).toEqual([]);
+        expect(await wrongTotals(to)).toEqual([]);
+      });
+    });
+
+    it('phòng đang khoá bán app thì 409 room_locked; mở khoá rồi đổi được', async () => {
+      const from = await typeWithRooms('KHD', 2);
+      const to = await newType('KHDM');
+      const lock = (method: 'put' | 'delete') =>
+        http()
+          [method](`/room-locks/${from.rooms[0]}`)
+          .set('Authorization', `Bearer ${tokens.CHU}`)
+          .send({})
+          .expect(200);
+      await lock('put');
+      await typeRefused(from.rooms[0], to, 'room_locked');
+      await lock('delete');
+      await edit(from.rooms[0], { roomTypeId: to }).expect(200);
+      await expect(
+        pool
+          .query('INSERT INTO room_locks (room_id, hotel_id) VALUES ($1, $2)', [
+            from.rooms[1],
+            hotelA,
+          ])
+          .then(() =>
+            pool.query('UPDATE rooms SET room_type_id = $2 WHERE id = $1', [
+              from.rooms[1],
+              to,
+            ]),
+          ),
+      ).rejects.toMatchObject({ constraint: 'rooms_type_locked' });
+    });
+
+    it('đua đổi hạng với giữ chỗ hạng cũ: không bao giờ bán vượt', async () => {
+      for (let round = 0; round < 8; round++) {
+        const from = await typeWithRooms(`DG${round}X`, 2);
+        const to = await newType(`DG${round}M`);
+        await hold(from.type);
+        const [moved, held] = await Promise.all([
+          edit(from.rooms[1], { roomTypeId: to }).then((r) => r.status),
+          hold(from.type).then(
+            () => 'ok',
+            (e: { status?: number }) => e.status,
+          ),
+        ]);
+        if (moved === 200) {
+          expect(held).toBe(409);
+          expect(await stock(from.type)).toEqual([{ total_rooms: 1, held: 1 }]);
+        } else {
+          expect(moved).toBe(409);
+          expect(held).toBe('ok');
+          expect(await stock(from.type)).toEqual([{ total_rooms: 2, held: 2 }]);
+        }
+        expect(await wrongTotals(from.type)).toEqual([]);
+        expect(await wrongTotals(to)).toEqual([]);
+      }
+    });
+
+    it('đua đổi hạng với khách vào thẳng cùng phòng: không deadlock, tồn phòng theo hạng thật của phòng', async () => {
+      for (let round = 0; round < 6; round++) {
+        const from = await typeWithRooms(`DV${round}X`, 2);
+        const to = await newType(`DV${round}M`);
+        const [moved, walked] = await Promise.all([
+          edit(from.rooms[0], { roomTypeId: to }),
+          post('LT', '/bookings/walk-in', {
+            roomId: from.rooms[0],
+            stayType: 'hour',
+            endsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
+          }),
+        ]);
+        expect(walked.status).toBe(201);
+        expect([200, 409]).toContain(moved.status);
+        if (moved.status === 409)
+          expect(moved.body).toMatchObject({ errorCode: 'room_has_stays' });
+        // Mọi block lượt này chiếm đều tính vào hạng hiện tại của phòng.
+        const { rows } = await pool.query(
+          `SELECT u.block_start FROM room_block_usage u JOIN rooms r ON r.id = u.room_id
+           WHERE u.room_id = $1 AND u.room_type_id <> r.room_type_id`,
+          [from.rooms[0]],
+        );
+        expect(rows).toEqual([]);
+        expect(await wrongTotals(from.type)).toEqual([]);
+        expect(await wrongTotals(to)).toEqual([]);
+      }
+    });
   });
 });

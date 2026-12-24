@@ -109,6 +109,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống xem được nhật ký hệ thống', () => {
+    expect(policy.viewAuditLog(admin)).toBe(true);
+    expect(policy.viewAuditLog(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(policy.viewAuditLog(staff(role) as unknown as PlatformAdmin)).toBe(
+        false,
+      );
+    }
+  });
+
   it('đối tượng giả mạo thiếu kind đúng bị từ chối', () => {
     for (const fake of [
       { ...admin, kind: 'staff' },

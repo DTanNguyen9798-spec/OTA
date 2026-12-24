@@ -488,6 +488,7 @@ Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `
   - Cả hai ghi `platform_admin.granted`/`platform_admin.revoked` vào `platform_audit_log` (không ghi token).
 - Route quản trị hệ thống nằm dưới `/platform/...`, khai bằng `@PlatformAdminRoute()` + `@Can(PlatformPolicy, ...)`. Trên các route này chỉ token quản trị hệ thống được xét: token nhân viên khách sạn (kể cả chủ) bị `401`. Ngược lại token quản trị hệ thống dùng ở route khách sạn cũng bị `401`.
 - Web quản trị (`admin_web/`, Flutter Web): đăng nhập bằng cách dán token trên. `GET /platform/me` → `{ code, displayName, expiresAt }` để kiểm token; `POST /platform/logout` thu hồi đúng phiên đang dùng, ghi `platform_admin.logged_out` (gọi lại bằng token đã thu hồi thì `401`, không ghi thêm). Quyền `PlatformPolicy.useOwnSession`.
+- `GET /platform/audit-log?limit=&before=` đọc `platform_audit_log` (chỉ đọc), mới nhất trước: `limit` 1–200 (mặc định 50), `before` là `id` dòng cuối trang trước. Trả mảng `{ id, at, action, actorCode, targetType, targetId, details }`; `actorCode` là `null` khi chạy lệnh trên máy chủ. Quyền `PlatformPolicy.viewAuditLog`. Không gồm nhật ký của khách sạn.
 
 ## 12. Quy tắc kênh bán (Richard xác nhận 15/12/2026) [Có]
 

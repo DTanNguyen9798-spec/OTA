@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { ChannelSenderService } from './channel-sender.service.js';
 
+vi.mock('../platform/lock-platform-actor.js', () => ({
+  lockPlatformActor: vi.fn(),
+}));
+
 const actor = { id: 'admin-1' } as never;
 const input = {
   channelCode: 'g2j',

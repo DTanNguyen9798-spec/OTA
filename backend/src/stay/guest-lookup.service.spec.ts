@@ -1,8 +1,20 @@
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { GUEST_LOOKUP_LIMIT } from './guest-lookup.schemas.js';
 import { GuestLookupService } from './guest-lookup.service.js';
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: 'owner' }),
+    );
+});
 
 const actor = { id: 'staff-1', hotelId: 'hotel-1' } as StaffUser;
 
@@ -29,9 +41,12 @@ function setup(
   rows: ReturnType<typeof row>[],
   flags = { hotelAnonymous: true, guestAppAnonymous: true },
 ) {
-  const txQuery = vi.fn().mockResolvedValue({ rows });
+  // Câu đầu đọc hai nút ẩn danh, câu sau mới tra.
+  const txQuery = vi
+    .fn()
+    .mockResolvedValue({ rows })
+    .mockResolvedValueOnce({ rows: [flags] });
   const db = {
-    query: vi.fn().mockResolvedValue([flags]),
     transaction: vi.fn((work: (tx: unknown) => unknown) =>
       work({ query: txQuery }),
     ),
@@ -44,10 +59,26 @@ function setup(
 }
 
 describe('GuestLookupService', () => {
+  it('vua bi ha vai tro thi 403, phien vua bi thu hoi thi 401: khong doc, khong ghi', async () => {
+    const { service, txQuery, record } = setup([]);
+    vi.mocked(lockActor).mockImplementationOnce((_tx, user) =>
+      Promise.resolve({ ...user, role: 'receptionist' }),
+    );
+    await expect(service.search(actor, 'Gau Truc')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    vi.mocked(lockActor).mockRejectedValueOnce(new UnauthorizedException());
+    await expect(service.search(actor, 'Gau Truc')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(txQuery).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it('chi trong khach san cua nguoi goi, hoi them mot dong de biet con nua', async () => {
     const { service, txQuery } = setup([]);
     await service.search(actor, '079090001234');
-    const params = txQuery.mock.calls[0][1] as unknown[];
+    const params = txQuery.mock.calls[1][1] as unknown[];
     expect(params).toEqual([
       'hotel-1',
       '079090001234',
@@ -70,7 +101,7 @@ describe('GuestLookupService', () => {
       guestAppAnonymous: guestApp,
     });
     await service.search(actor, '079090001234');
-    const params = txQuery.mock.calls[0][1] as unknown[];
+    const params = txQuery.mock.calls[1][1] as unknown[];
     expect(params.slice(5)).toEqual([hotel, guestApp]);
   });
 
@@ -147,7 +178,7 @@ describe('GuestLookupService', () => {
         guestAppAnonymous: true,
       });
       await service.search(actor, '0901234567');
-      const [sql, params] = txQuery.mock.calls[0] as [string, unknown[]];
+      const [sql, params] = txQuery.mock.calls[1] as [string, unknown[]];
       expect(sql).toContain("$7::boolean AND channel_code = 'direct'");
       expect(sql).toContain("fwd.status IN ('reserved', 'checked_in')");
       expect(params.slice(5)).toEqual([false, true]);
@@ -156,7 +187,7 @@ describe('GuestLookupService', () => {
     it('xet tung phong theo chuoi moved_from_id, khong xet ca don', async () => {
       const { service, txQuery } = setup([]);
       await service.search(actor, '0901234567');
-      const sql = txQuery.mock.calls[0][0] as string;
+      const sql = txQuery.mock.calls[1][0] as string;
       // Lượt cuối chuỗi tính từ phòng của hồ sơ, không phải bất kỳ phòng nào của đơn.
       expect(sql).toContain('SELECT br.id AS id, br.status AS status');
       expect(sql).toContain('JOIN fwd ON n.moved_from_id = fwd.id');
@@ -167,10 +198,14 @@ describe('GuestLookupService', () => {
     it('ma phong, gio nhan lay theo chuoi phong khop (uu tien dang o), khong theo ca don', async () => {
       const { service, txQuery } = setup([]);
       await service.search(actor, '0901234567');
-      const sql = txQuery.mock.calls[0][0] as string;
+      const sql = txQuery.mock.calls[1][0] as string;
       // Chuỗi từ phòng của hồ sơ khớp, đi theo moved_from_id, cùng khách sạn.
-      expect(sql).toContain('SELECT booking_room_id AS id, CASE WHEN cur THEN 0 ELSE 1 END AS prio');
-      expect(sql).toContain('JOIN hit_chain c ON n.moved_from_id = c.id AND n.hotel_id = $1');
+      expect(sql).toContain(
+        'SELECT booking_room_id AS id, CASE WHEN cur THEN 0 ELSE 1 END AS prio',
+      );
+      expect(sql).toContain(
+        'JOIN hit_chain c ON n.moved_from_id = c.id AND n.hotel_id = $1',
+      );
       // Chọn lượt: chuỗi đang ở, rồi chuỗi đã trả, rồi (chỉ biệt danh) phòng khác của đơn.
       expect(sql).toMatch(
         /ORDER BY COALESCE\(\s*\(SELECT min\(c\.prio\) FROM hit_chain c WHERE c\.id = br\.id\), 2\),\s*1 DESC/,
@@ -180,7 +215,12 @@ describe('GuestLookupService', () => {
     it('don hai phong: tra roomCode, lastStayAt cua dong SQL (phong dang o), khong doi', async () => {
       const at = new Date('2026-12-20T10:00:00Z');
       const { service } = setup([
-        { ...row(1), roomCode: '202', lastStayAt: at, currentMatchedBy: ['document'] },
+        {
+          ...row(1),
+          roomCode: '202',
+          lastStayAt: at,
+          currentMatchedBy: ['document'],
+        },
       ]);
       const [hit] = (await service.search(actor, '079090001234')).results;
       expect(hit).toMatchObject({ roomCode: '202', lastStayAt: at });

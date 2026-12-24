@@ -1,13 +1,17 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { CreateArea, UpdateArea } from './area.schemas.js';
 
@@ -77,6 +81,8 @@ export class AreaService {
     private readonly platformAudit: PlatformAuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   list(): Promise<AreaAdminView[]> {
     return this.db.query<AreaAdminView>(
       `SELECT ${VIEW} FROM areas ORDER BY sort_order, name`,
@@ -86,6 +92,7 @@ export class AreaService {
   create(actor: PlatformAdmin, input: CreateArea): Promise<AreaAdminView> {
     return nameTaken(() =>
       this.db.transaction(async (tx) => {
+        await lockPlatformActor(tx, actor);
         const { rows } = await tx.query<AreaAdminView>(
           `INSERT INTO areas (name, sort_order, center_lat, center_lng)
            VALUES ($1, $2, $3, $4) RETURNING ${VIEW}`,
@@ -121,6 +128,7 @@ export class AreaService {
   ): Promise<AreaAdminView> {
     return nameTaken(() =>
       this.db.transaction(async (tx) => {
+        await lockPlatformActor(tx, actor);
         const { rows: before } = await tx.query<AreaAdminView>(
           `SELECT ${VIEW} FROM areas WHERE id = $1 FOR UPDATE`,
           [id],
@@ -175,6 +183,7 @@ export class AreaService {
    */
   remove(actor: PlatformAdmin, id: string): Promise<AreaAdminView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const { rows: found } = await tx.query<AreaAdminView>(
         `SELECT ${VIEW} FROM areas WHERE id = $1 FOR UPDATE`,
         [id],
@@ -228,6 +237,10 @@ export class AreaService {
     areaId: string | null,
   ): Promise<HotelAreaView> {
     return this.db.transaction(async (tx) => {
+      // Khoá nhân viên trước mọi khoá khác, xem `lockActor`.
+      if (!this.policy.assignHotelArea(await lockActor(tx, actor))) {
+        throw new ForbiddenException('Không có quyền đổi khu vực khách sạn');
+      }
       const { rows: before } = await tx.query<{ areaId: string | null }>(
         `SELECT area_id AS "areaId" FROM hotels WHERE id = $1 FOR NO KEY UPDATE`,
         [actor.hotelId],

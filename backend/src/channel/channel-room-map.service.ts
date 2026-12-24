@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import type {
@@ -75,6 +76,7 @@ export class ChannelRoomMapService {
     input: CreateChannelRoomMap,
   ): Promise<ChannelRoomMapView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const hotel = await this.hotel(tx, hotelCode);
       const roomTypeId = await this.roomType(tx, hotel.id, input.roomTypeCode);
       const id = await this.insert(tx, hotel.id, roomTypeId, input);
@@ -100,6 +102,7 @@ export class ChannelRoomMapService {
     input: UpdateChannelRoomMap,
   ): Promise<ChannelRoomMapView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const hotel = await this.hotel(tx, hotelCode);
       const before = await this.lock(tx, hotel.id, id);
       if (before.roomTypeCode === input.roomTypeCode) return before;
@@ -134,6 +137,7 @@ export class ChannelRoomMapService {
     id: string,
   ): Promise<ChannelRoomMapView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const hotel = await this.hotel(tx, hotelCode);
       const before = await this.lock(tx, hotel.id, id);
       await tx.query('DELETE FROM channel_room_map WHERE id = $1', [id]);

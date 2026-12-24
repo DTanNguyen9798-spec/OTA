@@ -11,13 +11,20 @@ const escalationAfter = Duration(seconds: 60);
 
 /// Nằm trên mọi tab tới khi đơn được nhận. Thứ tự theo [FrontDeskStore.newBookings].
 class NewBookingBanner extends StatelessWidget {
-  const NewBookingBanner({super.key, required this.store});
+  const NewBookingBanner({super.key, required this.store, this.viewing});
 
   final FrontDeskStore store;
 
+  /// Đặt trong khung chi tiết: bỏ qua đơn đang xem, và chạm vào thân không mở gì
+  /// (khỏi chồng khung lên khung).
+  final String? viewing;
+
   @override
   Widget build(BuildContext context) {
-    final pending = store.newBookings;
+    final pending = [
+      for (final b in store.newBookings)
+        if (b.id != viewing) b,
+    ];
     if (pending.isEmpty) return const SizedBox.shrink();
 
     final scheme = Theme.of(context).colorScheme;
@@ -39,7 +46,9 @@ class NewBookingBanner extends StatelessWidget {
     return Material(
       color: background,
       child: InkWell(
-        onTap: () => showBookingDetail(context, store, booking.id),
+        onTap: viewing != null
+            ? null
+            : () => showBookingDetail(context, store, booking.id),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: LayoutBuilder(

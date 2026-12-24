@@ -11,6 +11,7 @@ import { distanceKm } from './geo-distance.js';
 import { ELIGIBLE_HOTEL, hotelNotFound } from './guest-hotel.js';
 import { isGuestWindow } from './guest-window.js';
 import { overstayBlocksSql, readOverstayHoldMinutes } from './overstay.js';
+import { effectiveRate, RATE_RULES_JSON, type RateRule } from './rate-rule.js';
 import { quoteVnd, ROOM_RATE_JSON, type RoomRate } from './room-rate.js';
 import { guestLeftSql } from './sale-limits.js';
 
@@ -76,7 +77,9 @@ interface TypeRow {
   roomTypeId: string;
   name: string;
   roomsLeft: number;
+  /** Giá thường; giá thật cho khung giờ đã chọn còn phải qua `rules`. */
   rate: RoomRate | null;
+  rules: RateRule[];
 }
 
 /**
@@ -137,7 +140,11 @@ export class GuestCatalogService {
         ),
         stayTypes: [...STAY_TYPES],
         rules: hotel.rules,
-        fromPriceVnd: this.fromPrice(byHotel.get(hotel.id) ?? [], search),
+        fromPriceVnd: this.fromPrice(
+          byHotel.get(hotel.id) ?? [],
+          search,
+          hotel.timezone,
+        ),
         roomsLeft: left.get(hotel.id) ?? 0,
       }))
       .sort((a, b) => Number(b.roomsLeft > 0) - Number(a.roomsLeft > 0));
@@ -162,20 +169,27 @@ export class GuestCatalogService {
       description: '',
       amenities: [],
       roomsLeft: type.roomsLeft,
-      priceVnd: this.price(type, query),
+      priceVnd: this.price(type, query, hotel.timezone),
     }));
   }
 
-  private price(type: TypeRow, query: OffersQuery): number | null {
-    return type.rate
-      ? quoteVnd(type.rate, query.stayType, query.startsAt, query.endsAt)
-      : null;
+  private price(
+    type: TypeRow,
+    query: OffersQuery,
+    timeZone: string,
+  ): number | null {
+    const rate = effectiveRate(type.rate, type.rules, query.startsAt, timeZone);
+    return rate && quoteVnd(rate, query.stayType, query.startsAt, query.endsAt);
   }
 
-  private fromPrice(types: TypeRow[], query: OffersQuery): number | null {
+  private fromPrice(
+    types: TypeRow[],
+    query: OffersQuery,
+    timeZone: string,
+  ): number | null {
     const open = types.filter((type) => type.roomsLeft > 0);
     const prices = (open.length > 0 ? open : types)
-      .map((type) => this.price(type, query))
+      .map((type) => this.price(type, query, timeZone))
       .filter((price) => price !== null);
     return prices.length > 0 ? Math.min(...prices) : null;
   }
@@ -258,7 +272,8 @@ export class GuestCatalogService {
              LEFT JOIN overdue o ON o.room_type_id = rt.id AND o.block_start = s.blk
              LEFT JOIN overstay ov ON ov.room_type_id = rt.id AND ov.block_start = s.blk
          )))::int AS "roomsLeft",
-         ${ROOM_RATE_JSON} AS rate
+         ${ROOM_RATE_JSON} AS rate,
+         ${RATE_RULES_JSON} AS rules
        FROM room_types rt JOIN span ON span.hotel_id = rt.hotel_id
        LEFT JOIN own ON own.room_type_id = rt.id
        CROSS JOIN LATERAL (

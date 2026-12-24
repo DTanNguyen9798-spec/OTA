@@ -5,6 +5,7 @@ import '../data/api_client.dart';
 import '../data/payments_api.dart' show priceChanged;
 import '../data/room_rates_api.dart';
 import 'format.dart';
+import 'rate_rules_screen.dart';
 
 /// Bảng giá thường theo hạng phòng. Mọi nhân viên xem được; chỉ chủ và quản lý
 /// sửa được (máy chủ cũng chặn).
@@ -200,6 +201,17 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     if (mounted) await _load();
   }
 
+  void _openRules(RoomTypeRate type) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => RateRulesScreen(
+        api: widget.api,
+        types: _rates!,
+        type: type,
+        canManage: widget.canManage,
+      ),
+    ),
+  );
+
   Widget _tile(RoomTypeRate type) {
     final rate = type.rate;
     return ListTile(
@@ -280,7 +292,21 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
             const ListTile(title: Text('Chỉ chủ hoặc quản lý sửa được.')),
           if (rates.isEmpty)
             const ListTile(title: Text('Chưa có hạng phòng nào.')),
-          for (final t in rates) _tile(t),
+          for (final t in rates) ...[
+            _tile(t),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: TextButton.icon(
+                  key: ValueKey('rules-${t.roomTypeId}'),
+                  onPressed: _busy ? null : () => _openRules(t),
+                  icon: const Icon(Icons.event_note_outlined),
+                  label: const Text('Giá riêng'),
+                ),
+              ),
+            ),
+          ],
         ],
       );
     }

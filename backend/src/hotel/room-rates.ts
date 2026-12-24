@@ -43,7 +43,7 @@ const vnd = (label: string) => {
   return z.int(text).min(min, text).max(max, text);
 };
 
-const rateSchema = z.strictObject({
+export const rateSchema = z.strictObject({
   hourFirstHours: hours,
   hourFirstVnd: vnd('Giá gói giờ đầu'),
   hourExtraVnd: vnd('Giá mỗi giờ thêm'),

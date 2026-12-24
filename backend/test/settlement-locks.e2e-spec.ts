@@ -836,28 +836,29 @@ describe('khoá kỳ', () => {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        // Như StaffService: giữ dòng nhân viên rồi đổi, chưa COMMIT.
         await client.query(
-          `SELECT pg_advisory_xact_lock_shared(settlement_lock_key($1, 'g2j'))`,
-          [hotelA],
+          `UPDATE staff SET ${change} WHERE hotel_id = $1 AND code = $2`,
+          [hotelA, who],
+        );
+        const { rows: me } = await client.query<{ pid: number }>(
+          'SELECT pg_backend_pid() AS pid',
         );
         const pending = (
           action === 'khoá'
             ? lock(who, '2026-01-01')
             : unlock(who, '2026-01-01')
         ).then((r) => r);
-        // Chỉ đổi quyền khi yêu cầu đã qua cửa kiểm quyền và đang chờ khoá.
+        // Chỉ COMMIT khi yêu cầu đã qua cửa kiểm quyền và đang chờ khoá.
         await vi.waitFor(
           async () => {
             const { rows } = await pool.query(
-              `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+              `SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`,
+              [me[0].pid],
             );
             expect(rows).toHaveLength(1);
           },
           { timeout: 3_000, interval: 20 },
-        );
-        await pool.query(
-          `UPDATE staff SET ${change} WHERE hotel_id = $1 AND code = $2`,
-          [hotelA, who],
         );
         await client.query('COMMIT');
         expect((await pending).status).toBe(status);

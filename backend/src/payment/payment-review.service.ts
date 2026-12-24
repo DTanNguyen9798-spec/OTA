@@ -49,7 +49,7 @@ interface LockedReview {
 /**
  * Hàng chờ duyệt chuyển khoản (docs/nghiep-vu-khach-san.md, mục 3). Quyền
  * `approve_payments` đọc lại trong transaction; thứ tự khoá: nhân viên, bookings (theo id),
- * rồi dòng duyệt. Ghi tiền (PaymentService) khoá booking trước rồi mới gọi các hàm `on...`.
+ * rồi dòng duyệt. Ghi tiền (PaymentService) khoá nhân viên, booking rồi mới gọi các hàm `on...`.
  */
 @Injectable()
 export class PaymentReviewService {

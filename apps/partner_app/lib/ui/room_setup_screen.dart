@@ -641,7 +641,8 @@ class _ToggleRoomDialogState extends State<_ToggleRoomDialog> {
         children: [
           Text(
             widget.active
-                ? 'Phòng bán lại ngay. Phòng đang khoá bán trên app thì vẫn khoá.'
+                ? 'Phòng dùng lại được ngay; app Khách vẫn theo số mở bán đã nhập. '
+                      'Phòng đang khoá bán trên app thì vẫn khoá.'
                 : 'Phòng thôi bán và không xếp khách được, cho tới khi bật lại.',
           ),
           if (_failure case final failure?)

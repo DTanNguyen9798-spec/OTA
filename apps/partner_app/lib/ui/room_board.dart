@@ -13,9 +13,16 @@ import 'walk_in_dialog.dart';
 /// Sơ đồ phòng theo tầng, lọc được theo tầng, hạng, trạng thái. Lọc và cỡ ô chỉ
 /// đổi cách xem, không đổi trạng thái phòng hay đơn.
 class RoomBoard extends StatefulWidget {
-  const RoomBoard({super.key, required this.store});
+  const RoomBoard({
+    super.key,
+    required this.store,
+    this.lockedRoomCodes = const {},
+  });
 
   final FrontDeskStore store;
+
+  /// Phòng đang khoá bán trên app.
+  final Set<String> lockedRoomCodes;
 
   @override
   State<RoomBoard> createState() => _RoomBoardState();
@@ -129,6 +136,9 @@ class _RoomBoardState extends State<RoomBoard> {
                               store: store,
                               room: room,
                               compact: _compact,
+                              locked: widget.lockedRoomCodes.contains(
+                                room.code,
+                              ),
                               newBooking: newByRoom[room.id],
                             ),
                           ),
@@ -287,6 +297,7 @@ class _RoomTile extends StatelessWidget {
     required this.store,
     required this.room,
     required this.compact,
+    required this.locked,
     required this.newBooking,
   });
 
@@ -295,6 +306,9 @@ class _RoomTile extends StatelessWidget {
 
   /// Ô gọn bỏ hạng và khách kế tiếp.
   final bool compact;
+
+  /// Đang khoá bán trên app; quầy vẫn xếp khách được.
+  final bool locked;
 
   /// Đơn mới chưa nhận đã xếp phòng này. Có thì chạm ô mở đơn đó.
   final Booking? newBooking;
@@ -380,13 +394,31 @@ class _RoomTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    room.code,
-                    style: (compact ? text.titleMedium! : text.titleLarge!)
-                        .copyWith(
-                          color: foreground,
-                          fontWeight: FontWeight.w700,
+                  Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        room.code,
+                        style: (compact ? text.titleMedium! : text.titleLarge!)
+                            .copyWith(
+                              color: foreground,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      // Phòng ngừng dùng đã ghi ở trạng thái, như sơ đồ theo giờ.
+                      if (locked && room.active)
+                        Tooltip(
+                          message: 'Đang khoá trên app',
+                          excludeFromSemantics: true,
+                          child: Icon(
+                            Icons.lock,
+                            size: 16,
+                            color: foreground,
+                            semanticLabel: 'Đang khoá trên app',
+                          ),
                         ),
+                    ],
                   ),
                   if (!compact) ...[
                     Text(

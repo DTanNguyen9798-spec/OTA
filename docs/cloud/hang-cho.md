@@ -65,12 +65,24 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A. Chưa tự làm vì gần với câu 80 bạn đã chốt (kỳ tính theo giờ quầy bấm trả). Cách tạm: đánh dấu "không hoàn tiền" trước khi chốt.
 - TL:
 
+### 101. Khách trả phòng xong, có cần người bấm "Đã dọn xong" thì phòng mới hiện là sạch không? (ghi 24/12)
+- Hiện giờ: phòng hiện "Đang dọn" rồi tự thành trống khi hết số phút đã cài, dù có thể chưa dọn xong.
+- A: thêm nút "Đã dọn xong" cho lễ tân; chưa bấm thì ô phòng ghi "Chưa dọn", chỉ để nhắc, vẫn bán và xếp khách được. B: như A nhưng chưa bấm thì không cho khách vào phòng đó. C: giữ như hiện giờ.
+- Khuyến nghị: A (quên bấm cũng không mất khách). Chưa tự làm vì là quy trình của khách sạn.
+- TL:
+
+### 102. Khi đổi ca, lễ tân có cần chốt tiền mặt trong app không? (ghi 24/12)
+- Hiện giờ: app có Báo cáo ngày, chưa có theo ca.
+- A: nút "Kết ca": nhập tiền đầu ca và tiền đếm được, app so với tiền mặt đã ghi, hiện thừa/thiếu, Chủ và Quản lý xem lại. B: chưa cần, vẫn chốt bằng sổ hoặc Zalo.
+- Khuyến nghị: A. Chọn A thì cho biết thêm: mỗi ca một người hay nhiều người chung một két; tiền chi lặt vặt có lấy từ két không. Chưa tự làm vì là quy tắc tiền của khách sạn.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
   TL: Không có điện thoại thật, nên chỉ có thể dùng giả lập thôi, m tự chạy xem giải lập nào là tốt nhất rồi tự chạy luôn đi. (22/12, bạn trả lời trong app)
 - Thử chuông bản web app Lễ tân trên Chrome thật: để tab ẩn hơn 5 phút rồi đặt một đơn, xem chuông có kêu ngay không (chưa kiểm được trên cloud; Chrome có thể làm chậm bộ đếm giờ của tab ẩn tới khoảng 1 phút).
-- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`); đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
+- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
   TL: Tự đề xuất rồi làm việc đi. (22/12, bạn trả lời trong app)
 
 ## Đã tự chọn (không cần trả lời, muốn đổi thì ghi "TL:" ngay sau dòng)
@@ -142,13 +154,15 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 100. App Đối tác: màn rộng từ 1000 px mở chi tiết đơn ở khung bên phải thay hộp giữa màn; bấm ra ngoài thì đóng. Đổi ở `booking_detail.dart` (`panelFrom`).
 
 ## Sẵn sàng
+Trống (24/12, 23h).
+- Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 18 (mẫu `.eml`); KYNP là nguồn gì: câu 5.
-- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: `providerMessageId` mới cắt 200 ký tự, chưa lọc số điện thoại (`escalation.worker.ts`). Khi biết dạng mã tin thật thì đối chiếu thêm các dấu ngăn chưa che (`*`, `#`, `;`, `=`, `~`, `·`, ký tự rộng bằng 0, `%20`, hơn 3 dấu liền).
+- Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: số điện thoại trong `providerMessageId` đã được che (PR 375), còn lọt vài số cuối khi giờ viết liền đứng ngay trước số viết tách nhóm (`escalation.worker.ts`). Khi biết dạng mã tin thật thì đối chiếu thêm các dấu ngăn chưa che (`*`, `#`, `;`, `=`, `~`, `·`, ký tự rộng bằng 0, `%20`, hơn 3 dấu liền).
 - Trước khi đặt `OBSERVE_APP_KEY`: kiểm NestJS Observe có gửi ra ngoài header `x-device-key`, body hay tham số SQL không, và che đi.
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 

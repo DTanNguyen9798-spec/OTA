@@ -415,6 +415,10 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
+  Set<String> get _lockedRoomCodes => {
+    for (final lock in _sales.locks ?? const <RoomLock>[]) lock.roomCode,
+  };
+
   /// Lời nhắc gộp được; cảnh báo cần thấy ngay nằm riêng trong `build`.
   List<Reminder> _reminders(FrontDeskStore store, Staff? me) => [
     ..._salesNotices(),
@@ -1015,6 +1019,11 @@ class _HomeShellState extends State<HomeShell> {
                             Reminders(
                               key: const ValueKey('reminderStrip'),
                               items: _reminders(store, me),
+                              // Màn thấp mà có đơn mới: banner đã chiếm gần hết
+                              // khung, lời nhắc chỉ còn chỗ cho một dòng.
+                              compact:
+                                  box.maxHeight < 400 &&
+                                  store.newBookings.isNotEmpty,
                             ),
                           ],
                         ),
@@ -1032,7 +1041,10 @@ class _HomeShellState extends State<HomeShell> {
                       child: IndexedStack(
                         index: _tab,
                         children: [
-                          RoomBoard(store: store),
+                          RoomBoard(
+                            store: store,
+                            lockedRoomCodes: _lockedRoomCodes,
+                          ),
                           BookingList(store: store),
                           // Chỉ dựng khi đang xem: mở tab là cuộn tới giờ hiện tại.
                           _tab == _timelineTab
@@ -1048,11 +1060,7 @@ class _HomeShellState extends State<HomeShell> {
                                               typeCode: typeCode,
                                             )
                                       : null,
-                                  lockedRoomCodes: {
-                                    for (final lock
-                                        in _sales.locks ?? const <RoomLock>[])
-                                      lock.roomCode,
-                                  },
+                                  lockedRoomCodes: _lockedRoomCodes,
                                 )
                               : const SizedBox.shrink(),
                         ],

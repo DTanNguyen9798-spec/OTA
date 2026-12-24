@@ -15,9 +15,11 @@ void main() {
     WidgetTester tester, {
     List<Room>? rooms,
     List<Booking>? bookings,
+    Set<String> locked = const {},
+    Size size = const Size(800, 1400),
   }) async {
     tester.view
-      ..physicalSize = const Size(800, 1400)
+      ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final store = FrontDeskStore(
@@ -28,7 +30,9 @@ void main() {
     await store.refresh();
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: RoomBoard(store: store)),
+        home: Scaffold(
+          body: RoomBoard(store: store, lockedRoomCodes: locked),
+        ),
       ),
     );
   }
@@ -89,6 +93,51 @@ void main() {
     expect(find.text('Deluxe 1/1'), findsOneWidget);
     // Standard có 3 phòng (102, 202, 303), chỉ 202 trống.
     expect(find.text('Standard 1/3'), findsOneWidget);
+  });
+
+  Finder lockIn(String code) =>
+      find.descendant(of: key('room-$code'), matching: find.byIcon(Icons.lock));
+
+  testWidgets('phòng đang khoá trên app có ổ khoá, chạm vẫn nhận khách', (
+    tester,
+  ) async {
+    const off = Room(id: 'r303', code: '303', type: standard, active: false);
+    await open(tester, rooms: [r101, r102, off], locked: {'101', '303'});
+
+    expect(lockIn('101'), findsOneWidget);
+    expect(lockIn('102'), findsNothing);
+    expect(lockIn('303'), findsNothing);
+    final tooltip = find.ancestor(
+      of: lockIn('101'),
+      matching: find.byType(Tooltip),
+    );
+    expect(tester.widget<Tooltip>(tooltip).message, 'Đang khoá trên app');
+    expect(
+      tester.widget<Icon>(lockIn('101')).semanticLabel,
+      'Đang khoá trên app',
+    );
+
+    await tester.tap(key('room-101'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+  });
+
+  testWidgets('màn 320 chữ x1.5: ô gọn có ổ khoá không tràn', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, size: const Size(320, 900), locked: {'101', '202'});
+    await tester.tap(key('room-filter-more'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('cell-compact'));
+    await tester.tap(key('cell-compact'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('room-101'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(lockIn('101'), findsOneWidget);
+    final tile = tester.getRect(key('room-101'));
+    expect(tile.contains(tester.getRect(lockIn('101')).bottomRight), isTrue);
   });
 
   testWidgets('tầng cao đứng trên', (tester) async {

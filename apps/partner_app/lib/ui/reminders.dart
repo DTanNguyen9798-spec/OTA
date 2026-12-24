@@ -43,11 +43,14 @@ class WarningRow extends StatelessWidget {
 typedef Reminder = ({String label, Widget child});
 
 /// Từ hai lời nhắc trở lên thì gộp vào một dòng "N lời nhắc", chạm để xem đủ.
-/// Chỉ một thì hiện thẳng.
+/// Chỉ một thì hiện thẳng, trừ khi [compact].
 class Reminders extends StatefulWidget {
-  const Reminders({super.key, required this.items});
+  const Reminders({super.key, required this.items, this.compact = false});
 
   final List<Reminder> items;
+
+  /// Khung thông báo đang chật: một lời nhắc cũng gộp, khỏi bị cắt nửa chừng.
+  final bool compact;
 
   @override
   State<Reminders> createState() => _RemindersState();
@@ -59,7 +62,7 @@ class _RemindersState extends State<Reminders> {
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
-    if (items.length < 2) {
+    if (items.length < (widget.compact ? 1 : 2)) {
       return Column(children: [for (final item in items) item.child]);
     }
     return Column(

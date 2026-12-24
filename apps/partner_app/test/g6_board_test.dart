@@ -122,7 +122,7 @@ void main() {
     Finder inTile(String text) =>
         find.descendant(of: key('room-101'), matching: find.text(text));
     expect(inTile('Ra 16:30'), findsOneWidget);
-    expect(inTile('Còn 1 giờ 30'), findsOneWidget);
+    expect(inTile('Còn 1\u00a0giờ\u00a030'), findsOneWidget);
     expect(inTile('Deluxe'), findsOneWidget);
     final medium = tester.getSize(key('room-101')).height;
 

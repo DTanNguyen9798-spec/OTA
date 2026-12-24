@@ -22,31 +22,40 @@ class FullDayBanner extends StatelessWidget {
       color: scheme.errorContainer,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        // Một hàng cuộn ngang như banner "Sắp hết giờ", không đẩy sơ đồ phòng.
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
-              Text(
-                'Full Day (${alerts.length})',
-                style: Theme.of(context).textTheme.titleSmall!
-                    .copyWith(color: scheme.onErrorContainer),
-              ),
-              for (final alert in alerts)
-                Chip(
-                  key: ValueKey(
-                    'fullDay-${alert.type.code}-${alert.date.year}'
-                    '${_two(alert.date.month)}${_two(alert.date.day)}',
-                  ),
-                  label: Text(
-                    '${_two(alert.date.day)}/${_two(alert.date.month)} · '
-                    '${alert.type.label} · theo ngày '
-                    '${alert.dayStays}/${alert.totalRooms} phòng · '
-                    'còn ${alert.otherStays} đơn giờ/đêm',
-                  ),
+        // Cao khoảng hai, ba dòng; nhiều cảnh báo thì cuộn trong khung này. Chữ
+        // dài thì xuống dòng, không bị cắt ngang.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.textScalerOf(context).scale(60),
+          ),
+          child: SingleChildScrollView(
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: scheme.onErrorContainer),
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    Text(
+                      'Full Day (${alerts.length})',
+                      style: Theme.of(context).textTheme.titleSmall!
+                          .copyWith(color: scheme.onErrorContainer),
+                    ),
+                    for (final alert in alerts)
+                      Text(
+                        key: ValueKey(
+                          'fullDay-${alert.type.code}-${alert.date.year}'
+                          '${_two(alert.date.month)}${_two(alert.date.day)}',
+                        ),
+                        '${_two(alert.date.day)}/${_two(alert.date.month)} · '
+                        '${alert.type.label} · theo ngày '
+                        '${alert.dayStays}/${alert.totalRooms} phòng · '
+                        'còn ${alert.otherStays} đơn giờ/đêm',
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),

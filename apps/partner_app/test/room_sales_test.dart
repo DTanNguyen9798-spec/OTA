@@ -158,6 +158,8 @@ void main() {
     expect(sales.calls, ['lock r101']);
     expect(find.text('101 · đang khoá'), findsOneWidget);
     await back(tester);
+    // Hai lời nhắc (phòng khoá, số mở bán) gộp một dòng.
+    await tap(tester, const ValueKey('reminders'));
     expect(find.text('App đang ngừng bán phòng 101'), findsOneWidget);
 
     await tap(tester, lockedBanner);
@@ -213,6 +215,7 @@ void main() {
   testWidgets('điện thoại hẹp: màn bán trên app không tràn', (tester) async {
     final sales = FakeSales()..locked['r101'] = '101';
     await open(tester, sales, size: const Size(360, 740));
+    await tap(tester, const ValueKey('reminders'));
     await tap(tester, reminder);
 
     expect(tester.takeException(), isNull);

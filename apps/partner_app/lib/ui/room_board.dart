@@ -314,14 +314,14 @@ class _RoomTile extends StatelessWidget {
     final stay = current ?? cleaning ?? next;
     final endingSoon = current != null && store.isEndingSoon(current);
 
+    // Khoảng trắng không ngắt: ô hẹp chỉ xuống dòng sau "Còn", "Trễ".
+    String span(Duration d) => formatDuration(d).replaceAll(' ', '\u00a0');
     final timing = switch (state) {
-      RoomState.occupied =>
-        'Còn ${formatDuration(current!.endsAt.difference(now))}',
-      RoomState.overdue => formatDuration(now.difference(current!.endsAt)),
-      RoomState.awaiting =>
-        'Trễ ${formatDuration(now.difference(next!.startsAt))}',
+      RoomState.occupied => 'Còn ${span(current!.endsAt.difference(now))}',
+      RoomState.overdue => span(now.difference(current!.endsAt)),
+      RoomState.awaiting => 'Trễ ${span(now.difference(next!.startsAt))}',
       RoomState.cleaning =>
-        'Còn ${formatDuration(cleaning!.occupiedUntil!.difference(now))}',
+        'Còn ${span(cleaning!.occupiedUntil!.difference(now))}',
       RoomState.free || RoomState.inactive => null,
     };
     // Giờ ra của khách đang trong phòng.

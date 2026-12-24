@@ -60,12 +60,17 @@ class Calls {
   final list = <String>[];
   int status = 204;
 
+  /// Đặt thì yêu cầu kế tiếp chờ tới khi hoàn tất, với mã trả về đó.
+  Completer<int>? hold;
+
   late final api = ApiClient(
     Uri.parse('https://api.example/'),
     client: MockClient((request) async {
       final body = request.body.isEmpty ? '' : ' ${request.body}';
       list.add('${request.method} ${request.url.path}$body');
-      return http.Response('', status);
+      final held = hold;
+      hold = null;
+      return http.Response('', held == null ? status : await held.future);
     }),
   )..token = 'T';
 }
@@ -131,6 +136,23 @@ void main() {
     calls.status = 204;
     await push.unregister();
     expect(calls.list.last, 'DELETE /device-tokens/current');
+  });
+
+  test('đổi token khi lượt trước còn đang gửi: gửi lần lượt', () async {
+    final push = service();
+    final first = calls.hold = Completer<int>();
+    final registering = push.register();
+    await pumpEventQueue();
+    platform.refresh.add('fcm-token-moi-1234567890123');
+    await pumpEventQueue();
+    expect(calls.list, hasLength(1));
+    calls.status = 500;
+    first.complete(204);
+    await registering;
+    await pumpEventQueue();
+    expect(calls.list.last, contains('fcm-token-moi-1234567890123'));
+    // Lượt cũ xong không che việc token mới gửi hỏng.
+    expect(push.registered, isFalse);
   });
 
   test(

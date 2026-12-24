@@ -27,6 +27,8 @@ let app: INestApplication<App>;
 let hotel: string;
 let stayId: string;
 let bookingId: string;
+let roomTypeId: string;
+let roomId: string;
 const tokens = {} as Record<Who, string>;
 
 const send = (
@@ -62,7 +64,13 @@ const pidOf = async (client: pg.PoolClient) =>
 async function snapshot() {
   const { rows } = await pool.query(
     `SELECT
-       (SELECT guest_anonymous FROM hotels WHERE id = $1) AS privacy,
+       (SELECT to_jsonb(h) FROM hotels h WHERE id = $1) AS hotel,
+       (SELECT jsonb_agg(r) FROM room_type_rates r) AS rates,
+       (SELECT jsonb_agg(r ORDER BY r.id) FROM room_rate_rules r) AS rules,
+       (SELECT jsonb_agg(t) FROM hotel_channel_thresholds t) AS thresholds,
+       (SELECT jsonb_agg(l) FROM room_locks l) AS locks,
+       (SELECT jsonb_agg(c ORDER BY c.id) FROM room_sale_caps c) AS caps,
+       (SELECT jsonb_agg(d ORDER BY d.id) FROM stay_declarations d) AS declarations,
        (SELECT jsonb_agg(b ORDER BY b.id) FROM bookings b) AS bookings,
        (SELECT jsonb_agg(p ORDER BY p.id) FROM payments p) AS payments,
        (SELECT jsonb_agg(g ORDER BY g.id) FROM stay_guests g) AS guests,
@@ -122,6 +130,41 @@ const addGuest = async () =>
       })
     ).body as { id: string }
   ).id;
+const RATE = {
+  hourFirstHours: 2,
+  hourFirstVnd: 150_000,
+  hourExtraVnd: 50_000,
+  nightVnd: 300_000,
+  dayVnd: 450_000,
+};
+const putRate = () =>
+  send('QL', 'put', `/hotel/room-rates/${roomTypeId}`, RATE);
+const dropRate = () => send('QL', 'delete', `/hotel/room-rates/${roomTypeId}`);
+const rateRule = (name: string) => ({
+  ...RATE,
+  roomTypeId,
+  name,
+  dateFrom: null,
+  dateTo: null,
+  weekdays: [6, 7],
+  timeFrom: null,
+  timeTo: null,
+});
+const addRule = async () =>
+  (
+    (await send('QL', 'post', '/hotel/rate-rules', rateRule('Cuoi tuan')))
+      .body as { id: string }
+  ).id;
+/** Cột số của khách sạn, để gửi giá trị khác hiện tại. */
+const hotelNumber = async (column: string) =>
+  (
+    await pool.query<{ n: number }>(
+      `SELECT ${column} AS n FROM hotels WHERE id = $1`,
+      [hotel],
+    )
+  ).rows[0].n;
+const lockRoom = () => send('QL', 'put', `/room-locks/${roomId}`);
+const unlockRoom = () => send('QL', 'delete', `/room-locks/${roomId}`);
 const addContact = () =>
   send('CHU', 'post', '/alert-contacts', {
     label: 'Quầy',
@@ -165,14 +208,16 @@ beforeAll(async () => {
     tokens[who] = (response.body as { token: string }).token;
   }
   bookingId = await booking();
-  const { rows } = await pool.query<{ id: string }>(
+  const { rows } = await pool.query<{ id: string; room: string }>(
     `WITH t AS (INSERT INTO room_types (hotel_id, code, name)
        VALUES ($1, 'STANDARD', 'Standard') RETURNING id),
      r AS (INSERT INTO rooms (hotel_id, room_type_id, code)
        SELECT $1, id, '101' FROM t RETURNING id)
-     SELECT t.id FROM t, r`,
+     SELECT t.id, r.id AS room FROM t, r`,
     [hotel],
   );
+  roomTypeId = rows[0].id;
+  roomId = rows[0].room;
   stayId = (
     await pool.query<{ id: string }>(
       `INSERT INTO booking_rooms
@@ -310,6 +355,126 @@ const cases: [string, Who, () => Promise<Send>][] = [
           enabled: !rows[0].on,
         });
     },
+  ],
+  [
+    'đánh dấu đã khai',
+    'QL',
+    async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO booking_rooms
+           (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
+         VALUES ($1, $2, $3, 'hour', now(), now() + interval '2 hours') RETURNING id`,
+        [hotel, await booking(), roomTypeId],
+      );
+      const path = `/booking-rooms/${rows[0].id}`;
+      const checkIn = await send('QL', 'post', `${path}/check-in`, { roomId });
+      expect(checkIn.status).toBe(200);
+      const guest = await send('QL', 'post', `${path}/guests`, {
+        fullName: 'Khach Khai',
+      });
+      const { id } = guest.body as { id: string };
+      return () => send('QL', 'post', `/stay-guests/${id}/declaration`);
+    },
+  ],
+  [
+    'đặt giá hạng phòng',
+    'QL',
+    async () => {
+      await dropRate();
+      return putRate;
+    },
+  ],
+  [
+    'xoá giá hạng phòng',
+    'QL',
+    async () => {
+      await putRate();
+      return dropRate;
+    },
+  ],
+  [
+    'thêm giá riêng',
+    'QL',
+    () =>
+      Promise.resolve(() =>
+        send('QL', 'post', '/hotel/rate-rules', rateRule('Them')),
+      ),
+  ],
+  [
+    'sửa giá riêng',
+    'QL',
+    async () => {
+      const id = await addRule();
+      return () =>
+        send('QL', 'put', `/hotel/rate-rules/${id}`, rateRule('Ten khac'));
+    },
+  ],
+  [
+    'xoá giá riêng',
+    'QL',
+    async () => {
+      const id = await addRule();
+      return () => send('QL', 'delete', `/hotel/rate-rules/${id}`);
+    },
+  ],
+  [
+    'quy tắc nhận khách',
+    'QL',
+    async () => {
+      const bookableDays = (await hotelNumber('guest_bookable_days')) - 1;
+      return () =>
+        send('QL', 'patch', '/hotel/booking-rules', { bookableDays });
+    },
+  ],
+  [
+    'phút dọn phòng',
+    'QL',
+    async () => {
+      const cleaningMinutes = (await hotelNumber('cleaning_minutes')) + 1;
+      return () => send('QL', 'patch', '/hotel/cleaning', { cleaningMinutes });
+    },
+  ],
+  [
+    'ngưỡng đóng kênh',
+    'QL',
+    async () => {
+      const { rows } = await pool.query<{ n: number }>(
+        `SELECT coalesce(max(threshold), 0) + 1 AS n FROM hotel_channel_thresholds`,
+      );
+      return () =>
+        send('QL', 'put', '/hotel/channel-thresholds/g2j', {
+          threshold: rows[0].n,
+        });
+    },
+  ],
+  [
+    'khoá tạm phòng',
+    'QL',
+    async () => {
+      await unlockRoom();
+      return lockRoom;
+    },
+  ],
+  [
+    'mở khoá phòng',
+    'QL',
+    async () => {
+      await lockRoom();
+      return unlockRoom;
+    },
+  ],
+  [
+    'số phòng mở bán',
+    'QL',
+    () =>
+      Promise.resolve(() =>
+        send('QL', 'post', '/sale-caps', {
+          roomTypeId,
+          rooms: 1,
+          startsAt: new Date().toISOString(),
+          endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        }),
+      ),
   ],
 ];
 

@@ -153,7 +153,7 @@ describe('StayGuestService.declare', () => {
     expect(authorize).toHaveBeenCalledWith(
       expect.anything(),
       'viewPastGuestDocuments',
-      actor,
+      expect.objectContaining({ id: actor.id }),
     );
     expect(record.mock.calls[0][1]).toMatchObject({ details: { past: true } });
   });
@@ -814,6 +814,7 @@ describe('StayGuestService: quyen doi trong luc cho khoa', () => {
     ['them', manager, (s) => s.create(manager, 'br1', sameProfile())],
     ['sua', manager, (s) => s.replace(manager, 'g1', sameProfile())],
     ['xoa', owner, (s) => s.remove(owner, 'g1')],
+    ['danh dau khai', manager, (s) => s.declare(manager, 'g1')],
   ];
 
   it.each(calls)('%s: vua bi ha vai tro thi 403', async (_name, who, run) => {

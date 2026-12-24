@@ -1,5 +1,10 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { RoomSalesService } from './room-sales.service.js';
 import { lockRoomTypesForSale } from './sale-limits.js';
@@ -7,6 +12,16 @@ import { lockRoomTypesForSale } from './sale-limits.js';
 vi.mock('./sale-limits.js', () => ({ lockRoomTypesForSale: vi.fn() }));
 
 beforeEach(() => vi.mocked(lockRoomTypesForSale).mockClear());
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: 'owner' }),
+    );
+});
 
 const actor = { id: 'staff-1', hotelId: 'hotel-1' } as unknown as StaffUser;
 const ROOM = 'room-1';
@@ -202,5 +217,20 @@ describe('RoomSalesService số phòng mở bán', () => {
         enteredToday: false,
       },
     ]);
+  });
+});
+
+describe('RoomSalesService: vừa bị hạ vai trò', () => {
+  it.each([
+    ['lock', (s: RoomSalesService) => s.lock(actor, ROOM)],
+    ['unlock', (s: RoomSalesService) => s.unlock(actor, ROOM)],
+    ['setCap', (s: RoomSalesService) => s.setCap(actor, capInput)],
+  ])('%s: 403, chưa chạm gì', async (_name, run) => {
+    vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'accountant' });
+    const { service, audit, query } = setup([]);
+    await expect(run(service)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(query).not.toHaveBeenCalled();
+    expect(lockRoomTypesForSale).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
   });
 });

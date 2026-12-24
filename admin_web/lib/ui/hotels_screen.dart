@@ -184,7 +184,8 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     }
     final address = _address.text.trim();
     final addressChanged = address != (widget.hotel.address ?? '');
-    if (!_unknown && !addressChanged && location == widget.hotel.location) {
+    final moved = location != widget.hotel.location;
+    if (!_unknown && !addressChanged && !moved) {
       return Navigator.pop(context, false);
     }
     setState(() {
@@ -195,8 +196,8 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
     try {
       await widget.api.setHotelLocation(
         widget.hotel.code,
-        location,
-        // Không đổi thì không gửi, để không đè địa chỉ người khác vừa sửa.
+        // Không đổi thì không gửi, để không đè toạ độ, địa chỉ người khác vừa sửa.
+        moved || _unknown ? location : null,
         address: addressChanged || _unknown ? address : null,
       );
     } on ApiException catch (error) {

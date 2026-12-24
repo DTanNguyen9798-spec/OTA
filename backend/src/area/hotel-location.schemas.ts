@@ -6,7 +6,7 @@ export const hotelCodeParamSchema = codeSchema;
 
 const degrees = (label: string, max: number) => {
   const text = `${label} là số từ -${max} đến ${max}`;
-  return z.number(text).min(-max, text).max(max, text).nullable();
+  return z.number(text).min(-max, text).max(max, text).nullable().optional();
 };
 
 export const HOTEL_ADDRESS_MAX = 300;
@@ -23,7 +23,10 @@ const address = z
   .nullable()
   .optional();
 
-/** Toạ độ khách sạn (WGS84), luôn gửi đủ cặp. Cả hai `null` là xoá. Kèm địa chỉ nếu sửa. */
+/**
+ * Toạ độ khách sạn (WGS84), luôn đi theo cặp. Cả hai `null` là xoá, cả hai vắng mặt là giữ
+ * nguyên. Kèm địa chỉ nếu sửa.
+ */
 export const hotelLocationSchema = z
   .strictObject({
     lat: degrees('Vĩ độ', 90),
@@ -31,7 +34,9 @@ export const hotelLocationSchema = z
     address,
   })
   .refine(
-    (v) => (v.lat === null) === (v.lng === null),
+    (v) =>
+      (v.lat === null) === (v.lng === null) &&
+      (v.lat === undefined) === (v.lng === undefined),
     'Vĩ độ và kinh độ phải đi cùng nhau',
   );
 export type HotelLocation = z.infer<typeof hotelLocationSchema>;

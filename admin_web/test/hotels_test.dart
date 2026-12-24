@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:admin_web/data/admin_api.dart';
 import 'package:admin_web/data/api_client.dart';
 import 'package:admin_web/ui/hotels_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
@@ -81,13 +85,50 @@ void main() {
     }
 
     await submit('  1 Đường Mẫu ');
-    expect(api.calls[1], 'locate KSB 10.5,106.5 [1 Đường Mẫu]');
+    expect(api.calls[1], 'locate KSB giữ [1 Đường Mẫu]');
     expect(find.textContaining('· 1 Đường Mẫu'), findsOneWidget);
     await submit('1 Đường Mẫu');
     expect(api.calls, hasLength(3));
     await submit('');
-    expect(api.calls[3], 'locate KSB 10.5,106.5 []');
+    expect(api.calls[3], 'locate KSB giữ []');
     expect(find.textContaining('Đường Mẫu'), findsNothing);
+  });
+
+  testWidgets('lần trước không rõ kết quả: gửi lại cả toạ độ, địa chỉ', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    await tester.tap(key('editHotel-KSB'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('hotelAddress'), '1 Đường Mẫu');
+    api.failNext = const ApiException('Mất mạng.');
+    await tester.tap(key('saveHotelLocation'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('saveHotelLocation'));
+    await tester.pumpAndSettle();
+    expect(api.calls.sublist(1, 3), [
+      'locate KSB giữ [1 Đường Mẫu]',
+      'locate KSB 10.5,106.5 [1 Đường Mẫu]',
+    ]);
+  });
+
+  test('thân yêu cầu: giữ thì bỏ lat/lng, xoá thì gửi null', () async {
+    final bodies = <Object?>[];
+    final api = HttpAdminApi(
+      ApiClient(
+        Uri.parse('http://x/api/'),
+        client: MockClient((request) async {
+          bodies.add(jsonDecode(request.body));
+          return http.Response(jsonEncode({'code': 'KSA', 'name': 'A'}), 200);
+        }),
+      ),
+    );
+    await api.setHotelLocation('KSA', null, address: 'x');
+    await api.setHotelLocation('KSA', noAreaCenter);
+    expect(bodies, [
+      {'address': 'x'},
+      {'lat': null, 'lng': null},
+    ]);
   });
 
   testWidgets('lỗi: báo trong hộp, lưu lại được', (tester) async {

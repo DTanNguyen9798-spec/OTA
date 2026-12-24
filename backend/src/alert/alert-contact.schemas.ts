@@ -8,7 +8,7 @@ const MOBILE = /^(?:0|\+?84)([35789][0-9]{8})$/;
 /** Chuẩn hoá về +84xxxxxxxxx. Thông báo lỗi không nhắc lại số đã gửi. */
 export const vietnamMobileSchema = z
   .string()
-  .max(32)
+  .max(32, 'Số di động Việt Nam không hợp lệ')
   .transform((value, ctx) => {
     const match = MOBILE.exec(value.replace(SEPARATORS, ''));
     if (!match) {

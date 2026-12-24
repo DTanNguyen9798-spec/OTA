@@ -46,7 +46,7 @@ const text = (max: number) =>
       .overwrite((value) => value.replace(/[\t\r\n]+/g, ' '))
       .trim()
       .normalize('NFC')
-      .max(max)
+      .max(max, `Tối đa ${max} ký tự`)
       .regex(/^\P{Cc}*$/u, 'Có ký tự không hợp lệ'),
   );
 

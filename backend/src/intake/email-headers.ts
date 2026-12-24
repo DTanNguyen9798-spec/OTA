@@ -61,6 +61,8 @@ export function senderAddress(headers: EmailHeader[]): string | null {
   const plain = withoutQuotesAndComments(from[0]);
   if (plain === null) return null;
   const found = new Set<string>();
+  let broken = false;
+  let bare = false;
   for (const part of plain.split(/[,;]/)) {
     // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
     const outside = part.replace(/<[^<>]*>/g, ' ');
@@ -69,8 +71,8 @@ export function senderAddress(headers: EmailHeader[]): string | null {
       text.slice(1, -1).trim(),
     );
     const inside = brackets.filter((text) => text.includes('@'));
-    // Ngoặc nhọn hỏng thì không lùi về địa chỉ trong tên hiển thị.
-    if (brackets.length && !inside.length && outside.includes('@')) return null;
+    if (brackets.length && !inside.length) broken = true;
+    if (!inside.length && outside.includes('@')) bare = true;
     // Chỉ tách ở dấu cách, tab: `\s` gồm cả byte 0xA0 nằm giữa một chữ có dấu.
     const candidates = brackets.length
       ? inside
@@ -82,6 +84,8 @@ export function senderAddress(headers: EmailHeader[]): string | null {
       found.add(candidate.toLowerCase());
     }
   }
+  // Ngoặc nhọn hỏng thì không lùi về địa chỉ trong tên hiển thị.
+  if (broken && bare) return null;
   return found.size === 1 ? [...found][0] : null;
 }
 

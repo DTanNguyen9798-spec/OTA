@@ -213,11 +213,18 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     (error) => _alertsError = error,
   );
 
-  void _showAlerts(AlertSettings settings) {
+  /// [saved]: vừa lưu chính hạn mức.
+  void _showAlerts(AlertSettings settings, {bool saved = false}) {
     if (!mounted) return;
     setState(() {
+      // Đang gõ dở hạn mức mà gạt công tắc: giữ số đang gõ, chỉ thay khi ô còn
+      // đúng số cũ của máy chủ.
+      final untouched =
+          _dailyLimit.text.trim() == (_alerts?.dailyLimit?.toString() ?? '');
       _alerts = settings;
-      _dailyLimit.text = settings.dailyLimit?.toString() ?? '';
+      if (untouched || saved) {
+        _dailyLimit.text = settings.dailyLimit?.toString() ?? '';
+      }
     });
   }
 
@@ -278,7 +285,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     // Không đổi thì không gửi, để không đè số người khác vừa sửa.
     if (limit == _alerts!.dailyLimit) return _nothingChanged();
     final ok = await _run(
-      () async => _showAlerts(await widget.api.updateAlertDailyLimit(limit)),
+      () async => _showAlerts(
+        await widget.api.updateAlertDailyLimit(limit),
+        saved: true,
+      ),
       reload: _loadAlerts,
     );
     if (ok && mounted) {
@@ -1445,6 +1455,8 @@ class _AddContactDialogState extends State<_AddContactDialog> {
         TextField(
           key: const ValueKey('contactPhone'),
           controller: _phone,
+          // Số kèm dấu ngăn vẫn ngắn hơn; máy chủ nhận tối đa 32.
+          inputFormatters: [LengthLimitingTextInputFormatter(32)],
           keyboardType: TextInputType.phone,
           autofillHints: const [],
           decoration: const InputDecoration(labelText: 'Số di động'),

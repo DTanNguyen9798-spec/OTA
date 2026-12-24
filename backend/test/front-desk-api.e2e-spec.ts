@@ -1126,6 +1126,19 @@ describe('bên huỷ đơn (câu 70)', () => {
     expect(await cancelledBy(held)).toBeNull();
     await setBy(a.tokens.CHU, held, 'hotel').expect(409);
   });
+
+  it('đơn app Khách và khách tại quầy thì không sửa được bên huỷ', async () => {
+    for (const channel of ['direct', 'walk_in']) {
+      const { bookingId } = await booked(a, 60, 120);
+      await pool.query(
+        `UPDATE bookings SET channel_code = $2, status = 'cancelled', cancelled_by = 'guest'
+         WHERE id = $1`,
+        [bookingId, channel],
+      );
+      await setBy(a.tokens.CHU, bookingId, 'hotel').expect(400);
+      expect(await cancelledBy(bookingId)).toBe('guest');
+    }
+  });
 });
 
 describe('đánh dấu đơn không hoàn tiền', () => {

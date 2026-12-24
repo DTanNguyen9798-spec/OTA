@@ -394,6 +394,8 @@ class _StayGuestFormState extends State<StayGuestForm> {
   Widget _field(String f) => TextField(
     key: ValueKey('stay-guest-$f'),
     controller: _controllers[f],
+    // Khớp giới hạn của máy chủ (`stay-guest.schemas.ts`).
+    maxLength: const {'fullName': 100, 'address': 255}[f],
     autocorrect: false,
     enableSuggestions: false,
     decoration: InputDecoration(

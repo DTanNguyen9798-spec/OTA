@@ -31,6 +31,25 @@ AnimationStyle sheetAnimation(BuildContext context) => reduceMotion(context)
         reverseDuration: Motion.pageExit,
       );
 
+/// Buổi trong ngày để chia lưới giờ vào: giờ [from] đến trước giờ [to].
+class _DayPart {
+  const _DayPart(this.label, this.from, this.to);
+
+  final String label;
+  final int from;
+  final int to;
+
+  bool has(int minute) => minute >= from * 60 && minute < to * 60;
+}
+
+/// Phủ đủ 24 giờ, xếp theo thời gian trong ngày.
+const _dayParts = [
+  _DayPart('Đêm', 0, 5),
+  _DayPart('Sáng', 5, 12),
+  _DayPart('Chiều', 12, 18),
+  _DayPart('Tối', 18, 24),
+];
+
 class StayPickerSheet extends StatefulWidget {
   const StayPickerSheet({
     super.key,
@@ -197,33 +216,6 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                   ),
                   if (_type == StayType.hour) ...[
                     const SizedBox(height: 20),
-                    Text('Giờ vào', style: t.textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Mỗi bước 30 phút, không chọn được giờ đã qua.',
-                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    if (starts.isEmpty)
-                      Text(
-                        'Hôm nay không còn giờ vào, hãy chọn ngày khác.',
-                        style: TextStyle(color: c.error),
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final m in starts)
-                            ChoiceChip(
-                              label: Text(formatMinuteOfDay(m)),
-                              selected: m == _startMinute,
-                              onSelected: (_) =>
-                                  setState(() => _startMinute = m),
-                            ),
-                        ],
-                      ),
-                    const SizedBox(height: 20),
                     Text('Số giờ', style: t.textTheme.titleSmall),
                     const SizedBox(height: 8),
                     Wrap(
@@ -238,6 +230,48 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 20),
+                    Text('Giờ vào', style: t.textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Mỗi bước 30 phút, không chọn được giờ đã qua.',
+                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    if (starts.isEmpty)
+                      Text(
+                        'Hôm nay không còn giờ vào, hãy chọn ngày khác.',
+                        style: TextStyle(color: c.error),
+                      )
+                    else
+                      for (final part in _dayParts)
+                        if (starts.any(part.has)) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4, bottom: 4),
+                            child: Text(
+                              part.label,
+                              style: TextStyle(
+                                color: c.onSurfaceVariant,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Wrap(
+                            key: Key('starts-${part.label}'),
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final m in starts.where(part.has))
+                                ChoiceChip(
+                                  label: Text(formatMinuteOfDay(m)),
+                                  selected: m == _startMinute,
+                                  onSelected: (_) =>
+                                      setState(() => _startMinute = m),
+                                ),
+                            ],
+                          ),
+                        ],
                   ] else ...[
                     const SizedBox(height: 20),
                     Pill(

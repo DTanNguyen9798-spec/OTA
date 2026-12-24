@@ -32,7 +32,7 @@ void main() {
 
   /// Hai lần chạm trong cùng một khung hình.
   Future<void> doubleTap(WidgetTester tester, Finder f) async {
-    await tester.ensureVisible(f);
+    await Scrollable.ensureVisible(tester.element(f), alignment: 0.5);
     await tester.pump();
     final at = tester.getCenter(f);
     await tester.tapAt(at);

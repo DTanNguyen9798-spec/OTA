@@ -64,7 +64,8 @@ Future<void> tapText(WidgetTester tester, String text) async {
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
   }
-  await tester.ensureVisible(f.first);
+  // Đưa vào giữa màn: mép trên có thể bị dòng tóm tắt tìm phòng ghim che.
+  await Scrollable.ensureVisible(tester.element(f.first), alignment: 0.5);
   await tester.pump();
   await tester.tap(f.first);
   await settle(tester);
@@ -93,6 +94,11 @@ Future<void> scrollToText(WidgetTester tester, String text) async {
     find.text(text),
     200,
     scrollable: find.byType(Scrollable).hitTestable().first,
+  );
+  // Đưa vào giữa màn: mép trên có thể bị dòng tóm tắt tìm phòng ghim che.
+  await Scrollable.ensureVisible(
+    tester.element(find.text(text)),
+    alignment: 0.5,
   );
   await tester.pump();
 }

@@ -129,7 +129,8 @@ Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/t
 - G7. App Đối tác: chi tiết đơn, thu tiền, duyệt tiền, đối soát; chỉ đổi trình bày, không đổi phép tính | `booking_detail.dart`, `payments_dialog.dart`, `payment_review_screen.dart`, `settlement*.dart`, `channel_report_screen.dart` | Sonnet, review Opus
 - G8. Web quản trị: thanh bên có chữ, bảng có tìm kiếm, trạng thái rỗng/lỗi | `admin_web/lib/ui/` | Sonnet
 - G9. Rà độ mượt và chống treo cả ba app theo mục 4 (thời hạn mạng, bấm hai lần, danh sách dài, vẽ lại thừa) | sau G1–G8 | Sonnet
-- G10. So nghiệp vụ PMS chuẩn với app (mục 5 của tài liệu, `docs/nghiep-vu-khach-san.md`): việc đã có thiết kế mà còn thiếu thì đưa vào hàng chờ; phần chờ tài liệu thì ghi lại, không tự đặt quy tắc | docs | Sonnet
+- G11. App Đối tác: màn thêm hạng phòng và phòng cho Chủ, Quản lý (API `POST /hotel/room-types`, `POST /hotel/rooms` đã có; không làm sửa, ngừng, đổi hạng vì chưa có thiết kế); làm sau G5 | `partner_app/lib/data/{room_setup_api,session}.dart`, `ui/{room_setup_screen,home_shell}.dart` | Sonnet, review Opus
+- G12. Đọc thư gốc của email đơn, chỉ Chủ (`docs/thiet-ke-nhan-don-email.md` mục 4, 8): API và màn; mỗi lần xem ghi nhật ký, hiện chữ thô, không dựng HTML | `backend/src/intake/inbound-email.*`, `backend/src/staff/staff.policy.ts`, `partner_app/lib/{data,ui}/inbound_emails*` | Opus
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

@@ -8,6 +8,7 @@ export type PlatformAuditAction =
   | 'area.created'
   | 'area.updated'
   | 'area.deleted'
+  | 'hotel.created'
   | 'hotel.location_updated'
   | 'channel.created'
   | 'channel.updated'

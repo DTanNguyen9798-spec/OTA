@@ -130,7 +130,7 @@ Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/t
 - G8. Web quản trị: thanh bên có chữ, bảng có tìm kiếm, trạng thái rỗng/lỗi | `admin_web/lib/ui/` | Sonnet
 - G9. Rà độ mượt và chống treo cả ba app theo mục 4 (thời hạn mạng, bấm hai lần, danh sách dài, vẽ lại thừa) | sau G1–G8 | Sonnet
 - G11. App Đối tác: màn thêm hạng phòng và phòng cho Chủ, Quản lý (API `POST /hotel/room-types`, `POST /hotel/rooms` đã có; không làm sửa, ngừng, đổi hạng vì chưa có thiết kế); làm sau G5 | `partner_app/lib/data/{room_setup_api,session}.dart`, `ui/{room_setup_screen,home_shell}.dart` | Sonnet, review Opus
-- G12. Đọc thư gốc của email đơn, chỉ Chủ (`docs/thiet-ke-nhan-don-email.md` mục 4, 8): API và màn; mỗi lần xem ghi nhật ký, hiện chữ thô, không dựng HTML | `backend/src/intake/inbound-email.*`, `backend/src/staff/staff.policy.ts`, `partner_app/lib/{data,ui}/inbound_emails*` | Opus
+- G12. Đọc thư gốc của từng thư trong hàng "Cần xem tay" (`inbound_emails.id`; thư chưa gắn với đơn nào cho tới khi làm mục 5.3), chỉ Chủ (`docs/thiet-ke-nhan-don-email.md` mục 4, 8): API và màn; mỗi lần xem ghi nhật ký, hiện chữ thô, không dựng HTML | `backend/src/intake/inbound-email.*`, `backend/src/staff/staff.policy.ts`, `partner_app/lib/{data,ui}/inbound_emails*` | Opus
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

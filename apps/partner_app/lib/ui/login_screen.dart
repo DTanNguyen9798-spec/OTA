@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
@@ -35,11 +37,27 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!widget.auth.expiredOnDuty) return;
     widget.ring();
     _ringer = Timer.periodic(_ringEvery, (_) => widget.ring());
+    // Nghe toàn app: hộp báo lỗi của thao tác dở có thể đang đè lên màn này.
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _ringer?.cancel();
+  }
+
+  bool _onKey(KeyEvent event) {
+    _ringer?.cancel();
+    return false;
   }
 
   @override
   void dispose() {
-    _ringer?.cancel();
+    if (_ringer != null) {
+      _ringer!.cancel();
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+      HardwareKeyboard.instance.removeHandler(_onKey);
+    }
     _hotel.dispose();
     _staff.dispose();
     _password.dispose();
@@ -82,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final message = _error ?? widget.auth.notice;
-    final page = FormPage(
+    return FormPage(
       title: 'Đăng nhập lễ tân',
       children: [
         // Chạm chỉ tắt chuông, dòng này còn tới khi đăng nhập xong.
@@ -117,11 +135,6 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Text(_sending ? 'Đang đăng nhập…' : 'Đăng nhập'),
         ),
       ],
-    );
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _ringer?.cancel(),
-      child: page,
     );
   }
 }

@@ -20,11 +20,11 @@ const Duration clockSkewTolerance = Duration(minutes: 1);
 
 Duration _serverOffset = Duration.zero;
 
-/// Bây giờ (thời điểm thật), đã bù theo giờ máy chủ cho máy quầy đặt sai giờ.
-DateTime serverNow() => DateTime.now().add(_serverOffset);
+/// Giờ máy [local] (thời điểm thật) đã bù theo giờ máy chủ.
+DateTime toServerTime(DateTime local) => local.add(_serverOffset);
 
-/// [serverNow] theo giờ khách sạn.
-DateTime hotelNow() => toHotelTime(serverNow());
+/// Bây giờ, theo giờ khách sạn, đã bù theo giờ máy chủ cho máy quầy đặt sai giờ.
+DateTime hotelNow() => toHotelTime(toServerTime(DateTime.now()));
 
 /// [instant]: giờ máy chủ vừa nhận được (header `Date`). Chỉ đổi độ lệch khi khác
 /// mức đang bù từ [clockSkewTolerance] trở lên, để độ trễ mạng không làm giờ nhảy.

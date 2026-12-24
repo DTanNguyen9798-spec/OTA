@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,7 @@ import 'package:partner_app/data/hotel_time.dart';
 import 'package:partner_app/data/session.dart';
 import 'package:partner_app/main.dart';
 import 'package:partner_app/push/push_service.dart';
+import 'package:partner_app/ui/desk_action.dart';
 import 'package:partner_app/ui/home_shell.dart';
 
 import 'fake_api.dart';
@@ -161,6 +163,21 @@ void main() {
       expect(key('sessionEnding'), findsNothing);
     });
 
+    test('độ lệch đo từ trước không làm xoá phiên còn hạn', () async {
+      addTearDown(() => observeServerTime(DateTime.now()));
+      final real = DateTime.now();
+      // Đo lúc máy chậm 13 giờ; sau đó đồng hồ được chỉnh đúng.
+      observeServerTime(real.add(const Duration(hours: 13)));
+      final controller = AuthController(
+        api: client(),
+        storage: MemoryStorage(
+          saved(real.toUtc().add(const Duration(hours: 12))),
+        ),
+      );
+      await controller.restore();
+      expect(controller.status, AuthStatus.signedIn);
+    });
+
     test('mặc định đã bù theo giờ máy chủ', () async {
       addTearDown(() => observeServerTime(DateTime.now()));
       final real = DateTime.now();
@@ -279,6 +296,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(_warning), findsOneWidget);
       expect(rings, greaterThan(0));
+    });
+
+    testWidgets('bấm "Thử lại" rồi bị từ chối phiên: cũng reo', (tester) async {
+      offline = true;
+      await openApp(tester);
+      offline = false;
+      revoked = true;
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text(_warning), findsOneWidget);
+      expect(rings, greaterThan(0));
+    });
+
+    testWidgets('hộp báo lỗi đè lên màn đăng nhập: bấm "Đã hiểu" cũng tắt', (
+      tester,
+    ) async {
+      await openApp(tester);
+      await expire(tester);
+      unawaited(
+        showDeskError(tester.state(find.byType(Navigator)), 'Hết phiên'),
+      );
+      await tester.pumpAndSettle();
+      final before = rings;
+      await tester.pump(const Duration(seconds: 3));
+      expect(rings, before + 1);
+      await tester.tap(find.text('Đã hiểu'));
+      await tester.pumpAndSettle();
+      final touched = rings;
+      await tester.pump(const Duration(seconds: 9));
+      expect(rings, touched);
+      expect(find.text(_warning), findsOneWidget);
+    });
+
+    testWidgets('gõ bàn phím rời cũng tắt', (tester) async {
+      await openApp(tester);
+      await expire(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      final touched = rings;
+      await tester.pump(const Duration(seconds: 9));
+      expect(rings, touched);
     });
 
     testWidgets('kế toán không nhận đơn: không reo', (tester) async {

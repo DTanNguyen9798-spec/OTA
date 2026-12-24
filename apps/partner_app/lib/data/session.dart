@@ -179,7 +179,7 @@ class AuthController extends ChangeNotifier {
   AuthController({
     required this.api,
     required this.storage,
-    this.clock = serverNow,
+    this.clock = DateTime.now,
   }) {
     api.onUnauthorized = expireSession;
     api.onPasswordChangeRequired = () => _set(AuthStatus.passwordChange);
@@ -188,7 +188,8 @@ class AuthController extends ChangeNotifier {
   final ApiClient api;
   final SessionStorage storage;
 
-  /// Đã bù theo giờ máy chủ, để máy quầy sai giờ không báo sai hạn phiên.
+  /// Giờ máy. Xoá phiên lưu đã quá hạn thì xét thẳng giờ này: độ lệch đo từ
+  /// trước có thể đã cũ, vd. đồng hồ máy vừa được chỉnh.
   final DateTime Function() clock;
 
   /// Chạy trước khi gọi đăng xuất, lúc token còn dùng được (gỡ máy khỏi danh
@@ -206,8 +207,13 @@ class AuthController extends ChangeNotifier {
   bool _expiredOnDuty = false;
   bool _leaving = false;
 
-  /// Phiên còn bao lâu (âm là đã quá hạn), `null` khi không có phiên.
-  Duration? get sessionLeft => _expiresAt?.difference(clock());
+  /// Đã tới màn "Chưa vào được" với phiên này: quầy đang chờ vào, nên phiên mất
+  /// lúc thử lại (tự động hay bấm nút) cũng phải reo.
+  bool _waitingToEnter = false;
+
+  /// Phiên còn bao lâu theo giờ máy chủ (âm là đã quá hạn), để máy quầy sai giờ
+  /// không nhắc sai. `null` khi không có phiên.
+  Duration? get sessionLeft => _expiresAt?.difference(toServerTime(clock()));
 
   /// Phiên tự mất khi quầy đang dùng, chưa ai đăng nhập lại: màn đăng nhập phải
   /// reo. Không tính lúc người dùng bấm đăng xuất hay mở app với phiên đã cũ.
@@ -261,6 +267,7 @@ class AuthController extends ChangeNotifier {
       // 401 thì `onUnauthorized` đã đưa về màn đăng nhập. Sai dạng thì như
       // lỗi mạng: giữ phiên, cho thử lại hoặc tự đăng xuất.
       if (_status == AuthStatus.signedOut) return;
+      _waitingToEnter = true;
       _set(AuthStatus.unreachable, notice: error.message);
     }
   }
@@ -419,10 +426,13 @@ class AuthController extends ChangeNotifier {
 
   /// Phiên không còn: máy chủ trả 401, đóng kênh báo đơn, hoặc phiên lưu trên
   /// máy đã quá hạn.
+  ///
+  /// Mở app lúc mất mạng thì chưa biết vai trò (phiên lưu không có), nên kế toán
+  /// gặp đúng ca đó cũng bị reo: chấp nhận, chạm là tắt, không lưu thêm vai trò.
   Future<void> expireSession() {
     if (!_leaving &&
         !(_staff?.isAccountant ?? false) &&
-        (_status == AuthStatus.signedIn || _status == AuthStatus.unreachable)) {
+        (_status == AuthStatus.signedIn || _waitingToEnter)) {
       _expiredOnDuty = true;
     }
     return _signOut(sessionExpiredNotice);
@@ -431,6 +441,7 @@ class AuthController extends ChangeNotifier {
   void _enter(Staff staff) {
     _passwordMaybeChanged = false;
     _expiredOnDuty = false;
+    _waitingToEnter = false;
     _staff = staff;
     _set(
       staff.mustChangePassword
@@ -444,6 +455,7 @@ class AuthController extends ChangeNotifier {
     _passwordMaybeChanged = false;
     api.token = null;
     _expiresAt = null;
+    _waitingToEnter = false;
     _staff = null;
     _set(AuthStatus.signedOut, notice: notice);
     try {

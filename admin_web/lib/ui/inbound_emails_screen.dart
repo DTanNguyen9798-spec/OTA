@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Thư của kênh mà máy chủ không nhận ra khách sạn: xem và đánh dấu đã xử lý.
 /// Chỉ hiện đúng những gì API trả.
 class InboundEmailsScreen extends StatefulWidget {
@@ -21,6 +23,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
   bool _mailboxFailed = false;
   bool _loading = false;
   String? _error;
+  String _query = '';
 
   @override
   void initState() {
@@ -77,7 +80,7 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
   }
 
   Future<void> _handle(InboundEmail email) async {
-    final handled = await showDialog<bool>(
+    final handled = await showAppDialog<bool>(
       context: context,
       builder: (context) => HandleInboundDialog(api: widget.api, email: email),
     );
@@ -120,21 +123,27 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
     final theme = Theme.of(context);
     final emails = _emails;
     final showHandled = _status == InboundEmailStatus.handled;
+    final shown = filterRows(
+      emails ?? const <InboundEmail>[],
+      _query,
+      (e) => [
+        _reason(e.reason),
+        e.sender,
+        if (!_unreadable(e)) e.messageId,
+        _time(e.receivedAt),
+      ],
+    );
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('Thư đến', style: theme.textTheme.headlineSmall),
-            ),
-            IconButton(
-              key: const ValueKey('reloadInbound'),
-              tooltip: 'Tải lại',
-              icon: const Icon(Icons.refresh),
-              onPressed: _loading ? null : _load,
-            ),
-          ],
+        PageHeader(
+          'Thư đến',
+          action: IconButton(
+            key: const ValueKey('reloadInbound'),
+            tooltip: 'Tải lại',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loading ? null : _load,
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -181,8 +190,8 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
           const Text('Không kiểm tra được tình trạng đọc hộp thư.'),
         ],
         const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerLeft,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           child: SegmentedButton<InboundEmailStatus>(
             key: const ValueKey('inboundFilter'),
             segments: const [
@@ -204,24 +213,34 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
         const SizedBox(height: 16),
         if (_loading) const LinearProgressIndicator(),
         if (_error != null)
-          Text(
+          ErrorNotice(
             _error!,
-            key: const ValueKey('inboundError'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const ValueKey('inboundError'),
+            onRetry: _loading ? null : _load,
+          ),
+        if (emails != null && emails.isNotEmpty)
+          SearchField(
+            query: _query,
+            label: 'Tìm người gửi, mã thư, lý do',
+            onChanged: (value) => setState(() => _query = value),
           ),
         if (_error == null && emails != null && emails.isEmpty)
-          Text(
+          EmptyState(
             showHandled
                 ? 'Chưa có thư nào đã xử lý.'
                 : 'Không có thư nào cần xem.',
           ),
-        if (emails != null && emails.length >= inboundEmailLimit)
+        if (emails != null && emails.length >= inboundEmailLimit) ...[
           Text(
             'Chỉ hiện $inboundEmailLimit thư '
             '${showHandled ? 'xử lý gần nhất' : 'mới nhất'}, '
             'có thể còn thư khác.',
           ),
-        for (final email in emails ?? const <InboundEmail>[])
+          const Text('Ô tìm chỉ tìm trong các thư đang hiện.'),
+        ],
+        if (emails != null && emails.isNotEmpty && shown.isEmpty)
+          NoMatch(_query),
+        for (final email in shown)
           Card(
             key: ValueKey('inbound-${email.id}'),
             child: ListTile(
@@ -270,6 +289,7 @@ class _HandleInboundDialogState extends State<HandleInboundDialog> {
   bool _unknown = false;
 
   Future<void> _handle() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -303,6 +323,7 @@ class _HandleInboundDialogState extends State<HandleInboundDialog> {
     // Đang gửi thì không đóng được, kể cả bấm ra ngoài: phải thấy kết quả.
     canPop: !_busy,
     child: AlertDialog(
+      scrollable: true,
       title: const Text('Đánh dấu đã xử lý'),
       content: SizedBox(
         width: 360,

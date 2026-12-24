@@ -147,6 +147,9 @@ void main() {
     expect(tester.widget<IconButton>(key('editSender-s1')).onPressed, isNull);
 
     await tap(tester, key('senderActive-s1'));
+    // Tắt là không bật lại được nên hỏi lại.
+    expect(api.calls, isNot(contains('update sender s1 - false')));
+    await tap(tester, key('confirmDisableSender'));
     expect(api.calls, contains('update sender s1 - false'));
     final toggle = tester.widget<Switch>(key('senderActive-s1'));
     expect(toggle.value, isFalse);

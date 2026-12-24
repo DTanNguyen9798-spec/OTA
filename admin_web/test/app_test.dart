@@ -86,6 +86,10 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('logout')));
       await tester.pumpAndSettle();
+      // Thu hồi token không hoàn tác được nên hỏi lại.
+      expect(paths, isNot(contains('POST /platform/logout')));
+      await tester.tap(find.byKey(const ValueKey('confirmLogout')));
+      await tester.pumpAndSettle();
       expect(paths.last, 'POST /platform/logout');
       expect(find.byKey(const ValueKey('token')), findsOneWidget);
       expect(auth.status, AuthStatus.signedOut);

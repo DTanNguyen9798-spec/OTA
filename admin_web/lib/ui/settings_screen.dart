@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Cài đặt toàn hệ thống. Hiện có nút ẩn danh của app Khách
 /// (`platform_settings.guest_app_anonymous`).
 class SettingsScreen extends StatefulWidget {
@@ -17,6 +19,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool? _anonymous;
   bool _busy = false;
+  bool _confirming = false;
   String? _error;
 
   @override
@@ -54,10 +57,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Tắt ẩn danh là mở thông tin khách cho khách sạn nên hỏi lại trước.
   Future<void> _set(bool anonymous) async {
+    if (_busy || _confirming) return;
     if (!anonymous) {
-      final ok = await showDialog<bool>(
+      _confirming = true;
+      final ok = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Tắt ẩn danh?'),
           content: const Text(
             'Đơn đặt qua app Khách sẽ hiện họ tên khách cho những khách sạn '
@@ -76,6 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       );
+      _confirming = false;
       if (ok != true || !mounted) return;
     }
     setState(() {
@@ -139,16 +146,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final anonymous = _anonymous;
-    final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: [
-        Text('Cài đặt', style: theme.textTheme.headlineSmall),
+        const PageHeader('Cài đặt'),
         const SizedBox(height: 16),
         if (anonymous == null && _busy)
           const Center(child: CircularProgressIndicator())
         else if (anonymous == null)
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text('Chưa tải được cài đặt.'),
               TextButton(onPressed: _load, child: const Text('Thử lại')),
@@ -171,12 +178,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _error!,
-            key: const ValueKey('settingsError'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+          const SizedBox(height: 4),
+          // Nút "Thử lại" đã nằm ở trên khi chưa tải được.
+          ErrorNotice(_error!, textKey: const ValueKey('settingsError')),
         ],
       ],
     );

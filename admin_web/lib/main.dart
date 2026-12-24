@@ -9,6 +9,7 @@ import 'data/api_client.dart';
 import 'data/session.dart';
 import 'ui/home_shell.dart';
 import 'ui/login_screen.dart';
+import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,11 +28,6 @@ void main() {
   unawaited(auth.restore());
   runApp(AdminApp(auth: auth, api: HttpAdminApi(client)));
 }
-
-ThemeData buildTheme() => ThemeData(
-  colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3949AB)),
-  fontFamily: 'Roboto',
-);
 
 class MissingConfigApp extends StatelessWidget {
   const MissingConfigApp({super.key});

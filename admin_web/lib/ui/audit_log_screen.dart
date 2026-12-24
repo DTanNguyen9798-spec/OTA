@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Nhật ký quản trị hệ thống: ai làm gì, lúc nào, trên đối tượng nào. Chỉ đọc.
 class AuditLogScreen extends StatefulWidget {
   const AuditLogScreen({super.key, required this.api});
@@ -20,6 +22,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   bool _hasMore = false;
   bool _loading = false;
   String? _error;
+  String _query = '';
+
+  /// Lần tải lỗi là "Xem cũ hơn": "Thử lại" tải đúng trang đó.
+  bool _failedMore = false;
 
   @override
   void initState() {
@@ -36,9 +42,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     });
     String? failure;
     try {
-      final page = await widget.api.auditLog(
-        before: more ? old.last.id : null,
-      );
+      final page = await widget.api.auditLog(before: more ? old.last.id : null);
       _entries = [...old, ...page];
       _hasMore = page.length >= auditLogPageSize;
     } on ApiException catch (error) {
@@ -49,6 +53,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     if (!mounted) return;
     setState(() {
       _loading = false;
+      _failedMore = more;
       _error = failure;
     });
   }
@@ -96,33 +101,51 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final entries = _entries;
+    final shown = filterRows(
+      entries ?? const <PlatformAuditEntry>[],
+      _query,
+      (e) => [
+        _action(e.action),
+        e.actorCode ?? 'Lệnh trên máy chủ',
+        if (e.targetType case final type?) _target(type),
+        e.targetId,
+        _time(e.at),
+      ],
+    );
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Nhật ký quản trị',
-                style: theme.textTheme.headlineSmall,
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('reloadAudit'),
-              tooltip: 'Tải lại',
-              icon: const Icon(Icons.refresh),
-              onPressed: _loading ? null : _load,
-            ),
-          ],
+        PageHeader(
+          'Nhật ký quản trị',
+          action: IconButton(
+            key: const ValueKey('reloadAudit'),
+            tooltip: 'Tải lại',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loading ? null : _load,
+          ),
         ),
         const SizedBox(height: 8),
         const Text('Thao tác của quản trị hệ thống, mới nhất trước.'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
+        if (entries != null && entries.isNotEmpty)
+          SearchField(
+            query: _query,
+            label: 'Tìm thao tác, người làm, đối tượng',
+            onChanged: (value) => setState(() => _query = value),
+          ),
+        if (entries != null && _hasMore)
+          Text(
+            'Chỉ tìm trong ${entries.length} dòng đã tải. Bấm "Xem cũ hơn" ở '
+            'cuối để tải thêm.',
+          ),
+        if (entries == null && _loading)
+          const Center(child: CircularProgressIndicator()),
         if (entries != null && entries.isEmpty)
-          const Text('Chưa có thao tác nào.'),
-        for (final entry in entries ?? const <PlatformAuditEntry>[])
+          const EmptyState('Chưa có thao tác nào.'),
+        if (entries != null && entries.isNotEmpty && shown.isEmpty)
+          NoMatch(_query),
+        for (final entry in shown)
           Card(
             key: ValueKey('audit-${entry.id}'),
             child: ListTile(
@@ -133,12 +156,12 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
               ),
             ),
           ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading && entries != null) const LinearProgressIndicator(),
         if (_error != null)
-          Text(
+          ErrorNotice(
             _error!,
-            key: const ValueKey('auditError'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const ValueKey('auditError'),
+            onRetry: () => _load(more: _failedMore),
           ),
         if (_hasMore)
           Align(

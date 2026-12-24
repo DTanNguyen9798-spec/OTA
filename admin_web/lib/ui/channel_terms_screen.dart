@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/admin_api.dart';
 import '../data/api_client.dart';
 
+import 'common.dart';
+
 /// Kết quả ô nhập số: [value] `null` và [error] `null` = để trống, tức chưa biết.
 typedef ParsedNumber = ({int? value, String? error});
 
@@ -17,13 +19,15 @@ final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 ParsedNumber parseCommissionBps(String text) {
   final t = text.trim();
   if (t.isEmpty) return _unknown;
-  const error = 'Hoa hồng là phần trăm từ 0 đến 100, '
+  const error =
+      'Hoa hồng là phần trăm từ 0 đến 100, '
       'tối đa 2 chữ số thập phân (vd. 16,2).';
   final match = _percentPattern.firstMatch(t);
   if (match == null) return (value: null, error: error);
   // Tính bằng số nguyên, không qua số thực: 16,2 ra đúng 1620.
   final bps =
-      int.parse(match[1]!) * 100 + int.parse((match[2] ?? '0').padRight(2, '0'));
+      int.parse(match[1]!) * 100 +
+      int.parse((match[2] ?? '0').padRight(2, '0'));
   if (bps > commissionBpsMax) return (value: null, error: error);
   return (value: bps, error: null);
 }
@@ -32,7 +36,8 @@ ParsedNumber parseCommissionBps(String text) {
 ParsedNumber parseServiceFeeVnd(String text) {
   final t = text.trim();
   if (t.isEmpty) return _unknown;
-  const error = 'Phí dịch vụ là số nguyên VND từ 0 đến 1.000.000.000 '
+  const error =
+      'Phí dịch vụ là số nguyên VND từ 0 đến 1.000.000.000 '
       '(chỉ chữ số, có thể dùng dấu chấm ngăn nghìn).';
   if (!_vndPattern.hasMatch(t)) return (value: null, error: error);
   final digits = t.replaceAll('.', '');
@@ -154,6 +159,8 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
   List<Channel>? _channels;
   bool _loading = false;
   String? _error;
+  String _query = '';
+  bool _loadFailed = false;
 
   /// Chỉ nhận phản hồi của lần tải mới nhất (đổi mã khách sạn giữa chừng).
   int _request = 0;
@@ -168,16 +175,20 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
     final code = hotelCode ?? _hotelCode.text.trim().toUpperCase();
     if (!hotelCodePattern.hasMatch(code)) {
       return setState(
-        () => _error =
-            'Mã khách sạn gồm 2-16 chữ cái hoặc số, bắt đầu bằng chữ.',
+        () =>
+            _error = 'Mã khách sạn gồm 2-16 chữ cái hoặc số, bắt đầu bằng chữ.',
       );
     }
     final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
+      _loadFailed = false;
       // Không để dòng của khách sạn khác nằm lại trên màn.
-      if (_data?.hotelCode != code) _data = null;
+      if (_data?.hotelCode != code) {
+        _data = null;
+        _query = '';
+      }
     });
     try {
       final data = await widget.api.channelTerms(code);
@@ -190,7 +201,10 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
       }
     } on ApiException catch (error) {
       if (mounted && request == _request) {
-        setState(() => _error = error.message);
+        setState(() {
+          _error = error.message;
+          _loadFailed = true;
+        });
       }
     } catch (error, stack) {
       // Vd. phản hồi sai kiểu: vẫn báo lỗi ra màn hình.
@@ -198,9 +212,10 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
         FlutterErrorDetails(exception: error, stack: stack),
       );
       if (mounted && request == _request) {
-        setState(
-          () => _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.',
-        );
+        setState(() {
+          _error = 'Có lỗi không mong đợi.\nHãy tải lại danh sách.';
+          _loadFailed = true;
+        });
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
@@ -211,14 +226,11 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
     final data = _data;
     final channels = _channels;
     if (data == null || channels == null) return;
-    final result = await showDialog<TermsDialogResult>(
+    final result = await showAppDialog<TermsDialogResult>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => ChannelTermsDialog(
-        api: widget.api,
-        hotel: data,
-        channels: channels,
-      ),
+      builder: (context) =>
+          ChannelTermsDialog(api: widget.api, hotel: data, channels: channels),
     );
     if (result == null || !mounted) return;
     // Kể cả khi không rõ kết quả: tải lại để thấy dòng đã vào chưa, không tự gửi lại.
@@ -236,6 +248,11 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
   Widget build(BuildContext context) {
     final data = _data;
     final theme = Theme.of(context);
+    final shown = filterRows(
+      data?.terms ?? const <ChannelTerms>[],
+      _query,
+      (t) => [t.channelName, t.channelCode, showDate(t.effectiveFrom)],
+    );
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('addTerms'),
@@ -244,16 +261,18 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
         label: const Text('Thêm dòng'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context, fab: true),
         children: [
-          Text('Điều khoản kênh', style: theme.textTheme.headlineSmall),
+          const PageHeader('Điều khoản kênh'),
           const SizedBox(height: 8),
           const Text(
             'Mỗi dòng áp dụng từ ngày hiệu lực tới khi có dòng mới hơn. '
             'Chỉ thêm được dòng từ ngày mai; không sửa, không xoá.',
           ),
           const SizedBox(height: 16),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
             children: [
               SizedBox(
                 width: 240,
@@ -261,13 +280,10 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
                   key: const ValueKey('hotelCode'),
                   controller: _hotelCode,
                   maxLength: 16,
-                  decoration: const InputDecoration(
-                    labelText: 'Mã khách sạn',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Mã khách sạn'),
                   onSubmitted: _loading ? null : (_) => _load(),
                 ),
               ),
-              const SizedBox(width: 12),
               FilledButton(
                 key: const ValueKey('loadTerms'),
                 onPressed: _loading ? null : () => _load(),
@@ -275,14 +291,14 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
               ),
             ],
           ),
+          if (_loading && data != null) const Reloading(),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                key: const ValueKey('termsScreenError'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            ErrorNotice(
+              _error!,
+              textKey: const ValueKey('termsScreenError'),
+              onRetry: _loadFailed && !_loading
+                  ? () => _load(data?.hotelCode)
+                  : null,
             ),
           if (data == null && _loading)
             const Center(child: CircularProgressIndicator())
@@ -303,13 +319,21 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
                 ),
               ],
             ),
+            if (data.terms.isNotEmpty)
+              SearchField(
+                query: _query,
+                label: 'Tìm theo kênh, ngày',
+                onChanged: (value) => setState(() => _query = value),
+              ),
             if (data.terms.isEmpty)
-              const Text('Khách sạn này chưa có điều khoản kênh nào.')
+              const EmptyState('Khách sạn này chưa có điều khoản kênh nào.')
+            else if (shown.isEmpty)
+              NoMatch(_query)
             else
               Card(
                 child: Column(
                   children: [
-                    for (final terms in data.terms)
+                    for (final terms in shown)
                       _TermsTile(terms: terms, today: data.today),
                   ],
                 ),
@@ -341,21 +365,27 @@ class _TermsTile extends StatelessWidget {
     } else {
       status = const Text('Đã thay');
     }
+    final narrow = MediaQuery.sizeOf(context).width < wideBreakpoint;
     return ListTile(
       key: ValueKey('terms-$id'),
       selected: terms.current,
-      title: Text(
-        '${terms.channelName} · từ ${showDate(terms.effectiveFrom)}',
+      title: Text('${terms.channelName} · từ ${showDate(terms.effectiveFrom)}'),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            describeTerms(
+              commissionBps: terms.commissionBps,
+              serviceFeeVnd: terms.serviceFeeVnd,
+              settlementCycle: terms.settlementCycle,
+              freeCancelMinutes: terms.freeCancelMinutes,
+            ),
+          ),
+          // Màn hẹp: nhãn xuống dưới để không ép chữ.
+          if (narrow) status,
+        ],
       ),
-      subtitle: Text(
-        describeTerms(
-          commissionBps: terms.commissionBps,
-          serviceFeeVnd: terms.serviceFeeVnd,
-          settlementCycle: terms.settlementCycle,
-          freeCancelMinutes: terms.freeCancelMinutes,
-        ),
-      ),
-      trailing: status,
+      trailing: narrow ? null : status,
     );
   }
 }
@@ -395,6 +425,9 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
   String? _channel;
   String? _cycle;
   bool _busy = false;
+
+  /// Đang hỏi xác nhận: bấm đúp không mở hai hộp thoại.
+  bool _confirming = false;
   String? _error;
 
   @override
@@ -414,6 +447,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
   }
 
   Future<void> _save() async {
+    if (_busy || _confirming) return;
     final hotel = widget.hotel;
     final channel = _channel;
     final date = _date.text.trim();
@@ -435,9 +469,11 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
     }
     setState(() => _error = null);
 
-    final confirmed = await showDialog<bool>(
+    _confirming = true;
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Thêm điều khoản này?'),
         content: SizedBox(
           width: 420,
@@ -469,6 +505,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
         ],
       ),
     );
+    _confirming = false;
     if (confirmed != true || !mounted) return;
 
     setState(() => _busy = true);
@@ -514,6 +551,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 key: const ValueKey('termsChannel'),
                 initialValue: _channel,
                 decoration: const InputDecoration(labelText: 'Kênh'),
@@ -567,6 +605,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 ),
               ),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
                 key: const ValueKey('termsSettlement'),
                 initialValue: _cycle,
                 decoration: const InputDecoration(labelText: 'Kỳ đối soát'),

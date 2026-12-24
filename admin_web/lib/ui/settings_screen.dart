@@ -152,7 +152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const PageHeader('Cài đặt'),
         const SizedBox(height: 16),
         if (anonymous == null && _busy)
-          const Center(child: CircularProgressIndicator())
+          const Loading()
         else if (anonymous == null)
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,

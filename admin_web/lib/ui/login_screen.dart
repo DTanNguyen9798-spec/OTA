@@ -93,7 +93,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
-                    child: _busy
+                    child: _busy && MediaQuery.disableAnimationsOf(context)
+                        ? const Text('Đang đăng nhập…')
+                        : _busy
                         ? const SizedBox.square(
                             dimension: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
@@ -111,10 +113,28 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 /// Có phiên đã lưu nhưng chưa hỏi được máy chủ.
-class UnreachableScreen extends StatelessWidget {
+class UnreachableScreen extends StatefulWidget {
   const UnreachableScreen({super.key, required this.auth});
 
   final AuthController auth;
+
+  @override
+  State<UnreachableScreen> createState() => _UnreachableScreenState();
+}
+
+class _UnreachableScreenState extends State<UnreachableScreen> {
+  /// Đang đăng xuất (chờ máy chủ): khoá nút để không gửi hai lần.
+  bool _loggingOut = false;
+
+  Future<void> _logout() async {
+    if (_loggingOut) return;
+    setState(() => _loggingOut = true);
+    try {
+      await widget.auth.logout();
+    } finally {
+      if (mounted) setState(() => _loggingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -124,10 +144,16 @@ class UnreachableScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(auth.notice ?? 'Không kết nối được máy chủ.'),
+            Text(widget.auth.notice ?? 'Không kết nối được máy chủ.'),
             const SizedBox(height: 16),
-            FilledButton(onPressed: auth.restore, child: const Text('Thử lại')),
-            TextButton(onPressed: auth.logout, child: const Text('Đăng xuất')),
+            FilledButton(
+              onPressed: _loggingOut ? null : widget.auth.restore,
+              child: const Text('Thử lại'),
+            ),
+            TextButton(
+              onPressed: _loggingOut ? null : _logout,
+              child: const Text('Đăng xuất'),
+            ),
           ],
         ),
       ),

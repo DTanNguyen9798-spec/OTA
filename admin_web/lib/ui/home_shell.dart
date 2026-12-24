@@ -51,7 +51,10 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+
+  /// Đang hỏi hoặc đang đăng xuất: không gửi lệnh đăng xuất lần thứ hai.
   bool _confirmingLogout = false;
+  bool _loggingOut = false;
 
   /// Đổi bề rộng cửa sổ không dựng lại màn đang mở (giữ dữ liệu, ô đang gõ).
   final _content = GlobalKey();
@@ -69,9 +72,30 @@ class _HomeShellState extends State<HomeShell> {
       action: 'Đăng xuất',
       actionKey: const ValueKey('confirmLogout'),
     );
+    if (ok && mounted) {
+      setState(() => _loggingOut = true);
+      await widget.auth.logout();
+    }
     _confirmingLogout = false;
-    if (ok && mounted) await widget.auth.logout();
+    if (mounted && _loggingOut) setState(() => _loggingOut = false);
   }
+
+  /// Ngăn kéo của Scaffold luôn trượt, nên khi giảm chuyển động thì mở menu
+  /// bằng hộp thoại không hiệu ứng.
+  void _openStillMenu(String? who) => showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    transitionDuration: Duration.zero,
+    pageBuilder: (dialog, _, _) => Align(
+      alignment: Alignment.centerLeft,
+      child: Drawer(
+        child: SafeArea(
+          child: _menu(who: who, onSelected: () => Navigator.pop(dialog)),
+        ),
+      ),
+    ),
+  );
 
   Widget _screen() => switch (_index) {
     0 => SettingsScreen(api: widget.api),
@@ -121,8 +145,17 @@ class _HomeShellState extends State<HomeShell> {
       key: _content,
       child: _FadeIn(key: ValueKey(_index), child: _screen()),
     );
+    final still = !wide && MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       appBar: AppBar(
+        leading: still
+            ? IconButton(
+                key: const ValueKey('stillMenu'),
+                tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+                icon: const Icon(Icons.menu),
+                onPressed: () => _openStillMenu(who),
+              )
+            : null,
         title: const Text('Quản trị hệ thống'),
         actions: [
           if (wide && who != null)
@@ -134,11 +167,11 @@ class _HomeShellState extends State<HomeShell> {
             key: const ValueKey('logout'),
             tooltip: 'Đăng xuất',
             icon: const Icon(Icons.logout),
-            onPressed: _logout,
+            onPressed: _loggingOut ? null : _logout,
           ),
         ],
       ),
-      drawer: wide
+      drawer: wide || still
           ? null
           : Drawer(
               child: SafeArea(

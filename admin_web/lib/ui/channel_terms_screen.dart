@@ -301,7 +301,7 @@ class _ChannelTermsScreenState extends State<ChannelTermsScreen> {
                   : null,
             ),
           if (data == null && _loading)
-            const Center(child: CircularProgressIndicator())
+            const Loading()
           else if (data != null) ...[
             Row(
               children: [

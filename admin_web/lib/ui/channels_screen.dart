@@ -192,7 +192,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
               onChanged: (value) => setState(() => _query = value),
             ),
           if (channels == null && _loading)
-            const Center(child: CircularProgressIndicator())
+            const Loading()
           else if (channels != null && channels.isEmpty)
             const EmptyState('Chưa có kênh nào.')
           else if (channels != null && shown.isEmpty)

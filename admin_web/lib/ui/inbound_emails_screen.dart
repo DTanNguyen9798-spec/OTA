@@ -50,8 +50,9 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
       // Báo bằng một dòng ở dưới.
     }
     if (!mounted) return;
+    // Kiểm tra lỗi thì giữ kết quả lần trước, không làm mất cảnh báo đang hiện.
     setState(() {
-      _mailbox = status;
+      if (status != null) _mailbox = status;
       _mailboxFailed = status == null;
     });
   }
@@ -211,7 +212,8 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading && emails != null) const Reloading(),
+        if (_loading && emails == null) const Loading(),
         if (_error != null)
           ErrorNotice(
             _error!,

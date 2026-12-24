@@ -44,6 +44,8 @@ const TABLE = {
   // Không có trong bảng chốt: theo mẫu quy tắc nhận khách (phút dọn phòng, mục 8).
   viewCleaning: ['owner', 'manager', 'receptionist', 'accountant'],
   manageCleaning: ['owner', 'manager'],
+  // Không có trong bảng chốt: thêm hạng phòng, phòng theo mẫu bảng giá.
+  manageRooms: ['owner', 'manager'],
   // Gán, gỡ khu vực cho khách sạn mình (phương án B, chốt 15/12/2026).
   assignHotelArea: ['owner'],
   // Nút ẩn danh của khách sạn (chốt 15/12/2026), theo mẫu quy tắc nhận khách.

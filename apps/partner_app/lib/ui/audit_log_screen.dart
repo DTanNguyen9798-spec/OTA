@@ -40,6 +40,8 @@ const auditActionLabels = {
   'hotel.guest_anonymous_updated': 'Bật/tắt ẩn danh khách',
   'hotel.alert_settings_updated': 'Sửa báo lại bằng tin nhắn',
   'hotel.channel_threshold_updated': 'Sửa ngưỡng đóng kênh',
+  'room_type.created': 'Thêm hạng phòng',
+  'room.created': 'Thêm phòng',
   'room.locked': 'Khoá tạm phòng',
   'room.unlocked': 'Mở khoá phòng',
   'room_type.sale_cap_set': 'Nhập số phòng mở bán',

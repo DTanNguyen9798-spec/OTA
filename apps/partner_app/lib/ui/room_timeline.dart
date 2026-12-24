@@ -544,7 +544,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
     };
     final text =
         '$label · ${bar.booking.guestLabel} · '
-        '${formatRange(stay.startsAt, moved ? bar.to : stay.endsAt, now)}';
+        '${formatRange(moved ? bar.from : stay.startsAt, moved ? bar.to : stay.endsAt, now)}';
     return Tooltip(
       message: text,
       child: Material(

@@ -114,6 +114,8 @@ describe('senderAddress', () => {
       '<dat@kenh.vn',
       'dat@kenh.vn <"gia@example.com">',
       'dat@kenh.vn <>',
+      'dat@kenh.vn, <>',
+      'dat@kenh.vn, <"gia@example.com">',
       'dat@kenh.vn "<gia@example.com>',
       'dat@kenh.vn (<gia@example.com>',
       `${'a'.repeat(120)}@${'b'.repeat(200)}`,

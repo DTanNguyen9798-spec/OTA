@@ -92,8 +92,11 @@ class FakeSettingsApi implements HotelSettingsApi {
   @override
   Future<AlertSettings> updateAlertDailyLimit(int? dailyLimit) async {
     calls.add('dailyLimit:$dailyLimit');
+    if (failDailyLimit != null) throw failDailyLimit!;
     return _alertsWith(limit: dailyLimit, setLimit: true);
   }
+
+  Object? failDailyLimit;
 
   static const _zero = AckStatsDay(
     day: '',
@@ -854,6 +857,50 @@ void main() {
       await tester.tap(key('saveDailyLimit'));
       await tester.pumpAndSettle();
       expect(api.calls, contains('dailyLimit:null'));
+    });
+
+    testWidgets('gạt công tắc không làm mất hạn mức đang gõ dở', (
+      tester,
+    ) async {
+      final api = await open(tester, canManage: true);
+      await reveal(tester);
+      String limit() =>
+          tester.widget<TextField>(key('alertDailyLimit')).controller!.text;
+      await tester.enterText(key('alertDailyLimit'), '50');
+      await tester.tap(key('alertsEnabled'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Bật'));
+      await tester.pumpAndSettle();
+      expect(api.alerts.enabled, isTrue);
+      expect(limit(), '50');
+
+      await tester.tap(key('saveDailyLimit'));
+      await tester.pumpAndSettle();
+      expect(api.alerts.dailyLimit, 50);
+
+      // Ô chưa ai gõ thì theo số mới của máy chủ.
+      api._alertsWith(limit: 7, setLimit: true);
+      await tester.tap(key('alertsEnabled'));
+      await tester.pumpAndSettle();
+      expect(limit(), '7');
+    });
+
+    testWidgets('lưu hạn mức chưa rõ kết quả thì hiện số của máy chủ', (
+      tester,
+    ) async {
+      final api = await open(tester, canManage: true);
+      await reveal(tester);
+      api
+        .._alertsWith(limit: 20, setLimit: true)
+        ..failDailyLimit = const FormatException('hong');
+      await tester.enterText(key('alertDailyLimit'), '50');
+      await tester.tap(key('saveDailyLimit'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('dailyLimit:50'));
+      expect(
+        tester.widget<TextField>(key('alertDailyLimit')).controller!.text,
+        '20',
+      );
     });
 
     testWidgets('hạn mức quá trần thì không gửi', (tester) async {

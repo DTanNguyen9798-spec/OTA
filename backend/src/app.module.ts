@@ -3,6 +3,7 @@ import { APP_PIPE } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { createObserveModule } from '@nestjs/observe';
+import { z } from 'zod';
 import { AlertModule } from './alert/alert.module.js';
 import { AreaModule } from './area/area.module.js';
 import { AppController } from './app.controller.js';
@@ -21,6 +22,9 @@ import { ReportModule } from './report/report.module.js';
 import { SettlementModule } from './settlement/settlement.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { StayModule } from './stay/stay.module.js';
+
+// App hiện thẳng câu báo kiểm tra dữ liệu: chỗ nào schema chưa tự đặt câu thì dùng tiếng Việt.
+z.config(z.locales.vi());
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 

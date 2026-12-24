@@ -276,6 +276,21 @@ describe('nhap ho so', () => {
     }
   });
 
+  it('cau bao kiem tra du lieu bang tieng Viet', async () => {
+    const { stayId } = await checkedIn(a);
+    const errorOf = async (bad: object) =>
+      JSON.stringify(
+        (await addGuest(a.tokens.LT, stayId, bad).expect(400)).body,
+      );
+    expect(await errorOf({ fullName: 'x'.repeat(101) })).toContain(
+      'Tối đa 100 ký tự',
+    );
+    // Schema không tự đặt câu: dùng tiếng Việt có sẵn của zod.
+    const fallback = await errorOf({ gender: 'x' });
+    expect(fallback).toContain('không hợp lệ');
+    expect(fallback).not.toContain('Invalid');
+  });
+
   it('luot da huy thi 409', async () => {
     const { bookingId, stayId } = await booked(a);
     await call(a.tokens.LT, 'post', `/bookings/${bookingId}/cancel`, {}).expect(

@@ -145,6 +145,39 @@ void main() {
     expect(find.textContaining('Đã trả'), findsNothing);
   });
 
+  testWidgets('đến sớm rồi chuyển phòng trước giờ hẹn: nhãn không ngược giờ', (
+    tester,
+  ) async {
+    await open(tester, [
+      Booking(
+        id: 'a',
+        code: 'MA-a',
+        channel: 'direct',
+        createdAt: at(-3),
+        status: BookingStatus.confirmed,
+        stays: [
+          stay('moi', at(-1), at(2), room: r102, status: StayStatus.checkedIn),
+        ],
+        vacated: [
+          Stay(
+            id: 'cu',
+            type: standard,
+            stayType: StayType.hour,
+            startsAt: at(0),
+            endsAt: at(2),
+            roomId: r101.id,
+            roomCode: r101.code,
+            status: StayStatus.checkedOut,
+            checkedInAt: at(-3),
+            checkedOutAt: at(-1),
+          ),
+        ],
+      ),
+    ]);
+
+    expect(find.textContaining('12:00 – 14:00'), findsOneWidget);
+  });
+
   testWidgets('phòng vừa trống giữa khối hiện tại thì nhận được vãng lai', (
     tester,
   ) async {

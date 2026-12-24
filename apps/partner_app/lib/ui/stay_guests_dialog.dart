@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -394,6 +395,10 @@ class _StayGuestFormState extends State<StayGuestForm> {
   Widget _field(String f) => TextField(
     key: ValueKey('stay-guest-$f'),
     controller: _controllers[f],
+    // Khớp giới hạn của máy chủ (`stay-guest.schemas.ts`).
+    // Dán quá dài thì bộ đếm báo đỏ, không cắt im lặng.
+    maxLength: const {'fullName': 100, 'address': 255}[f],
+    maxLengthEnforcement: MaxLengthEnforcement.none,
     autocorrect: false,
     enableSuggestions: false,
     decoration: InputDecoration(

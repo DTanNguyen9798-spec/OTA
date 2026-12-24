@@ -557,6 +557,65 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
   });
 });
 
+describe('huỷ đúng lúc quầy thao tác', () => {
+  /** Quầy đang giữ khoá đơn và làm dở `desk`; khách bấm huỷ, phải chờ quầy xong. */
+  async function cancelDuring(desk: string) {
+    const device = newDevice();
+    const id = await hold(device);
+    await confirm(device, id).expect(200);
+    const client = await pool.connect();
+    let waiting: Promise<request.Response>;
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT 1 FROM bookings WHERE id = $1 FOR UPDATE', [
+        id,
+      ]);
+      waiting = Promise.resolve(cancel(device, id));
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await pool.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          expect(rowCount).toBe(1);
+        },
+        { timeout: 5000 },
+      );
+      await client.query(desk, [id]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return { device, response: await waiting };
+  }
+
+  it('quầy nhận phòng xong trước thì khách không huỷ được nữa', async () => {
+    const { device, response } = await cancelDuring(
+      `UPDATE booking_rooms SET status = 'checked_in', checked_in_at = starts_at,
+         room_id = (SELECT id FROM rooms WHERE room_type_id = booking_rooms.room_type_id LIMIT 1)
+       WHERE booking_id = $1`,
+    );
+    expect(response.status).toBe(409);
+    expect(code(response)).toBe('not_cancellable');
+    expect(await orders(device)).toMatchObject([
+      { status: 'confirmed', stayStatus: 'checked_in' },
+    ]);
+  });
+
+  it('quầy huỷ xong trước thì giữ nguyên bên huỷ là khách sạn', async () => {
+    const { response } = await cancelDuring(
+      `UPDATE bookings SET status = 'cancelled', cancelled_by = 'hotel' WHERE id = $1`,
+    );
+    expect(response.status).toBe(200);
+    expect(
+      await rows('SELECT status, cancelled_by AS by FROM bookings'),
+    ).toEqual([{ status: 'cancelled', by: 'hotel' }]);
+  });
+});
+
 describe('mã check-in', () => {
   // Thay bộ sinh mã để ép trùng; mã thật ngẫu nhiên nên không ép được.
   const generate = (sql: string) =>
@@ -1083,6 +1142,17 @@ describe('chặn máy hay không đến', () => {
     await refused(device, { roomTypeId: hotel.deluxe });
     expect(await statuses()).toEqual(before);
     await hold(newDevice());
+  });
+
+  it('hạng phòng của khách sạn khác thì 400, chỗ đang giữ không mất', async () => {
+    const device = newDevice();
+    const id = await hold(device);
+    const mixed = await holdCall(device, { roomTypeId: other.standard });
+    const unknown = await holdCall(device, { roomTypeId: UNKNOWN });
+    expect(mixed.status).toBe(400);
+    expect(mixed.body).toEqual(unknown.body);
+    expect(await statuses()).toEqual(['held']);
+    await confirm(device, id).expect(200);
   });
 
   it('cọc/OTP đang tắt: gửi bằng chứng giả vẫn bị chặn như cũ', async () => {

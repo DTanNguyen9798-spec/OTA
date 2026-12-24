@@ -403,6 +403,7 @@ describe('truy cập chéo khách sạn', () => {
     const before = await auditLog();
     await post(b.tokens.CHU, `/bookings/${id}/confirm`).expect(404);
     await post(b.tokens.CHU, `/bookings/${id}/cancel`).expect(404);
+    await post(b.tokens.CHU, `/bookings/${id}/release-hold`).expect(404);
     await post(b.tokens.CHU, `/booking-rooms/${bookingRoomId}/move`, {
       roomId: b.rooms['202'],
     }).expect(404);

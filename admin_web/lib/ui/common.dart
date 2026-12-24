@@ -171,8 +171,10 @@ List<T> filterRows<T>(
 }
 
 class SearchField extends StatefulWidget {
+  /// Khoá mặc định: dòng "đang tải lại", dòng lỗi phía trên hiện hay ẩn thì
+  /// ListView vẫn giữ đúng ô này (không mất con trỏ).
   const SearchField({
-    super.key,
+    super.key = const ValueKey('searchRow'),
     required this.query,
     required this.onChanged,
     required this.label,
@@ -236,11 +238,25 @@ class NoMatch extends StatelessWidget {
 
 /// Đang tải lại, dữ liệu cũ vẫn ở dưới. Chữ tĩnh, không có hiệu ứng lặp.
 class Reloading extends StatelessWidget {
-  const Reloading({super.key});
+  const Reloading({super.key, this.label = 'Đang tải lại…'});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Text('Đang tải lại…', style: Theme.of(context).textTheme.bodySmall),
+    child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+  );
+}
+
+/// Đang tải lần đầu. Bật giảm chuyển động thì chỉ hiện chữ, không quay.
+class Loading extends StatelessWidget {
+  const Loading({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: MediaQuery.disableAnimationsOf(context)
+        ? const Text('Đang tải…')
+        : const CircularProgressIndicator(),
   );
 }

@@ -204,7 +204,7 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
               onChanged: (value) => setState(() => _query = value),
             ),
           if (senders == null && _loading)
-            const Center(child: CircularProgressIndicator())
+            const Loading()
           else if (senders != null && senders.isEmpty)
             const EmptyState('Chưa khai địa chỉ nào.')
           else if (senders != null && shown.isEmpty)

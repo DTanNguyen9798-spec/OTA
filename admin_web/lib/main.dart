@@ -7,6 +7,7 @@ import 'config.dart';
 import 'data/admin_api.dart';
 import 'data/api_client.dart';
 import 'data/session.dart';
+import 'ui/common.dart';
 import 'ui/home_shell.dart';
 import 'ui/login_screen.dart';
 import 'ui/theme.dart';
@@ -99,9 +100,7 @@ class _AdminAppState extends State<AdminApp> {
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
     home: switch (widget.auth.status) {
-      AuthStatus.starting => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      AuthStatus.starting => const Scaffold(body: Loading()),
       AuthStatus.unreachable => UnreachableScreen(auth: widget.auth),
       AuthStatus.signedOut => LoginScreen(auth: widget.auth),
       AuthStatus.signedIn => HomeShell(auth: widget.auth, api: widget.api),

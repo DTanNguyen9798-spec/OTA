@@ -111,30 +111,28 @@ class _HotelsScreenState extends State<HotelsScreen> {
           ),
         const SizedBox(height: 4),
         if (hotels == null && _loading)
-          const Center(child: CircularProgressIndicator())
+          const Loading()
         else if (hotels != null && hotels.isEmpty)
           const EmptyState('Chưa có khách sạn nào.')
         else if (hotels != null && shown.isEmpty)
           NoMatch(_query)
-        else if (hotels != null)
-          Card(
-            child: Column(
-              children: [
-                for (final hotel in shown)
-                  ListTile(
-                    key: ValueKey('hotel-${hotel.code}'),
-                    title: Text(hotel.name),
-                    subtitle: Text(_subtitle(hotel)),
-                    trailing: IconButton(
-                      key: ValueKey('editHotel-${hotel.code}'),
-                      tooltip: 'Sửa toạ độ',
-                      icon: const Icon(Icons.edit_location_alt_outlined),
-                      onPressed: () => _edit(hotel),
-                    ),
-                  ),
-              ],
+        else
+          // Mỗi khách sạn một thẻ để danh sách chỉ dựng dòng đang thấy.
+          for (final hotel in shown)
+            Card(
+              key: ValueKey('hotelCard-${hotel.code}'),
+              child: ListTile(
+                key: ValueKey('hotel-${hotel.code}'),
+                title: Text(hotel.name),
+                subtitle: Text(_subtitle(hotel)),
+                trailing: IconButton(
+                  key: ValueKey('editHotel-${hotel.code}'),
+                  tooltip: 'Sửa toạ độ',
+                  icon: const Icon(Icons.edit_location_alt_outlined),
+                  onPressed: () => _edit(hotel),
+                ),
+              ),
             ),
-          ),
       ],
     );
   }

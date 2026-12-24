@@ -116,7 +116,7 @@ class _AreasScreenState extends State<AreasScreen> {
               onChanged: (value) => setState(() => _query = value),
             ),
           if (areas == null && _loading)
-            const Center(child: CircularProgressIndicator())
+            const Loading()
           else if (areas != null && areas.isEmpty)
             const EmptyState('Chưa có khu vực nào.')
           else if (areas != null && shown.isEmpty)

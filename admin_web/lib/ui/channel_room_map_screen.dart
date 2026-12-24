@@ -244,7 +244,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
                   : null,
             ),
           if (data == null && _loading)
-            const Center(child: CircularProgressIndicator())
+            const Loading()
           else if (data != null) ...[
             Row(
               children: [

@@ -21,6 +21,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   /// Trang vừa tải đầy thì có thể còn dòng cũ hơn.
   bool _hasMore = false;
   bool _loading = false;
+  bool _loadingMore = false;
   String? _error;
   String _query = '';
 
@@ -35,6 +36,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
 
   /// Các nút khoá lúc đang tải nên không có hai lần tải chồng nhau.
   Future<void> _load({bool more = false}) async {
+    _loadingMore = more;
     final old = more ? _entries! : const <PlatformAuditEntry>[];
     setState(() {
       _loading = true;
@@ -128,6 +130,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         const SizedBox(height: 8),
         const Text('Thao tác của quản trị hệ thống, mới nhất trước.'),
         const SizedBox(height: 8),
+        if (_loading && !_loadingMore && entries != null) const Reloading(),
         if (entries != null && entries.isNotEmpty)
           SearchField(
             query: _query,
@@ -139,8 +142,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
             'Chỉ tìm trong ${entries.length} dòng đã tải. Bấm "Xem cũ hơn" ở '
             'cuối để tải thêm.',
           ),
-        if (entries == null && _loading)
-          const Center(child: CircularProgressIndicator()),
+        if (entries == null && _loading) const Loading(),
         if (entries != null && entries.isEmpty)
           const EmptyState('Chưa có thao tác nào.'),
         if (entries != null && entries.isNotEmpty && shown.isEmpty)
@@ -156,7 +158,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
               ),
             ),
           ),
-        if (_loading && entries != null) const LinearProgressIndicator(),
+        if (_loading && _loadingMore) const Reloading(label: 'Đang tải thêm…'),
         if (_error != null)
           ErrorNotice(
             _error!,

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import type { CreateChannel, UpdateChannel } from './channel.schemas.js';
@@ -110,6 +111,7 @@ export class ChannelService {
   ): Promise<ChannelAdminView> {
     return translate(() =>
       this.db.transaction(async (tx) => {
+        await lockPlatformActor(tx, actor);
         const { rows } = await tx.query<ChannelAdminView>(
           `INSERT INTO channels (code, name, has_external_code, is_messaging)
            VALUES ($1, $2, $3, $4) RETURNING ${VIEW}`,
@@ -139,6 +141,7 @@ export class ChannelService {
   ): Promise<ChannelAdminView> {
     return translate(() =>
       this.db.transaction(async (tx) => {
+        await lockPlatformActor(tx, actor);
         const { rows: before } = await tx.query<ChannelAdminView>(
           `SELECT ${VIEW} FROM channels WHERE code = $1 FOR NO KEY UPDATE`,
           [code],

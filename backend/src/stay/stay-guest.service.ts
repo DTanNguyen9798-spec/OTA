@@ -141,6 +141,7 @@ export class StayGuestService {
    */
   async list(actor: StaffUser, bookingRoomId: string): Promise<StayGuestList> {
     return this.db.transaction(async (tx) => {
+      const current = await this.lockReader(tx, actor);
       const state = await this.stayState(rowsOf(tx), actor, bookingRoomId);
       await this.assertPastVisible(
         tx,
@@ -149,7 +150,7 @@ export class StayGuestService {
         state,
         STAY_NOT_FOUND,
       );
-      await this.authorizeStay(actor, state);
+      await this.authorizeStay(current, state);
       // Hồ sơ nhập ở lượt trước khi chuyển phòng vẫn hiện ở lượt mới.
       const { rows: guests } = await tx.query<StayGuestSummary>(
         `WITH RECURSIVE chain AS (
@@ -272,10 +273,11 @@ export class StayGuestService {
    */
   async view(actor: StaffUser, id: string): Promise<StayGuestView> {
     return this.db.transaction(async (tx) => {
+      const current = await this.lockReader(tx, actor);
       const { row, state } = await this.load(tx, actor, id, false);
       // Ẩn danh trước quyền: lễ tân mở khách cũ ẩn danh nhận 404, không phải 403.
       await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
-      await this.authorizeStay(actor, state);
+      await this.authorizeStay(current, state);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
@@ -413,19 +415,24 @@ export class StayGuestService {
   }
 
   /**
-   * Đầu transaction ghi, trước mọi khoá khác: đọc lại quyền và phiên, người vừa bị khoá hay
-   * hạ quyền không ghi nốt được (tự đăng xuất: xem `lockActor`). Khách cũ thì
+   * Đầu transaction, trước mọi khoá khác: đọc lại quyền và phiên, người vừa bị khoá hay hạ
+   * quyền không xem, ghi nốt được (tự đăng xuất: xem `lockActor`). Khách cũ thì
    * `authorizeStay` kiểm thêm trên kết quả này.
    */
-  private async lockWriter(
+  private async lockReader(
     tx: pg.ClientBase,
     actor: StaffUser,
+    denied = 'Không có quyền xem hồ sơ khách',
   ): Promise<StaffUser> {
     const current = await lockActor(tx, actor);
     if (!this.policy.viewCurrentGuestDocuments(current)) {
-      throw new ForbiddenException('Không có quyền sửa hồ sơ khách');
+      throw new ForbiddenException(denied);
     }
     return current;
+  }
+
+  private lockWriter(tx: pg.ClientBase, actor: StaffUser): Promise<StaffUser> {
+    return this.lockReader(tx, actor, 'Không có quyền sửa hồ sơ khách');
   }
 
   private async load(

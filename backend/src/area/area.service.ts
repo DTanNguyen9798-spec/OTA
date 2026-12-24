@@ -6,6 +6,7 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import type { StaffUser } from '../staff/staff.types.js';
@@ -86,6 +87,7 @@ export class AreaService {
   create(actor: PlatformAdmin, input: CreateArea): Promise<AreaAdminView> {
     return nameTaken(() =>
       this.db.transaction(async (tx) => {
+        await lockPlatformActor(tx, actor);
         const { rows } = await tx.query<AreaAdminView>(
           `INSERT INTO areas (name, sort_order, center_lat, center_lng)
            VALUES ($1, $2, $3, $4) RETURNING ${VIEW}`,
@@ -121,6 +123,7 @@ export class AreaService {
   ): Promise<AreaAdminView> {
     return nameTaken(() =>
       this.db.transaction(async (tx) => {
+        await lockPlatformActor(tx, actor);
         const { rows: before } = await tx.query<AreaAdminView>(
           `SELECT ${VIEW} FROM areas WHERE id = $1 FOR UPDATE`,
           [id],
@@ -175,6 +178,7 @@ export class AreaService {
    */
   remove(actor: PlatformAdmin, id: string): Promise<AreaAdminView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const { rows: found } = await tx.query<AreaAdminView>(
         `SELECT ${VIEW} FROM areas WHERE id = $1 FOR UPDATE`,
         [id],

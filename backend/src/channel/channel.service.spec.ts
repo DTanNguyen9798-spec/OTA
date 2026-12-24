@@ -3,6 +3,10 @@ import pg from 'pg';
 import { ChannelService } from './channel.service.js';
 import { updateChannelSchema } from './channel.schemas.js';
 
+vi.mock('../platform/lock-platform-actor.js', () => ({
+  lockPlatformActor: vi.fn(),
+}));
+
 const actor = { id: 'admin-1' } as never;
 
 const view = (over: Record<string, unknown> = {}) => ({

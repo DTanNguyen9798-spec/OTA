@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import { codeSchema } from '../staff/staff.schemas.js';
@@ -69,6 +70,7 @@ export class GuestNoShowResetService {
     { hotelCode, bookingCode }: UnblockGuestDevice,
   ): Promise<NoShowResetResult> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, admin);
       const { rows } = await tx.query<{ id: string; device: Buffer | null }>(
         `SELECT b.id, b.device_hash AS device
          FROM bookings b JOIN hotels h ON h.id = b.hotel_id

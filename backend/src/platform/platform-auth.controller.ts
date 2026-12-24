@@ -9,6 +9,7 @@ import {
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformAdminRow } from './lock-platform-actor.js';
 import { PlatformAdminRoute } from './platform-admin.auth.js';
 import { PlatformAuditService } from './platform-audit.service.js';
 import { PlatformSessionService } from './platform-session.service.js';
@@ -40,6 +41,9 @@ export class PlatformAuthService {
   /** Thu hồi đúng phiên đang dùng, ghi nhật ký hệ thống. Gọi lại lần nữa thì không ghi. */
   async logout(admin: PlatformAdmin): Promise<void> {
     await this.db.transaction(async (tx) => {
+      // Khoá người trước phiên như grant/revoke: ngược lại thì khoá ngoại của nhật ký chờ
+      // grant trong lúc grant chờ phiên này. Phiên vừa bị thu hồi thì coi như đã đăng xuất.
+      await lockPlatformAdminRow(tx, admin.id);
       if (!(await this.sessions.revoke(tx, admin.sessionId))) return;
       await this.audit.record(tx, {
         actorId: admin.id,

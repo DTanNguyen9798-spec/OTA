@@ -8,6 +8,10 @@ import {
   unblockGuestDeviceSchema,
 } from './guest-no-show-reset.js';
 
+vi.mock('../platform/lock-platform-actor.js', () => ({
+  lockPlatformActor: vi.fn(),
+}));
+
 const admin: PlatformAdmin = {
   kind: 'platform_admin',
   id: 'admin-1',

@@ -526,6 +526,73 @@ describe('đổi quyền trong lúc yêu cầu đang chờ khoá', () => {
   });
 });
 
+describe('xem hồ sơ khách cũ', () => {
+  it('Quản lý bị hạ xuống Lễ tân, bị thu hồi phiên trong lúc chờ: không xem được, không ghi nhật ký xem', async () => {
+    // Phòng riêng: phòng 101 đang có khách của ca khác.
+    const { rows: rooms } = await pool.query<{ id: string }>(
+      `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '109') RETURNING id`,
+      [hotel, roomTypeId],
+    );
+    const { rows: stays } = await pool.query<{ id: string }>(
+      `INSERT INTO booking_rooms
+         (hotel_id, booking_id, room_type_id, stay_type, starts_at, ends_at)
+       VALUES ($1, $2, $3, 'hour', date_trunc('hour', now()) - interval '1 day',
+         date_trunc('hour', now()) - interval '22 hours') RETURNING id`,
+      [hotel, await booking(), roomTypeId],
+    );
+    const stay = stays[0].id;
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_in', room_id = $2,
+         checked_in_at = starts_at WHERE id = $1`,
+      [stay, rooms[0].id],
+    );
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = ends_at
+       WHERE id = $1`,
+      [stay],
+    );
+    const { rows: guests } = await pool.query<{ id: string }>(
+      `INSERT INTO stay_guests (hotel_id, booking_room_id, full_name, created_by, updated_by)
+       VALUES ($1, $2, 'Khach Cu', $3, $3) RETURNING id`,
+      [hotel, stay, IDS.QL],
+    );
+    const guest = guests[0].id;
+    // Các ca trên có bật tắt ẩn danh; ca này cần khách cũ còn hiện.
+    await pool.query(
+      'UPDATE hotels SET guest_anonymous = false WHERE id = $1',
+      [hotel],
+    );
+    const before = await snapshot();
+    const get = (path: string) => () =>
+      request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${tokens.QL}`)
+        .then((r) => r);
+    const view = get(`/stay-guests/${guest}`);
+    const list = get(`/booking-rooms/${stay}/guests`);
+    for (const run of [view, list]) {
+      for (const [change, restore, status] of [
+        [
+          `UPDATE staff SET role = 'receptionist' WHERE id = $1`,
+          `UPDATE staff SET role = 'manager' WHERE id = $1`,
+          403,
+        ],
+        [
+          'UPDATE staff_sessions SET revoked_at = now() WHERE staff_id = $1',
+          'UPDATE staff_sessions SET revoked_at = NULL WHERE staff_id = $1',
+          401,
+        ],
+      ] as const) {
+        expect((await race('QL', change, run)).status).toBe(status);
+        await pool.query(restore, [IDS.QL]);
+      }
+    }
+    expect(await snapshot()).toEqual(before);
+    expect((await view()).status).toBe(200);
+    expect((await list()).status).toBe(200);
+  });
+});
+
 describe('thứ tự khoá', () => {
   it('hai việc của cùng một người không chờ nhau', async () => {
     const [one, two] = [await booking(), await booking()];

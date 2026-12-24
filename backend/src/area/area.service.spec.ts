@@ -3,6 +3,10 @@ import pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { AreaService } from './area.service.js';
 
+vi.mock('../platform/lock-platform-actor.js', () => ({
+  lockPlatformActor: vi.fn(),
+}));
+
 const admin = { id: 'adm-1' } as never;
 const staff = { id: 'st-1', hotelId: 'h-1' } as never;
 

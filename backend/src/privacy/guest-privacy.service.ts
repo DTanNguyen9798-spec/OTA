@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import { lockActor } from '../staff/lock-actor.js';
@@ -102,6 +103,7 @@ export class GuestPrivacyService {
     anonymous: boolean,
   ): Promise<GuestAppPrivacy> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, admin);
       const { rows } = await tx.query<GuestAppPrivacy>(
         `SELECT guest_app_anonymous AS anonymous FROM platform_settings
          WHERE id FOR UPDATE`,

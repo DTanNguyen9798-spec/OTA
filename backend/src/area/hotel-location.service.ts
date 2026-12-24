@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import type { HotelLocation } from './hotel-location.schemas.js';
@@ -43,6 +44,7 @@ export class HotelLocationService {
     input: HotelLocation,
   ): Promise<HotelLocationView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const { rows } = await tx.query<HotelLocationView & { id: string }>(
         `SELECT h.id, h.code, h.name, h.lat, h.lng, h.address, h.phone,
            (SELECT a.name FROM areas a WHERE a.id = h.area_id) AS "areaName"

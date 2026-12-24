@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import type {
@@ -62,6 +63,7 @@ export class ChannelSenderService {
       );
     }
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const id = await this.insert(tx, input);
       await this.platformAudit.record(tx, {
         actorId: actor.id,
@@ -80,6 +82,7 @@ export class ChannelSenderService {
     input: UpdateChannelSender,
   ): Promise<ChannelSenderView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       // Khoá trước, đọc sau: hai người sửa cùng lúc thì nhật ký vẫn ghi đúng giá trị cũ.
       const locked = await tx.query(
         'SELECT 1 FROM channel_senders WHERE id = $1 FOR UPDATE',

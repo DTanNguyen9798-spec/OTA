@@ -72,16 +72,65 @@ describe('senderAddress', () => {
     );
   });
 
+  it('địa chỉ giả đặt trong tên hiển thị không lọt ra', () => {
+    for (const from of [
+      '"dat@kenh.vn" <gia@example.com> (G2J)',
+      '"dat@kenh.vn" <gia@example.com>,',
+      '"dat@kenh.vn" <gia@example.com>;',
+      '"G2J \\" <dat@kenh.vn>" <gia@example.com>',
+      '(dat@kenh.vn (<dat@kenh.vn>)) gia@example.com',
+      'gia@example.com (dat@kenh.vn)',
+      'dat@kenh.vn <gia@example.com>',
+      'Kenh Mau\r\n <gia@example.com>\r\n (G2J)',
+    ]) {
+      expect(senderAddress(parse(`From: ${from}`)), from).toBe(
+        'gia@example.com',
+      );
+    }
+  });
+
+  it('nhiều địa chỉ khác nhau thì không đoán', () => {
+    for (const lines of [
+      ['From: <dat@kenh.vn> <gia@example.com>'],
+      ['From: dat@kenh.vn, gia@example.com'],
+      ['From: dat@kenh.vn', 'From: gia@example.com'],
+      ['From: gia@example.com, Kenh <dat@kenh.vn>'],
+      ['From: <dat@kenh.vn>, gia@example.com'],
+    ]) {
+      expect(senderAddress(parse(...lines))).toBeNull();
+    }
+    expect(senderAddress(parse('From: <a@b.vn>, <A@b.vn>'))).toBe('a@b.vn');
+  });
+
   it('không đọc được thì null', () => {
     for (const line of ['From: Khong dia chi', 'From: ', 'To: a@b.vn']) {
       expect(senderAddress(parse(line))).toBeNull();
     }
-    expect(senderAddress(parse('From: khách@example.com'))).toBeNull();
+    for (const from of [
+      'khách@example.com',
+      'khàch@example.com',
+      '<dat@kenh.vn@example.com>',
+      '<<dat@kenh.vn>gia@example.com>',
+      '<dat@kenh.vn',
+      'dat@kenh.vn <"gia@example.com">',
+      'dat@kenh.vn <>',
+      'dat@kenh.vn "<gia@example.com>',
+      'dat@kenh.vn (<gia@example.com>',
+      `${'a'.repeat(120)}@${'b'.repeat(200)}`,
+    ]) {
+      expect(senderAddress(parse(`From: ${from}`)), from).toBeNull();
+    }
+    expect(senderAddress(parse('From: Kenh <VN>, HCM <a@b.vn>'))).toBe(
+      'a@b.vn',
+    );
   });
 
   it('header dài cố ý không làm treo máy chủ', () => {
     const started = Date.now();
     expect(senderAddress(parse(`From: ${'a'.repeat(1_000_000)}`))).toBeNull();
+    for (const char of ['"', '(', '<', '\\', '@', ',', ' ', '<>']) {
+      expect(senderAddress(parse(`From: ${char.repeat(9_000)}`))).toBeNull();
+    }
     expect(code(`To: ${'a+'.repeat(500_000)}`)).toEqual({ kind: 'none' });
     expect(Date.now() - started).toBeLessThan(2_000);
   });

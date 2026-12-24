@@ -2,11 +2,17 @@ import { createHash } from 'node:crypto';
 
 const MESSAGE_ID_MAX = 500;
 const ADDRESS_MAX = 254;
+/** Header From thật không dài tới vậy; dài hơn là cố ý. */
+const FROM_MAX = 10_000;
 // Khớp CHECK `hotels_code_format`.
 const HOTEL_CODE = /^[A-Z][A-Z0-9]{1,15}$/;
 // Giới hạn độ dài và bắt đầu ở ranh giới: header dài cố ý không làm regex chạy bình phương.
 const ADDRESS =
   /(?<![^\s<>"(),:;@[\]\\])[^\s<>"(),:;@[\]\\]{1,128}@[^\s<>"(),:;@[\]\\]{1,255}/g;
+
+/** Trọn một địa chỉ, chỉ ký tự ASCII in được. */
+const WHOLE_ADDRESS =
+  /^(?:(?![<>"(),:;@[\]\\])[!-~]){1,128}@(?:(?![<>"(),:;@[\]\\])[!-~]){1,255}$/;
 
 export interface EmailHeader {
   name: string;
@@ -45,15 +51,61 @@ export function messageKey(headers: EmailHeader[], fallback: string): string {
   return `sha256:${createHash('sha256').update(source).digest('hex')}`;
 }
 
-/** Chỉ lấy địa chỉ, bỏ tên hiển thị. Không đọc được thì null. */
+/**
+ * Chỉ lấy địa chỉ, bỏ tên hiển thị. Không đọc được, hoặc có nhiều địa chỉ khác nhau nên không
+ * biết đâu là thật, thì null: thà để trống còn hơn hiện địa chỉ do người gửi giả bày ra.
+ */
 export function senderAddress(headers: EmailHeader[]): string | null {
-  const from = values(headers, 'from')[0] ?? '';
-  // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
-  const bracketed = /<([^<>]*)>\s*$/.exec(from)?.[1];
-  const address = (bracketed ?? from).match(ADDRESS)?.[0].toLowerCase();
-  return address && address.length <= ADDRESS_MAX && /^[!-~]{3,}$/.test(address)
-    ? address
-    : null;
+  const from = values(headers, 'from');
+  if (from.length !== 1 || from[0].length > FROM_MAX) return null;
+  const plain = withoutQuotesAndComments(from[0]);
+  if (plain === null) return null;
+  const found = new Set<string>();
+  for (const part of plain.split(/[,;]/)) {
+    // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
+    const outside = part.replace(/<[^<>]*>/g, ' ');
+    if (/[<>]/.test(outside)) return null;
+    const brackets = (part.match(/<[^<>]*>/g) ?? []).map((text) =>
+      text.slice(1, -1).trim(),
+    );
+    const inside = brackets.filter((text) => text.includes('@'));
+    // Ngoặc nhọn hỏng thì không lùi về địa chỉ trong tên hiển thị.
+    if (brackets.length && !inside.length && outside.includes('@')) return null;
+    // Chỉ tách ở dấu cách, tab: `\s` gồm cả byte 0xA0 nằm giữa một chữ có dấu.
+    const candidates = brackets.length
+      ? inside
+      : outside.split(/[ \t]+/).filter((text) => text.includes('@'));
+    for (const candidate of candidates) {
+      // Phải khớp trọn: lấy một mẩu của chuỗi hỏng là lấy nhầm địa chỉ.
+      if (!WHOLE_ADDRESS.test(candidate) || candidate.length > ADDRESS_MAX)
+        return null;
+      found.add(candidate.toLowerCase());
+    }
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/**
+ * Bỏ chuỗi trong ngoặc kép và chú thích trong ngoặc tròn (RFC 5322, chú thích lồng được nhau):
+ * hai chỗ người gửi viết tự do. Quét một lượt nên header dài không làm treo. Thiếu dấu đóng
+ * thì null: phần bị nuốt có thể chứa địa chỉ thật.
+ */
+function withoutQuotesAndComments(text: string): string | null {
+  let plain = '';
+  let quoted = false;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '\\' && (quoted || depth > 0)) i++;
+    else if (char === '"' && depth === 0) {
+      quoted = !quoted;
+      plain += ' ';
+    } else if (quoted) continue;
+    else if (char === '(') depth++;
+    else if (char === ')' && depth > 0) depth--;
+    else if (depth === 0) plain += char;
+  }
+  return quoted || depth > 0 ? null : plain;
 }
 
 export type HotelCodeResult =

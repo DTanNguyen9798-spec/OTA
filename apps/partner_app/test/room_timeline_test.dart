@@ -16,12 +16,16 @@ void main() {
     WidgetTester tester,
     List<Booking> bookings, {
     void Function(DateTime, String)? onNew,
+    DateTime? clock,
   }) async {
     tester.view
       ..physicalSize = const Size(1600, 900)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final store = FrontDeskStore(FakeApi(bookings: bookings), clock: () => now);
+    final store = FrontDeskStore(
+      FakeApi(bookings: bookings),
+      clock: () => clock ?? now,
+    );
     addTearDown(store.dispose);
     await store.refresh();
     await tester.pumpWidget(
@@ -97,6 +101,73 @@ void main() {
 
     expect(tester.getSize(bar('a1')).width, 168);
     expect(find.textContaining('Quá giờ'), findsOneWidget);
+  });
+
+  testWidgets('khách chuyển phòng: phòng cũ vẫn hiện đoạn đã ở', (
+    tester,
+  ) async {
+    await open(tester, [
+      Booking(
+        id: 'a',
+        code: 'MA-a',
+        channel: 'direct',
+        createdAt: at(-3),
+        status: BookingStatus.confirmed,
+        stays: [
+          stay('moi', at(-1), at(2), room: r102, status: StayStatus.checkedIn),
+        ],
+        vacated: [
+          Stay(
+            id: 'cu',
+            type: standard,
+            stayType: StayType.hour,
+            startsAt: at(-3),
+            endsAt: at(2),
+            roomId: r101.id,
+            roomCode: r101.code,
+            status: StayStatus.checkedOut,
+            checkedInAt: at(-3),
+            checkedOutAt: at(-1),
+          ),
+        ],
+      ),
+    ]);
+
+    expect(bar('moi'), findsOneWidget);
+    expect(bar('cu'), findsOneWidget);
+    expect(tester.getSize(bar('cu')).width, 112);
+    expect(
+      tester.getTopLeft(bar('cu')).dy,
+      isNot(tester.getTopLeft(bar('moi')).dy),
+    );
+    expect(find.textContaining('Đã chuyển phòng'), findsOneWidget);
+    expect(find.textContaining('12:00 – 14:00'), findsOneWidget);
+    expect(find.textContaining('Đã trả'), findsNothing);
+  });
+
+  testWidgets('phòng vừa trống giữa khối hiện tại thì nhận được vãng lai', (
+    tester,
+  ) async {
+    final left = now.add(const Duration(minutes: 5));
+    await open(tester, [
+      booking('a', [
+        Stay(
+          id: 'a1',
+          type: standard,
+          stayType: StayType.hour,
+          startsAt: at(-2),
+          endsAt: left,
+          roomId: r101.id,
+          roomCode: r101.code,
+          status: StayStatus.checkedOut,
+          checkedInAt: at(-2),
+          checkedOutAt: left,
+        ),
+      ]),
+    ], clock: now.add(const Duration(minutes: 10)));
+
+    await tapAt(tester, '101', 15);
+    expect(find.byKey(const ValueKey('walk-in')), findsOneWidget);
   });
 
   testWidgets('đổi ngày chỉ hiện lượt của ngày đó', (tester) async {

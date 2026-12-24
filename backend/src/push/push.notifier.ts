@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   BeforeApplicationShutdown,
   Inject,
@@ -9,11 +10,22 @@ import { DatabaseService } from '../database/database.service.js';
 import type { OutboxEvent } from '../outbox/outbox.worker.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffRole, StaffUser } from '../staff/staff.types.js';
-import { PUSH_SENDER, type PushSender } from './fcm.client.js';
+import {
+  PUSH_SENDER,
+  type PushMessage,
+  type PushResult,
+  type PushSender,
+} from './fcm.client.js';
 
 /** Sự kiện trễ hơn chừng này (hệ thống gián đoạn) thì không báo nữa: app mở lên tự tải lại. */
 export const PUSH_MAX_AGE_MS = 10 * 60_000;
 const SEND_TIMEOUT_MS = 10_000;
+/**
+ * Mã do `FcmClient` trả về khi lỗi tạm; `auth_` là bước xin access token.
+ * `THIRD_PARTY_AUTH_ERROR` là khoá APNs sai hoặc thiếu: lỗi cấu hình, thử lại vô ích.
+ */
+const TRANSIENT =
+  /^(401_(?!THIRD_PARTY_AUTH_ERROR)|5\d\d_|network_|auth_(5\d\d$|TypeError$))/;
 /** Phòng hờ: một khách sạn không có nhiều máy quầy tới vậy. */
 const MAX_DEVICES = 100;
 
@@ -27,13 +39,16 @@ interface Device {
 
 /**
  * Báo đơn mới qua Firebase Cloud Messaging, chạy song song với WebSocket
- * (docs/thiet-ke-nhan-don.md). Chỉ là gõ cửa thêm: lỗi thì bỏ qua, không làm outbox gửi lại
+ * (docs/thiet-ke-nhan-don.md). Chỉ là gõ cửa thêm: lỗi tạm thì tự thử lại vài giây, vẫn lỗi thì
+ * bỏ qua, không làm outbox gửi lại
  * (gửi lại sẽ thành hai thông báo). Đơn vẫn reo khi mở app, và SMS dự phòng sau 60 giây.
  */
 @Injectable()
 export class PushNotifier implements BeforeApplicationShutdown {
   private readonly logger = new Logger(PushNotifier.name);
   private readonly inflight = new Set<Promise<unknown>>();
+  /** Chờ trước lần thử lại thứ nhất, thứ hai. Để mở cho test khỏi chờ thật. */
+  retryDelaysMs: readonly number[] = [1_000, 3_000];
 
   constructor(
     private readonly db: DatabaseService,
@@ -66,13 +81,6 @@ export class PushNotifier implements BeforeApplicationShutdown {
     const sender = this.sender;
     if (!sender || event.type !== 'booking.confirmed') return 0;
     if (Date.now() - event.createdAt.getTime() > PUSH_MAX_AGE_MS) return 0;
-    // Phiên đã thu hồi hoặc hết hạn thì token vô dụng: dọn luôn.
-    await this.db.query(
-      `DELETE FROM device_tokens d USING staff_sessions ss
-       WHERE d.session_id = ss.id AND d.hotel_id = $1
-         AND (ss.revoked_at IS NOT NULL OR ss.expires_at <= now())`,
-      [event.hotelId],
-    );
     // Chỉ đơn khách đặt còn chờ nhận (cùng điều kiện app dùng để reo): đơn quầy tự nhập,
     // đơn đã có người nhận hay đã huỷ thì không làm phiền.
     const rows = await this.db.query<Device>(
@@ -101,14 +109,20 @@ export class PushNotifier implements BeforeApplicationShutdown {
         devices.push(device);
       }
     }
-    if (devices.length === 0) return 0;
+    if (devices.length === 0) {
+      await this.removeDeadTokens(event.hotelId);
+      return 0;
+    }
     const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
     const results = await Promise.all(
       devices.map(async ({ token }) => {
+        const message = { token, bookingId: event.bookingId };
         try {
-          return await sender.send(
-            { token, bookingId: event.bookingId },
+          return await sendWithRetry(
+            sender,
+            message,
             signal,
+            this.retryDelaysMs,
           );
         } catch (error) {
           return { outcome: 'failed' as const, code: errorName(error) };
@@ -141,8 +155,50 @@ export class PushNotifier implements BeforeApplicationShutdown {
         `Bao don #${event.id} qua FCM: ${sent}/${devices.length} may, loi ${summary}, xoa ${invalid.length} token`,
       );
     }
+    await this.removeDeadTokens(event.hotelId);
     return sent;
   }
+
+  /**
+   * Phiên đã thu hồi hoặc hết hạn thì token vô dụng. Dọn sau khi gửi và không ném lỗi:
+   * câu chọn máy đã tự lọc, dọn hỏng không được làm mất thông báo đơn mới.
+   */
+  private async removeDeadTokens(hotelId: string): Promise<void> {
+    try {
+      await this.db.query(
+        `DELETE FROM device_tokens d USING staff_sessions ss
+         WHERE d.session_id = ss.id AND d.hotel_id = $1
+           AND (ss.revoked_at IS NOT NULL OR ss.expires_at <= now())`,
+        [hotelId],
+      );
+    } catch (error) {
+      this.logger.warn(`Don token FCM cu loi: ${errorName(error)}`);
+    }
+  }
+}
+
+/**
+ * Lỗi tạm (mạng, máy chủ Google 5xx, access token vừa hết hiệu lực) thì thử lại trong cùng hạn
+ * `SEND_TIMEOUT_MS`. Lần trước lỡ đã tới máy cũng không thành hai thông báo: tin mang
+ * `collapse_key` và `tag` theo đơn. 429 không thử lại vì Google đòi chờ ít nhất một phút.
+ */
+async function sendWithRetry(
+  sender: PushSender,
+  message: PushMessage,
+  signal: AbortSignal,
+  delaysMs: readonly number[],
+): Promise<PushResult> {
+  for (const wait of delaysMs) {
+    const result = await sender.send(message, signal);
+    if (result.outcome !== 'failed' || !TRANSIENT.test(result.code))
+      return result;
+    try {
+      await sleep(wait, undefined, { signal });
+    } catch {
+      return result;
+    }
+  }
+  return sender.send(message, signal);
 }
 
 function user(device: Device): StaffUser {

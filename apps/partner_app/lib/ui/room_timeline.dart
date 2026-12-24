@@ -224,7 +224,8 @@ class _RoomTimelineState extends State<RoomTimeline> {
           booking.status != BookingStatus.held) {
         continue;
       }
-      for (final stay in booking.stays) {
+      // Gồm cả lượt ở phòng cũ của khách đã chuyển phòng.
+      for (final stay in [...booking.stays, ...booking.vacated]) {
         if (stay.status == StayStatus.cancelled ||
             stay.status == StayStatus.noShow) {
           continue;
@@ -419,7 +420,9 @@ class _RoomTimelineState extends State<RoomTimeline> {
     final from = day.add(Duration(minutes: (dx / _hourWidth * 2).floor() * 30));
     final to = from.add(const Duration(minutes: 30));
     if (!to.isAfter(now)) return;
-    if (bars.any((b) => b.from.isBefore(to) && b.end.isAfter(from))) return;
+    // Khối hiện tại: lượt đã trả hay đã chuyển đi trước bây giờ thì không chắn nữa.
+    final free = from.isAfter(now) ? from : now;
+    if (bars.any((b) => b.from.isBefore(to) && b.end.isAfter(free))) return;
     if (from.isAfter(now)) {
       widget.onNewChannelBooking?.call(from, room.type.code);
     } else if (widget.store.stateOf(room) == RoomState.free) {
@@ -532,14 +535,16 @@ class _RoomTimelineState extends State<RoomTimeline> {
       _ => RoomState.awaiting,
     };
     final (background, foreground) = state.colors(scheme);
+    final moved = bar.booking.vacated.contains(stay);
     final label = switch (stay.status) {
+      _ when moved => 'Đã chuyển phòng',
       StayStatus.checkedOut => 'Đã trả',
       StayStatus.checkedIn => state.label,
       _ => bar.booking.status == BookingStatus.held ? 'Giữ chỗ' : 'Đã đặt',
     };
     final text =
         '$label · ${bar.booking.guestLabel} · '
-        '${formatRange(stay.startsAt, stay.endsAt, now)}';
+        '${formatRange(stay.startsAt, moved ? bar.to : stay.endsAt, now)}';
     return Tooltip(
       message: text,
       child: Material(

@@ -46,18 +46,27 @@ let devices: ReturnType<typeof device>[];
 let results: Map<string, PushResult | Error>;
 let send: ReturnType<typeof vi.fn>;
 let can: ReturnType<typeof vi.fn>;
+let cleanupFails: boolean;
 
 function build(withSender = true) {
   const db = {
     query: vi.fn(async (sql: string, params: unknown[] = []) => {
       calls.push({ sql, params });
+      if (cleanupFails && sql.includes('USING staff_sessions'))
+        throw new Error('canceling statement due to lock timeout');
       if (sql.includes('SELECT d.token')) return devices;
       return [];
     }),
   } as unknown as DatabaseService;
   const authorization = { can } as unknown as AuthorizationService;
   const sender: PushSender = { send } as unknown as PushSender;
-  return new PushNotifier(db, authorization, withSender ? sender : null);
+  const notifier = new PushNotifier(
+    db,
+    authorization,
+    withSender ? sender : null,
+  );
+  notifier.retryDelaysMs = [0, 0];
+  return notifier;
 }
 
 const deletesByToken = () =>
@@ -66,6 +75,7 @@ const deletesByToken = () =>
 beforeEach(() => {
   calls = [];
   logs = [];
+  cleanupFails = false;
   devices = [device(TOKEN_OK), device(TOKEN_DEAD)];
   results = new Map<string, PushResult | Error>([
     [TOKEN_OK, { outcome: 'sent' }],
@@ -142,6 +152,55 @@ describe('PushNotifier.notify', () => {
     expect(deletesByToken()).toHaveLength(0);
     expect(logs.join('\n')).toContain('503_UNAVAILABLE x1');
     expect(logs.join('\n')).toContain('TypeError x1');
+  });
+
+  it('dọn token của phiên cũ lỗi thì đơn mới vẫn được báo', async () => {
+    cleanupFails = true;
+    expect(await build().notify(event())).toBe(1);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('không có máy nào thì vẫn dọn token của phiên cũ', async () => {
+    devices = [];
+    expect(await build().notify(event())).toBe(0);
+    expect(calls.at(-1)?.sql).toContain('USING staff_sessions');
+  });
+
+  it.each([
+    '503_UNAVAILABLE',
+    '401_UNAUTHENTICATED',
+    'network_TypeError',
+    'auth_500',
+    'auth_TypeError',
+  ])('lỗi tạm %s thì thử lại, chỉ với máy bị lỗi', async (code) => {
+    devices = [device(TOKEN_OK), device(TOKEN_DEAD)];
+    let failures = 2;
+    send = vi.fn(async ({ token }: { token: string }) =>
+      token === TOKEN_DEAD && failures-- > 0
+        ? { outcome: 'failed', code }
+        : { outcome: 'sent' },
+    );
+    expect(await build().notify(event())).toBe(2);
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it('lỗi tạm kéo dài thì dừng sau 3 lần', async () => {
+    devices = [device(TOKEN_OK)];
+    results.set(TOKEN_OK, { outcome: 'failed', code: '503_UNAVAILABLE' });
+    expect(await build().notify(event())).toBe(0);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    '401_THIRD_PARTY_AUTH_ERROR',
+    '429_QUOTA_EXCEEDED',
+    '403_SENDER_ID_MISMATCH',
+    'auth_400',
+  ])('lỗi %s thì không thử lại', async (code) => {
+    devices = [device(TOKEN_OK)];
+    results.set(TOKEN_OK, { outcome: 'failed', code });
+    expect(await build().notify(event())).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('máy không có quyền operateBookings không được gửi', async () => {

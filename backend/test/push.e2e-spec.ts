@@ -129,6 +129,7 @@ beforeAll(async () => {
   ).createNestApplication<INestApplication<App>>();
   await app.init();
   notifier = app.get(PushNotifier);
+  notifier.retryDelaysMs = [0, 0];
   a = await addHotel('KSA');
   b = await addHotel('KSB');
 }, 60_000);
@@ -270,7 +271,10 @@ describe('báo đơn mới', () => {
       outcome: 'invalid_token',
       code: 'UNREGISTERED',
     });
-    sender.results.set(token('tam'), { outcome: 'failed', code: '503' });
+    sender.results.set(token('tam'), {
+      outcome: 'failed',
+      code: '503_UNAVAILABLE',
+    });
     expect(await notifier.notify(await order(a))).toBe(1);
     expect(await devices()).toEqual([token('tam'), token('tot')]);
     // Máy chủ đặt nhầm khoá của dự án Firebase khác: không được xoá sạch máy quầy.

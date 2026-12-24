@@ -85,6 +85,7 @@ class DemoBackend {
         'lat': h.$4,
         'lng': h.$5,
         'address': h.$6 == null ? null : '${h.$6}, ${h.$3}, TP.HCM',
+        'phone': h.$6 == null ? null : '02800000001',
       });
       _roomTypes[h.$1] = [
         {'code': 'STD', 'name': 'Phòng tiêu chuẩn'},
@@ -311,6 +312,10 @@ class DemoBackend {
         }
         if (body['address'] case final String address) {
           hotel['address'] = address.isEmpty ? null : address;
+        }
+        if (body.containsKey('phone')) {
+          final phone = body['phone'] as String?;
+          hotel['phone'] = phone == null || phone.isEmpty ? null : phone;
         }
         _log('hotel.location_updated', 'hotel', code);
         return hotel;

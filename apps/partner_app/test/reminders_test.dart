@@ -200,4 +200,25 @@ void main() {
       }
     });
   }
+
+  testWidgets('nền dòng lời nhắc bị cắt theo khung cuộn', (tester) async {
+    await open(tester, const Size(844, 370), 1);
+    // ListTile vẽ nền lên Material gần nhất; Material đó phải nằm trong khung
+    // cuộn, không thì nền tràn xuống đè sơ đồ phòng.
+    final material = find
+        .ancestor(of: key('reminders'), matching: find.byType(Material))
+        .first;
+    expect(
+      find.descendant(of: key('notices'), matching: material),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('màn ngang thấp: thông báo nhường chỗ cho sơ đồ', (tester) async {
+    await open(tester, const Size(844, 370), 1);
+    expect(tester.takeException(), isNull);
+    expect(key('acknowledge').hitTestable(), findsOneWidget);
+    // 370 trừ thanh trên 56 còn 314, thông báo tối đa 40%.
+    expect(tester.getSize(key('notices')).height, lessThanOrEqualTo(314 * 0.4));
+  });
 }

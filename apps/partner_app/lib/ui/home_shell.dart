@@ -856,52 +856,62 @@ class _HomeShellState extends State<HomeShell> {
                 // Thông báo nhiều (mất mạng, đơn mới, sắp hết giờ...) thì cuộn trong
                 // khung trên, không đẩy sơ đồ phòng ra khỏi màn hình điện thoại.
                 // 60% để đơn mới, chuông tắt, sắp hết giờ và cảnh báo bán trùng
-                // cùng thấy được trên màn 390x844.
+                // cùng thấy được trên màn 390x844. Màn thấp (điện thoại xoay ngang)
+                // thì 40%, không thì sơ đồ giờ chỉ còn một dải không dùng được.
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.6),
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        box.maxHeight * (box.maxHeight < 400 ? 0.4 : 0.6),
+                  ),
                   child: SingleChildScrollView(
                     key: const ValueKey('notices'),
                     controller: _notices,
-                    child: Column(
-                      children: [
-                        // Đứng đầu để nút "Nhận đơn" không bị cuộn khuất.
-                        NewBookingBanner(store: store),
-                        if (!widget.isAlarmReady())
-                          const WarningRow(
-                            icon: Icons.notifications_off,
-                            title: 'Chuông đang tắt. Chạm vào màn hình để bật.',
-                          ),
-                        if (store.loadedAt != null && store.loadError != null)
-                          WarningRow(
-                            icon: Icons.cloud_off,
-                            title:
-                                'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
-                            subtitle: store.loadError,
-                            trailing: TextButton(
-                              onPressed: store.refresh,
-                              child: const Text('Thử lại'),
+                    // Nền của ListTile vẽ lên Material gần nhất: không có lớp
+                    // này thì nó tràn khỏi khung cuộn, đè lên phần bên dưới.
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        children: [
+                          // Đứng đầu để nút "Nhận đơn" không bị cuộn khuất.
+                          NewBookingBanner(store: store),
+                          if (!widget.isAlarmReady())
+                            const WarningRow(
+                              icon: Icons.notifications_off,
+                              title:
+                                  'Chuông đang tắt. Chạm vào màn hình để bật.',
                             ),
+                          if (store.loadedAt != null && store.loadError != null)
+                            WarningRow(
+                              icon: Icons.cloud_off,
+                              title:
+                                  'Đang hiện dữ liệu lúc ${formatTime(store.loadedAt!)}',
+                              subtitle: store.loadError,
+                              trailing: TextButton(
+                                onPressed: store.refresh,
+                                child: const Text('Thử lại'),
+                              ),
+                            ),
+                          EndingSoonBanner(store: store),
+                          // Cảnh báo bán trùng: luôn thấy, không gộp.
+                          FullDayBanner(store: store),
+                          if (_seesCloseAlerts && _closeAlerts.isNotEmpty)
+                            ChannelCloseNotice(
+                              alerts: _closeAlerts,
+                              now: store.now,
+                            ),
+                          if (store.backupAlertsPaused)
+                            const WarningRow(
+                              key: ValueKey('backupAlertsPaused'),
+                              icon: Icons.sms_failed_outlined,
+                              title: 'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
+                              subtitle: 'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
+                            ),
+                          Reminders(
+                            key: const ValueKey('reminderStrip'),
+                            items: _reminders(store, me),
                           ),
-                        EndingSoonBanner(store: store),
-                        // Cảnh báo bán trùng: luôn thấy, không gộp.
-                        FullDayBanner(store: store),
-                        if (_seesCloseAlerts && _closeAlerts.isNotEmpty)
-                          ChannelCloseNotice(
-                            alerts: _closeAlerts,
-                            now: store.now,
-                          ),
-                        if (store.backupAlertsPaused)
-                          const WarningRow(
-                            key: ValueKey('backupAlertsPaused'),
-                            icon: Icons.sms_failed_outlined,
-                            title: 'Tin nhắn dự phòng đang tắt: đã hết hạn mức tin hôm nay.',
-                            subtitle: 'Chuông vẫn reo. Đơn chưa nhận sẽ không có tin nhắn báo lại.',
-                          ),
-                        Reminders(
-                          key: const ValueKey('reminderStrip'),
-                          items: _reminders(store, me),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

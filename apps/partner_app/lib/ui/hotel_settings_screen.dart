@@ -4,13 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
+import '../data/channel_closing_api.dart';
 import '../data/hotel_settings_api.dart';
 import '../data/front_desk_store.dart';
 import 'desk_action.dart';
 import 'late_acks_screen.dart';
 
 /// Quy tắc nhận khách đặt trên app, phút dọn phòng, số nhận tin dự phòng, số đo nhận đơn,
-/// nút ẩn danh thông tin khách, khu vực và kênh không hoàn tiền của khách sạn.
+/// nút ẩn danh thông tin khách, khu vực, kênh không hoàn tiền và ngưỡng nhắc đóng kênh.
 /// Mọi người xem được quy tắc; chỉ chủ và quản lý sửa được (máy chủ cũng chặn).
 /// Khu vực, kênh không hoàn tiền chỉ chủ xem và sửa được.
 /// Không ghi log ở đây: số điện thoại chỉ nằm trong ô nhập rồi gửi lên máy chủ.
@@ -21,6 +22,7 @@ class HotelSettingsScreen extends StatefulWidget {
     required this.canManage,
     this.canAssignArea = false,
     this.canSetNonRefundable = false,
+    this.channelApi,
   });
 
   final HotelSettingsApi api;
@@ -31,6 +33,9 @@ class HotelSettingsScreen extends StatefulWidget {
 
   /// `StaffPolicy.manageNonRefundableChannels`. Không có quyền thì không hiện, không gọi API.
   final bool canSetNonRefundable;
+
+  /// Ngưỡng đóng kênh: ai cũng xem, sửa theo [canManage]. `null` thì không hiện.
+  final ChannelClosingApi? channelApi;
 
   @override
   State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
@@ -55,6 +60,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   String? _areaError;
   List<NonRefundableChannel>? _nonRefundable;
   String? _nonRefundableError;
+  List<ChannelThreshold>? _thresholds;
+  String? _thresholdsError;
+  final _thresholdInputs = <String, TextEditingController>{};
   bool _busy = false;
 
   /// Lần tải đang chạy của từng phần. Đang tải thì khoá nút sửa và nút Thử lại
@@ -82,6 +90,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     _lastStart.dispose();
     _cleaningMinutes.dispose();
     _dailyLimit.dispose();
+    for (final input in _thresholdInputs.values) {
+      input.dispose();
+    }
     super.dispose();
   }
 
@@ -97,6 +108,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     if (widget.canManage && mounted) await _loadAckStats();
     if (widget.canAssignArea && mounted) await _loadArea();
     if (widget.canSetNonRefundable && mounted) await _loadNonRefundable();
+    if (widget.channelApi != null && mounted) await _loadThresholds();
   }
 
   /// Chạy một lần tải của [part]; lỗi đã biết thì trả lời báo, không ném.
@@ -332,6 +344,47 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
       ],
     );
   }, reload: _loadNonRefundable);
+
+  Future<bool> _loadThresholds() => _fetch(_Part.thresholds, () async {
+    final list = await widget.channelApi!.thresholds();
+    if (!mounted) return;
+    setState(() {
+      _thresholds = list;
+      for (final t in list) {
+        _showThreshold(t);
+      }
+    });
+  }, (error) => _thresholdsError = error);
+
+  void _showThreshold(ChannelThreshold t) =>
+      (_thresholdInputs[t.channelCode] ??= TextEditingController()).text =
+          t.threshold?.toString() ?? '';
+
+  Future<void> _saveThreshold(String code) async {
+    final text = _thresholdInputs[code]!.text.trim();
+    final value = text.isEmpty ? null : int.tryParse(text);
+    const b = channelThresholdBounds;
+    if (text.isNotEmpty && (value == null || value < b.min || value > b.max)) {
+      await _fail('Ngưỡng đóng kênh từ ${b.min} đến ${b.max}');
+      return;
+    }
+    // Chỉ thay dòng vừa lưu: ô của kênh khác đang nhập dở giữ nguyên.
+    final ok = await _run(() async {
+      final next = await widget.channelApi!.updateThreshold(code, value);
+      if (!mounted) return;
+      setState(() {
+        _thresholds = [
+          for (final t in _thresholds!)
+            t.channelCode == next.channelCode ? next : t,
+        ];
+        _showThreshold(next);
+      });
+    }, reload: _loadThresholds);
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã lưu ngưỡng')));
+    }
+  }
 
   void _showRules(BookingRules rules) {
     if (!mounted) return;
@@ -1156,6 +1209,82 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     );
   }
 
+  Widget _thresholdsSection() {
+    final list = _thresholds;
+    final error = _thresholdsError;
+    final title = Text(
+      'Ngưỡng đóng kênh',
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (list == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (error != null)
+            ListTile(
+              title: Text(error),
+              trailing: _retryButton(_Part.thresholds, _loadThresholds),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      );
+    }
+    final locked = _busy || error != null || _loading(_Part.thresholds);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        title,
+        const Text(
+          'Hạng phòng còn từ chừng này phòng trở xuống thì app nhắc quầy đóng '
+          'kênh. Để trống: không nhắc. App không tự đóng kênh, quầy phải đóng '
+          'trên trang của kênh.',
+        ),
+        if (list.isEmpty) const Text('Chưa có kênh nào.'),
+        for (final t in list)
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: ValueKey('threshold-${t.channelCode}'),
+                  controller: _thresholdInputs[t.channelCode],
+                  enabled: widget.canManage && !locked,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: '${t.channelName}: còn từ X phòng trở xuống',
+                    hintText: 'Không nhắc',
+                  ),
+                ),
+              ),
+              if (widget.canManage)
+                OutlinedButton(
+                  key: ValueKey('saveThreshold-${t.channelCode}'),
+                  onPressed: locked
+                      ? null
+                      : () => _saveThreshold(t.channelCode),
+                  child: const Text('Lưu'),
+                ),
+            ],
+          ),
+        if (error != null)
+          _staleNotice(
+            'thresholdsStale',
+            error,
+            _Part.thresholds,
+            _loadThresholds,
+          ),
+        if (!widget.canManage) const Text('Chỉ chủ hoặc quản lý sửa được.'),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
@@ -1220,6 +1349,10 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
             const Divider(height: 32),
             _nonRefundableSection(),
           ],
+          if (widget.channelApi != null) ...[
+            const Divider(height: 32),
+            _thresholdsSection(),
+          ],
         ],
       );
     }
@@ -1244,6 +1377,7 @@ enum _Part {
   ackStats,
   area,
   nonRefundable,
+  thresholds,
 }
 
 class _AddContactDialog extends StatefulWidget {

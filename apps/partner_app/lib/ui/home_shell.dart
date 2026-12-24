@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
 import '../data/api_client.dart';
+import '../data/channel_closing_api.dart';
 import '../data/front_desk_store.dart';
 import '../data/guest_lookup_api.dart';
 import '../data/hotel_settings_api.dart';
@@ -21,6 +22,7 @@ import 'audit_log_screen.dart';
 import 'desk_action.dart' show confirmAction;
 import 'booking_list.dart';
 import 'channel_booking_dialog.dart';
+import 'channel_close_notice.dart';
 import 'ending_soon_banner.dart';
 import 'format.dart';
 import 'full_day_banner.dart';
@@ -59,6 +61,7 @@ class HomeShell extends StatefulWidget {
     this.settlementsApi,
     this.guestLookupApi,
     this.inboundEmailsApi,
+    this.channelClosingApi,
     this.push,
   });
 
@@ -89,6 +92,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn thư kênh cần xem tay.
   final InboundEmailsApi? inboundEmailsApi;
+
+  /// Như [settingsApi], cho ngưỡng và lời nhắc đóng kênh.
+  final ChannelClosingApi? channelClosingApi;
 
   /// Bấm thông báo đơn mới thì mở tab đơn.
   final PushService? push;
@@ -161,8 +167,39 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  ChannelClosingApi get _channelClosingApi =>
+      widget.channelClosingApi ?? HttpChannelClosingApi(widget.auth.api);
+
+  /// Kênh nên đóng theo lần tải gần nhất.
+  List<ChannelCloseAlert> _closeAlerts = const [];
+
+  /// Lượt tải mới nhất: phản hồi của lượt cũ về muộn thì bỏ.
+  int _closeSeq = 0;
+
+  bool get _seesCloseAlerts => widget.auth.staff?.receivesBookings ?? false;
+
+  /// Lỗi thì im lặng. Mất mạng giữ lời nhắc cũ; 403, 404 (backend cũ) thì bỏ.
+  Future<void> _loadCloseAlerts() async {
+    if (!_seesCloseAlerts) return;
+    final seq = ++_closeSeq;
+    try {
+      final alerts = await _channelClosingApi.closeAlerts();
+      if (!mounted || seq != _closeSeq) return;
+      setState(() => _closeAlerts = alerts);
+    } on ApiException catch (e) {
+      if (e.statusCode != 403 && e.statusCode != 404) return;
+      if (!mounted || seq != _closeSeq) return;
+      setState(() => _closeAlerts = const []);
+    } on TypeError {
+      return;
+    } on FormatException {
+      return;
+    }
+  }
+
   void _refreshAll() {
     unawaited(_countEmails());
+    unawaited(_loadCloseAlerts());
     if (_isAccountant) return;
     unawaited(widget.store.refresh());
     _loadSales();
@@ -264,6 +301,7 @@ class _HomeShellState extends State<HomeShell> {
     _refreshPermissions();
     _loadSales();
     unawaited(_countEmails());
+    unawaited(_loadCloseAlerts());
     widget.push?.addListener(_onPush);
     // Mở app bằng thông báo khi chưa đăng nhập: vào được thì mở tab đơn luôn.
     if (widget.push?.takeOpenBookings() ?? false) _tab = _bookingsTab;
@@ -320,9 +358,12 @@ class _HomeShellState extends State<HomeShell> {
           canManage: widget.auth.staff?.canManageHotel ?? false,
           canAssignArea: widget.auth.staff?.canAssignHotelArea ?? false,
           canSetNonRefundable: canSetNonRefundable,
+          channelApi: _channelClosingApi,
         ),
       ),
     );
+    // Ngưỡng đóng kênh có thể vừa đổi.
+    if (mounted) unawaited(_loadCloseAlerts());
     // Kênh không hoàn tiền có thể vừa đổi: tải lại để ô đánh dấu đúng ngay.
     if (canSetNonRefundable && mounted) await widget.store.refresh();
   }
@@ -680,6 +721,11 @@ class _HomeShellState extends State<HomeShell> {
                         ),
                       EndingSoonBanner(store: store),
                       FullDayBanner(store: store),
+                      if (_seesCloseAlerts && _closeAlerts.isNotEmpty)
+                        ChannelCloseNotice(
+                          alerts: _closeAlerts,
+                          now: store.now,
+                        ),
                       ..._salesNotices(),
                       ..._emailNotices(me),
                     ],

@@ -62,7 +62,7 @@ function setup(actorRole: StaffRole, opts: Options = {}) {
   // Quyền duyệt đang có của người bị thao tác, đổi theo INSERT/DELETE.
   const granted = new Set<StaffPermission>(target?.permissions ?? []);
   const txQuery = vi.fn(async (sql: string, params: unknown[] = []) => {
-    if (sql.includes('ORDER BY id FOR UPDATE')) return { rows: [] };
+    if (sql.includes('ORDER BY id FOR NO KEY UPDATE')) return { rows: [] };
     if (sql.includes('JOIN staff_sessions')) {
       return { rows: dbRole ? [{ role: dbRole, permissions: [] }] : [] };
     }

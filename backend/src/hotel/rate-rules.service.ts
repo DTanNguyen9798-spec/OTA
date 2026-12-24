@@ -1,11 +1,14 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
   MAX_RATE_RULES,
@@ -111,7 +114,7 @@ async function lockRule(
  * khách sạn khác trả 404. Chỉ đổi giá app Khách tính từ nay về sau: đơn đã giữ có giá chụp
  * trong `bookings.quoted_price_vnd`.
  *
- * THỨ TỰ KHOÁ: room_rate_rules (một dòng) -> room_types (một dòng).
+ * THỨ TỰ KHOÁ: nhân viên (`lockActor`) -> room_rate_rules (một dòng) -> room_types (một dòng).
  */
 @Injectable()
 export class RateRulesService {
@@ -119,6 +122,15 @@ export class RateRulesService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
   ) {}
+
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageRoomRates(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa giá riêng');
+    }
+  }
 
   list(actor: StaffUser): Promise<RateRuleView[]> {
     return this.db.query<RateRuleView>(
@@ -132,6 +144,7 @@ export class RateRulesService {
 
   create(actor: StaffUser, input: RateRuleInput): Promise<RateRuleView> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       await lockTypeWithRoom(tx, actor.hotelId, input.roomTypeId);
       const { rows } = await tx.query<RateRuleView>(
         `INSERT INTO room_rate_rules AS ru (hotel_id, room_type_id, name, date_from, date_to,
@@ -160,6 +173,7 @@ export class RateRulesService {
     expectedUpdatedAt?: string,
   ): Promise<RateRuleView> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const before = await lockRule(tx, actor.hotelId, id);
       const details = changes(before, input);
       // Giống bản muốn lưu thì coi như xong, để gửi lại sau lỗi mạng không bị 409.
@@ -188,6 +202,7 @@ export class RateRulesService {
 
   remove(actor: StaffUser, id: string): Promise<void> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const before = await lockRule(tx, actor.hotelId, id);
       await tx.query(
         `DELETE FROM room_rate_rules WHERE id = $1 AND hotel_id = $2`,

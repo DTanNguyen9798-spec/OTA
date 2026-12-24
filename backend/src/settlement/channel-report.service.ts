@@ -7,14 +7,13 @@ import {
   type ChannelReportQuery,
   toChannelReport,
 } from './channel-report.js';
+import { UNCONFIRMED_REVIEW } from './unconfirmed-banking.js';
 
 /**
  * `$1` khách sạn, `$2`/`$3` ngày đầu, ngày cuối (tính cả hai đầu, giờ khách sạn).
  * Hai mốc ngày khác nhau (docs mục 3): tổng theo ngày ghi nhận, công nợ theo ngày check-out,
  * nên một đơn vắt qua kỳ có thể chỉ nằm ở một bên.
  * Bỏ đơn chưa từng xác nhận (giữ chỗ hết hạn), như đối soát G2J.
- * Khoản đã hoàn hết bằng chuyển khoản (số phải nhận = 0) mà chưa nhận tiền thì không tính là
- * chuyển khoản chưa duyệt: không thể duyệt `matched`. Đã nhận tiền thì vẫn báo.
  */
 const CHANNELS_SQL = `
 WITH dated AS (
@@ -32,12 +31,7 @@ WITH dated AS (
     in_set AND state = 'counted' AND channel_net_vnd IS NOT NULL AS settled,
     EXISTS (SELECT 1 FROM payment_reviews r
       WHERE r.booking_id = d.booking_id AND r.hotel_id = d.hotel_id
-        AND (r.status IN ('pending', 're_review')
-          OR (r.status = 'reviewed' AND r.outcome <> 'matched'))
-        AND NOT (COALESCE(r.received_vnd, 0) = 0
-          AND (SELECT sum(p.amount_vnd) FROM payments p
-            WHERE p.method = 'banking'
-              AND (p.id = r.payment_id OR p.corrects_id = r.payment_id)) = 0)) AS unconfirmed
+        AND ${UNCONFIRMED_REVIEW}) AS unconfirmed
   FROM dated d
   WHERE in_rec OR in_set
 )

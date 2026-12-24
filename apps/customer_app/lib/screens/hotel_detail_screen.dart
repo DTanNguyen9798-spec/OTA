@@ -11,6 +11,7 @@ import '../ui/room_photo.dart';
 import '../ui/stay_picker_sheet.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../widgets/hotel_call.dart';
 import '../widgets/hotel_directions.dart';
 import 'hold_screen.dart';
 
@@ -373,6 +374,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
               const SizedBox(height: Space.m),
               // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
               HotelDirections(_hotel.place),
+              HotelCall(_hotel.place),
               Text(
                 'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
                 '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'

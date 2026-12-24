@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import {
   guestDetailsVisible,
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
+import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
@@ -131,6 +133,8 @@ export class StayGuestService {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   /**
    * Khách cũ mà đơn đang ẩn danh: 404 như lượt ở không tồn tại, xét trước quyền như `view`.
    * Khách đang ở vẫn thấy cả hồ sơ của lượt trước khi chuyển phòng.
@@ -170,6 +174,7 @@ export class StayGuestService {
   ): Promise<StayGuestView> {
     const profile = normalizeProfile(input);
     return this.db.transaction(async (tx) => {
+      const current = await this.lockWriter(tx, actor);
       // Huỷ đơn và chốt không đến cũng khoá dòng đơn: chờ xong rồi mới đọc trạng thái, để
       // giấy tờ không lọt vào lượt vừa đóng.
       await tx.query(
@@ -194,7 +199,7 @@ export class StayGuestService {
         state,
         STAY_NOT_FOUND,
       );
-      await this.authorizeStay(actor, state);
+      await this.authorizeStay(current, state);
       const columns = STAY_GUEST_FIELDS.map((f) => COLUMNS[f]).join(', ');
       const values = STAY_GUEST_FIELDS.map((_, i) => `$${i + 5}`).join(', ');
       const { rows } = await tx.query<Row>(
@@ -232,9 +237,10 @@ export class StayGuestService {
   ): Promise<StayGuestView> {
     const profile = normalizeProfile(input);
     return this.db.transaction(async (tx) => {
+      const current = await this.lockWriter(tx, actor);
       const { row, state } = await this.load(tx, actor, id, true);
       await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
-      await this.authorizeStay(actor, state);
+      await this.authorizeStay(current, state);
       const changed = STAY_GUEST_FIELDS.filter((f) => row[f] !== profile[f]);
       // Trước khi so bản: gửi lại vì mất phản hồi thì hồ sơ đã đúng, không báo lỗi.
       if (changed.length === 0) return viewOf(row);
@@ -294,6 +300,10 @@ export class StayGuestService {
     expectedUpdatedAt?: string,
   ): Promise<StayGuestSummary> {
     return this.db.transaction(async (tx) => {
+      const current = await lockActor(tx, actor);
+      if (!this.policy.declareStayGuests(current)) {
+        throw new ForbiddenException('Không có quyền đánh dấu đã khai');
+      }
       const { row, state } = await this.load(tx, actor, id, true);
       await this.assertPastVisible(tx, actor, row.bookingRoomId, state);
       if (!DECLARABLE.has(state.status)) {
@@ -311,7 +321,7 @@ export class StayGuestService {
               },
         );
       }
-      await this.authorizeStay(actor, state);
+      await this.authorizeStay(current, state);
       assertUnchanged(row, expectedUpdatedAt);
       if (row.declarationStatus === 'declared') return summaryOf(row);
       await tx.query(
@@ -355,6 +365,9 @@ export class StayGuestService {
     // Kiểm cả ở đây, không chỉ ở route: service gọi từ chỗ khác vẫn chỉ Chủ xoá được.
     await this.authorization.authorize(StaffPolicy, 'deleteStayGuests', actor);
     await this.db.transaction(async (tx) => {
+      if (!this.policy.deleteStayGuests(await lockActor(tx, actor))) {
+        throw new ForbiddenException('Chỉ Chủ được xoá hồ sơ khách');
+      }
       // Khoá dòng bằng câu riêng (như `load`): `declare` cũng khoá dòng này, nên lần khai
       // đang ghi dở hoặc thấy ở câu đọc dưới, hoặc chờ đến khi xoá xong.
       const locked = await tx.query(
@@ -397,6 +410,22 @@ export class StayGuestService {
         details: { bookingRoomId },
       });
     });
+  }
+
+  /**
+   * Đầu transaction ghi, trước mọi khoá khác: đọc lại quyền và phiên, người vừa bị khoá hay
+   * hạ quyền không ghi nốt được (tự đăng xuất: xem `lockActor`). Khách cũ thì
+   * `authorizeStay` kiểm thêm trên kết quả này.
+   */
+  private async lockWriter(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+  ): Promise<StaffUser> {
+    const current = await lockActor(tx, actor);
+    if (!this.policy.viewCurrentGuestDocuments(current)) {
+      throw new ForbiddenException('Không có quyền sửa hồ sơ khách');
+    }
+    return current;
   }
 
   private async load(

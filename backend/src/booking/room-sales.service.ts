@@ -1,12 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { SaleCapInput } from './room-sales.schemas.js';
 import { lockRoomTypesForSale } from './sale-limits.js';
@@ -72,8 +75,9 @@ const CAP_VIEW = `
 
 /**
  * Khoá tạm phòng và số phòng mở bán cho app Khách (docs/nghiep-vu-khach-san.md mục 8). Chỉ
- * chặn đơn mới của app; cách tính nằm ở `sale-limits.ts`. Mọi thao tác ghi đều khoá hạng
- * phòng trước (cùng khoá với giữ chỗ của app) và ghi nhật ký trong cùng transaction.
+ * chặn đơn mới của app; cách tính nằm ở `sale-limits.ts`. Mọi thao tác ghi đều khoá nhân
+ * viên (`lockActor`), rồi hạng phòng (cùng khoá với giữ chỗ của app) và ghi nhật ký trong
+ * cùng transaction.
  */
 @Injectable()
 export class RoomSalesService {
@@ -81,6 +85,17 @@ export class RoomSalesService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
   ) {}
+
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageRoomSales(await lockActor(tx, actor))) {
+      throw new ForbiddenException(
+        'Không có quyền khoá phòng, nhập số phòng mở bán',
+      );
+    }
+  }
 
   /** Phòng đang khoá của khách sạn, theo mã phòng. */
   listLocks(hotelId: string): Promise<RoomLockView[]> {
@@ -93,6 +108,7 @@ export class RoomSalesService {
   /** Khoá phòng. Đang khoá rồi thì giữ nguyên lần khoá cũ, không ghi nhật ký. */
   lock(actor: StaffUser, roomId: string): Promise<RoomLockView> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const room = await this.lockRoom(tx, actor.hotelId, roomId);
       const { rowCount } = await tx.query(
         `INSERT INTO room_locks (room_id, hotel_id, locked_by) VALUES ($1, $2, $3)
@@ -115,6 +131,7 @@ export class RoomSalesService {
   /** Mở khoá: app bán lại ngay. Không khoá thì không làm gì, không ghi nhật ký. */
   unlock(actor: StaffUser, roomId: string): Promise<RoomLockView> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const room = await this.lockRoom(tx, actor.hotelId, roomId);
       const { rows } = await tx.query<{ lockedAt: Date }>(
         `DELETE FROM room_locks WHERE room_id = $1 RETURNING locked_at AS "lockedAt"`,
@@ -189,6 +206,7 @@ export class RoomSalesService {
    */
   setCap(actor: StaffUser, input: SaleCapInput): Promise<SaleCapView> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       const { rows: types } = await tx.query(
         'SELECT 1 FROM room_types WHERE id = $1 AND hotel_id = $2',
         [input.roomTypeId, actor.hotelId],

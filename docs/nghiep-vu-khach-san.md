@@ -100,6 +100,17 @@ Một booking có thể có nhiều hình thức cùng lúc.
 - Kênh chưa có điều khoản (EZCloud, câu 1 và 15) hiện công nợ "Chưa biết", không điền 0.
 - **Tự chọn, chưa hỏi chủ dự án:** "ngày ghi nhận" = ngày đơn được xác nhận; `walk_in`, `direct`, `zalo`, `facebook` coi là khách trả thẳng, không hiện công nợ (trừ khi có khai điều khoản).
 
+### Báo cáo ngày
+- **Đã làm (chỉ đọc, 24/12/2026):** `GET /reports/daily?date=YYYY-MM-DD` (`backend/src/report/`), quyền `viewSettlements` (Chủ, Quản lý, Kế toán; lễ tân 403). Ngày lịch 00:00–24:00 theo múi giờ khách sạn, không nhận ngày tương lai. Không trả tên, số điện thoại khách, mã đơn. App Đối tác: mục "Báo cáo ngày" trong nhóm Tiền.
+- Mỗi số một mốc ngày:
+  - **Lượt vào, lượt ra** (đơn vị phòng): giờ nhận phòng, giờ trả phòng. Chuyển phòng không thêm lượt: lượt vào bỏ lượt có `moved_from_id`, lượt ra bỏ lượt cũ đã chuyển đi.
+  - **Tiền khách sạn ghi nhận**: lúc ghi khoản tiền (`payments.created_at`), gồm cả thu thêm tại quầy, không gồm tiền kênh thu hộ. Tiền mặt và chuyển khoản tách riêng, không cộng chung. "Hoàn/sửa bớt" nằm ở ngày ghi hoàn/sửa và theo hình thức của lần hoàn/sửa; database không phân biệt hoàn với sửa.
+  - **Chuyển khoản chưa xác nhận**: phần của số thu vào **chưa trừ** hoàn/sửa bớt, gồm khoản đang chờ duyệt, chờ duyệt lại hoặc duyệt không khớp, kể cả khi đã hoàn/sửa hết (`REVIEW_NOT_MATCHED`). Khác báo cáo theo kênh và G2J: hai báo cáo đó bỏ khoản đã hoàn hết mà chưa nhận tiền. Chuyển khoản sau khi nhận phòng (`reconciled_direct`) không qua duyệt nên không nằm trong đó. Xét trạng thái duyệt lúc xem nên số của ngày cũ có thể đổi.
+  - **Huỷ** (đơn vị đơn): theo `cancelled_at`, chỉ đơn đã xác nhận; giữ chỗ bị bỏ không tính.
+  - **Không đến** (đơn vị đơn): theo giờ hẹn vào. Đơn nhiều phòng tính một lần; đơn có phòng khách đã đến, hoặc đã huỷ sau đó, thì không tính.
+  - **Khoản chờ duyệt**: đếm lúc xem, mọi ngày, gồm chờ duyệt lại.
+- Đây không phải số đối soát, cũng không phải kết ca hay quỹ. Chưa có: giờ phòng có khách, công suất, đơn theo kênh trong ngày.
+
 [Đề xuất] Tỷ lệ, phí, kỳ và mốc ngày là **cấu hình theo kênh, có ngày hiệu lực**. Không viết cứng trong code.
 
 ## 4. Hoá đơn [Có]
@@ -191,6 +202,11 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Giờ lẻ chiếm trọn block: 14:10–16:05 tính là 14:00–16:30. Hai lượt nối nhau trong cùng một phòng thật chỉ tính là một phòng bận (`room_block_usage`).
 - Code đổi trạng thái lượt ở phải khoá dòng `bookings` trước, rồi mới sửa `booking_rooms`, để tránh deadlock.
 - Khách được nâng hạng thì tính vào hạng của phòng thật.
+- **Đơn có giờ vào đã qua** (quầy, kênh nhập bù; làm 24/12/2026, migration `1798030000000_don-vao-lui-gio`): khoảng chiếm (tới giờ ra cộng phút dọn) còn kéo tới block đang chạy thì còn phòng hay không chỉ xét từ block đang chạy trở đi, bỏ qua các block đã kết thúc. Ví dụ hai phòng của hạng đều trả cách đây 70 phút, đơn vào từ 90 phút trước, ra sau 60 phút nữa: vẫn nhập được. Tra phòng (`findAvailability`) và trigger dùng cùng quy tắc.
+  - Ở block đã kết thúc, trigger nới `total_rooms` vừa đủ cho lượt đó, nên số này có thể hơn số phòng thật và không hạ lại khi huỷ (nên sau đó đơn nằm trọn trong quá khứ ở khối ấy có thể lọt chốt "hết phòng"; chỉ ảnh hưởng lịch sử, không bán vượt); chỉ là lịch sử, không dùng để bán hay tính công suất. Từ block đang chạy, tổng và CHECK giữ nguyên (gồm phòng đang dọn, khách quá giờ).
+  - Đơn chưa xếp phòng nằm trọn trong các block đã qua thì vẫn báo hết phòng khi hạng đã kín lúc đó, như trước.
+  - Xếp phòng trước (`assign`) cho đơn này vẫn bị chặn nếu phòng có khách cũ trùng giờ vào đã đặt; bấm nhận phòng thẳng vào phòng đó thì được, vì lúc nhận tính từ giờ đến thật.
+  - App Khách không đổi: không đặt được giờ đã qua.
 - Giữ chỗ quá hạn được nhả khi có người tra phòng hoặc giữ chỗ tiếp theo, không cần worker.
 - Cột `blocked` dành cho phòng bảo trì, chưa dùng (khoá tạm phòng cho app Khách dùng bảng `room_locks` riêng, xem "Khoá phòng và số phòng mở bán"). Không chừa phòng cho khách đêm (câu 4, chốt 14/12/2026): booking đêm nhập như mọi booking khác.
 
@@ -322,7 +338,8 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - **Tìm phòng** (chỉ đọc, `x-device-key` không bắt buộc; `backend/src/booking/guest-catalog.*`):
   - `GET /public/areas` → `[{ id, name }]`: khu vực có ít nhất một khách sạn nhận đặt, theo `areas.sort_order`. Khách chọn tay, máy chủ không nhận và không lưu vị trí khách.
   - `GET /public/rules` → mức quy tắc nhận khách mặc định `{ maxHours, bookableDays, dayLastStartHour }`, để app hiện ô chọn giờ trước lần tìm đầu (khách sạn có thể đặt mức riêng, xem `rules` ở `/public/hotels`).
-  - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
+  - `GET /public/hotels?areaId&stayType&startsAt&endsAt` → `[{ id, name, areaId, areaName, distanceKm, address, lat, lng, phone, stayTypes, rules: { maxHours, bookableDays, dayLastStartHour }, fromPriceVnd, roomsLeft }]`. Còn phòng xếp trước, rồi theo tên. Khu vực không có hoặc trống thì `[]`.
+  - `address`, `lat`, `lng`, `phone` là thông tin công khai của khách sạn để khách tìm đường và gọi, chưa nhập thì `null` (`lat`, `lng` luôn đủ cả cặp). Đơn của khách (`GET /public/bookings`, xác nhận) trả cùng dữ liệu ở `hotelAddress`, `hotelLat`, `hotelLng`, `hotelPhone`. App Khách không có số thì ẩn nút Gọi.
   - `GET /public/hotels/:id/offers?stayType&startsAt&endsAt` → `[{ roomTypeId, name, description, amenities, roomsLeft, priceVnd }]`, gồm cả hạng đã hết. Khách sạn không có hoặc không nhận đặt: `404` (`hotel_not_found`).
   - Chưa có dữ liệu nên trả rỗng, không bịa: `distanceKm` là khoảng cách từ tâm khu vực tới khách sạn (haversine, 1 chữ số thập phân; chốt 21/12), `null` khi khu vực hoặc khách sạn chưa có toạ độ (cột `areas.center_lat/center_lng`, `hotels.lat/lng`, quản trị toàn hệ thống nhập ở web quản trị; chưa có dữ liệu thật); không dùng vị trí khách; `description` là `""`, `amenities` là `[]`.
   - **Giá** lấy từ bảng `room_type_rates` (giá thường, mỗi hạng một dòng, số nguyên VND): theo giờ = gói giờ đầu (`hour_first_hours`, `hour_first_vnd`) + mỗi giờ thêm (`hour_extra_vnd`); qua đêm `night_vnd`, theo ngày `day_vnd` (một đêm). Hạng chưa có dòng giá thì `priceVnd` là `null`. `fromPriceVnd` = giá thấp nhất trong các hạng còn phòng; các hạng còn phòng đều chưa có giá thì `null` (không lấy giá của hạng đã hết); không hạng nào có giá thì `null`. Code: `backend/src/booking/room-rate.ts`, chỉ dùng cho app Khách.
@@ -341,7 +358,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Khu vực nằm ở bảng `areas`. Dữ liệu mẫu (`npm run db:seed`) có 5 khu vực và gán khách sạn `MAU` vào Quận 1; khách sạn này chỉ hiện sau khi đã tạo chủ (`npm run staff:owner`).
   - **Quản trị khu vực, phương án B (chủ dự án chốt 15/12/2026):** khu vực là dữ liệu chung.
     - Chỉ **quản trị toàn hệ thống** (xem mục 11, "Quản trị toàn hệ thống") tạo, đổi tên, đổi thứ tự: `GET/POST /platform/areas`, `PATCH /platform/areas/:id` (`name`, `sortOrder`, `centerLat`, `centerLng`). Toạ độ tâm khu vực không bắt buộc, gửi đủ cả cặp; cả hai `null` là xoá. Mỗi thay đổi ghi `area.created`/`area.updated` vào nhật ký hệ thống `platform_audit_log` (kèm giá trị cũ và mới; không đổi gì thì không ghi). Tên khu vực duy nhất toàn hệ thống, trùng thì `409` (`area_name_taken`). `DELETE /platform/areas/:id` xoá khu vực chưa có khách sạn nào gắn (còn gắn thì `409` `area_in_use`), ghi `area.deleted`.
-    - Toạ độ khách sạn: cũng chỉ quản trị toàn hệ thống đặt, `GET /platform/hotels` (mã, tên, khu vực, toạ độ), `PUT /platform/hotels/:hotelCode/location` (`lat`, `lng`, đủ cả cặp; cả hai `null` là xoá, cả hai vắng mặt là giữ nguyên). Ghi `hotel.location_updated` kèm giá trị cũ và mới; không đổi gì thì không ghi.
+    - Toạ độ, địa chỉ, **số điện thoại công khai** của khách sạn (câu 93, 24/12/2026): cũng chỉ quản trị toàn hệ thống đặt, `GET /platform/hotels` (`code`, `name`, `areaName`, `lat`, `lng`, `address`, `phone`), `PUT /platform/hotels/:hotelCode/location` (`lat`, `lng`, đủ cả cặp; cả hai `null` là xoá, cả hai vắng mặt là giữ nguyên; `address` một dòng tối đa 300 ký tự, `phone`: vắng mặt là giữ nguyên, rỗng hoặc `null` là xoá). `phone` nhận số Việt Nam: di động 10 số, máy bàn 11 số kèm mã vùng, 1800/1900 (8 hoặc 10 số); máy chủ bỏ dấu ngăn, đổi `+84` về `0` rồi lưu chỉ chữ số (cột `hotels.phone`). Đây là số của khách sạn, không phải số nhận tin của lễ tân và không phải số của khách. Ghi `hotel.location_updated` kèm giá trị cũ và mới; không đổi gì thì không ghi.
     - **Chủ khách sạn** (`assignHotelArea`) chỉ xem danh sách `GET /areas` và gán, gỡ khu vực cho khách sạn mình: `GET/PUT/DELETE /hotel/area`; ghi `hotel.area_assigned`/`hotel.area_unassigned` vào nhật ký khách sạn. `POST /areas`, `PATCH /areas/:id` cũ đã bỏ.
 - Chưa có: phụ thu quá giờ, tiền gia hạn, mô tả và tiện ích của hạng, đặt cọc.
 

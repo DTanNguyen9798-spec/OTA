@@ -1,10 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import {
   overstayBlocksSql,
   readOverstayHoldMinutes,
 } from '../booking/overstay.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type {
   ChannelCloseAlert,
@@ -44,6 +51,15 @@ export class ChannelThresholdsService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
+  /** Đầu transaction, trước mọi khoá khác: người vừa bị khoá, hạ quyền không làm nốt được. */
+  private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
+    if (!this.policy.manageChannelThresholds(await lockActor(tx, actor))) {
+      throw new ForbiddenException('Không có quyền sửa ngưỡng đóng kênh');
+    }
+  }
+
   list(actor: StaffUser): Promise<ChannelThreshold[]> {
     return this.db.query<ChannelThreshold>(
       `${THRESHOLDS} ORDER BY lower(c.name), c.code`,
@@ -58,6 +74,7 @@ export class ChannelThresholdsService {
     input: UpdateChannelThreshold,
   ): Promise<ChannelThreshold> {
     return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
       // Hai người sửa cùng lúc thì xếp hàng, nhật ký không sai giá trị cũ. Khoá dòng khách
       // sạn vì kênh chưa đặt ngưỡng thì chưa có dòng để khoá.
       await tx.query('SELECT 1 FROM hotels WHERE id = $1 FOR NO KEY UPDATE', [

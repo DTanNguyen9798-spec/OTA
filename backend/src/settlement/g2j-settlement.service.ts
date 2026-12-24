@@ -10,13 +10,12 @@ import {
   reportNotes,
   summarize,
 } from './g2j-settlement.js';
+import { UNCONFIRMED_REVIEW } from './unconfirmed-banking.js';
 
 /**
  * `$1` khách sạn, `$2` kênh, `$3`/`$4` ngày đầu, ngày cuối kỳ (tính cả hai đầu).
  * Bỏ đơn chưa từng xác nhận (giữ chỗ hết hạn): không phải đơn của kênh.
  * Không lấy cột tên, số điện thoại khách.
- * Khoản đã hoàn hết bằng chuyển khoản (số phải nhận = 0) mà chưa nhận tiền thì không tính là
- * chuyển khoản chưa duyệt: không thể duyệt `matched`. Đã nhận tiền thì vẫn báo.
  */
 const LINES_SQL = `
 SELECT s.booking_id AS "bookingId", b.code AS "bookingCode",
@@ -30,12 +29,7 @@ SELECT s.booking_id AS "bookingId", b.code AS "bookingCode",
   s.channel_net_vnd::float8 AS "channelNetVnd",
   (SELECT count(*) FROM payment_reviews r
    WHERE r.booking_id = s.booking_id AND r.hotel_id = s.hotel_id
-     AND (r.status IN ('pending', 're_review')
-       OR (r.status = 'reviewed' AND r.outcome <> 'matched'))
-     AND NOT (COALESCE(r.received_vnd, 0) = 0
-       AND (SELECT sum(p.amount_vnd) FROM payments p
-         WHERE p.method = 'banking'
-           AND (p.id = r.payment_id OR p.corrects_id = r.payment_id)) = 0))::int AS "bankingUnconfirmed"
+     AND ${UNCONFIRMED_REVIEW})::int AS "bankingUnconfirmed"
 FROM booking_settlement s
 JOIN bookings b ON b.id = s.booking_id AND b.hotel_id = s.hotel_id
 WHERE s.hotel_id = $1 AND s.channel_code = $2

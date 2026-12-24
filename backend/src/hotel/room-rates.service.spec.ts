@@ -1,9 +1,20 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuditService } from '../audit/audit.service.js';
 import type { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import type { RoomTypeRate } from './room-rates.js';
 import { RoomRatesService } from './room-rates.service.js';
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: 'owner' }),
+    );
+});
 
 const actor = { id: 'staff-1', hotelId: 'hotel-1' } as StaffUser;
 const RATE = {
@@ -80,6 +91,19 @@ describe('RoomRatesService.remove', () => {
       NotFoundException,
     );
     expect(txQuery).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('RoomRatesService: vua bi ha vai tro', () => {
+  it.each([
+    ['put', (s: RoomRatesService) => s.put(actor, 'rt-1', RATE)],
+    ['remove', (s: RoomRatesService) => s.remove(actor, 'rt-1')],
+  ])('%s: 403, chua cham gi', async (_name, run) => {
+    vi.mocked(lockActor).mockResolvedValue({ ...actor, role: 'receptionist' });
+    const { service, txQuery, record } = setup([row(RATE)]);
+    await expect(run(service)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(txQuery).not.toHaveBeenCalled();
     expect(record).not.toHaveBeenCalled();
   });
 });

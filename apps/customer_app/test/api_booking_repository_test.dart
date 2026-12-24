@@ -129,28 +129,39 @@ void main() {
     );
   });
 
-  test(
-    'địa chỉ, toạ độ: đọc khi có, máy chủ cũ thiếu trường vẫn chạy',
-    () async {
-      server.reply = (_) async => json([
-        hotelJson,
-        {...hotelJson, 'address': '1 Đường Mẫu', 'lat': 10.5, 'lng': 106},
-      ]);
-      final list = await repo.searchHotels(areaId: 'area-1', window: window);
-      expect(list[0].hotel.place.directionsUrl, isNull);
-      final place = list[1].hotel.place;
-      expect(place.address, '1 Đường Mẫu');
-      expect(place.coordinates, '10.5,106.0');
+  test('địa chỉ, toạ độ, số điện thoại: đọc khi có, máy chủ cũ thiếu trường vẫn chạy', () async {
+    server.reply = (_) async => json([
+      hotelJson,
+      {
+        ...hotelJson,
+        'address': '1 Đường Mẫu',
+        'lat': 10.5,
+        'lng': 106,
+        'phone': '02800000011',
+      },
+      {...hotelJson, 'phone': '*100#'},
+    ]);
+    final list = await repo.searchHotels(areaId: 'area-1', window: window);
+    expect(list[0].hotel.place.directionsUrl, isNull);
+    final place = list[1].hotel.place;
+    expect(place.address, '1 Đường Mẫu');
+    expect(place.coordinates, '10.5,106.0');
+    expect(list.map((l) => l.hotel.place.phone), [null, '02800000011', null]);
 
-      server.reply = (_) async => json([
-        bookingJson(),
-        {...bookingJson(), 'hotelAddress': '2 Đường Mẫu', 'hotelLat': null},
-      ]);
-      final bookings = await repo.bookings();
-      expect(bookings[0].place.directionsUrl, isNull);
-      expect(bookings[1].place.address, '2 Đường Mẫu');
-    },
-  );
+    server.reply = (_) async => json([
+      bookingJson(),
+      {
+        ...bookingJson(),
+        'hotelAddress': '2 Đường Mẫu',
+        'hotelLat': null,
+        'hotelPhone': '19000000',
+      },
+    ]);
+    final bookings = await repo.bookings();
+    expect(bookings[0].place.directionsUrl, isNull);
+    expect(bookings[1].place.address, '2 Đường Mẫu');
+    expect(bookings.map((b) => b.place.phone), [null, '19000000']);
+  });
 
   test('tìm phòng: gửi đúng tham số, mã máy chỉ ở header, giá và '
       'khoảng cách null giữ là null', () async {

@@ -81,7 +81,7 @@ export class RoomSetupService {
     private readonly bookings: BookingService,
   ) {}
 
-  /** Đầu transaction: người vừa bị khoá, hạ quyền hay đăng xuất không làm nốt được. */
+  /** Đầu transaction: người vừa bị khoá, hạ quyền không làm nốt được. */
   private async authorize(tx: pg.ClientBase, actor: StaffUser): Promise<void> {
     if (!this.policy.manageRooms(await lockActor(tx, actor))) {
       throw new ForbiddenException('Không có quyền sửa hạng phòng và phòng');

@@ -76,7 +76,8 @@ Số đo tham khảo: chữ 12/14/16/22; khoảng cách 4/8/12/16/24; bo 12 cho 
 | Buồng phòng (bẩn, sạch, bảo trì) | Mới có "Đang dọn" tự hết theo phút |
 | Kết ca, quỹ, bàn giao | Thiếu; đụng tiền, làm theo mục ý tưởng mới của `LUAT.md` |
 | Minibar, dịch vụ thêm | Thiếu |
-| Báo cáo ngày, công suất, doanh thu trung bình mỗi phòng | Thiếu |
+| Báo cáo ngày | Có bản nhỏ (24/12): lượt vào/ra, tiền ghi nhận, huỷ, không đến |
+| Công suất, doanh thu trung bình mỗi phòng | Thiếu |
 | Quét giấy tờ, gửi cổng khai lưu trú | Thiếu |
 | Đơn kênh tự về, hoá đơn, chi phí, đối soát EZCloud | Chờ tài liệu, không tự đặt quy tắc |
 

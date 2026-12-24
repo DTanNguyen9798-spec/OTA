@@ -151,7 +151,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     // Hết giờ thì máy chủ không cho nhận phòng nữa.
     if (!_end.isAfter(now)) {
       return 'Giờ ra ${formatMoment(_end, now)} đã qua nên không lưu được đơn. '
-          'Kiểm tra lại ngày giờ vào và thời gian ở.';
+          '${_held == null ? 'Kiểm tra lại ngày giờ vào và thời gian ở.' : 'Bấm "Bỏ đơn" để nhả phòng.'}';
     }
     if (_end.isAfter(now.add(FrontDeskStore.listAhead))) {
       return 'Ngày ra quá xa, hãy chọn ngày gần hơn.';
@@ -172,6 +172,22 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     if (!_start.isBefore(thisMinute)) return null;
     return 'Giờ vào đã qua (${formatMoment(_start, now)}), vẫn lưu được. '
         'Số phòng trống tính từ giờ vào này.';
+  }
+
+  /// Sau nửa đêm (trước 6 giờ sáng) mà giờ vào qua đêm lại rơi vào tối nay: có thể
+  /// lễ tân đang nhập khách vào từ tối qua. Trả giờ vào tối qua để gợi ý, không tự đổi.
+  DateTime? get _lastNightStart {
+    final now = _store.now;
+    if (_stayType != StayType.night || now.hour >= 6) return null;
+    final today = DateTime.utc(now.year, now.month, now.day);
+    if (DateTime.utc(_start.year, _start.month, _start.day) != today) {
+      return null;
+    }
+    final lastNight = _start.subtract(const Duration(days: 1));
+    // Giờ vào buổi sáng (vd. 00:30) thì lượt hôm qua đã hết giờ, không gợi ý.
+    return _store.stayEnd(StayType.night, lastNight).isAfter(now)
+        ? lastNight
+        : null;
   }
 
   /// Qua đêm, theo ngày mà giờ ra quá gần giờ vào (vd qua đêm vào 11:30 ra 12:00).
@@ -327,7 +343,8 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   Future<void> _submit() async {
     if (!_canSubmit) return;
     final navigator = Navigator.of(context);
-    final windowError = _held == null ? _windowError : null;
+    // Đang giữ chỗ mà giờ ra đã qua cũng không xác nhận nữa, chỉ còn bỏ đơn.
+    final windowError = _windowError;
     if (windowError != null) {
       setState(() {});
       await showDeskError(navigator, windowError);
@@ -608,7 +625,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                     ],
                   ),
                 Text('Trả phòng lúc ${formatMoment(_end, _start)}'),
-                if (held == null && _windowError != null)
+                if (_windowError != null)
                   Text(
                     _windowError!,
                     key: const ValueKey('windowError'),
@@ -617,6 +634,25 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
                     ),
                   )
                 else if (held == null) ...[
+                  if (_lastNightStart case final lastNight?)
+                    Wrap(
+                      key: const ValueKey('lastNight'),
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Giờ vào đang là tối nay. Khách vào từ '
+                          '${formatMoment(lastNight, _start)}?',
+                        ),
+                        TextButton(
+                          key: const ValueKey('pickLastNight'),
+                          onPressed: locked
+                              ? null
+                              : () => _changeWindow(() => _start = lastNight),
+                          child: const Text('Chọn tối qua'),
+                        ),
+                      ],
+                    ),
                   if (_lateWarning != null)
                     Text(
                       _lateWarning!,
@@ -728,9 +764,7 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
           ),
           FilledButton(
             key: const ValueKey('save'),
-            onPressed: _canSubmit && (held != null || _windowError == null)
-                ? _submit
-                : null,
+            onPressed: _canSubmit && _windowError == null ? _submit : null,
             child: const Text('Lưu đơn'),
           ),
         ],

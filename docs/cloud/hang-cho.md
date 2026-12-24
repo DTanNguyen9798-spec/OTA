@@ -121,10 +121,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 88. Đơn mới ở app Đối tác: ghim đầu danh sách ở mọi nhóm; có đơn mới thì tự đóng ngăn kéo. Đổi ở `booking_list.dart`, `home_shell.dart`.
 
 ## Sẵn sàng
-Giao diện, hiệu ứng (chủ dự án yêu cầu 24/12/2026): đọc `docs/thiet-ke-giao-dien.md` trước. G1, G5, G8 làm trước trong app của mình, sau đó các việc còn lại chạy song song được. Khách mục tiêu 18–50 tuổi, không hướng tới người dưới 18.
-- G9. Rà độ mượt và chống treo cả ba app theo mục 4 (thời hạn mạng, bấm hai lần, danh sách dài, vẽ lại thừa) | sau G1–G8 | Sonnet
-- G13. Thư gốc: giải mã MIME (base64, quoted-printable) để đọc được thư tiếng Việt; vẫn hiện chữ thô, không dựng HTML | `backend/src/intake/inbound-email.*` | Opus
-- G14. Góp ý review còn lại: sơ đồ phòng ô "Đơn mới" bấm chưa mở đơn mới, lọc chỉ miễn cho đơn mới (chưa miễn quá giờ, sắp hết giờ); số trên chip danh sách đơn lệch khi ghim đơn mới | `partner_app/lib/ui/{room_board,booking_list}.dart` | Sonnet
+Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật, chưa chụp màn hình trước và sau.
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

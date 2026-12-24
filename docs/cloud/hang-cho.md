@@ -53,6 +53,23 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A, vì đây là đụng tiền và chưa rõ khách sạn muốn tính theo giờ nào. Đã tự chọn A, không đổi code. Muốn B thì ghi "TL: B".
 - TL: A (23/12, chủ dự án chốt trong chat: giữ cách tính hiện tại)
 
+### 93. Lễ tân và khách liên lạc bằng gì? (ghi 24/12, từ đối chiếu Go2Joy)
+- Hiện giờ: app Khách bảo "liên hệ khách sạn" mà không có số điện thoại khách sạn.
+- A: thêm số điện thoại khách sạn (nhập ở web quản trị) và nút Gọi ở trang khách sạn, chi tiết đơn. B: chưa làm.
+- Khuyến nghị: A (đổi lại được; cần migration).
+- TL:
+
+### 94. App Khách có nhớ biệt danh trên máy để điền sẵn không? (ghi 24/12)
+- Lợi: đặt lần sau đỡ gõ. Hại: người khác cầm máy thấy biệt danh cũ.
+- A: không nhớ (như hiện giờ). B: nhớ, có nút xoá.
+- Khuyến nghị: A (riêng tư).
+- TL:
+
+### 95. Khách chưa nhận phòng được huỷ tới lúc nào? (ghi 24/12, thấy khi thử trên giả lập)
+- Hiện giờ: đơn 17:30–19:30 ghi "Huỷ đơn được trước 19:30", tức huỷ được tới hết giờ thuê.
+- Khuyến nghị: giữ nguyên cho tới khi chủ dự án chốt chính sách; không tự đổi.
+- TL:
+
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
@@ -125,6 +142,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 92. Sửa mã phòng được; đổi hạng chỉ khi không còn lượt nào gắn với phòng (đổi phòng đã dùng sẽ bán vượt khi đang dọn và lệch lịch sử). Đổi ở `room-setup.service.ts` và trigger `rooms_check_type_change`.
 
 ## Sẵn sàng
+- App Khách, màn đặt xong: dòng giá cuối nằm dưới thanh cử chỉ, chừa thêm khoảng đáy | `booking_detail_screen.dart` | Sonnet
+- App Khách, trang khách sạn: khối dính đáy cao, che hạng phòng thứ hai trên máy 411×914 dp; gọn lại mà vẫn thấy hạn huỷ trước khi giữ chỗ | `hotel_detail_screen.dart` | Sonnet
+- App Khách, màn giữ chỗ: bàn phím mở thì che nút Xác nhận | `hold_screen.dart` | Sonnet
+- App Khách: hàng "Số giờ" chỉ ló một mẩu viền của ô thứ sáu, trông như bị cắt | `stay_picker_sheet.dart` | Sonnet
+- App Khách: thêm test màn 320, chữ 2.0 cho bảng chọn giờ, chi tiết đơn, thẻ tìm; dòng tóm tắt ghim đang phủ đầu danh sách | `home_screen.dart`, `test/` | Sonnet
 - E2e dùng ngày cứng 10/01/2027 với kênh có đối soát sẽ hỏng từ 16/01/2027: đổi sang ngày tương đối | `backend/test` booking-api, front-desk, desk-channels | Sonnet
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 

@@ -33,6 +33,7 @@ class _Server {
   final types = <Map<String, Object?>>[_standardType];
   final posts = <(String, Map<String, Object?>)>[];
   Future<http.Response> Function() post = () async => _json({}, 201);
+  String? method;
 
   late final api = HttpRoomSetupApi(
     ApiClient(
@@ -43,6 +44,7 @@ class _Server {
           expect(request.url.path, '/hotel/room-rates');
           return _json(types);
         }
+        method = request.method;
         posts.add((
           request.url.path,
           jsonDecode(request.body) as Map<String, Object?>,
@@ -239,6 +241,7 @@ void main() {
     await _type(tester, 'setupName', '  Phòng tiêu chuẩn ');
     await _tap(tester, 'setupSubmit');
 
+    expect(server.method, 'PATCH');
     expect(server.posts.single.$1, '/hotel/room-types/t1');
     expect(server.posts.single.$2, {'name': 'Phòng tiêu chuẩn'});
     expect(find.text('Phòng tiêu chuẩn (STANDARD)'), findsOneWidget);

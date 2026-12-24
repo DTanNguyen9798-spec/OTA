@@ -13,9 +13,10 @@ class SetupRoomType {
   final String name;
 }
 
-/// Thêm hạng phòng và phòng, sửa tên hạng (backend `hotel/room-types`, `hotel/rooms`; quyền
-/// `manageRooms`). Lỗi ném [ApiException]; trùng mã là 409
-/// `room_type_code_taken`, `room_code_taken`.
+/// Thêm hạng phòng và phòng, sửa tên hạng, ngừng và bật lại phòng (backend
+/// `hotel/room-types`, `hotel/rooms`; quyền `manageRooms`). Lỗi ném [ApiException]; trùng mã là 409
+/// `room_type_code_taken`, `room_code_taken`; không ngừng được là 409
+/// `room_in_use`, `room_needed_for_bookings`.
 abstract interface class RoomSetupApi {
   /// Mọi hạng của khách sạn, theo thứ tự hiện, kể cả hạng chưa có phòng.
   Future<List<SetupRoomType>> roomTypes();
@@ -29,6 +30,9 @@ abstract interface class RoomSetupApi {
     required String roomTypeId,
     required String name,
   });
+
+  /// `false` là ngừng phòng, `true` là bật lại.
+  Future<void> setRoomActive({required String roomId, required bool active});
 }
 
 class HttpRoomSetupApi implements RoomSetupApi {
@@ -72,6 +76,16 @@ class HttpRoomSetupApi implements RoomSetupApi {
   }) async {
     await client.patch('hotel/room-types/${Uri.encodeComponent(roomTypeId)}', {
       'name': name,
+    });
+  }
+
+  @override
+  Future<void> setRoomActive({
+    required String roomId,
+    required bool active,
+  }) async {
+    await client.patch('hotel/rooms/${Uri.encodeComponent(roomId)}', {
+      'isActive': active,
     });
   }
 }

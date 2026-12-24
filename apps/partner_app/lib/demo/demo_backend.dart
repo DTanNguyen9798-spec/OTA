@@ -695,6 +695,15 @@ class DemoBackend {
     };
   }
 
+  /// Phòng đang có khách hoặc đã xếp cho lượt chưa kết thúc.
+  bool _assigned(Object? roomId) => _bookings.any(
+    (b) => _maps(b['stays']).any(
+      (s) =>
+          s['roomId'] == roomId &&
+          (s['status'] == 'checked_in' || s['status'] == 'reserved'),
+    ),
+  );
+
   bool _occupied(Object? roomId) => _bookings.any(
     (b) =>
         _maps(b['stays'])
@@ -1286,6 +1295,18 @@ class DemoBackend {
         return _threshold(channel);
       case ('GET', ['channel-close-alerts']):
         return _closeAlerts();
+      case ('PATCH', ['rooms', final id]):
+        final room = _room(id);
+        final active = body['isActive'] as bool;
+        if (!active && _assigned(id)) {
+          throw const _Fail(
+            409,
+            'Phòng đang có khách hoặc đã xếp cho đơn, hãy chuyển phòng trước',
+          );
+        }
+        room['state'] = active ? 'active' : 'inactive';
+        _log(active ? 'room.activated' : 'room.deactivated');
+        return {'id': id, 'isActive': active};
       case ('GET', ['room-rates']):
         return _types.map(_typeRate).toList();
       case ('PUT', ['room-rates', final id]):

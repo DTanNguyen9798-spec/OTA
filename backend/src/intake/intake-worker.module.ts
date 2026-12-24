@@ -8,12 +8,14 @@ import {
 import { IntakeService } from './intake.service.js';
 import { IntakeWorker } from './intake.worker.js';
 import { MAILBOX_READER, type MailboxReader } from './mailbox-reader.js';
+import { RawEmailPurgeWorker } from './raw-email-purge.worker.js';
 
-/** Nạp module này là bắt đầu đọc hộp thư (nếu đã cấu hình). Chỉ ServerModule được nạp. */
+/** Nạp module này là bắt đầu đọc hộp thư (nếu đã cấu hình) và xoá thư gốc quá hạn. Chỉ ServerModule được nạp. */
 @Module({
   providers: [
     IntakeService,
     IntakeWorker,
+    RawEmailPurgeWorker,
     {
       provide: INTAKE_ACCOUNT,
       useFactory: (): IntakeAccount | null => {

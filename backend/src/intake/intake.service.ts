@@ -20,6 +20,8 @@ const POLL_EVERY_SECONDS = 60;
 // Phải ngắn hơn POLL_EVERY_SECONDS, nếu không máy chủ khác đọc chồng lên lượt đang dở.
 const READ_TIMEOUT_MS = 45_000;
 const BATCH_SIZE = 100;
+// Chủ dự án chốt 24/12/2026. Database chặn hạn dài hơn (`inbound_email_raw_max_age`).
+const RAW_KEEP_DAYS = 30;
 
 export interface PollResult {
   /** Số thư mới đã ghi, không tính thư trùng. */
@@ -145,11 +147,12 @@ export class IntakeService {
       tx,
       hotelCode(headers, mailbox),
     );
-    const { rowCount } = await tx.query(
+    const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO inbound_emails
          (hotel_id, message_id, uid_validity, uid, received_at, sender, reason)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT ON CONSTRAINT inbound_emails_message_key DO NOTHING`,
+       ON CONFLICT ON CONSTRAINT inbound_emails_message_key DO NOTHING
+       RETURNING id`,
       [
         hotelId,
         messageKey(headers, `${account}:${uidValidity}:${message.uid}`),
@@ -160,7 +163,39 @@ export class IntakeService {
         reason,
       ],
     );
-    return rowCount ?? 0;
+    if (rows.length === 0) return 0;
+    // Không nhận ra khách sạn thì không có Chủ nào được đọc: không lưu thư gốc.
+    if (hotelId && message.raw?.length) {
+      await this.insertRaw(tx, rows[0].id, message.raw, message.receivedAt);
+    }
+    return 1;
+  }
+
+  /** Hạn tính từ lúc thư về, không phải lúc đọc. Thư đã quá hạn thì không lưu nữa. */
+  private async insertRaw(
+    tx: pg.ClientBase,
+    emailId: string,
+    raw: Buffer,
+    receivedAt: Date,
+  ): Promise<void> {
+    await tx.query(
+      `INSERT INTO inbound_email_raw (email_id, content, raw_expires_at)
+       SELECT $1::uuid, $2::bytea, e.expires_at
+       FROM (SELECT least($3::timestamptz, now()) + make_interval(days => $4) AS expires_at) e
+       WHERE e.expires_at > now()`,
+      [emailId, raw, receivedAt, RAW_KEEP_DAYS],
+    );
+  }
+
+  /** Xoá thư gốc quá hạn, trả về số thư đã xoá. Nhiều máy chủ cùng xoá cũng không sao. */
+  async purgeExpiredRaw(): Promise<number> {
+    const [{ count }] = await this.db.query<{ count: number }>(
+      `WITH gone AS (
+         DELETE FROM inbound_email_raw WHERE raw_expires_at <= now() RETURNING 1
+       )
+       SELECT count(*)::int AS count FROM gone`,
+    );
+    return count;
   }
 
   private async recognize(

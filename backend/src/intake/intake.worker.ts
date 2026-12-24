@@ -58,7 +58,7 @@ export class IntakeWorker implements OnApplicationBootstrap, OnModuleDestroy {
   }
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
     const done = () => {
@@ -72,7 +72,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** Không ghi error.message: trả lời của máy chủ thư có thể chứa địa chỉ. */
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   if (!(error instanceof Error)) return 'khong ro';
   if (error instanceof MailboxMessageError) {
     return `${error.name} UID ${error.uid}`;

@@ -11,6 +11,7 @@ import 'package:partner_app/data/inbound_emails_api.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/data/session.dart';
 import 'package:partner_app/ui/home_shell.dart';
+import 'package:partner_app/ui/room_board.dart';
 
 import 'fake_api.dart';
 import 'room_sales_test.dart' show FakeSales;
@@ -56,7 +57,14 @@ void main() {
   final now = DateTime.utc(2026, 12, 12, 15);
   Finder key(String k) => find.byKey(ValueKey(k));
 
-  Future<void> open(WidgetTester tester, Size size, double textScale) async {
+  Future<void> open(
+    WidgetTester tester,
+    Size size,
+    double textScale, {
+    // Chỉ còn đơn mới và lời nhắc nhập số mở bán, chuông đã bật.
+    bool onlySaleCap = false,
+    bool newBooking = true,
+  }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -65,41 +73,44 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final api = FakeApi(
       bookings: [
-        booking('new', [
-          stay('s1', now, now.add(const Duration(hours: 2))),
-        ], waitingSince: now),
-        // Deluxe chỉ có một phòng: kín theo ngày mà còn đơn giờ là Full Day.
-        booking('day', [
-          Stay(
-            id: 'd1',
-            type: deluxe,
-            stayType: StayType.day,
-            startsAt: DateTime.utc(2026, 12, 13, 14),
-            endsAt: DateTime.utc(2026, 12, 14, 12),
-            status: StayStatus.reserved,
-          ),
-        ]),
-        booking('hour', [
-          Stay(
-            id: 'h1',
-            type: deluxe,
-            stayType: StayType.hour,
-            startsAt: DateTime.utc(2026, 12, 13, 8),
-            endsAt: DateTime.utc(2026, 12, 13, 10),
-            status: StayStatus.reserved,
-          ),
-        ]),
-        booking('in', [
-          stay(
-            's2',
-            now.subtract(const Duration(hours: 2)),
-            now.add(const Duration(minutes: 10)),
-            room: r101,
-            status: StayStatus.checkedIn,
-          ),
-        ]),
+        if (newBooking)
+          booking('new', [
+            stay('s1', now, now.add(const Duration(hours: 2))),
+          ], waitingSince: now),
+        if (!onlySaleCap) ...[
+          // Deluxe chỉ có một phòng: kín theo ngày mà còn đơn giờ là Full Day.
+          booking('day', [
+            Stay(
+              id: 'd1',
+              type: deluxe,
+              stayType: StayType.day,
+              startsAt: DateTime.utc(2026, 12, 13, 14),
+              endsAt: DateTime.utc(2026, 12, 14, 12),
+              status: StayStatus.reserved,
+            ),
+          ]),
+          booking('hour', [
+            Stay(
+              id: 'h1',
+              type: deluxe,
+              stayType: StayType.hour,
+              startsAt: DateTime.utc(2026, 12, 13, 8),
+              endsAt: DateTime.utc(2026, 12, 13, 10),
+              status: StayStatus.reserved,
+            ),
+          ]),
+          booking('in', [
+            stay(
+              's2',
+              now.subtract(const Duration(hours: 2)),
+              now.add(const Duration(minutes: 10)),
+              room: r101,
+              status: StayStatus.checkedIn,
+            ),
+          ]),
+        ],
       ],
-    )..limitReached = true;
+    )..limitReached = !onlySaleCap;
     final store = FrontDeskStore(api, clock: () => now);
     await store.refresh();
     final auth = AuthController(
@@ -131,10 +142,12 @@ void main() {
           store: store,
           auth: auth,
           ring: () {},
-          isAlarmReady: () => false,
-          roomSalesApi: FakeSales()..locked['r102'] = '102',
-          channelClosingApi: _Closing(),
-          inboundEmailsApi: _Emails(),
+          isAlarmReady: () => onlySaleCap,
+          roomSalesApi: onlySaleCap
+              ? FakeSales()
+              : (FakeSales()..locked['r102'] = '102'),
+          channelClosingApi: onlySaleCap ? null : _Closing(),
+          inboundEmailsApi: onlySaleCap ? null : _Emails(),
         ),
       ),
     );
@@ -180,6 +193,9 @@ void main() {
         );
       }
       expect(find.textContaining('3 lời nhắc'), findsOneWidget);
+      expect(tester.widget<RoomBoard>(find.byType(RoomBoard)).lockedRoomCodes, {
+        '102',
+      });
       expect(key('lockedRooms'), findsNothing);
 
       await tester.ensureVisible(key('reminders'));
@@ -198,6 +214,37 @@ void main() {
         await tester.pumpAndSettle();
         expect(key(k).hitTestable(), findsOneWidget, reason: k);
       }
+    });
+  }
+
+  testWidgets(
+    'màn ngang thấp có đơn mới: một lời nhắc gộp thành một dòng trọn',
+    (tester) async {
+      await open(tester, const Size(844, 390), 1, onlySaleCap: true);
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('1 lời nhắc: số mở bán'), findsOneWidget);
+      expect(key('saleCapReminder'), findsNothing);
+      expect(
+        tester.getRect(key('reminders')).bottom,
+        lessThanOrEqualTo(tester.getRect(key('notices')).bottom),
+      );
+
+      await tester.tap(key('reminders'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(key('saleCapReminder'));
+      await tester.pumpAndSettle();
+      expect(key('saleCapReminder').hitTestable(), findsOneWidget);
+    },
+  );
+
+  for (final (name, size, newBooking) in [
+    ('màn ngang thấp không có đơn mới', const Size(844, 390), false),
+    ('màn dọc có đơn mới', const Size(390, 844), true),
+  ]) {
+    testWidgets('$name: một lời nhắc vẫn hiện thẳng', (tester) async {
+      await open(tester, size, 1, onlySaleCap: true, newBooking: newBooking);
+      expect(key('saleCapReminder'), findsOneWidget);
+      expect(key('reminders'), findsNothing);
     });
   }
 

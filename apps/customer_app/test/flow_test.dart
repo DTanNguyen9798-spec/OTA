@@ -46,7 +46,7 @@ void main() {
   /// Từ màn tìm kiếm tới màn giữ chỗ của Sắc Lam, hạng Standard.
   Future<void> openHold(WidgetTester tester) async {
     await tapText(tester, 'Sắc Lam');
-    expect(find.text('Hạng phòng'), findsOneWidget);
+    expect(find.text('Hạng phòng', skipOffstage: false), findsOneWidget);
     await tapText(tester, 'Giữ chỗ 10 phút');
     expect(find.byKey(const Key('countdown')), findsOneWidget);
   }

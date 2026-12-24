@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -232,8 +233,8 @@ export class RoomSalesService {
 
   /**
    * Khoá hạng của phòng. Không khoá dòng phòng trước: giữ chỗ, xếp phòng và ngừng phòng đều
-   * khoá room_types trước, rooms sau, làm ngược lại thì chờ vòng nhau. Hạng của phòng hiện
-   * không đổi được; khi làm đổi hạng thì cũng phải khoá các hạng trước.
+   * khoá room_types trước, rooms sau, làm ngược lại thì chờ vòng nhau. Đổi hạng phòng cũng
+   * khoá các hạng trước, và không đổi hạng phòng đang khoá.
    */
   private async lockRoom(
     tx: pg.PoolClient,
@@ -247,6 +248,19 @@ export class RoomSalesService {
     );
     if (rows.length === 0) throw roomMissing();
     await lockRoomTypesForSale(tx, [rows[0].roomTypeId]);
+    // Đổi hạng (RoomSetupService.updateRoom) có thể vừa xong trong lúc chờ khoá: đọc lại, hạng
+    // đã khác thì khoá nhầm hạng, báo thử lại.
+    const { rowCount } = await tx.query(
+      'SELECT 1 FROM rooms WHERE id = $1 AND room_type_id = $2',
+      [roomId, rows[0].roomTypeId],
+    );
+    if (!rowCount) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'Phòng vừa được đổi hạng, hãy thử lại',
+        errorCode: 'room_changed',
+      });
+    }
     return rows[0];
   }
 

@@ -33,6 +33,8 @@ export type AuditAction =
   | 'room.created'
   | 'room.activated'
   | 'room.deactivated'
+  | 'room.code_updated'
+  | 'room.type_changed'
   | 'room.locked'
   | 'room.unlocked'
   | 'room_type.sale_cap_set'

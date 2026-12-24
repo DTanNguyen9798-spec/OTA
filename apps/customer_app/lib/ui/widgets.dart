@@ -347,6 +347,35 @@ class ChoiceRow extends StatelessWidget {
 String errorMessage(Object? error) =>
     error is BookingException ? error.message : 'Có lỗi xảy ra, hãy thử lại.';
 
+/// Lỗi mạng hoặc máy chủ: tải lại hỏng thì dữ liệu đang hiện vẫn dùng được.
+/// Lỗi nói rõ dữ liệu không còn đúng (khung giờ, khách sạn) thì không.
+bool keepsShownData(Object? error) =>
+    error is NetworkException || error is ServerException;
+
+/// Tải lại hỏng nhưng dữ liệu cũ vẫn đang hiện.
+class StaleNotice extends StatelessWidget {
+  const StaleNotice({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(child: Text('Chưa cập nhật được danh sách.')),
+        TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+      ],
+    );
+  }
+}
+
+/// Đóng hộp thoại đúng một lần: bấm hai lần không đóng luôn màn phía dưới.
+void popOnce<T>(BuildContext context, T result) {
+  if (ModalRoute.of(context)?.isCurrent ?? true) {
+    Navigator.pop(context, result);
+  }
+}
+
 /// Không tải được dữ liệu: nói lý do và cho thử lại.
 class ErrorState extends StatelessWidget {
   const ErrorState({super.key, required this.error, required this.onRetry});

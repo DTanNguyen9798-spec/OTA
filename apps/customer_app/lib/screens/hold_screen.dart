@@ -31,6 +31,15 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
   final _nickname = TextEditingController();
   Timer? _ticker;
+
+  /// Thời gian giữ còn lại: mỗi giây chỉ thẻ đếm ngược dựng lại, không cả màn.
+  late final ValueNotifier<Duration> _remaining;
+
+  /// Chữ khung giờ đang hiện ("Hôm nay", "Mai" đổi khi qua nửa đêm).
+  String? _windowLabel;
+
+  /// Hộp "đơn có thể đã thành" đang mở.
+  bool _asking = false;
   bool _expired = false;
   bool _submitting = false;
   bool _finished = false;
@@ -57,7 +66,9 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     _services = AppScope.of(context);
     if (_started) return;
     _started = true;
-    _expired = widget.hold.isExpired(_services.clock());
+    final now = _services.clock();
+    _remaining = ValueNotifier(widget.hold.remaining(now));
+    _expired = widget.hold.isExpired(now);
     if (!_expired) {
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     }
@@ -67,10 +78,14 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   /// nên đúng cả khi app ra nền rồi quay lại.
   void _tick() {
     if (!mounted) return;
-    final expired = widget.hold.isExpired(_services.clock());
+    final now = _services.clock();
+    _remaining.value = widget.hold.remaining(now);
     // Đang chờ kết quả xác nhận thì không tự trả phòng: đơn có thể vừa thành công.
-    if (expired && !_submitting) _markExpired();
-    setState(() {});
+    if (widget.hold.isExpired(now) && !_submitting) {
+      setState(_markExpired);
+    } else if (formatWindow(widget.hold.window, now) != _windowLabel) {
+      setState(() {});
+    }
   }
 
   void _markExpired() {
@@ -89,6 +104,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _remaining.dispose();
     _nickname.dispose();
     super.dispose();
   }
@@ -102,7 +118,8 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
   /// Bấm quay lại. Đang gửi thì chờ có kết quả. Chưa rõ kết quả thì đơn có thể đã
   /// thành: đặt lại từ đầu sẽ ra đơn thứ hai, nên chỉ cho thử lại hoặc xem đơn.
   Future<void> _onBack() async {
-    if (_submitting) return;
+    if (_submitting || _asking) return;
+    _asking = true;
     final open = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -110,16 +127,17 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
         content: const Text(_unsureText),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => popOnce(context, false),
             child: const Text('Ở lại'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => popOnce(context, true),
             child: const Text('Xem đơn của tôi'),
           ),
         ],
       ),
     );
+    _asking = false;
     if (open == true && mounted) _openBookings();
   }
 
@@ -197,9 +215,8 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     final hold = widget.hold;
     final t = Theme.of(context);
     final c = t.colorScheme;
-    final remaining = hold.remaining(now);
     final total = hold.expiresAt.difference(hold.createdAt);
-    final urgent = remaining < const Duration(minutes: 1);
+    final windowLabel = _windowLabel = formatWindow(hold.window, now);
     // Màn thấp (xoay ngang, chữ rất to) thì thanh đáy chỉ còn nút, để không che
     // mất ô biệt danh.
     final summaryInBar =
@@ -226,7 +243,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                   children: [
                     if (summaryInBar) ...[
                       Text(
-                        formatWindow(hold.window, now),
+                        windowLabel,
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -262,10 +279,13 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
               )
             else
               RepaintBoundary(
-                child: _CountdownCard(
-                  remaining: remaining,
-                  total: total,
-                  urgent: urgent,
+                child: ValueListenableBuilder<Duration>(
+                  valueListenable: _remaining,
+                  builder: (context, remaining, _) => _CountdownCard(
+                    remaining: remaining,
+                    total: total,
+                    urgent: remaining < const Duration(minutes: 1),
+                  ),
                 ),
               ),
             if (_unsure && !_expired)
@@ -295,7 +315,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 8),
                     InfoRow('Khu vực', hold.areaName),
                     InfoRow('Hạng phòng', hold.roomType.name),
-                    InfoRow('Khung giờ', formatWindow(hold.window, now)),
+                    InfoRow('Khung giờ', windowLabel),
                     const SizedBox(height: 6),
                     // Bàn phím che thanh đáy: giá vẫn phải cuộn tới được.
                     price,

@@ -44,6 +44,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Kết quả đã tải gần nhất, giữ trên màn khi tải lại đúng khu vực và khung giờ đó.
   ({String areaId, StayWindow window, List<HotelListing> list})? _shown;
 
+  /// Khách sạn đã hiện một lần: cuộn tới lại không chạy hiệu ứng lần nữa.
+  final Set<String> _entered = {};
+
   /// Lần tìm gần nhất: hết khung đặt được trong hạn đặt trước.
   bool _closed = false;
 
@@ -132,8 +135,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _shown = (areaId: area.id, window: window, list: list);
         }
       },
-      onError: (Object _) {
-        if (identical(future, _listings)) _shown = null;
+      onError: (Object e) {
+        if (identical(future, _listings) && !keepsShownData(e)) _shown = null;
       },
     );
   }
@@ -301,138 +304,187 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: ListView(
+      child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          Space.xl,
-          Space.l,
-          Space.xl,
-          Space.xxl,
-        ),
-        children: [
-          Text(
-            appName,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
-              color: c.primary,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.xl,
+              Space.l,
+              Space.xl,
+              Space.xxl,
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Tìm phòng theo giờ',
-            style: t.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SelectorCard(
-            icon: Icons.place_outlined,
-            label: 'Khu vực',
-            value: _area?.name ?? '...',
-            onTap: _areas.isEmpty ? null : _pickArea,
-          ),
-          const SizedBox(height: 12),
-          ChoiceRow(
-            tiles: [
-              for (final type in StayType.values)
-                ChoiceTile(
-                  title: type.label,
-                  subtitle: type.hint,
-                  selected: _window.type == type,
-                  onTap: () =>
-                      _setWindow(defaultWindowFor(type, now, rules: _rules)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _SelectorCard(
-            icon: Icons.schedule,
-            label: 'Khung giờ',
-            value: formatWindow(_window, now),
-            onTap: _pickWindow,
-          ),
-          const SizedBox(height: 20),
-          if (_areasError != null)
-            ErrorState(error: _areasError, onRetry: _retryAreas)
-          else
-            FutureBuilder<List<HotelListing>>(
-              future: _listings,
-              builder: (context, snap) {
-                final noAreas = _areasLoaded && _areas.isEmpty;
-                final loading =
-                    !noAreas && snap.connectionState != ConnectionState.done;
-                final shown = _shown;
-                // Kết quả cũ chỉ dùng được khi cùng khu vực và khung giờ: giá theo khung.
-                final kept =
-                    loading &&
-                        shown != null &&
-                        shown.areaId == _area?.id &&
-                        shown.window == _window
-                    ? shown.list
-                    : null;
-                if (loading && kept == null) return const HotelListSkeleton();
-                if (kept == null && snap.error is InvalidWindowException) {
-                  return _NoResult(
-                    message:
-                        'Không khách sạn nào trong khu vực nhận khung giờ này. '
-                        'Hãy chọn khung giờ khác.',
-                    action: 'Đổi khung giờ',
-                    onAction: _pickWindow,
-                  );
-                }
-                if (kept == null && snap.hasError) {
-                  return ErrorState(
-                    error: snap.error,
-                    onRetry: () => setState(_reload),
-                  );
-                }
-                final list = kept ?? snap.data ?? const <HotelListing>[];
-                if (list.isEmpty) {
-                  return _NoResult(
-                    message: _closed
-                        ? 'Hôm nay đã hết giờ nhận loại này. Hãy chọn loại ở khác.'
-                        : 'Chưa có khách sạn nhận khung giờ này trong khu vực.',
-                    action: noAreas ? 'Tải lại' : 'Đổi khung giờ',
-                    onAction: noAreas ? _retryAreas : _pickWindow,
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverList.list(
                   children: [
                     Text(
-                      // Máy chủ xếp còn phòng trước; chỉ dữ liệu mẫu theo khoảng cách.
-                      services.repository.isSample &&
-                              list.any((l) => l.distanceKm != null)
-                          ? '${list.length} khách sạn · sắp theo khoảng cách'
-                          : '${list.length} khách sạn · còn phòng xếp trước',
-                      style: TextStyle(color: c.onSurfaceVariant),
+                      appName,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                        color: c.primary,
+                      ),
                     ),
-                    const SizedBox(height: Space.m),
-                    for (var i = 0; i < list.length; i++) ...[
-                      FadeSlideIn(
-                        index: i,
-                        child: _HotelCard(
-                          listing: list[i],
-                          window: _window,
-                          onTap: () => _openHotel(list[i]),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tìm phòng theo giờ',
+                      style: t.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _SelectorCard(
+                      icon: Icons.place_outlined,
+                      label: 'Khu vực',
+                      value: _area?.name ?? '...',
+                      onTap: _areas.isEmpty ? null : _pickArea,
+                    ),
+                    const SizedBox(height: 12),
+                    ChoiceRow(
+                      tiles: [
+                        for (final type in StayType.values)
+                          ChoiceTile(
+                            title: type.label,
+                            subtitle: type.hint,
+                            selected: _window.type == type,
+                            onTap: () => _setWindow(
+                              defaultWindowFor(type, now, rules: _rules),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _SelectorCard(
+                      icon: Icons.schedule,
+                      label: 'Khung giờ',
+                      value: formatWindow(_window, now),
+                      onTap: _pickWindow,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+                if (_areasError != null)
+                  SliverToBoxAdapter(
+                    child: ErrorState(error: _areasError, onRetry: _retryAreas),
+                  )
+                else
+                  FutureBuilder<List<HotelListing>>(
+                    future: _listings,
+                    builder: _results,
+                  ),
+                if (services.repository.isSample)
+                  SliverPadding(
+                    padding: const EdgeInsets.only(top: 8),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        'Dữ liệu và giá trong bản này là mẫu, chưa phải thông '
+                        'tin thật.',
+                        style: TextStyle(
+                          color: c.onSurfaceVariant,
+                          fontSize: 13,
                         ),
                       ),
-                      const SizedBox(height: Space.m),
-                    ],
-                  ],
-                );
-              },
+                    ),
+                  )
+                else
+                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              ],
             ),
-          const SizedBox(height: 8),
-          if (services.repository.isSample)
-            Text(
-              'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-            ),
+          ),
         ],
       ),
+    );
+  }
+
+  /// Phần kết quả tìm, là một sliver để thẻ chỉ được dựng khi cuộn tới.
+  Widget _results(
+    BuildContext context,
+    AsyncSnapshot<List<HotelListing>> snap,
+  ) {
+    final c = Theme.of(context).colorScheme;
+    final noAreas = _areasLoaded && _areas.isEmpty;
+    final loading = !noAreas && snap.connectionState != ConnectionState.done;
+    final shown = _shown;
+    // Kết quả cũ chỉ dùng được khi cùng khu vực và khung giờ: giá theo khung.
+    final same =
+        shown != null && shown.areaId == _area?.id && shown.window == _window;
+    final failed = !loading && snap.hasError && keepsShownData(snap.error);
+    final kept = same && (loading || failed) ? shown.list : null;
+    if (loading && kept == null) {
+      _entered.clear();
+      return const SliverToBoxAdapter(child: HotelListSkeleton());
+    }
+    if (kept == null && snap.error is InvalidWindowException) {
+      return SliverToBoxAdapter(
+        child: _NoResult(
+          message:
+              'Không khách sạn nào trong khu vực nhận khung giờ này. '
+              'Hãy chọn khung giờ khác.',
+          action: 'Đổi khung giờ',
+          onAction: _pickWindow,
+        ),
+      );
+    }
+    if (kept == null && snap.hasError) {
+      return SliverToBoxAdapter(
+        child: ErrorState(error: snap.error, onRetry: () => setState(_reload)),
+      );
+    }
+    final list = kept ?? snap.data ?? const <HotelListing>[];
+    final stale = kept != null && failed;
+    final notice = SliverToBoxAdapter(
+      child: StaleNotice(onRetry: () => setState(_reload)),
+    );
+    if (list.isEmpty) {
+      return SliverMainAxisGroup(
+        slivers: [
+          if (stale) notice,
+          SliverToBoxAdapter(
+            child: _NoResult(
+              message: _closed
+                  ? 'Hôm nay đã hết giờ nhận loại này. Hãy chọn loại ở khác.'
+                  : 'Chưa có khách sạn nhận khung giờ này trong khu vực.',
+              action: noAreas ? 'Tải lại' : 'Đổi khung giờ',
+              onAction: noAreas ? _retryAreas : _pickWindow,
+            ),
+          ),
+        ],
+      );
+    }
+    return SliverMainAxisGroup(
+      slivers: [
+        if (stale) notice,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Space.m),
+            child: Text(
+              // Máy chủ xếp còn phòng trước; chỉ dữ liệu mẫu theo khoảng cách.
+              AppScope.of(context).repository.isSample &&
+                      list.any((l) => l.distanceKm != null)
+                  ? '${list.length} khách sạn · sắp theo khoảng cách'
+                  : '${list.length} khách sạn · còn phòng xếp trước',
+              style: TextStyle(color: c.onSurfaceVariant),
+            ),
+          ),
+        ),
+        SliverList.builder(
+          itemCount: list.length,
+          itemBuilder: (context, i) => Padding(
+            padding: const EdgeInsets.only(bottom: Space.m),
+            child: FadeSlideIn(
+              index: i,
+              animate: _entered.add(list[i].hotel.id),
+              child: _HotelCard(
+                listing: list[i],
+                window: _window,
+                onTap: () => _openHotel(list[i]),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

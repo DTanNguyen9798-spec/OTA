@@ -45,7 +45,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(seconds: 2));
       expect(find.byType(HotelListSkeleton), findsNothing);
-      expect(find.text('Sắc Lam'), findsOneWidget);
+      await scrollToText(tester, 'Sắc Lam');
       expectNoOverflow(tester);
     });
 
@@ -53,7 +53,7 @@ void main() {
       await pumpApp(tester, clock, slowRepo());
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(seconds: 2));
-      await tester.ensureVisible(find.text('Sắc Lam'));
+      await scrollToText(tester, 'Sắc Lam');
       await tester.pump();
       await tester.tap(find.text('Sắc Lam'));
       await tester.pump();
@@ -86,7 +86,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(seconds: 2));
       // Chạm thẻ: chỉ một khung hình là sang màn chi tiết, không chờ chuyển cảnh.
-      await tester.ensureVisible(find.text('Sắc Lam'));
+      await scrollToText(tester, 'Sắc Lam');
       await tester.pump();
       await tester.tap(find.text('Sắc Lam'));
       await tester.pump();
@@ -97,7 +97,7 @@ void main() {
 
     testWidgets('bình thường có hiệu ứng chuyển màn', (tester) async {
       await pumpApp(tester, clock, makeRepo(clock));
-      await tester.ensureVisible(find.text('Sắc Lam'));
+      await scrollToText(tester, 'Sắc Lam');
       await tester.pump();
       await tester.tap(find.text('Sắc Lam'));
       await tester.pump();
@@ -178,14 +178,14 @@ void main() {
       await pumpApp(tester, clock, makeRepo(clock));
       expect(find.byType(RefreshIndicator), findsOneWidget);
       await tester.fling(
-        find.byType(ListView).first,
+        find.byType(CustomScrollView),
         const Offset(0, 400),
         1000,
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await settle(tester);
-      expect(find.text('Sắc Lam'), findsOneWidget);
+      await scrollToText(tester, 'Sắc Lam');
       expectNoOverflow(tester);
     });
 

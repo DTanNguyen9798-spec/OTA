@@ -81,7 +81,8 @@ class ApiClient {
     if (key == null) throw StateError('ApiClient chưa có mã máy');
     final String value;
     try {
-      value = await key.value();
+      // Kho bí mật treo thì báo lỗi; lời gọi chưa được gửi đi.
+      value = await key.value().timeout(timeout);
     } on Object {
       // Lỗi gốc của kho bí mật có thể chứa chi tiết của máy: không giữ lại.
       throw const DeviceKeyException();

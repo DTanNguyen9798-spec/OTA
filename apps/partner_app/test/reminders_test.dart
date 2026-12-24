@@ -171,6 +171,14 @@ void main() {
         expect(fullDay.hitTestable(), findsOneWidget);
         expect(key('channelCloseAlerts').hitTestable(), findsOneWidget);
       }
+      if (scale > 1) {
+        // Nút xuống dưới chữ nên banner không còn cao chiếm hết khu lời nhắc.
+        expect(bell.hitTestable(), findsOneWidget);
+        expect(
+          tester.getTopLeft(key('acknowledge')).dy,
+          greaterThan(tester.getTopLeft(find.textContaining('Đã chờ')).dy),
+        );
+      }
       expect(find.textContaining('3 lời nhắc'), findsOneWidget);
       expect(key('lockedRooms'), findsNothing);
 

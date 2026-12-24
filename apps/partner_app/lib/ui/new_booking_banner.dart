@@ -38,32 +38,29 @@ class NewBookingBanner extends StatelessWidget {
         onTap: () => showBookingDetail(context, store, booking.id),
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: DefaultTextStyle(
-                  style: text.bodyMedium!.copyWith(color: foreground),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Đơn mới ${booking.code}$more',
-                        style: text.titleMedium!.copyWith(
-                          color: foreground,
-                          fontWeight: FontWeight.w700,
-                        ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final info = DefaultTextStyle(
+                style: text.bodyMedium!.copyWith(color: foreground),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Đơn mới ${booking.code}$more',
+                      style: text.titleMedium!.copyWith(
+                        color: foreground,
+                        fontWeight: FontWeight.w700,
                       ),
-                      Text(
-                        '${formatRange(stay.startsAt, stay.endsAt, store.now)} · '
-                        '${describeTypes(booking)}',
-                      ),
-                      Text('Đã chờ ${formatWaiting(waited)}'),
-                    ],
-                  ),
+                    ),
+                    Text(
+                      '${formatRange(stay.startsAt, stay.endsAt, store.now)} · '
+                      '${describeTypes(booking)}',
+                    ),
+                    Text('Đã chờ ${formatWaiting(waited)}'),
+                  ],
                 ),
-              ),
-              FilledButton(
+              );
+              final accept = FilledButton(
                 key: const ValueKey('acknowledge'),
                 style: FilledButton.styleFrom(
                   backgroundColor: foreground,
@@ -77,8 +74,25 @@ class NewBookingBanner extends StatelessWidget {
                         () => store.acknowledge(booking),
                       ),
                 child: const Text('Nhận đơn'),
-              ),
-            ],
+              );
+              // Màn hẹp hoặc chữ to: nút xuống dưới, không thì chữ bị ép thành
+              // cột cao che hết lời nhắc và sơ đồ phòng.
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              if (constraints.maxWidth / scale < 320) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [info, accept],
+                );
+              }
+              return Row(
+                spacing: 12,
+                children: [
+                  Expanded(child: info),
+                  accept,
+                ],
+              );
+            },
           ),
         ),
       ),

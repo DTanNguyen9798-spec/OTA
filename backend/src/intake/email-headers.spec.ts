@@ -112,6 +112,10 @@ describe('senderAddress', () => {
       '<dat@kenh.vn@example.com>',
       '<<dat@kenh.vn>gia@example.com>',
       '<dat@kenh.vn',
+      'dat@kenh.vn <"gia@example.com">',
+      'dat@kenh.vn <>',
+      'dat@kenh.vn "<gia@example.com>',
+      'dat@kenh.vn (<gia@example.com>',
       `${'a'.repeat(120)}@${'b'.repeat(200)}`,
     ]) {
       expect(senderAddress(parse(`From: ${from}`)), from).toBeNull();

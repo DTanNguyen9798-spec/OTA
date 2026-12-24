@@ -58,16 +58,21 @@ export function messageKey(headers: EmailHeader[], fallback: string): string {
 export function senderAddress(headers: EmailHeader[]): string | null {
   const from = values(headers, 'from');
   if (from.length !== 1 || from[0].length > FROM_MAX) return null;
+  const plain = withoutQuotesAndComments(from[0]);
+  if (plain === null) return null;
   const found = new Set<string>();
-  for (const part of withoutQuotesAndComments(from[0]).split(/[,;]/)) {
+  for (const part of plain.split(/[,;]/)) {
     // Địa chỉ thật nằm trong <...>; tên hiển thị có thể chứa một địa chỉ khác.
     const outside = part.replace(/<[^<>]*>/g, ' ');
     if (/[<>]/.test(outside)) return null;
-    const inside = (part.match(/<[^<>]*>/g) ?? [])
-      .map((text) => text.slice(1, -1).trim())
-      .filter((text) => text.includes('@'));
+    const brackets = (part.match(/<[^<>]*>/g) ?? []).map((text) =>
+      text.slice(1, -1).trim(),
+    );
+    const inside = brackets.filter((text) => text.includes('@'));
+    // Ngoặc nhọn hỏng thì không lùi về địa chỉ trong tên hiển thị.
+    if (brackets.length && !inside.length && outside.includes('@')) return null;
     // Chỉ tách ở dấu cách, tab: `\s` gồm cả byte 0xA0 nằm giữa một chữ có dấu.
-    const candidates = inside.length
+    const candidates = brackets.length
       ? inside
       : outside.split(/[ \t]+/).filter((text) => text.includes('@'));
     for (const candidate of candidates) {
@@ -82,9 +87,10 @@ export function senderAddress(headers: EmailHeader[]): string | null {
 
 /**
  * Bỏ chuỗi trong ngoặc kép và chú thích trong ngoặc tròn (RFC 5322, chú thích lồng được nhau):
- * hai chỗ người gửi viết tự do. Quét một lượt nên header dài không làm treo.
+ * hai chỗ người gửi viết tự do. Quét một lượt nên header dài không làm treo. Thiếu dấu đóng
+ * thì null: phần bị nuốt có thể chứa địa chỉ thật.
  */
-function withoutQuotesAndComments(text: string): string {
+function withoutQuotesAndComments(text: string): string | null {
   let plain = '';
   let quoted = false;
   let depth = 0;
@@ -99,7 +105,7 @@ function withoutQuotesAndComments(text: string): string {
     else if (char === ')' && depth > 0) depth--;
     else if (depth === 0) plain += char;
   }
-  return plain;
+  return quoted || depth > 0 ? null : plain;
 }
 
 export type HotelCodeResult =

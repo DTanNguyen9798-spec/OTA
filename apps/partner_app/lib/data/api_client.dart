@@ -187,6 +187,8 @@ class ApiClient {
     }
   }
 
+  static final _fieldPrefix = RegExp(r'^[a-z][A-Za-z0-9_.]*: ');
+
   static String _messageOf(int status, Object? message) {
     if (status == 429) return 'Thử quá nhiều lần, đợi một lúc rồi thử lại.';
     if (status >= 500) return 'Máy chủ đang lỗi, thử lại sau ít phút.';
@@ -195,7 +197,9 @@ class ApiClient {
     }
     return switch (message) {
       final String text => text,
-      final List<Object?> list when list.isNotEmpty => list.join('\n'),
+      // Lỗi kiểm dữ liệu đến dạng "tênTrường: câu báo": người dùng chỉ cần câu báo.
+      final List<Object?> list when list.isNotEmpty =>
+        list.map((line) => '$line'.replaceFirst(_fieldPrefix, '')).join('\n'),
       _ => 'Máy chủ từ chối yêu cầu (mã $status).',
     };
   }

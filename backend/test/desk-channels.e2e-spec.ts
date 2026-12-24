@@ -23,6 +23,7 @@ interface DeskChannel {
   code: string;
   name: string;
   hasExternalCode: boolean;
+  isMessaging: boolean;
   nonRefundableAllowed: boolean;
 }
 const deskChannels = async (who = 'LT') =>
@@ -99,6 +100,7 @@ describe('GET /channels cho quầy lễ tân', () => {
     const list = response.body as DeskChannel[];
     const { rows } = await pool.query<DeskChannel>(
       `SELECT code, name, has_external_code AS "hasExternalCode",
+         code IN ('zalo', 'facebook') AS "isMessaging",
          code NOT IN ('direct', 'walk_in') AS "nonRefundableAllowed" FROM channels
        ORDER BY lower(name), code`,
     );
@@ -107,6 +109,7 @@ describe('GET /channels cho quầy lễ tân', () => {
       code: 'g2j',
       name: 'G2J',
       hasExternalCode: true,
+      isMessaging: false,
       nonRefundableAllowed: true,
     });
   });
@@ -128,6 +131,7 @@ describe('GET /channels cho quầy lễ tân', () => {
       code: 'kynp',
       name: 'KYNP',
       hasExternalCode: false,
+      isMessaging: false,
       nonRefundableAllowed: true,
     });
 

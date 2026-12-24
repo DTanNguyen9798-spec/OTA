@@ -27,12 +27,14 @@ WITH bounds AS (
   SELECT $2::date AS first_day, ($2::date + interval '1 month - 1 day')::date AS last_day
 ), lines AS (
   SELECT s.channel_code, s.settle_on, s.state, s.commission_vnd, s.channel_net_vnd,
-    -- Zalo, Facebook chưa khai điều khoản: khách trả thẳng, không có công nợ để thiếu.
-    s.channel_net_vnd IS NULL AND NOT (s.channel_code IN ('zalo', 'facebook')
+    -- Kênh nhắn tin (Zalo, Facebook...) chưa khai điều khoản: khách trả thẳng, không có
+    -- công nợ để thiếu.
+    s.channel_net_vnd IS NULL AND NOT (ch.is_messaging
       AND NOT EXISTS (SELECT 1 FROM channel_terms t
         WHERE t.hotel_id = s.hotel_id AND t.channel_code = s.channel_code
         AND t.effective_from <= s.settle_on)) AS missing_terms
-  FROM booking_settlement s JOIN bookings b ON b.id = s.booking_id, bounds
+  FROM booking_settlement s JOIN bookings b ON b.id = s.booking_id
+    JOIN channels ch ON ch.code = s.channel_code, bounds
   WHERE s.hotel_id = $1 AND b.confirmed_at IS NOT NULL
     AND s.settle_on BETWEEN first_day AND last_day
 ), locks AS (

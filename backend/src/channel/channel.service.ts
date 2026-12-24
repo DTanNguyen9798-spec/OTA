@@ -13,6 +13,8 @@ export interface ChannelAdminView {
   code: string;
   name: string;
   hasExternalCode: boolean;
+  /** Kênh nhắn tin, đối soát như Zalo, Facebook. Chỉ đặt lúc tạo. */
+  isMessaging: boolean;
   isActive: boolean;
   /** Kênh code dùng cố định (app Khách, tại quầy): không tắt được. */
   system: boolean;
@@ -23,13 +25,15 @@ export interface DeskChannelView {
   code: string;
   name: string;
   hasExternalCode: boolean;
+  /** Kênh nhắn tin: khách trả thẳng khách sạn, chưa thu thì đơn không hoàn tiền không tính. */
+  isMessaging: boolean;
   /** Khách sạn này được đánh dấu đơn không hoàn tiền của kênh (Chủ cài, câu 52). */
   nonRefundableAllowed: boolean;
 }
 
 // Kênh hệ thống: trùng danh sách trong trigger `channels_guard`.
 const VIEW = `code, name, has_external_code AS "hasExternalCode",
-  is_active AS "isActive", code IN ('direct', 'walk_in') AS system`;
+  is_messaging AS "isMessaging", is_active AS "isActive", code IN ('direct', 'walk_in') AS system`;
 
 const channelMissing = () => new NotFoundException('Không tìm thấy kênh');
 
@@ -69,7 +73,7 @@ async function translate<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * Kênh bán là dữ liệu chung của cả hệ thống: thêm, đổi tên, bật/tắt do quản trị hệ thống
- * làm, ghi vào `platform_audit_log`. Không xoá. Không đổi mã kênh hay "có mã đơn".
+ * làm, ghi vào `platform_audit_log`. Không xoá. Không đổi mã kênh, "có mã đơn" hay "kênh nhắn tin".
  * Tắt kênh chỉ chặn booking mới; booking đã có vẫn chạy bình thường.
  */
 @Injectable()
@@ -93,6 +97,7 @@ export class ChannelService {
   listActive(hotelId: string): Promise<DeskChannelView[]> {
     return this.db.query<DeskChannelView>(
       `SELECT code, name, has_external_code AS "hasExternalCode",
+         is_messaging AS "isMessaging",
          non_refundable_allowed($1, code) AS "nonRefundableAllowed"
        FROM channels WHERE is_active ORDER BY lower(name), code`,
       [hotelId],
@@ -106,9 +111,9 @@ export class ChannelService {
     return translate(() =>
       this.db.transaction(async (tx) => {
         const { rows } = await tx.query<ChannelAdminView>(
-          `INSERT INTO channels (code, name, has_external_code) VALUES ($1, $2, $3)
-           RETURNING ${VIEW}`,
-          [input.code, input.name, input.hasExternalCode],
+          `INSERT INTO channels (code, name, has_external_code, is_messaging)
+           VALUES ($1, $2, $3, $4) RETURNING ${VIEW}`,
+          [input.code, input.name, input.hasExternalCode, input.isMessaging],
         );
         const channel = rows[0];
         await this.platformAudit.record(tx, {
@@ -118,6 +123,7 @@ export class ChannelService {
           details: {
             name: channel.name,
             hasExternalCode: channel.hasExternalCode,
+            isMessaging: channel.isMessaging,
           },
         });
         return channel;

@@ -112,11 +112,64 @@ void main() {
     await fill(tester, code: 'traveloka', name: '  Trave   loka ');
     expect(api.calls, [
       'list channels',
-      'create channel traveloka Trave loka true',
+      'create channel traveloka Trave loka true false',
       'list channels',
     ]);
     expect(find.text('Trave loka'), findsOneWidget);
   });
+
+  testWidgets('thêm kênh nhắn tin: gửi cờ; danh sách ghi rõ kênh nhắn tin', (
+    tester,
+  ) async {
+    final api = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('addChannel')));
+    await tester.pumpAndSettle();
+    final box = tester.widget<CheckboxListTile>(
+      find.byKey(const ValueKey('channelIsMessaging')),
+    );
+    expect(box.value, isFalse);
+    await tester.tap(find.byKey(const ValueKey('channelIsMessaging')));
+    await fill(tester, code: 'tiktok', name: 'TikTok');
+    expect(api.calls, [
+      'list channels',
+      'create channel tiktok TikTok false true',
+      'list channels',
+    ]);
+    expect(find.text('Mã tiktok · kênh nhắn tin'), findsOneWidget);
+  });
+
+  testWidgets(
+    'đổi tên kênh: không đổi được "kênh nhắn tin" (lệch đối soát cũ)',
+    (tester) async {
+      final api = FakeAdminApi()
+        ..channelList.add(
+          const Channel(
+            code: 'zalo',
+            name: 'Zalo',
+            hasExternalCode: false,
+            isMessaging: true,
+            isActive: true,
+            system: false,
+          ),
+        );
+      await pump(tester, api);
+      expect(find.text('Mã zalo · kênh nhắn tin'), findsOneWidget);
+      await tester.tap(find.byTooltip('Đổi tên'));
+      await tester.pumpAndSettle();
+      final box = tester.widget<CheckboxListTile>(
+        find.byKey(const ValueKey('channelIsMessaging')),
+      );
+      expect(box.value, isTrue);
+      expect(box.onChanged, isNull);
+      await fill(tester, name: 'Zalo OA');
+      expect(api.calls, [
+        'list channels',
+        'update channel zalo Zalo OA -',
+        'list channels',
+      ]);
+      expect(find.text('Mã zalo · kênh nhắn tin'), findsOneWidget);
+    },
+  );
 
   testWidgets('mã sai hoặc tên trống: chặn, không gửi', (tester) async {
     final api = await pump(tester);

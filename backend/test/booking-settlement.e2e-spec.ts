@@ -303,8 +303,12 @@ describe('huỷ và không đến', () => {
     }
   });
 
-  it('Zalo, Facebook không hoàn tiền: chưa thu thì không tính, thu rồi mới tính', async () => {
-    for (const channel of ['zalo', 'facebook']) {
+  it('Zalo, Facebook, kênh nhắn tin thêm sau không hoàn tiền: chưa thu thì không tính, thu rồi mới tính', async () => {
+    await pool.query(
+      `INSERT INTO channels (code, name, is_messaging) VALUES ('tiktok', 'TikTok', true)
+       ON CONFLICT DO NOTHING`,
+    );
+    for (const channel of ['zalo', 'facebook', 'tiktok']) {
       const cancelled = await order({ channel, nonRefundable: true });
       await cancelAt(cancelled.bookingId, past('19:01'));
       const missing = await order({ channel, nonRefundable: true });
@@ -343,6 +347,49 @@ describe('huỷ và không đến', () => {
     expect((await settlement(guest.bookingId)).state).toBe('needs_review');
     await pay(guest.bookingId, 'booking', 100_000);
     expect((await settlement(guest.bookingId)).state).toBe('counted');
+  });
+
+  it('kênh nhắn tin theo cờ của kênh: kênh mới không cờ thì như kênh thường', async () => {
+    await pool.query(
+      `INSERT INTO channels (code, name, is_messaging)
+       VALUES ('tiktok', 'TikTok', true), ('kenh_thuong', 'Kênh thường', false)
+       ON CONFLICT DO NOTHING`,
+    );
+    // Mỗi kênh một phòng riêng: đơn đã ở vẫn chiếm phòng trong khung giờ đó.
+    const states = async (channel: string) => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, $3) RETURNING id`,
+        [HOTEL, typeId, `M-${channel.toUpperCase().replaceAll('_', '-')}`],
+      );
+      const room = rows[0].id;
+      const cancelled = await order({ channel, nonRefundable: true, room });
+      await cancelAt(cancelled.bookingId, past('19:01'));
+      const missing = await order({ channel, nonRefundable: true, room });
+      await noShow(missing.stayId);
+      const plainCancel = await order({ channel, room });
+      await cancelAt(plainCancel.bookingId, past('19:01'));
+      const guest = await stayed({ channel, room });
+      return Promise.all(
+        [cancelled, missing, plainCancel, guest].map(({ bookingId }) =>
+          settlement(bookingId),
+        ),
+      );
+    };
+    const zalo = await states('zalo');
+    expect(zalo.map((s) => s.state)).toEqual([
+      'not_counted',
+      'not_counted',
+      'not_counted',
+      'counted',
+    ]);
+    expect(await states('tiktok')).toEqual(zalo);
+    // Không phải kênh nhắn tin: đơn không hoàn tiền huỷ hay không đến vẫn tính.
+    expect((await states('kenh_thuong')).map((s) => s.state)).toEqual([
+      'counted',
+      'counted',
+      'needs_review',
+      'counted',
+    ]);
   });
 
   it('đơn thường mà khách không đến thì chờ người quyết định', async () => {

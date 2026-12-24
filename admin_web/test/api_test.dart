@@ -123,10 +123,17 @@ void main() {
       expect(list.single.code, 'g2j');
       expect(list.single.hasExternalCode, isTrue);
       expect(list.single.system, isFalse);
+      // Máy chủ bản cũ chưa gửi `isMessaging`.
+      expect(list.single.isMessaging, isFalse);
+      expect(
+        Channel.fromJson({...channel, 'isMessaging': true}).isMessaging,
+        isTrue,
+      );
       await api.createChannel(
         code: 'traveloka',
         name: 'Traveloka',
         hasExternalCode: true,
+        isMessaging: true,
       );
       await api.updateChannel('g2j', isActive: false);
       await api.updateChannel('g2j', name: 'G2J mới');
@@ -140,6 +147,7 @@ void main() {
         'code': 'traveloka',
         'name': 'Traveloka',
         'hasExternalCode': true,
+        'isMessaging': true,
       });
       expect(jsonDecode(sent[2].body), {'isActive': false});
       expect(jsonDecode(sent[3].body), {'name': 'G2J mới'});

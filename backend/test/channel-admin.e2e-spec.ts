@@ -39,8 +39,10 @@ const channelRow = async (code: string) =>
       name: string;
       is_active: boolean;
       has_external_code: boolean;
+      is_messaging: boolean;
     }>(
-      'SELECT name, is_active, has_external_code FROM channels WHERE code = $1',
+      `SELECT name, is_active, has_external_code, is_messaging
+       FROM channels WHERE code = $1`,
       [code],
     )
   ).rows[0];
@@ -142,6 +144,7 @@ describe('quản trị kênh', () => {
       system: boolean;
       isActive: boolean;
       hasExternalCode: boolean;
+      isMessaging: boolean;
     }[];
     expect(list.map((c) => c.code).toSorted()).toEqual([
       'direct',
@@ -160,10 +163,18 @@ describe('quản trị kênh', () => {
     );
     expect(list.filter((c) => c.system)).toHaveLength(2);
     expect(list.every((c) => c.isActive)).toBe(true);
+    // Chỉ Zalo, Facebook có sẵn cờ kênh nhắn tin.
+    expect(
+      list
+        .filter((c) => c.isMessaging)
+        .map((c) => c.code)
+        .toSorted(),
+    ).toEqual(['facebook', 'zalo']);
     expect(list.find((c) => c.code === 'g2j')).toEqual({
       code: 'g2j',
       name: 'G2J',
       hasExternalCode: true,
+      isMessaging: false,
       isActive: true,
       system: false,
     });
@@ -179,6 +190,7 @@ describe('quản trị kênh', () => {
       code: 'traveloka',
       name: 'Trave loka',
       hasExternalCode: true,
+      isMessaging: false,
       isActive: true,
       system: false,
     });
@@ -193,14 +205,18 @@ describe('quản trị kênh', () => {
         actor_id: ids.QTHT,
         target_type: 'channel',
         target_id: 'traveloka',
-        details: { name: 'Trave loka', hasExternalCode: true },
+        details: {
+          name: 'Trave loka',
+          hasExternalCode: true,
+          isMessaging: false,
+        },
       },
       {
         action: 'channel.created',
         actor_id: ids.QTHT,
         target_type: 'channel',
         target_id: 'kynp',
-        details: { name: 'KYNP', hasExternalCode: false },
+        details: { name: 'KYNP', hasExternalCode: false, isMessaging: false },
       },
     ]);
 
@@ -347,11 +363,13 @@ describe('quản trị kênh', () => {
       .expect(201);
   });
 
-  it('không đổi mã, không đổi "có mã đơn"; kênh không có 404; dữ liệu sai 400', async () => {
+  it('không đổi mã, không đổi "có mã đơn", "kênh nhắn tin"; kênh không có 404; dữ liệu sai 400', async () => {
     const before = await channelAudit();
     for (const body of [
       { code: 'kynp2' },
       { hasExternalCode: true },
+      { isMessaging: true },
+      { name: 'X', isMessaging: false },
       { name: 'X', code: 'kynp2' },
       {},
       { name: '  ' },
@@ -378,6 +396,7 @@ describe('quản trị kênh', () => {
       { code: 'a', name: 'A' },
       { code: 'agoda', name: '' },
       { code: 'agoda', name: 'Agoda', isActive: false },
+      { code: 'agoda', name: 'Agoda', isMessaging: 'true' },
       { name: 'Agoda' },
     ]) {
       await http()
@@ -391,10 +410,11 @@ describe('quản trị kênh', () => {
       name: 'Kênh KYNP',
       is_active: true,
       has_external_code: false,
+      is_messaging: false,
     });
   });
 
-  it('database chặn đổi mã, đổi "có mã đơn", xoá kênh', async () => {
+  it('database chặn đổi mã, đổi "có mã đơn", đổi "kênh nhắn tin", xoá kênh', async () => {
     await expect(
       pool.query("UPDATE channels SET code = 'kynp2' WHERE code = 'kynp'"),
     ).rejects.toThrow(/ma kenh khong doi duoc/);
@@ -403,12 +423,69 @@ describe('quản trị kênh', () => {
         "UPDATE channels SET has_external_code = true WHERE code = 'kynp'",
       ),
     ).rejects.toThrow(/chi dat luc tao/);
+    // Đổi loại kênh làm đổi số đối soát của đơn cũ: chặn cả hai chiều.
+    for (const [code, value] of [
+      ['kynp', true],
+      ['zalo', false],
+    ] as const) {
+      await expect(
+        pool.query('UPDATE channels SET is_messaging = $2 WHERE code = $1', [
+          code,
+          value,
+        ]),
+      ).rejects.toMatchObject({ constraint: 'channels_messaging_immutable' });
+    }
+    expect((await channelRow('zalo')).is_messaging).toBe(true);
     await expect(
       pool.query("DELETE FROM channels WHERE code = 'kynp'"),
     ).rejects.toThrow(/khong xoa kenh/);
     await expect(
       pool.query("UPDATE channels SET is_active = false WHERE code = 'direct'"),
     ).rejects.toThrow(/luon bat/);
+  });
+
+  it('thêm kênh nhắn tin: lưu cờ, nhật ký có cờ; quầy thấy cờ ở danh sách kênh và đơn', async () => {
+    const created = await http()
+      .post('/platform/channels')
+      .set(auth('QTHT'))
+      .send({ code: 'tiktok', name: 'TikTok', isMessaging: true })
+      .expect(201);
+    expect(created.body).toEqual({
+      code: 'tiktok',
+      name: 'TikTok',
+      hasExternalCode: false,
+      isMessaging: true,
+      isActive: true,
+      system: false,
+    });
+    expect((await channelAudit()).at(-1)).toEqual({
+      action: 'channel.created',
+      actor_id: ids.QTHT,
+      target_type: 'channel',
+      target_id: 'tiktok',
+      details: { name: 'TikTok', hasExternalCode: false, isMessaging: true },
+    });
+    const desk = (await http().get('/channels').set(auth('LT')).expect(200))
+      .body as { code: string; isMessaging: boolean }[];
+    expect(desk.find((c) => c.code === 'tiktok')).toMatchObject({
+      isMessaging: true,
+    });
+    expect(desk.find((c) => c.code === 'zalo')).toMatchObject({
+      isMessaging: true,
+    });
+    expect(desk.find((c) => c.code === 'traveloka')).toMatchObject({
+      isMessaging: false,
+    });
+    const held = await hold('tiktok').expect(201);
+    const bookingId = (held.body as { bookingId: string }).bookingId;
+    const detail = await http()
+      .get(`/bookings/${bookingId}`)
+      .set(auth('LT'))
+      .expect(200);
+    expect(detail.body).toMatchObject({
+      channelCode: 'tiktok',
+      channelIsMessaging: true,
+    });
   });
 
   it('nhân viên khách sạn (kể cả chủ) và người lạ bị 401, không ghi gì', async () => {

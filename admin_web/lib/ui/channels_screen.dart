@@ -223,6 +223,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   static String _describe(Channel channel) => [
     'Mã ${channel.code}',
     if (channel.hasExternalCode) 'có mã đơn của kênh',
+    if (channel.isMessaging) 'kênh nhắn tin',
     if (channel.system) 'kênh hệ thống',
     if (!channel.isActive) 'đang tắt',
   ].join(' · ');
@@ -243,6 +244,7 @@ class _ChannelDialogState extends State<ChannelDialog> {
   late final _code = TextEditingController(text: widget.channel?.code ?? '');
   late final _name = TextEditingController(text: widget.channel?.name ?? '');
   late bool _hasExternalCode = widget.channel?.hasExternalCode ?? false;
+  late bool _isMessaging = widget.channel?.isMessaging ?? false;
   bool _busy = false;
   String? _error;
 
@@ -282,6 +284,7 @@ class _ChannelDialogState extends State<ChannelDialog> {
           code: code,
           name: name,
           hasExternalCode: _hasExternalCode,
+          isMessaging: _isMessaging,
         );
       } else {
         await widget.api.updateChannel(channel.code, name: name);
@@ -318,52 +321,70 @@ class _ChannelDialogState extends State<ChannelDialog> {
       title: Text(_creating ? 'Thêm kênh' : 'Đổi tên kênh'),
       content: SizedBox(
         width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const ValueKey('channelCode'),
-              controller: _code,
-              enabled: _creating && !_busy,
-              maxLength: 32,
-              decoration: InputDecoration(
-                labelText: 'Mã kênh',
-                helperText: _creating
-                    ? 'Ví dụ: traveloka. Không đổi được sau khi tạo.'
-                    : 'Mã kênh không đổi được.',
+        // Hai ô chọn chỉ đặt lúc tạo: màn hình thấp vẫn cuộn được tới nút Lưu.
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey('channelCode'),
+                controller: _code,
+                enabled: _creating && !_busy,
+                maxLength: 32,
+                decoration: InputDecoration(
+                  labelText: 'Mã kênh',
+                  helperText: _creating
+                      ? 'Ví dụ: traveloka. Không đổi được sau khi tạo.'
+                      : 'Mã kênh không đổi được.',
+                ),
               ),
-            ),
-            TextField(
-              key: const ValueKey('channelName'),
-              controller: _name,
-              enabled: !_busy,
-              maxLength: 100,
-              decoration: const InputDecoration(labelText: 'Tên kênh'),
-            ),
-            CheckboxListTile(
-              key: const ValueKey('channelHasExternalCode'),
-              contentPadding: EdgeInsets.zero,
-              value: _hasExternalCode,
-              onChanged: _creating && !_busy
-                  ? (v) => setState(() => _hasExternalCode = v ?? false)
-                  : null,
-              title: const Text('Kênh cấp mã đơn (như G2J, EZ)'),
-              subtitle: Text(
-                _creating
-                    ? 'Lễ tân nhập mã đơn của kênh lúc xác nhận. Chỉ chọn lúc tạo.'
-                    : 'Chỉ chọn lúc tạo kênh.',
+              TextField(
+                key: const ValueKey('channelName'),
+                controller: _name,
+                enabled: !_busy,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: 'Tên kênh'),
               ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                key: const ValueKey('channelError'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              CheckboxListTile(
+                key: const ValueKey('channelHasExternalCode'),
+                contentPadding: EdgeInsets.zero,
+                value: _hasExternalCode,
+                onChanged: _creating && !_busy
+                    ? (v) => setState(() => _hasExternalCode = v ?? false)
+                    : null,
+                title: const Text('Kênh cấp mã đơn (như G2J, EZ)'),
+                subtitle: Text(
+                  _creating
+                      ? 'Lễ tân nhập mã đơn của kênh lúc xác nhận. Chỉ chọn lúc tạo.'
+                      : 'Chỉ chọn lúc tạo kênh.',
+                ),
               ),
+              CheckboxListTile(
+                key: const ValueKey('channelIsMessaging'),
+                contentPadding: EdgeInsets.zero,
+                value: _isMessaging,
+                onChanged: _creating && !_busy
+                    ? (v) => setState(() => _isMessaging = v ?? false)
+                    : null,
+                title: const Text('Kênh nhắn tin (như Zalo, Facebook)'),
+                subtitle: Text(
+                  _creating
+                      ? 'Khách trả thẳng khách sạn, đối soát như Zalo. Chỉ chọn lúc '
+                            'tạo: đổi sau sẽ làm lệch số đối soát cũ.'
+                      : 'Chỉ chọn lúc tạo kênh.',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  key: const ValueKey('channelError'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [

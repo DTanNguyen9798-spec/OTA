@@ -19,6 +19,7 @@ function bookingRow(over: Record<string, unknown> = {}) {
     code: '7K4M2P',
     channelCode: 'walk_in',
     channelName: 'Khach vang lai',
+    channelIsMessaging: false,
     externalCode: null,
     guestNickname: NICKNAME,
     guestFullName: FULL_NAME,
@@ -77,7 +78,10 @@ function service(data: Data) {
       // Giả database: chỉ trả đơn khớp cả id và khách sạn (mặc định là HOTEL).
       return Promise.resolve(
         (data.bookings as { bookingId: string; hotelId?: string }[])
-          .filter((b) => b.bookingId === params[0] && (b.hotelId ?? HOTEL) === params[1])
+          .filter(
+            (b) =>
+              b.bookingId === params[0] && (b.hotelId ?? HOTEL) === params[1],
+          )
           .map(({ hotelId: _hotelId, ...row }) => row),
       );
     }
@@ -112,12 +116,19 @@ function listCall(query: ReturnType<typeof service>['query']) {
     (sql as string).includes('CROSS JOIN LATERAL'),
   );
   if (!call) throw new Error('khong thay cau truy van danh sach');
-  return { sql: call[0] as string, params: (call as unknown[])[1] as unknown[] };
+  return {
+    sql: call[0] as string,
+    params: (call as unknown[])[1] as unknown[],
+  };
 }
 
 describe('BookingListService.bookings: loc va phan trang theo khach san', () => {
   it('chi lay don cua khach san dang dang nhap va truyen dung bo loc', async () => {
-    const { svc, query } = service({ privacy: VISIBLE, bookings: [], stays: [] });
+    const { svc, query } = service({
+      privacy: VISIBLE,
+      bookings: [],
+      stays: [],
+    });
     const filter = {
       ...FILTER,
       status: 'confirmed',
@@ -147,7 +158,11 @@ describe('BookingListService.bookings: loc va phan trang theo khach san', () => 
   });
 
   it('bo loc trong thi truyen null de SQL bo qua dieu kien', async () => {
-    const { svc, query } = service({ privacy: VISIBLE, bookings: [], stays: [] });
+    const { svc, query } = service({
+      privacy: VISIBLE,
+      bookings: [],
+      stays: [],
+    });
     await svc.bookings(HOTEL, {
       unsettled: false,
       awaitingAck: true,
@@ -169,7 +184,11 @@ describe('BookingListService.bookings: loc va phan trang theo khach san', () => 
   });
 
   it('khong co don thi khong truy van luot o', async () => {
-    const { svc, query } = service({ privacy: VISIBLE, bookings: [], stays: [] });
+    const { svc, query } = service({
+      privacy: VISIBLE,
+      bookings: [],
+      stays: [],
+    });
     expect(await svc.bookings(HOTEL, FILTER)).toEqual([]);
     expect(
       query.mock.calls.some(([sql]) => (sql as string).includes('= ANY')),
@@ -369,10 +388,37 @@ describe('BookingListService.rooms: so do phong', () => {
       stays: [],
       rooms: [
         { ...base, roomId: 'r1', code: '101', stayStatus: null },
-        { ...base, roomId: 'r2', code: '102', isActive: false, stayStatus: null },
-        { ...base, roomId: 'r3', code: '103', stayStatus: 'checked_in', started: true, ended: false },
-        { ...base, roomId: 'r4', code: '104', stayStatus: 'checked_in', started: true, ended: true },
-        { ...base, roomId: 'r5', code: '105', stayStatus: 'reserved', started: true, ended: false },
+        {
+          ...base,
+          roomId: 'r2',
+          code: '102',
+          isActive: false,
+          stayStatus: null,
+        },
+        {
+          ...base,
+          roomId: 'r3',
+          code: '103',
+          stayStatus: 'checked_in',
+          started: true,
+          ended: false,
+        },
+        {
+          ...base,
+          roomId: 'r4',
+          code: '104',
+          stayStatus: 'checked_in',
+          started: true,
+          ended: true,
+        },
+        {
+          ...base,
+          roomId: 'r5',
+          code: '105',
+          stayStatus: 'reserved',
+          started: true,
+          ended: false,
+        },
       ],
     });
     const rooms = await svc.rooms(HOTEL);
@@ -400,8 +446,25 @@ describe('BookingListService.rooms: so do phong', () => {
       bookings: [],
       stays: [],
       rooms: [
-        { ...base, roomId: 'r1', code: '101', channelCode: 'direct', stayStatus: 'checked_in', started: true, ended: false },
-        { ...base, roomId: 'r2', code: '102', bookingId: B2, bookingRoomId: 's2', stayStatus: 'checked_in', started: true, ended: false },
+        {
+          ...base,
+          roomId: 'r1',
+          code: '101',
+          channelCode: 'direct',
+          stayStatus: 'checked_in',
+          started: true,
+          ended: false,
+        },
+        {
+          ...base,
+          roomId: 'r2',
+          code: '102',
+          bookingId: B2,
+          bookingRoomId: 's2',
+          stayStatus: 'checked_in',
+          started: true,
+          ended: false,
+        },
       ],
     });
     const [direct, walkIn] = await svc.rooms(HOTEL);
@@ -417,8 +480,23 @@ describe('BookingListService.rooms: so do phong', () => {
       bookings: [],
       stays: [],
       rooms: [
-        { ...base, roomId: 'r1', code: '101', stayStatus: 'checked_in', started: true, ended: true },
-        { ...base, roomId: 'r1', code: '101', bookingRoomId: 's2', stayStatus: 'reserved', started: true, ended: false },
+        {
+          ...base,
+          roomId: 'r1',
+          code: '101',
+          stayStatus: 'checked_in',
+          started: true,
+          ended: true,
+        },
+        {
+          ...base,
+          roomId: 'r1',
+          code: '101',
+          bookingRoomId: 's2',
+          stayStatus: 'reserved',
+          started: true,
+          ended: false,
+        },
       ],
     });
     const [room] = await svc.rooms(HOTEL);

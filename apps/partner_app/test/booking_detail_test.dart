@@ -350,6 +350,66 @@ void main() {
     expect(key('non-refundable'), findsOneWidget);
   });
 
+  testWidgets(
+    'kênh nhắn tin theo cờ máy chủ gửi; máy chủ cũ không gửi thì theo mã Zalo, Facebook',
+    (tester) async {
+      const paysHotel =
+          'Không hoàn tiền: đã thu tiền thì huỷ hay không đến vẫn tính doanh thu';
+      const debt = 'Không hoàn tiền: huỷ hay không đến vẫn tính công nợ';
+      final cases = <(String, bool?, String)>[
+        ('tiktok', true, paysHotel),
+        ('zalo', null, paysHotel),
+        ('facebook', null, paysHotel),
+        ('zalo', false, debt),
+        ('tiktok', null, debt),
+        ('g2j', false, debt),
+      ];
+      for (final (code, flag, text) in cases) {
+        await open(tester, [
+          Booking(
+            id: 'a',
+            code: 'MA-a',
+            channel: code,
+            channelCode: code,
+            channelIsMessaging: flag,
+            createdAt: at(0),
+            nonRefundable: true,
+            confirmedAt: at(-60),
+            stays: [stay('a1', at(30), at(90))],
+          ),
+        ], role: 'owner');
+        expect(find.text(text), findsOneWidget, reason: '$code $flag');
+        await tap(tester, find.byTooltip('Đóng'));
+      }
+    },
+  );
+
+  testWidgets('đánh dấu đơn kênh nhắn tin mới: hỏi theo luật kênh nhắn tin', (
+    tester,
+  ) async {
+    await open(tester, [
+      booking(
+        'a',
+        [stay('a1', at(30), at(90))],
+        channel: 'TikTok',
+        channelCode: 'tiktok',
+        channelIsMessaging: true,
+      ),
+    ], role: 'owner');
+    await tap(tester, find.text('Đánh dấu không hoàn tiền'));
+    expect(
+      find.textContaining('Đơn TikTok đã thu tiền thì khách huỷ'),
+      findsOneWidget,
+    );
+    await tap(tester, key('confirm'));
+    expect(
+      find.text(
+        'Không hoàn tiền: đã thu tiền thì huỷ hay không đến vẫn tính doanh thu',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('đơn đã huỷ sau khi xác nhận vẫn đánh dấu được', (tester) async {
     await open(tester, [
       Booking(

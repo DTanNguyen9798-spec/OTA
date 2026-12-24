@@ -108,7 +108,12 @@ export class BookingService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Số phòng còn bán được của từng hạng trong SUỐT khoảng giờ. */
+  /**
+   * Số phòng còn bán được của từng hạng trong SUỐT khoảng giờ. Giờ vào đã qua (nhập bù đơn)
+   * mà khoảng giờ còn kéo tới block đang chạy thì bỏ qua các block đã kết thúc: chúng không
+   * còn chiếm phòng của ai. Khoảng nằm trọn trong quá khứ thì vẫn xét mọi block. Cùng quy
+   * tắc với trigger `booking_rooms_apply_inventory` (migration `don-vao-lui-gio`).
+   */
   async findAvailability(
     hotelId: string,
     startsAt: Date,
@@ -129,11 +134,16 @@ export class BookingService {
            LEFT JOIN room_availability a
              ON a.room_type_id = rt.id AND a.block_start = s.blk
            LEFT JOIN overstay o ON o.room_type_id = rt.id AND o.block_start = s.blk
+           WHERE s.blk >= cur.blk
+             OR $3::timestamptz + make_interval(mins => h.cleaning_minutes) <= cur.blk
          )))::int AS available
        FROM room_types rt JOIN hotels h ON h.id = rt.hotel_id
        CROSS JOIN LATERAL (
          SELECT count(*) AS active FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active
        ) n
+       CROSS JOIN (
+         SELECT date_bin('30 minutes', now(), 'epoch'::timestamptz) AS blk
+       ) cur
        WHERE rt.hotel_id = $1
        ORDER BY rt.sort_order, rt.code`,
       [hotelId, startsAt, endsAt, this.overstayMinutes],

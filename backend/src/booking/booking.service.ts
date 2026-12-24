@@ -13,6 +13,7 @@ import {
 } from '../privacy/guest-privacy.js';
 import {
   checkSettlementPeriod,
+  readNewBookingPeriod,
   readSettlementPeriod,
 } from '../settlement/settlement-period.js';
 import { translateErrors } from './booking.errors.js';
@@ -82,6 +83,8 @@ export interface HoldRequest {
   /** Chỉ hiển thị khi khách không có biệt danh. */
   guestFullName?: string;
   rooms: RoomRequest[];
+  /** Người nhập đã đọc cảnh báo kỳ đối soát đã qua (409 `settlement_period_ended`). */
+  confirmEndedPeriod?: boolean;
 }
 
 export interface RoomTypeAvailability {
@@ -200,12 +203,24 @@ export class BookingService {
           stayIds,
           this.overstayMinutes,
         );
+        // Nhập bù đơn lùi giờ (câu 52, 68): giờ ra rơi vào kỳ đã qua thì hỏi, kỳ đã khoá
+        // thì chặn. Kiểm sau khi ghi để lỗi kênh, hết phòng báo trước; lỗi thì không còn
+        // gì vì cả transaction huỷ. Kỳ bị khoá sau bước này thì trigger chặn lúc xác nhận.
+        const endedPeriod = checkSettlementPeriod(
+          await readNewBookingPeriod(tx, rows[0].bookingId),
+          request.confirmEndedPeriod,
+          true,
+        );
         await this.audit.record(tx, {
           hotelId: actor.hotelId,
           actorId: actor.staffId,
           action: 'booking.held',
           target: { type: 'booking', id: rows[0].bookingId },
-          details: { channel: request.channelCode, rooms: rooms.length },
+          details: {
+            channel: request.channelCode,
+            rooms: rooms.length,
+            ...endedPeriod,
+          },
         });
         return rows[0];
       }),

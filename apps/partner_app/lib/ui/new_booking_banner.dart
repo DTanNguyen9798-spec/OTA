@@ -79,10 +79,14 @@ class NewBookingBanner extends StatelessWidget {
                       ),
                 child: const Text('Nhận đơn'),
               );
-              // Màn hẹp hoặc chữ to: nút xuống dưới, không thì chữ bị ép thành
-              // cột cao che hết lời nhắc và sơ đồ phòng.
+              // Màn ngang thấp: khung thông báo chỉ cỡ 100-150px, nút phải nằm
+              // bên phải, sát mép trên để thấy ngay mà không cuộn. Còn lại,
+              // màn hẹp hoặc chữ to thì nút xuống dưới, không thì chữ bị ép
+              // thành cột cao che hết lời nhắc và sơ đồ phòng.
+              final screen = MediaQuery.sizeOf(context);
+              final short = screen.height < 500 && screen.width > screen.height;
               final scale = MediaQuery.textScalerOf(context).scale(1);
-              if (constraints.maxWidth / scale < 320) {
+              if (!short && constraints.maxWidth / scale < 320) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
@@ -90,6 +94,9 @@ class NewBookingBanner extends StatelessWidget {
                 );
               }
               return Row(
+                crossAxisAlignment: short
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 spacing: 12,
                 children: [
                   Expanded(child: info),

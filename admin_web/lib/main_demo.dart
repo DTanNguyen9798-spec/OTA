@@ -1,5 +1,5 @@
 /// Bản xem thử không cần máy chủ: giao diện thật, dữ liệu giả trong bộ nhớ.
-/// `flutter build web --release --no-web-resources-cdn -t lib/main_demo.dart`
+/// `flutter build web --release --no-web-resources-cdn -t lib/main_demo.dart -o build/demo`
 library;
 
 import 'package:flutter/foundation.dart';

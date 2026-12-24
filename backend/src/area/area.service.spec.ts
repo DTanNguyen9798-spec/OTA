@@ -1,11 +1,27 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import pg from 'pg';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { lockActor } from '../staff/lock-actor.js';
 import { AreaService } from './area.service.js';
 
 vi.mock('../platform/lock-platform-actor.js', () => ({
   lockPlatformActor: vi.fn(),
 }));
+
+vi.mock('../staff/lock-actor.js', () => ({ lockActor: vi.fn() }));
+beforeEach(() => {
+  // Mặc định quyền không đổi trong lúc chờ khoá.
+  vi.mocked(lockActor)
+    .mockReset()
+    .mockImplementation((_tx, user) =>
+      Promise.resolve({ ...user, role: 'owner' }),
+    );
+});
 
 const admin = { id: 'adm-1' } as never;
 const staff = { id: 'st-1', hotelId: 'h-1' } as never;
@@ -325,6 +341,22 @@ describe('AreaService', () => {
   });
 
   describe('setHotelArea', () => {
+    it('vua bi ha vai tro thi 403, phien vua bi thu hoi thi 401: khong doc, khong ghi', async () => {
+      const { service, txQuery, audit } = setup();
+      vi.mocked(lockActor).mockImplementationOnce((_tx, user) =>
+        Promise.resolve({ ...user, role: 'receptionist' }),
+      );
+      await expect(service.setHotelArea(staff, null)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      vi.mocked(lockActor).mockRejectedValueOnce(new UnauthorizedException());
+      await expect(service.setHotelArea(staff, null)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(txQuery).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
     it('khong thay khach san thi nem NotFound', async () => {
       const { service, txQuery } = setup();
       txQuery.mockResolvedValueOnce(q([]));

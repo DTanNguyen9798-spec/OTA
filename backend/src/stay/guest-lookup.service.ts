@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import type pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import {
@@ -6,6 +7,8 @@ import {
   guestDetailsVisible,
   readGuestPrivacy,
 } from '../privacy/guest-privacy.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
   GUEST_LOOKUP_LIMIT,
@@ -76,10 +79,25 @@ export class GuestLookupService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly policy = new StaffPolicy();
+
   async search(actor: StaffUser, query: string): Promise<GuestLookupResult> {
     const terms = lookupTerms(query);
-    const privacy = await readGuestPrivacy(this.db, actor.hotelId);
     return this.db.transaction(async (tx) => {
+      // Người vừa bị khoá, hạ quyền trong lúc chờ không tra nốt được.
+      if (!this.policy.lookupPastGuests(await lockActor(tx, actor))) {
+        throw new ForbiddenException('Không có quyền tra khách cũ');
+      }
+      // Sau khi chờ khoá: vừa bật ẩn danh thì lần tra này đã phải ẩn.
+      const privacy = await readGuestPrivacy(
+        {
+          query: async <T extends pg.QueryResultRow>(
+            sql: string,
+            params?: unknown[],
+          ) => (await tx.query<T>(sql, params)).rows,
+        },
+        actor.hotelId,
+      );
       const { rows } = await tx.query<Row>(
         `WITH RECURSIVE stay_hits AS (
            SELECT br.booking_id, br.id AS booking_room_id,

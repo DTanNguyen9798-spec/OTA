@@ -448,6 +448,37 @@ const cases: [string, Who, () => Promise<Send>][] = [
     },
   ],
   [
+    'gán khu vực',
+    'CHU',
+    async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO areas (name) VALUES ('Quan 1') RETURNING id`,
+      );
+      return () => send('CHU', 'put', '/hotel/area', { areaId: rows[0].id });
+    },
+  ],
+  [
+    'gỡ khu vực',
+    'CHU',
+    async () => {
+      await pool.query(
+        `WITH a AS (INSERT INTO areas (name) VALUES ('Quan 2') RETURNING id)
+         UPDATE hotels SET area_id = a.id FROM a WHERE hotels.id = $1`,
+        [hotel],
+      );
+      return () => send('CHU', 'delete', '/hotel/area');
+    },
+  ],
+  [
+    // Ghi nhật ký tra trong cùng transaction.
+    'tra khách cũ',
+    'QL',
+    () =>
+      Promise.resolve(() =>
+        send('QL', 'post', '/guest-lookup', { query: '079090001234' }),
+      ),
+  ],
+  [
     'khoá tạm phòng',
     'QL',
     async () => {

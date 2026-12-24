@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
 import { BookingRulesController } from './booking-rules.controller.js';
 import { BookingRulesService } from './booking-rules.service.js';
 import {
@@ -39,6 +40,7 @@ import { RoomSetupService } from './room-setup.service.js';
     RateRulesService,
     RoomRatesService,
     RoomSetupService,
+    StaffPolicy,
   ],
 })
 export class HotelModule {}

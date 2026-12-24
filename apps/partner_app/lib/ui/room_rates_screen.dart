@@ -29,7 +29,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
   /// Lỗi lần tải gần nhất.
   String? _error;
 
-  /// Đang lưu giá.
+  /// Đang lưu giá hoặc tên hạng.
   bool _busy = false;
 
   /// Đang tải danh sách.
@@ -111,6 +111,60 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
       done: 'Đã lưu giá ${type.name}',
       verb: 'lưu',
     );
+  }
+
+  Future<void> _rename(RoomTypeRate type) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => _NameDialog(name: type.name),
+    );
+    if (name == null || name == type.name || !mounted || !_canEdit) return;
+    String? failure;
+    var reload = false;
+    setState(() => _busy = true);
+    try {
+      final saved = await widget.api.renameRoomType(type.roomTypeId, name);
+      if (mounted) {
+        // Bỏ mọi phản hồi tải danh sách gửi trước lúc lưu.
+        _loadSeq++;
+        setState(() {
+          _loading = false;
+          _rates = [
+            for (final t in _rates ?? const <RoomTypeRate>[])
+              t.roomTypeId == type.roomTypeId
+                  ? RoomTypeRate(
+                      roomTypeId: t.roomTypeId,
+                      code: t.code,
+                      name: saved,
+                      rate: t.rate,
+                    )
+                  : t,
+          ];
+        });
+      }
+    } on ApiException catch (e) {
+      failure = e.outcomeUnknown
+          ? 'Chưa biết đã đổi tên hay chưa. ${e.message}'
+          : 'Chưa đổi được tên. ${e.message}';
+      // Máy chủ từ chối rõ ràng thì tên cũ vẫn đúng, trừ khi hạng không còn.
+      reload = e.outcomeUnknown || e.statusCode == 404;
+    } on TypeError {
+      failure = 'Chưa biết đã đổi tên hay chưa. $_badData';
+      reload = true;
+    } on FormatException {
+      failure = 'Chưa biết đã đổi tên hay chưa. $_badData';
+      reload = true;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(failure ?? 'Đã đổi tên hạng thành $name')),
+    );
+    if (reload) {
+      setState(() => _stale = true);
+      await _load();
+    }
   }
 
   Future<void> _delete(RoomTypeRate type) async {
@@ -298,11 +352,22 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: TextButton.icon(
-                  key: ValueKey('rules-${t.roomTypeId}'),
-                  onPressed: _busy ? null : () => _openRules(t),
-                  icon: const Icon(Icons.event_note_outlined),
-                  label: const Text('Giá riêng'),
+                child: Wrap(
+                  children: [
+                    TextButton.icon(
+                      key: ValueKey('rules-${t.roomTypeId}'),
+                      onPressed: _busy ? null : () => _openRules(t),
+                      icon: const Icon(Icons.event_note_outlined),
+                      label: const Text('Giá riêng'),
+                    ),
+                    if (widget.canManage)
+                      TextButton.icon(
+                        key: ValueKey('rename-${t.roomTypeId}'),
+                        onPressed: _canEdit ? () => _rename(t) : null,
+                        icon: const Icon(Icons.drive_file_rename_outline),
+                        label: const Text('Đổi tên'),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -331,6 +396,61 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
       ),
     );
   }
+}
+
+/// Nhập tên mới của hạng. Chỉ trả về tên đã cắt khoảng trắng và không rỗng.
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _name = TextEditingController(text: widget.name);
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Nhập tên hạng phòng');
+      return;
+    }
+    Navigator.pop(context, name);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Đổi tên hạng phòng'),
+    content: TextField(
+      key: const ValueKey('typeName'),
+      controller: _name,
+      autofocus: true,
+      // Giống `displayNameSchema` của backend.
+      maxLength: 100,
+      decoration: InputDecoration(labelText: 'Tên hạng', errorText: _error),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Huỷ'),
+      ),
+      FilledButton(
+        key: const ValueKey('renameSubmit'),
+        onPressed: _submit,
+        child: const Text('Lưu'),
+      ),
+    ],
+  );
 }
 
 /// Sửa đủ năm trường của một hạng. Chỉ trả về giá đã nằm trong giới hạn backend.

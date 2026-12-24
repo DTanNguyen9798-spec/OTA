@@ -1272,6 +1272,10 @@ class DemoBackend {
         return _threshold(channel);
       case ('GET', ['channel-close-alerts']):
         return _closeAlerts();
+      case ('PATCH', ['room-types', final id]):
+        final t = type(id)..['name'] = body['name'];
+        _log('room_type.updated');
+        return t;
       case ('GET', ['room-rates']):
         return _types.map(_typeRate).toList();
       case ('PUT', ['room-rates', final id]):

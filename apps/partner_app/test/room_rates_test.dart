@@ -66,6 +66,25 @@ class FakeRoomRatesApi implements RoomRatesApi {
   RateRuleInput? sentRule;
   String? sentUpdatedAt;
   Object? failRuleWrite;
+  Object? failRename;
+
+  @override
+  Future<String> renameRoomType(String roomTypeId, String name) async {
+    calls.add('rename $roomTypeId $name');
+    if (failRename != null) throw failRename!;
+    rates = [
+      for (final r in rates)
+        r.roomTypeId == roomTypeId
+            ? RoomTypeRate(
+                roomTypeId: r.roomTypeId,
+                code: r.code,
+                name: name,
+                rate: r.rate,
+              )
+            : r,
+    ];
+    return name;
+  }
 
   @override
   Future<List<RateRule>> rateRules() async {
@@ -738,6 +757,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(blocksPop(tester, RoomRatesScreen), isFalse);
   });
+
+  testWidgets('đổi tên hạng: cắt khoảng trắng, chặn tên rỗng', (tester) async {
+    final api = await open(tester, canManage: true);
+    await tester.tap(key('rename-t1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('typeName'), '   ');
+    await tester.tap(key('renameSubmit'));
+    await tester.pump();
+    expect(find.text('Nhập tên hạng phòng'), findsOneWidget);
+    await tester.enterText(key('typeName'), ' Đôi ');
+    await tester.tap(key('renameSubmit'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['list', 'rename t1 Đôi']);
+    expect(find.text('Đôi (STD)'), findsOneWidget);
+    expect(find.text('Đã đổi tên hạng thành Đôi'), findsOneWidget);
+  });
+
+  testWidgets('đổi tên lỗi thì báo SnackBar, giữ tên cũ', (tester) async {
+    final api = FakeRoomRatesApi()
+      ..failRename = const ApiException('Không đủ quyền.', statusCode: 403);
+    await open(tester, canManage: true, fake: api);
+    await tester.tap(key('rename-t1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('typeName'), 'Đôi');
+    await tester.tap(key('renameSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa đổi được tên. Không đủ quyền.'), findsOneWidget);
+    expect(find.text('Tiêu chuẩn (STD)'), findsOneWidget);
+  });
+
+  testWidgets('lễ tân không có nút đổi tên', (tester) async {
+    await open(tester, canManage: false);
+    expect(key('rename-t1'), findsNothing);
+  });
+
+  test('HTTP: PATCH tên hạng', () async {
+    Object? body;
+    String? seen;
+    final api = HttpRoomRatesApi(
+      ApiClient(
+        Uri.parse('https://api.example/'),
+        client: MockClient((request) async {
+          seen = '${request.method} ${request.url.path}';
+          body = jsonDecode(request.body);
+          return http.Response(
+            jsonEncode({
+              'id': 't1',
+              'code': 'STD',
+              'name': 'B',
+              'sortOrder': 1,
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+    );
+    expect(await api.renameRoomType('t1', 'B'), 'B');
+    expect(seen, 'PATCH /hotel/room-types/t1');
+    expect(body, {'name': 'B'});
+  });
 }
 
 class _BrokenListApi implements RoomRatesApi {
@@ -745,6 +825,10 @@ class _BrokenListApi implements RoomRatesApi {
 
   @override
   Future<List<RateRule>> rateRules() async => const [];
+
+  @override
+  Future<String> renameRoomType(String roomTypeId, String name) =>
+      throw UnimplementedError();
 
   @override
   Future<void> createRateRule(RateRuleInput rule) => throw UnimplementedError();

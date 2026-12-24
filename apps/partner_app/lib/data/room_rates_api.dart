@@ -153,6 +153,9 @@ const roomRateLimits = (
 abstract interface class RoomRatesApi {
   Future<List<RoomTypeRate>> roomRates();
 
+  /// Đổi tên hiển thị của hạng (mã hạng không đổi); trả tên máy chủ đã lưu.
+  Future<String> renameRoomType(String roomTypeId, String name);
+
   /// Thêm mới hoặc thay cả dòng giá của hạng; trả hạng kèm giá mới. [expected] là
   /// giá người sửa đang thấy (`null` = chưa có giá); giá đã đổi thì máy chủ trả 409
   /// `price_changed`.
@@ -196,6 +199,14 @@ class HttpRoomRatesApi implements RoomRatesApi {
           .cast<Map<String, Object?>>()
           .map(RoomTypeRate.fromJson)
           .toList();
+
+  @override
+  Future<String> renameRoomType(String roomTypeId, String name) async =>
+      (await client.patch(
+            'hotel/room-types/${Uri.encodeComponent(roomTypeId)}',
+            {'name': name},
+          ) as Map<String, Object?>)['name']
+          as String;
 
   @override
   Future<RoomTypeRate> updateRoomRate(

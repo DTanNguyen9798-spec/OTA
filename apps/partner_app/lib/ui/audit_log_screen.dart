@@ -41,6 +41,7 @@ const auditActionLabels = {
   'hotel.alert_settings_updated': 'Sửa báo lại bằng tin nhắn',
   'hotel.channel_threshold_updated': 'Sửa ngưỡng đóng kênh',
   'room_type.created': 'Thêm hạng phòng',
+  'room_type.updated': 'Đổi tên hạng phòng',
   'room.created': 'Thêm phòng',
   'room.locked': 'Khoá tạm phòng',
   'room.unlocked': 'Mở khoá phòng',

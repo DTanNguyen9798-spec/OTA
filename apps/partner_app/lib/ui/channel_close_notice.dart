@@ -12,7 +12,7 @@ String describeCloseAlert(ChannelCloseAlert a, DateTime now) {
       ? a.roomTypeName
       : 'Phòng ${a.roomTypeName}';
   return '$name còn ${a.roomsLeft}: đóng trên ${a.channelNames.join(', ')} '
-      '(từ ${formatMoment(a.firstAt, now)})';
+      '(${a.firstAt.isAfter(now) ? 'từ ${formatMoment(a.firstAt, now)}' : 'ngay bây giờ'})';
 }
 
 /// Lời nhắc đóng kênh trên màn chính: hiện dòng đầu, bấm xem đủ. Không kêu chuông.

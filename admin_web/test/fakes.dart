@@ -101,6 +101,19 @@ class FakeAdminApi implements AdminApi {
     return noShows;
   }
 
+  /// Mới nhất trước.
+  final auditList = <PlatformAuditEntry>[];
+
+  @override
+  Future<List<PlatformAuditEntry>> auditLog({String? before}) async {
+    calls.add('list audit ${before ?? '-'}');
+    await _maybeFail();
+    final start = before == null
+        ? 0
+        : auditList.indexWhere((e) => e.id == before) + 1;
+    return auditList.skip(start).take(auditLogPageSize).toList();
+  }
+
   final inboundList = <InboundEmail>[];
 
   @override

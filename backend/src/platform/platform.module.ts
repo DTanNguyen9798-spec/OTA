@@ -5,6 +5,10 @@ import {
 } from './platform-auth.controller.js';
 import { PlatformAdminAuth } from './platform-admin.auth.js';
 import { PlatformAdminService } from './platform-admin.service.js';
+import {
+  PlatformAuditLogController,
+  PlatformAuditLogService,
+} from './platform-audit-log.controller.js';
 import { PlatformAuditService } from './platform-audit.service.js';
 import { PlatformSessionService } from './platform-session.service.js';
 import { PlatformPolicy } from './platform.policy.js';
@@ -14,10 +18,11 @@ import { PlatformPolicy } from './platform.policy.js';
  * và policy riêng. Cấp quyền chỉ bằng lệnh trên máy chủ.
  */
 @Module({
-  controllers: [PlatformAuthController],
+  controllers: [PlatformAuthController, PlatformAuditLogController],
   providers: [
     PlatformAdminAuth,
     PlatformAdminService,
+    PlatformAuditLogService,
     PlatformAuditService,
     PlatformAuthService,
     PlatformPolicy,

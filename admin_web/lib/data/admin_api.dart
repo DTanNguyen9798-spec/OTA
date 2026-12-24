@@ -356,8 +356,48 @@ class ChannelSender {
   final bool isActive;
 }
 
+/// Số dòng nhật ký mỗi trang (máy chủ nhận tối đa 200).
+const auditLogPageSize = 50;
+
+/// Một dòng nhật ký quản trị hệ thống (`GET /platform/audit-log`).
+class PlatformAuditEntry {
+  const PlatformAuditEntry({
+    required this.id,
+    required this.at,
+    required this.action,
+    required this.actorCode,
+    required this.targetType,
+    required this.targetId,
+  });
+
+  factory PlatformAuditEntry.fromJson(Map<String, Object?> json) =>
+      PlatformAuditEntry(
+        id: json['id'] as String,
+        at: DateTime.parse(json['at'] as String),
+        action: json['action'] as String,
+        actorCode: json['actorCode'] as String?,
+        targetType: json['targetType'] as String?,
+        targetId: json['targetId'] as String?,
+      );
+
+  final String id;
+  final DateTime at;
+  final String action;
+
+  /// Mã quản trị viên; `null` = lệnh chạy trên máy chủ.
+  final String? actorCode;
+
+  /// Cùng có hoặc cùng `null` với [targetId].
+  final String? targetType;
+  final String? targetId;
+}
+
 /// API quản trị hệ thống mà web dùng. Quyền thật do máy chủ kiểm.
 abstract interface class AdminApi {
+  /// Mới nhất trước, mỗi lần [auditLogPageSize] dòng. [before] là id dòng cuối
+  /// trang trước.
+  Future<List<PlatformAuditEntry>> auditLog({String? before});
+
   /// Nút "Ẩn danh thông tin khách trong app Khách" (`platform_settings`).
   Future<bool> guestAppAnonymous();
   Future<bool> setGuestAppAnonymous(bool anonymous);
@@ -470,6 +510,15 @@ class HttpAdminApi implements AdminApi {
   HttpAdminApi(this.client);
 
   final ApiClient client;
+
+  @override
+  Future<List<PlatformAuditEntry>> auditLog({String? before}) async => [
+    for (final item in await client.get('platform/audit-log', {
+      'limit': '$auditLogPageSize',
+      'before': ?before,
+    }) as List<Object?>)
+      PlatformAuditEntry.fromJson(item as Map<String, Object?>),
+  ];
 
   @override
   Future<bool> guestAppAnonymous() async =>

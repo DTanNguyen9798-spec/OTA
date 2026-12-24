@@ -99,6 +99,16 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống xem được nhật ký hệ thống, chủ khách sạn cũng không', () => {
+    expect(policy.viewPlatformAuditLog(admin)).toBe(true);
+    expect(policy.viewPlatformAuditLog(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.viewPlatformAuditLog(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+  });
+
   it('chỉ quản trị hệ thống dùng được phiên quản trị (xem mình, đăng xuất)', () => {
     expect(policy.useOwnSession(admin)).toBe(true);
     expect(policy.useOwnSession(null)).toBe(false);

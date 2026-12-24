@@ -13,6 +13,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 - **Khách sạn:** danh sách khách sạn và ô toạ độ, chép từ Google Maps (`GET /platform/hotels`, `PUT /platform/hotels/:hotelCode/location`). App Khách chỉ hiện khoảng cách khi khu vực có toạ độ tâm và khách sạn có toạ độ.
 - **Thư đến:** thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn (`GET /platform/inbound-emails`): lý do, giờ nhận, người gửi, mã thư để tìm thư gốc. Lọc "Cần xem" / "Thư đã xử lý" (`?status=`); nút "Đã xử lý" có hỏi lại (`POST /platform/inbound-emails/:id/handled`), không hoàn tác được. Có cảnh báo khi máy chủ không đọc được hộp thư quá 10 phút (`GET /platform/inbound-emails/mailbox`).
 - **Người gửi kênh:** địa chỉ email mà kênh dùng để gửi booking và tên miền DKIM, khai theo kênh, chung cho mọi khách sạn (`GET/POST /platform/channel-senders`, `PATCH /platform/channel-senders/:id`). Không xoá, không đổi địa chỉ: khai sai thì tắt và khai dòng mới. Máy chủ **chưa dùng** danh sách này để lọc thư.
+- **Nhật ký:** thao tác của quản trị hệ thống, mới nhất trước, 50 dòng mỗi trang (`GET /platform/audit-log?limit=&before=`): hành động, giờ, mã quản trị viên, loại và id đối tượng. API không trả `details`.
 
 Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.
 

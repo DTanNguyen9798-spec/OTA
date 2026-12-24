@@ -395,7 +395,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 - [x] Sơ đồ phòng theo giờ, màn chỉ xem.
 - [x] Tài liệu đào tạo lễ tân.
 
-Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
+Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.
 
 ## 10. Cần chủ dự án trả lời
 1. EZCloud: 8% và 800.000đ là phí gì, tính theo kỳ nào?
@@ -439,6 +439,7 @@ Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `
 | Tra khách cũ theo giấy tờ, điện thoại, biệt danh (`lookupPastGuests`; chủ dự án chốt 22/12/2026) | ✓ | ✓ | | |
 | Khoá phòng và số phòng mở bán, cả xem lẫn sửa (`manageRoomSales`; chủ dự án chốt 19/12/2026) | ✓ | ✓ | ✓ | |
 | Sửa bảng giá theo hạng phòng (`manageRoomRates`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
+| Đặt ngưỡng đóng kênh (`manageChannelThresholds`; mọi nhân viên xem) | ✓ | ✓ | | |
 | Ghi giá và khoản thu tại quầy (`recordPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | |
 | Xem giá thật và khoản đã thu (`viewPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | ✓ |
 | Sửa giá booking đã huỷ hoặc đã có khoản thu (`editLockedPrice`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
@@ -458,6 +459,7 @@ Các ý tưởng khác (giá phút chót, ngưỡng đóng kênh…) nằm ở `
   - Khoảng hợp lệ, theo cách app Khách hiểu (`stay_window.dart`): `dayLastStartHour` 14–35 (đếm từ 00:00 ngày đặt: 27 là 03:00, 35 là 11:00 sáng hôm sau, trước giờ trả phòng 12:00); `maxHours` 1–24; `bookableDays` 1–30, tính cả hôm nay; đơn qua đêm và theo ngày tính theo ngày của đêm đó (giờ vào sau nửa đêm, trước 12:00, thuộc đêm hôm trước). Cận trên 24 và 30 là trần kỹ thuật, chủ dự án chưa chốt. Sai thì `400`.
   - Đơn đang giữ hoặc đã đặt không bị ảnh hưởng khi đổi quy tắc; app gửi lại đúng chỗ đang giữ vẫn nhận lại chỗ đó. Chỉ khung giờ tìm và giữ chỗ mới xét theo quy tắc mới.
 - **Ẩn danh thông tin khách** (`backend/src/privacy/`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/guest-privacy` → `{ anonymous, guestAppAnonymous }`; chủ và quản lý đổi `PATCH /hotel/guest-privacy` `{ anonymous }`, ghi nhật ký `hotel.guest_anonymous_updated` kèm giá trị cũ và mới (không đổi thì không ghi). Nút của app Khách chỉ quản trị toàn hệ thống đổi: `GET/PATCH /platform/guest-privacy` `{ anonymous }`, ghi `guest_app.anonymous_updated` vào `platform_audit_log`. App Lễ tân có công tắc trong màn Cài đặt (tắt ẩn danh phải xác nhận).
+- **Ngưỡng đóng kênh** (chủ dự án chốt 24/12/2026; `backend/src/hotel/channel-thresholds.*`, bảng `hotel_channel_thresholds`): mỗi kênh một số X (`GET/PUT /hotel/channel-thresholds`, trống là không nhắc). Hạng nào còn từ X phòng trở xuống ở một khối 30 phút trong 24 giờ tới thì app Lễ tân nhắc đóng kênh (`GET /hotel/channel-close-alerts`). App không tự đóng kênh, không đổi tồn phòng. Số còn lại tính như `GET /bookings/availability`; khoá tạm phòng và số mở bán không trừ vì chỉ chặn app Khách. Hạng có tổng số phòng không quá X thì luôn bị nhắc. Kênh `direct`, `walk_in`, kênh nhắn tin không áp dụng.
 - **Phút dọn phòng** (`backend/src/hotel/cleaning.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/cleaning` → `{ cleaningMinutes }`; chủ và quản lý sửa `PATCH /hotel/cleaning` `{ cleaningMinutes }`, ghi nhật ký `hotel.cleaning_minutes_updated` kèm giá trị cũ và mới (không đổi thì không ghi). Khoảng 0–1440 phút như CHECK của database; cận trên và bước nhảy chủ dự án chưa chốt. Sai thì `400`.
 - **Bảng giá theo hạng phòng** (`backend/src/hotel/room-rates.*`, theo mẫu quy tắc nhận khách, chưa có trong bảng chốt): mọi nhân viên xem `GET /hotel/room-rates` → `[{ roomTypeId, code, name, rate }]` (mọi hạng của khách sạn mình; `rate` là `null` khi hạng chưa có giá); chủ và quản lý sửa `PUT /hotel/room-rates/:roomTypeId` gửi **đủ năm trường** `{ hourFirstHours, hourFirstVnd, hourExtraVnd, nightVnd, dayVnd }` (thêm mới hoặc thay cả dòng), ghi nhật ký `hotel.room_rate_updated` (đích là hạng phòng) kèm giá trị cũ và mới của trường đổi, lần đầu thì giá cũ là `null`; không đổi gì thì không ghi.
   - Khoảng hợp lệ: `hourFirstHours` 1–24 như CHECK của database; tiền là số nguyên VND 0–1.000.000.000. Cận trên tiền là trần kỹ thuật, chủ dự án chưa chốt mức tối đa hay bước làm tròn. Sai thì `400`; hạng của khách sạn khác hoặc không có thì `404`.

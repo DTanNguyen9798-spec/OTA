@@ -211,6 +211,16 @@ export class StaffPolicy {
     return has(user, 'owner', 'manager');
   }
 
+  /** Xem ngưỡng đóng kênh (chủ dự án chốt 24/12/2026: mọi nhân viên). */
+  viewChannelThresholds(user: StaffUser | null) {
+    return user !== null;
+  }
+
+  /** Sửa ngưỡng đóng kênh: Chủ, Quản lý (chốt 24/12/2026). Nơi gọi phải ghi nhật ký. */
+  manageChannelThresholds(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /** Xem bảng giá thường theo hạng phòng, để báo giá cho khách. */
   viewRoomRates(user: StaffUser | null) {
     return user !== null;

@@ -26,7 +26,7 @@ Câu hỏi khi họp:
 ## 2. Ngưỡng đóng kênh
 
 HANZ khuyên đặt "ngưỡng đóng OTA" từ 1 trở lên, tức là giữ phòng cuối cho quầy.
-- [ ] Mỗi kênh có ô "còn ≤ X phòng thì báo lễ tân đóng kênh". Hiện phải đóng G2J và ezCloud bằng tay, nên làm phần báo trước.
+- [x] (chốt và làm 24/12/2026, xem nghiep-vu-khach-san.md mục 11) Mỗi kênh có ô "còn ≤ X phòng thì báo lễ tân đóng kênh". Hiện phải đóng G2J và ezCloud bằng tay, nên làm phần báo trước.
 - Liên quan việc "số phòng mở bán theo mốc", đã làm 19/12 (docs/nghiep-vu-khach-san.md mục 9).
 
 ## 3. Xếp một đơn vào phòng lệch nhau

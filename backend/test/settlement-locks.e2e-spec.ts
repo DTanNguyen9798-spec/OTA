@@ -134,6 +134,22 @@ const stayed = (day: string, channel = 'g2j', over: Partial<Stay> = {}) =>
     end: 'checked_out',
     ...over,
   });
+/** Thêm một phòng trống để giữ chỗ qua API còn chỗ. */
+const addRoom = (hotelId = hotelA) =>
+  pool.query(
+    `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, $3)`,
+    [hotelId, typeIds[hotelId], `N${randomUUID().slice(0, 8).toUpperCase()}`],
+  );
+/** Thân `POST /bookings` kênh g2j, mỗi cặp giờ vào/ra là một phòng. */
+const holdBody = (stays: [string, string][], channelCode = 'g2j') => ({
+  channelCode,
+  rooms: stays.map(([from, to]) => ({
+    roomTypeId: typeIds[hotelA],
+    stayType: 'hour',
+    startsAt: at(from),
+    endsAt: at(to),
+  })),
+});
 const PRICE = {
   listPriceVnd: 300_000,
   hotelDiscountVnd: 0,
@@ -306,6 +322,69 @@ describe('cảnh báo kỳ đã qua', () => {
       action: 'booking.cancelled',
       details: { cancelledBy: 'hotel', ...period },
     });
+  });
+
+  it('nhập đơn lùi giờ vào kỳ đã qua: hỏi, xác nhận thì giữ và nhật ký có kỳ', async () => {
+    await addRoom();
+    const count = async () =>
+      (await pool.query('SELECT 1 FROM bookings WHERE hotel_id = $1', [hotelA]))
+        .rowCount;
+    const before = await count();
+    const body = holdBody([['2026-01-10T09:00:00', '2026-01-10T10:00:00']]);
+    const warned = await send('post', 'LT', '/bookings', body).expect(409);
+    expect(warned.body).toMatchObject({
+      ...ended,
+      message: expect.stringContaining('01/01–15/01/2026'),
+    });
+    // App cũ không hỏi được: thông báo phải nói rõ cách làm.
+    expect((warned.body as { message: string }).message).toContain(
+      'cập nhật app',
+    );
+    expect(await count()).toBe(before);
+
+    const held = await send('post', 'LT', '/bookings', {
+      ...body,
+      confirmEndedPeriod: true,
+    }).expect(201);
+    expect(await lastAudit()).toMatchObject({
+      action: 'booking.held',
+      details: { channel: 'g2j', rooms: 1, ...period },
+    });
+    // Đã xác nhận lúc giữ chỗ: bước xác nhận đơn không hỏi lại.
+    const { bookingId } = held.body as { bookingId: string };
+    await send('post', 'LT', `/bookings/${bookingId}/confirm`, {}).expect(200);
+    // Đơn chưa kết thúc chặn khoá kỳ ở test sau.
+    await send('post', 'LT', `/bookings/${bookingId}/cancel`, {}).expect(200);
+  });
+
+  it('nhập đơn: kỳ theo giờ ra muộn nhất; kỳ đang chạy và đơn sắp tới không hỏi', async () => {
+    await addRoom();
+    await addRoom();
+    const late = await send(
+      'post',
+      'LT',
+      '/bookings',
+      holdBody([
+        ['2026-01-14T09:00:00', '2026-01-14T10:00:00'],
+        ['2026-01-17T09:00:00', '2026-01-17T10:00:00'],
+      ]),
+    ).expect(409);
+    expect(late.body).toMatchObject({
+      ...ended,
+      message: expect.stringContaining('16/01–31/01/2026'),
+    });
+    const soon = Date.now() + 3_600_000;
+    await send('post', 'LT', '/bookings', {
+      channelCode: 'g2j',
+      rooms: [
+        {
+          roomTypeId: typeIds[hotelA],
+          stayType: 'hour',
+          startsAt: new Date(soon),
+          endsAt: new Date(soon + 3_600_000),
+        },
+      ],
+    }).expect(201);
   });
 
   it('khách tại quầy và đơn chưa kết thúc: không hỏi', async () => {
@@ -576,6 +655,54 @@ describe('khoá kỳ', () => {
       [rows[0].id],
     );
     expect(after).toEqual([{ status: 'expired' }]);
+  });
+
+  it('nhập đơn vào kỳ đã khoá: chặn cả khi đã xác nhận; mở khoá thì nhập được', async () => {
+    await addRoom();
+    await addRoom();
+    const stay: [string, string] = [
+      '2026-11-05T09:00:00',
+      '2026-11-05T10:00:00',
+    ];
+    // Giữ chỗ chưa xác nhận không chặn khoá kỳ (chưa có số đối soát): quầy gõ dở lúc kỳ
+    // bị khoá thì bước xác nhận bị trigger chặn.
+    const pending = await send('post', 'LT', '/bookings', {
+      ...holdBody([stay]),
+      confirmEndedPeriod: true,
+    }).expect(201);
+    const { bookingId: pendingId } = pending.body as { bookingId: string };
+    await lock('KT', '2026-11-01').expect(200);
+    expect(
+      (
+        await send('post', 'LT', `/bookings/${pendingId}/confirm`, {}).expect(
+          409,
+        )
+      ).body,
+    ).toMatchObject(locked);
+    await send('post', 'LT', `/bookings/${pendingId}/release-hold`, {}).expect(
+      200,
+    );
+
+    for (const extra of [{}, { confirmEndedPeriod: true }]) {
+      const refused = await send('post', 'LT', '/bookings', {
+        ...holdBody([stay]),
+        ...extra,
+      }).expect(409);
+      expect(refused.body).toMatchObject({
+        ...locked,
+        message: expect.stringContaining('01/11–15/11/2026'),
+      });
+    }
+    // Kênh khác không bị khoá theo (vẫn hỏi vì kỳ đã qua).
+    await send('post', 'LT', '/bookings', {
+      ...holdBody([stay], 'zalo'),
+      confirmEndedPeriod: true,
+    }).expect(201);
+    await unlock('CHU', '2026-11-01').expect(200);
+    await send('post', 'LT', '/bookings', {
+      ...holdBody([stay]),
+      confirmEndedPeriod: true,
+    }).expect(201);
   });
 
   it('còn đơn chưa kết thúc, kỳ chưa hết, ngày đầu kỳ sai, kênh khách trả thẳng: không khoá', async () => {

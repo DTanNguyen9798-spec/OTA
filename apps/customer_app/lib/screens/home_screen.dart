@@ -9,6 +9,7 @@ import '../ui/format.dart';
 import '../ui/motion.dart';
 import '../ui/room_photo.dart';
 import '../ui/stay_picker_sheet.dart';
+import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'hotel_detail_screen.dart';
 
@@ -37,8 +38,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Kéo tải lại khi lần trước chưa xong: chỉ lần sau cùng được dùng.
   int _areasSequence = 0;
 
-  /// Đang mở ô chọn giờ: bấm thêm không mở chồng.
-  bool _picking = false;
+  /// Đang mở bảng chọn hoặc màn khách sạn: bấm thêm không mở chồng.
+  bool _busy = false;
+
+  /// Kết quả đã tải gần nhất, giữ trên màn khi tải lại đúng khu vực và khung giờ đó.
+  ({String areaId, StayWindow window, List<HotelListing> list})? _shown;
 
   /// Lần tìm gần nhất: hết khung đặt được trong hạn đặt trước.
   bool _closed = false;
@@ -115,11 +119,23 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_closed) {
       // Hết giờ nhận trong hạn đặt trước: máy chủ sẽ từ chối, khỏi hỏi.
       _listings = Future.value(const []);
+      _shown = null;
       return;
     }
-    _listings = AppScope.of(
-      context,
-    ).repository.searchHotels(areaId: area.id, window: _window)..ignore();
+    final window = _window;
+    final future = AppScope.of(context).repository
+        .searchHotels(areaId: area.id, window: window);
+    _listings = future;
+    future.then<void>(
+      (list) {
+        if (identical(future, _listings)) {
+          _shown = (areaId: area.id, window: window, list: list);
+        }
+      },
+      onError: (Object _) {
+        if (identical(future, _listings)) _shown = null;
+      },
+    );
   }
 
   /// App mở lâu thì giờ vào đã chọn trôi qua, máy chủ từ chối: dời giờ vào, giữ loại ở và
@@ -161,11 +177,25 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _pickArea() async {
+  /// Chỉ chạy [action] khi không có bảng hay màn nào khác đang mở từ đây.
+  Future<void> _exclusive(Future<void> Function() action) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await action();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _pickArea() => _exclusive(_showAreaPicker);
+
+  Future<void> _showAreaPicker() async {
     final picked = await showModalBottomSheet<Area>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
+      sheetAnimationStyle: sheetAnimation(context),
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -189,7 +219,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(a.name),
                   trailing: a.id == _area?.id ? const Icon(Icons.check) : null,
-                  onTap: () => Navigator.pop(context, a),
+                  // Bấm hai lần không đóng luôn màn phía dưới.
+                  onTap: () {
+                    if (ModalRoute.of(context)?.isCurrent ?? true) {
+                      Navigator.pop(context, a);
+                    }
+                  },
                 ),
             ],
           ),
@@ -204,15 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _pickWindow() async {
-    if (_picking) return;
-    _picking = true;
-    try {
-      await _showWindowPicker();
-    } finally {
-      _picking = false;
-    }
-  }
+  Future<void> _pickWindow() => _exclusive(_showWindowPicker);
 
   Future<void> _showWindowPicker() async {
     final services = AppScope.of(context);
@@ -250,7 +277,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _openHotel(HotelListing listing) async {
+  Future<void> _openHotel(HotelListing listing) =>
+      _exclusive(() => _showHotel(listing));
+
+  Future<void> _showHotel(HotelListing listing) async {
     setState(() {
       if (_freshenWindow()) _notifyMoved();
     });
@@ -286,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
               fontSize: 14,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.2,
-              color: c.tertiary,
+              color: c.primary,
             ),
           ),
           const SizedBox(height: 4),
@@ -331,30 +361,41 @@ class _HomeScreenState extends State<HomeScreen> {
               future: _listings,
               builder: (context, snap) {
                 final noAreas = _areasLoaded && _areas.isEmpty;
-                if (!noAreas && snap.connectionState != ConnectionState.done) {
-                  return const HotelListSkeleton();
-                }
-                if (snap.error is InvalidWindowException) {
-                  return const EmptyState(
-                    icon: Icons.search_off,
+                final loading =
+                    !noAreas && snap.connectionState != ConnectionState.done;
+                final shown = _shown;
+                // Kết quả cũ chỉ dùng được khi cùng khu vực và khung giờ: giá theo khung.
+                final kept =
+                    loading &&
+                        shown != null &&
+                        shown.areaId == _area?.id &&
+                        shown.window == _window
+                    ? shown.list
+                    : null;
+                if (loading && kept == null) return const HotelListSkeleton();
+                if (kept == null && snap.error is InvalidWindowException) {
+                  return _NoResult(
                     message:
                         'Không khách sạn nào trong khu vực nhận khung giờ này. '
                         'Hãy chọn khung giờ khác.',
+                    action: 'Đổi khung giờ',
+                    onAction: _pickWindow,
                   );
                 }
-                if (snap.hasError) {
+                if (kept == null && snap.hasError) {
                   return ErrorState(
                     error: snap.error,
                     onRetry: () => setState(_reload),
                   );
                 }
-                final list = snap.data ?? const <HotelListing>[];
+                final list = kept ?? snap.data ?? const <HotelListing>[];
                 if (list.isEmpty) {
-                  return EmptyState(
-                    icon: Icons.search_off,
+                  return _NoResult(
                     message: _closed
                         ? 'Hôm nay đã hết giờ nhận loại này. Hãy chọn loại ở khác.'
                         : 'Chưa có khách sạn nhận khung giờ này trong khu vực.',
+                    action: noAreas ? 'Tải lại' : 'Đổi khung giờ',
+                    onAction: noAreas ? _retryAreas : _pickWindow,
                   );
                 }
                 return Column(
@@ -388,10 +429,33 @@ class _HomeScreenState extends State<HomeScreen> {
           if (services.repository.isSample)
             Text(
               'Dữ liệu và giá trong bản này là mẫu, chưa phải thông tin thật.',
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Không có kết quả: nói lý do và luôn có nút đi tiếp.
+class _NoResult extends StatelessWidget {
+  const _NoResult({
+    required this.message,
+    required this.action,
+    required this.onAction,
+  });
+
+  final String message;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        EmptyState(icon: Icons.search_off, message: message),
+        OutlinedButton(onPressed: onAction, child: Text(action)),
+      ],
     );
   }
 }
@@ -417,9 +481,12 @@ class _SelectorCard extends StatelessWidget {
       child: Card(
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(Radii.card),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.l,
+              vertical: Space.m,
+            ),
             child: Row(
               children: [
                 Icon(icon, color: c.primary),
@@ -432,14 +499,14 @@ class _SelectorCard extends StatelessWidget {
                         label,
                         style: TextStyle(
                           color: c.onSurfaceVariant,
-                          fontSize: 12,
+                          fontSize: 13,
                         ),
                       ),
                       Text(
                         value,
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                          fontSize: 16,
                         ),
                       ),
                     ],

@@ -31,6 +31,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
   late Booking _booking = widget.booking;
   bool _cancelling = false;
 
+  /// Hộp hỏi lại đang mở: bấm đúp không mở hộp thứ hai.
+  bool _asking = false;
+
   /// Đơn không còn trên máy chủ: không cho huỷ nữa.
   bool _gone = false;
 
@@ -75,6 +78,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
   }
 
   Future<void> _cancel() async {
+    if (_asking) return;
+    _asking = true;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -98,6 +103,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
         ],
       ),
     );
+    _asking = false;
     if (ok != true || !mounted) return;
     setState(() {
       _cancelling = true;
@@ -179,6 +185,18 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
     final b = _booking;
     final cancelled = b.isCancelled;
     final bucket = b.bucket(now);
+    // Mã đã huỷ: nền xám, chữ phụ, gạch ngang (vẫn đọc được).
+    final codeColor = cancelled ? c.onSurfaceVariant : c.onPrimaryContainer;
+    // Số bước đã qua, chỉ theo trạng thái quầy ghi. Đơn huỷ, không đến, không
+    // còn trên hệ thống hoặc đã qua giờ mà quầy chưa ghi thì không vẽ.
+    final steps = cancelled || _gone
+        ? null
+        : switch (b.stayStatus) {
+            StayStatus.reserved when bucket == BookingBucket.upcoming => 1,
+            StayStatus.checkedIn => 2,
+            StayStatus.checkedOut => 3,
+            _ => null,
+          };
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết đơn')),
@@ -197,73 +215,73 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
             const SizedBox(height: Space.l),
           ],
           FadeSlideIn(
-            child: Opacity(
-              opacity: cancelled ? 0.45 : 1,
-              child: Card(
-                color: c.primaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      Text(
-                        'Mã check-in',
+            child: Card(
+              color: cancelled ? c.surfaceContainerHighest : c.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Text(
+                      'Mã check-in',
+                      style: TextStyle(
+                        color: codeColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        groupCode(b.checkinCode),
+                        key: const Key('checkin-code'),
                         style: TextStyle(
-                          color: c.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 64,
+                          height: 1.15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 4,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: codeColor,
+                          decoration: cancelled
+                              ? TextDecoration.lineThrough
+                              : null,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          groupCode(b.checkinCode),
-                          key: const Key('checkin-code'),
-                          style: TextStyle(
-                            fontSize: 56,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 4,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: c.onPrimaryContainer,
-                            decoration: cancelled
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
-                        ),
+                    ),
+                    const SizedBox(height: Space.m),
+                    Divider(color: codeColor.withValues(alpha: 0.25)),
+                    const SizedBox(height: Space.m),
+                    Text(
+                      'Mã đơn',
+                      style: TextStyle(
+                        color: codeColor,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Mã đơn',
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        b.code,
+                        key: const Key('booking-code'),
                         style: TextStyle(
-                          color: c.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 2,
+                          color: codeColor,
                         ),
                       ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          b.code,
-                          key: const Key('booking-code'),
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2,
-                            color: c.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: b.code));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Đã chép mã đơn.')),
-                          );
-                        },
-                        icon: const Icon(Icons.copy, size: 18),
-                        label: const Text('Chép mã đơn'),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: b.code));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Đã chép mã đơn.')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Chép mã đơn'),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -290,8 +308,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
             Text(
               deviceOnlyNotice,
               textAlign: TextAlign.center,
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
             ),
+          ],
+          if (steps != null) ...[
+            const SizedBox(height: Space.l),
+            _StaySteps(done: steps),
           ],
           const SizedBox(height: 16),
           Card(
@@ -358,11 +380,57 @@ class _BookingDetailScreenState extends State<BookingDetailScreen>
             Text(
               'Chưa chốt: chính sách huỷ và hoàn tiền.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Ba bước của lượt ở. [done] là số bước đã qua.
+class _StaySteps extends StatelessWidget {
+  const _StaySteps({required this.done});
+
+  final int done;
+
+  static const _labels = ['Đặt phòng', 'Nhận phòng', 'Trả phòng'];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Row(
+      key: const Key('stay-steps'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, label) in _labels.indexed)
+          Expanded(
+            child: Semantics(
+              label: '$label: ${i < done ? 'đã xong' : 'chưa'}',
+              excludeSemantics: true,
+              child: Column(
+                children: [
+                  Icon(
+                    i < done ? Icons.check_circle : Icons.circle_outlined,
+                    size: 24,
+                    color: i < done ? c.secondary : c.outline,
+                  ),
+                  const SizedBox(height: Space.xs),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: i < done ? FontWeight.w700 : FontWeight.w400,
+                      color: i < done ? c.onSurface : c.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

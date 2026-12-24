@@ -200,6 +200,18 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     final remaining = hold.remaining(now);
     final total = hold.expiresAt.difference(hold.createdAt);
     final urgent = remaining < const Duration(minutes: 1);
+    // Màn thấp (xoay ngang, chữ rất to) thì thanh đáy chỉ còn nút, để không che
+    // mất ô biệt danh.
+    final summaryInBar =
+        !_expired &&
+        MediaQuery.sizeOf(context).height /
+                MediaQuery.textScalerOf(context).scale(1) >=
+            420;
+    final price = SamplePrice(
+      price: hold.price,
+      suffix: '/ ${formatUnit(hold.window)}',
+      large: true,
+    );
 
     final screen = Scaffold(
       appBar: AppBar(title: const Text('Giữ chỗ')),
@@ -208,11 +220,29 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: FilledButton(
-                  onPressed: _submitting ? null : _confirm,
-                  child: Text(
-                    _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (summaryInBar) ...[
+                      Text(
+                        formatWindow(hold.window, now),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      price,
+                      const SizedBox(height: Space.s),
+                    ],
+                    FilledButton(
+                      onPressed: _submitting ? null : _confirm,
+                      child: Text(
+                        _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -231,10 +261,12 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                     : () => Navigator.of(context).pop(),
               )
             else
-              _CountdownCard(
-                remaining: remaining,
-                total: total,
-                urgent: urgent,
+              RepaintBoundary(
+                child: _CountdownCard(
+                  remaining: remaining,
+                  total: total,
+                  urgent: urgent,
+                ),
               ),
             if (_unsure && !_expired)
               Padding(
@@ -265,11 +297,8 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                     InfoRow('Hạng phòng', hold.roomType.name),
                     InfoRow('Khung giờ', formatWindow(hold.window, now)),
                     const SizedBox(height: 6),
-                    SamplePrice(
-                      price: hold.price,
-                      suffix: '/ ${formatUnit(hold.window)}',
-                      large: true,
-                    ),
+                    // Bàn phím che thanh đáy: giá vẫn phải cuộn tới được.
+                    price,
                   ],
                 ),
               ),
@@ -308,7 +337,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
               const SizedBox(height: 12),
               Text(
                 'Chưa chốt: thanh toán và đặt cọc. Bản này chưa thu tiền.',
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
               ),
             ],
           ],
@@ -346,7 +375,7 @@ class _CountdownCard extends StatelessWidget {
         ? 0.0
         : (remaining.inSeconds / total.inSeconds).clamp(0.0, 1.0);
     return AnimatedContainer(
-      duration: motionDuration(context, const Duration(milliseconds: 400)),
+      duration: motionDuration(context, Motion.state),
       padding: const EdgeInsets.all(Space.xl),
       decoration: BoxDecoration(
         color: urgent ? c.tertiaryContainer : c.primaryContainer,
@@ -384,15 +413,11 @@ class _CountdownCard extends StatelessWidget {
           const SizedBox(height: Space.m),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: value),
-              duration: motionDuration(context, const Duration(seconds: 1)),
-              builder: (context, v, _) => LinearProgressIndicator(
-                value: v,
-                minHeight: 8,
-                backgroundColor: c.surface.withValues(alpha: 0.6),
-                color: urgent ? c.tertiary : c.primary,
-              ),
+            child: LinearProgressIndicator(
+              value: value,
+              minHeight: 8,
+              backgroundColor: c.surface.withValues(alpha: 0.6),
+              color: urgent ? c.tertiary : c.primary,
             ),
           ),
           if (urgent) ...[

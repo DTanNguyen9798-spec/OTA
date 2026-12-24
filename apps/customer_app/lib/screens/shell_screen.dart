@@ -23,15 +23,25 @@ class ShellScreen extends StatelessWidget {
             children: const [HomeScreen(), BookingsScreen()],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index,
-          onDestinationSelected: (i) => tab.value = i,
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.search), label: 'Tìm phòng'),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'Đơn của tôi',
+        // Vạch mảnh tách thanh đáy khỏi nội dung cuộn, thay cho bóng.
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Divider(),
+            NavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: (i) => tab.value = i,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.search),
+                  label: 'Tìm phòng',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long),
+                  label: 'Đơn của tôi',
+                ),
+              ],
             ),
           ],
         ),

@@ -265,107 +265,116 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
             ),
       // Không dùng ListView: nó huỷ ô biệt danh khi nằm xa ngoài màn hình, mà nút
       // xác nhận vẫn bấm được.
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_expired)
-              _ExpiredCard(
-                unsure: _unsure,
-                onRetry: _unsure
-                    ? _openBookings
-                    : () => Navigator.of(context).pop(),
-              )
-            else
-              RepaintBoundary(
-                child: ValueListenableBuilder<Duration>(
-                  valueListenable: _remaining,
-                  builder: (context, remaining, _) => _CountdownCard(
-                    remaining: remaining,
-                    total: total,
-                    urgent: remaining < const Duration(minutes: 1),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_expired)
+                _ExpiredCard(
+                  unsure: _unsure,
+                  onRetry: _unsure
+                      ? _openBookings
+                      : () => Navigator.of(context).pop(),
+                )
+              else
+                RepaintBoundary(
+                  child: ValueListenableBuilder<Duration>(
+                    valueListenable: _remaining,
+                    builder: (context, remaining, _) => _CountdownCard(
+                      remaining: remaining,
+                      total: total,
+                      urgent: remaining < const Duration(minutes: 1),
+                    ),
+                  ),
+                ),
+              if (_unsure && !_expired)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
+                    'trùng.',
+                    key: const Key('confirm-unsure'),
+                    style: TextStyle(
+                      color: c.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hold.hotelName,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      InfoRow('Khu vực', hold.areaName),
+                      InfoRow('Hạng phòng', hold.roomType.name),
+                      InfoRow('Khung giờ', windowLabel),
+                      const SizedBox(height: 6),
+                      // Bàn phím che thanh đáy: giá vẫn phải cuộn tới được.
+                      price,
+                    ],
                   ),
                 ),
               ),
-            if (_unsure && !_expired)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
-                  'trùng.',
-                  key: const Key('confirm-unsure'),
-                  style: TextStyle(color: c.error, fontWeight: FontWeight.w600),
-                ),
-              ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hold.hotelName,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+              if (!_expired) ...[
+                const SizedBox(height: 20),
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
+                        'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
+                        'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
+                        style: TextStyle(
+                          color: c.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    InfoRow('Khu vực', hold.areaName),
-                    InfoRow('Hạng phòng', hold.roomType.name),
-                    InfoRow('Khung giờ', windowLabel),
-                    const SizedBox(height: 6),
-                    // Bàn phím che thanh đáy: giá vẫn phải cuộn tới được.
-                    price,
-                  ],
-                ),
-              ),
-            ),
-            if (!_expired) ...[
-              const SizedBox(height: 20),
-              Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Biệt danh của bạn', style: t.textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Trước khi bạn đến, khách sạn chỉ thấy biệt danh, mã đơn và '
-                      'mã check-in. Đừng nhập tên thật hay số điện thoại. Khi nhận '
-                      'phòng, khách sạn cần xem giấy tờ để khai báo lưu trú.',
-                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                    ),
-                    const SizedBox(height: 10),
-                    TextFormField(
-                      key: const Key('nickname'),
-                      controller: _nickname,
-                      inputFormatters: const [NicknameLengthFormatter()],
-                      textInputAction: TextInputAction.done,
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
-                      validator: validateNickname,
-                      onFieldSubmitted: (_) => _confirm(),
-                      decoration: const InputDecoration(
-                        hintText: 'Ví dụ: Mây Trắng',
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        key: const Key('nickname'),
+                        controller: _nickname,
+                        inputFormatters: const [NicknameLengthFormatter()],
+                        textInputAction: TextInputAction.done,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: validateNickname,
+                        onFieldSubmitted: (_) => _confirm(),
+                        decoration: const InputDecoration(
+                          hintText: 'Ví dụ: Mây Trắng',
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                cancelDeadlineNote(hold.window),
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-              ),
-              const SizedBox(height: Space.s),
-              Text(
-                'App chưa thu tiền khi bạn đặt phòng.',
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  cancelDeadlineNote(hold.window),
+                  style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                ),
+                const SizedBox(height: Space.s),
+                Text(
+                  'App chưa thu tiền khi bạn đặt phòng.',
+                  style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

@@ -290,99 +290,103 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
                   ? null
                   : () => _hold(current),
             ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            Space.xl,
-            Space.xs,
-            Space.xl,
-            Space.xl,
-          ),
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(Radii.sheet),
-              // Chưa có ảnh từ backend: truyền imageUrl vào đây khi có.
-              child: RoomPhoto(
-                seed: _hotel.name,
-                icon: Icons.apartment_outlined,
-                height: 168,
-                heroTag: 'hotel-photo-${_hotel.id}',
+      // Xoay ngang: không để nội dung nằm dưới tai thỏ.
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              Space.xl,
+              Space.xs,
+              Space.xl,
+              Space.xl,
+            ),
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.sheet),
+                // Chưa có ảnh từ backend: truyền imageUrl vào đây khi có.
+                child: RoomPhoto(
+                  seed: _hotel.name,
+                  icon: Icons.apartment_outlined,
+                  height: 168,
+                  heroTag: 'hotel-photo-${_hotel.id}',
+                ),
               ),
-            ),
-            const SizedBox(height: Space.l),
-            Text(
-              _hotel.name,
-              style: t.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+              const SizedBox(height: Space.l),
+              Text(
+                _hotel.name,
+                style: t.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(
-              formatPlace(_hotel.areaName, widget.listing.distanceKm),
-              style: TextStyle(color: c.onSurfaceVariant),
-            ),
-            const SizedBox(height: Space.l),
-            Pressable(
-              child: Card(
-                child: InkWell(
-                  onTap: _changeWindow,
-                  borderRadius: BorderRadius.circular(Radii.card),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Icon(Icons.schedule, color: c.primary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${_window.type.label} · đổi',
-                                style: TextStyle(
-                                  color: c.onSurfaceVariant,
-                                  fontSize: 13,
+              const SizedBox(height: Space.xs),
+              Text(
+                formatPlace(_hotel.areaName, widget.listing.distanceKm),
+                style: TextStyle(color: c.onSurfaceVariant),
+              ),
+              const SizedBox(height: Space.l),
+              Pressable(
+                child: Card(
+                  child: InkWell(
+                    onTap: _changeWindow,
+                    borderRadius: BorderRadius.circular(Radii.card),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(Icons.schedule, color: c.primary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_window.type.label} · đổi',
+                                  style: TextStyle(
+                                    color: c.onSurfaceVariant,
+                                    fontSize: 13,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                formatWindow(_window, now),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                Text(
+                                  formatWindow(_window, now),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        Icon(Icons.expand_more, color: c.onSurfaceVariant),
-                      ],
+                          Icon(Icons.expand_more, color: c.onSurfaceVariant),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: Space.xl),
-            Text('Hạng phòng', style: t.textTheme.titleMedium),
-            const SizedBox(height: Space.m),
-            if (offers != null && !loading && snap.hasError) ...[
-              StaleNotice(onRetry: () => setState(_reload)),
+              const SizedBox(height: Space.xl),
+              Text('Hạng phòng', style: t.textTheme.titleMedium),
+              const SizedBox(height: Space.m),
+              if (offers != null && !loading && snap.hasError) ...[
+                StaleNotice(onRetry: () => setState(_reload)),
+                const SizedBox(height: Space.s),
+              ],
+              list,
               const SizedBox(height: Space.s),
+              const _CheckInNote(),
+              const SizedBox(height: Space.m),
+              // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
+              HotelDirections(_hotel.place),
+              Text(
+                'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
+                '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'
+                'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
+                'sinh tại khách sạn (nếu có).',
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+              ),
             ],
-            list,
-            const SizedBox(height: Space.s),
-            const _CheckInNote(),
-            const SizedBox(height: Space.m),
-            // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
-            HotelDirections(_hotel.place),
-            Text(
-              'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
-              '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'
-              'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
-              'sinh tại khách sạn (nếu có).',
-              style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -421,7 +425,10 @@ class _BookBar extends StatelessWidget {
         child: ConstrainedBox(
           // Chữ rất to hoặc xoay ngang: phần chữ cuộn được, nút luôn hiện.
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+            // Xoay ngang cần rộng hơn một chút để dòng giá không bị cắt ngang.
+            maxHeight:
+                MediaQuery.sizeOf(context).height *
+                (MediaQuery.sizeOf(context).height < 500 ? 0.46 : 0.4),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(

@@ -674,7 +674,8 @@ class _SearchSummary extends StatelessWidget {
                   Expanded(
                     child: Text(
                       text,
-                      maxLines: 2,
+                      // Ba dòng: chữ 2x trên máy 320 vẫn còn đủ giờ trả.
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),

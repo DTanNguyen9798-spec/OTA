@@ -167,157 +167,168 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     final valid = isBookableWindow(window, widget.now, rules: widget.rules);
     final starts = hourlyStartMinutes(_date, widget.now);
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Chọn khung giờ', style: t.textTheme.titleLarge),
-                  const SizedBox(height: 16),
-                  ChoiceRow(
-                    tiles: [
-                      for (final type in StayType.values)
-                        ChoiceTile(
-                          title: type.label,
-                          subtitle: type.hint,
-                          selected: _type == type,
-                          onTap: () => _selectType(type),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Text('Ngày', style: t.textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final d in _dates)
-                        ChoiceChip(
-                          label: Text(
-                            d == _yesterday
-                                ? 'Vào ngay'
-                                : formatDay(d, widget.now),
+    // Nút "Áp dụng" không nằm dưới thanh home của máy.
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Chọn khung giờ', style: t.textTheme.titleLarge),
+                    const SizedBox(height: 16),
+                    ChoiceRow(
+                      tiles: [
+                        for (final type in StayType.values)
+                          ChoiceTile(
+                            title: type.label,
+                            subtitle: type.hint,
+                            selected: _type == type,
+                            onTap: () => _selectType(type),
                           ),
-                          selected: d == _date,
-                          onSelected: _dateUsable(d, _type)
-                              ? (_) => _selectDate(d)
-                              : null,
-                        ),
-                    ],
-                  ),
-                  if (_type == StayType.hour) ...[
+                      ],
+                    ),
                     const SizedBox(height: 20),
-                    Text('Số giờ', style: t.textTheme.titleSmall),
+                    Text('Ngày', style: t.textTheme.titleSmall),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (var h = minHours; h <= widget.rules.maxHours; h++)
+                        for (final d in _dates)
                           ChoiceChip(
-                            label: Text('$h giờ'),
-                            selected: h == _hours,
-                            onSelected: (_) => setState(() => _hours = h),
+                            label: Text(
+                              d == _yesterday
+                                  ? 'Vào ngay'
+                                  : formatDay(d, widget.now),
+                            ),
+                            selected: d == _date,
+                            onSelected: _dateUsable(d, _type)
+                                ? (_) => _selectDate(d)
+                                : null,
                           ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    Text('Giờ vào', style: t.textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Mỗi bước 30 phút, không chọn được giờ đã qua.',
-                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    if (starts.isEmpty)
+                    if (_type == StayType.hour) ...[
+                      const SizedBox(height: 20),
+                      Text('Số giờ', style: t.textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (
+                            var h = minHours;
+                            h <= widget.rules.maxHours;
+                            h++
+                          )
+                            ChoiceChip(
+                              label: Text('$h giờ'),
+                              selected: h == _hours,
+                              onSelected: (_) => setState(() => _hours = h),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Text('Giờ vào', style: t.textTheme.titleSmall),
+                      const SizedBox(height: 4),
                       Text(
-                        'Hôm nay không còn giờ vào, hãy chọn ngày khác.',
-                        style: TextStyle(color: c.error),
-                      )
-                    else
-                      for (final part in _dayParts)
-                        if (starts.any(part.has)) ...[
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4, bottom: 4),
-                            child: Text(
-                              part.label,
-                              style: TextStyle(
-                                color: c.onSurfaceVariant,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                        'Mỗi bước 30 phút, không chọn được giờ đã qua.',
+                        style: TextStyle(
+                          color: c.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (starts.isEmpty)
+                        Text(
+                          'Hôm nay không còn giờ vào, hãy chọn ngày khác.',
+                          style: TextStyle(color: c.error),
+                        )
+                      else
+                        for (final part in _dayParts)
+                          if (starts.any(part.has)) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 4),
+                              child: Text(
+                                part.label,
+                                style: TextStyle(
+                                  color: c.onSurfaceVariant,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                          Wrap(
-                            key: Key('starts-${part.label}'),
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final m in starts.where(part.has))
-                                ChoiceChip(
-                                  label: Text(formatMinuteOfDay(m)),
-                                  selected: m == _startMinute,
-                                  onSelected: (_) =>
-                                      setState(() => _startMinute = m),
-                                ),
-                            ],
-                          ),
-                        ],
-                  ] else ...[
-                    const SizedBox(height: 20),
-                    Pill(
-                      'Vào ${formatTime(window.start)}, '
-                      'ra ${formatTime(window.end)}',
-                      icon: Icons.schedule,
-                    ),
+                            Wrap(
+                              key: Key('starts-${part.label}'),
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final m in starts.where(part.has))
+                                  ChoiceChip(
+                                    label: Text(formatMinuteOfDay(m)),
+                                    selected: m == _startMinute,
+                                    onSelected: (_) =>
+                                        setState(() => _startMinute = m),
+                                  ),
+                              ],
+                            ),
+                          ],
+                    ] else ...[
+                      const SizedBox(height: 20),
+                      Pill(
+                        'Vào ${formatTime(window.start)}, '
+                        'ra ${formatTime(window.end)}',
+                        icon: Icons.schedule,
+                      ),
+                    ],
                   ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    valid
+                        ? formatWindow(window, widget.now)
+                        : 'Chưa có khung giờ hợp lệ',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (valid)
+                    Text(
+                      'Thời lượng: ${formatUnit(window)}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                    ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    // Bấm hai lần không đóng luôn màn phía dưới.
+                    onPressed: valid
+                        ? () {
+                            if (ModalRoute.of(context)?.isCurrent ?? true) {
+                              Navigator.pop(context, window);
+                            }
+                          }
+                        : null,
+                    child: const Text('Áp dụng'),
+                  ),
                 ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  valid
-                      ? formatWindow(window, widget.now)
-                      : 'Chưa có khung giờ hợp lệ',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                if (valid)
-                  Text(
-                    'Thời lượng: ${formatUnit(window)}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                  ),
-                const SizedBox(height: 10),
-                FilledButton(
-                  // Bấm hai lần không đóng luôn màn phía dưới.
-                  onPressed: valid
-                      ? () {
-                          if (ModalRoute.of(context)?.isCurrent ?? true) {
-                            Navigator.pop(context, window);
-                          }
-                        }
-                      : null,
-                  child: const Text('Áp dụng'),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

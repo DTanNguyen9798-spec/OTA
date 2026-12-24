@@ -40,7 +40,7 @@ Một ca đã bắt đầu thì làm liên tục, bất kể ngày hay đêm.
 
 **Chỉ được dừng khi:** đã đi hết 1-5 mà không ra việc; chạm hạn mức (hẹn chạy lại nếu có công cụ); có cờ `tam-dung`; hoặc phiên khác đang làm (chỉ xét lúc mở phiên).
 
-**Báo còn sống:** ít nhất 30 phút một lần ghi trạng thái `dang-lam` và push phần đã đạt, để ca sau không chạy chồng.
+**Báo còn sống (chủ dự án chốt 24/12/2026):** ít nhất 10 phút một lần ghi trạng thái `dang-lam`, kể cả khi đang chờ agent hay chạy test dài (ghi trước khi chạy lệnh dài), và push phần đã đạt. Quá 25 phút không có dấu hiệu thì ca khác được vào thay.
 
 ## 2. Việc không tự làm
 Gặp các việc này thì bỏ qua phần đó và làm việc khác, không dừng cả phiên.

@@ -24,3 +24,4 @@ Mỗi PR một dòng, mới nhất ở cuối (`LUAT.md` mục 6). Không ghi t�
 - 24/12 13h (cloud) | PR quyền thêm phòng | Thêm/sửa hạng phòng và phòng đọc lại quyền trong transaction | tự quyết: không | lint, build, 1463 test, 851 e2e đạt; review Opus không lỗi chặn
 - 24/12 13h (cloud) | PR sửa tên hạng | App Đối tác: nút sửa tên hạng phòng (Chủ, Quản lý) | tự quyết: không | analyze sạch, test app đạt; review không lỗi; chưa thử máy thật
 - 24/12 13h (cloud) | PR sơ đồ giờ | App Đối tác: chạm ô trống để tạo đơn, sọc chéo cho phòng đang khoá | tự quyết: câu 89 ở hàng chờ | analyze sạch, 659 test; review Opus không lỗi chặn; chưa thử máy thật, chưa chụp màn hình
+- 24/12 13h (cloud) | PR câu riêng tư app Khách | Trang khách sạn: thêm câu đặt bằng biệt danh, nhận phòng cần giấy tờ | tự quyết: đặt trong dòng ghi chú cuối trang (đặt ở thanh đáy thì che mất danh sách hạng) | analyze sạch, 199 test; review đúng với luồng hiện tại; khi gắn OTP thật cần đọc lại câu này

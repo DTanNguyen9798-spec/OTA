@@ -12,7 +12,11 @@ import {
   checkSettlementPeriod,
   readSettlementPeriod,
 } from '../settlement/settlement-period.js';
-import { translateErrors, UNKNOWN_REFERENCE } from './booking.errors.js';
+import {
+  roomChanged,
+  translateErrors,
+  UNKNOWN_REFERENCE,
+} from './booking.errors.js';
 import {
   type AmendStay,
   notTooLong,
@@ -495,8 +499,8 @@ export class FrontDeskService {
     roomIds: (string | null)[],
     bookingRoomId: string | null = null,
   ): Promise<void> {
-    await tx.query(
-      `SELECT 1 FROM room_types WHERE id IN (
+    const { rows } = await tx.query<{ id: string }>(
+      `SELECT id FROM room_types WHERE id IN (
          SELECT room_type_id FROM rooms WHERE id = ANY ($1::uuid[]) AND hotel_id = $2
          UNION
          SELECT room_type_id FROM booking_rooms WHERE id = $3
@@ -504,5 +508,13 @@ export class FrontDeskService {
        ORDER BY id FOR NO KEY UPDATE`,
       [roomIds, hotelId, bookingRoomId],
     );
+    // Truy vấn con đọc hạng của phòng trước lúc chờ khoá, không đọc lại khi có khoá. Đổi hạng
+    // vừa xong trong lúc chờ thì mình đang giữ hạng cũ: đọc lại, khác thì báo thử lại.
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM rooms WHERE id = ANY ($1::uuid[]) AND hotel_id = $2
+         AND room_type_id <> ALL ($3::uuid[])`,
+      [roomIds, hotelId, rows.map((r) => r.id)],
+    );
+    if (rowCount) throw roomChanged();
   }
 }

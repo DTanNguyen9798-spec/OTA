@@ -308,8 +308,9 @@ export class PaymentService {
   }
 
   /**
-   * Người vừa bị khoá, hạ quyền hay đăng xuất không ghi nốt được: `current` là quyền vừa đọc
-   * lại. Kỳ bị khoá giữa lúc đang ghi thì trigger trong database chặn: báo như kiểm ở trên.
+   * Người vừa bị khoá hay hạ quyền không ghi nốt được (tự đăng xuất: xem `lockActor`):
+   * `current` là quyền vừa đọc lại. Kỳ bị khoá giữa lúc đang ghi thì trigger trong database
+   * chặn: báo như kiểm ở trên.
    */
   private write<T>(
     actor: StaffUser,

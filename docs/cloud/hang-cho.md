@@ -122,7 +122,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
-- G16. App Đối tác, máy 320 px chữ to: banner đơn mới cao làm khuất lời nhắc và sơ đồ phòng; thu banner ở màn hẹp mà vẫn giữ nút Nhận đơn to | `partner_app/lib/ui/new_booking_banner.dart` | Sonnet
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

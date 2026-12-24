@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
+
 /// Vùng ảnh của thẻ khách sạn/hạng phòng.
 ///
 /// Không có [imageUrl] thì hiện nền gradient và biểu tượng (ảnh khách sạn hiện
@@ -42,18 +44,28 @@ class RoomPhoto extends StatelessWidget {
             fit: BoxFit.cover,
             width: double.infinity,
             height: height,
+            // Không giải mã ảnh lớn hơn bề ngang màn hình.
+            cacheWidth:
+                (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .round(),
             semanticLabel: seed,
             errorBuilder: (_, _, _) => placeholder,
             frameBuilder: (context, child, frame, sync) => sync
                 ? child
                 : AnimatedOpacity(
                     opacity: frame == null ? 0 : 1,
-                    duration: const Duration(milliseconds: 250),
+                    duration: motionDuration(context, Motion.state),
+                    curve: Motion.enter,
                     child: child,
                   ),
           );
     if (heroTag != null && url != null && url.isNotEmpty) {
-      photo = Hero(tag: heroTag!, child: photo);
+      // Tắt hiệu ứng thì ảnh không bay giữa hai màn.
+      photo = HeroMode(
+        enabled: !reduceMotion(context),
+        child: Hero(tag: heroTag!, child: photo),
+      );
     }
     return SizedBox(
       height: height,

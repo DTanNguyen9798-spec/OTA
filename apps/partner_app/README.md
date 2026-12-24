@@ -41,7 +41,9 @@ flutter test
 Nút **Bán trên app**, **Nhập đơn kênh**, **Tra khách cũ**, **Khai lưu trú**, **Nhân viên**, **Duyệt chuyển khoản**, **Đối soát và báo cáo kênh** và **Nhật ký thao tác** chỉ hiện khi tài khoản có quyền (theo `home_shell.dart`). Nút **Cài đặt khách sạn**, **Bảng giá phòng** và **Hồ sơ lưu trú** (trong chi tiết đơn) luôn hiện theo trạng thái; máy chủ chặn quyền thật.
 
 - **Cài đặt khách sạn** (`hotel_settings_screen.dart`, nút `tune`): quy tắc nhận khách, phút dọn phòng và ẩn danh thông tin khách mọi nhân viên xem được, chỉ chủ hoặc quản lý sửa. Phần số nhận tin và báo lại bằng tin nhắn chỉ hiện với chủ hoặc quản lý.
-- **Bảng giá phòng** (`room_rates_screen.dart`, nút `sell_outlined`): giá từng hạng theo giờ, qua đêm và theo ngày. Chỉ chủ hoặc quản lý sửa.
+- **Bảng giá phòng** (`room_rates_screen.dart`, nút `sell_outlined`): giá từng hạng theo giờ, qua đêm và theo ngày. Chỉ chủ hoặc quản lý sửa. Trong màn này có **Giá riêng** (`rate_rules_screen.dart`): giá theo khung giờ, thứ, ngày lễ, chỉ áp cho giá app Khách.
+- **Thêm hạng, phòng** (`room_setup_screen.dart`, khi có `canManageRooms`: chủ, quản lý): thêm hạng phòng và phòng; phòng mới bán được ngay. Chưa sửa mã, ngừng phòng hay đổi hạng.
+- **Nhắc đóng kênh** (`channel_close_notice.dart`): ngưỡng theo kênh đặt ở Cài đặt khách sạn; màn chính nhắc khi hạng còn ít phòng. App không tự đóng kênh.
 - **Nhân viên** (`staff_screen.dart`, nút `badge_outlined`, khi có `canManageStaff`): thêm, sửa tên và vai trò, đặt lại mật khẩu tạm, đăng xuất mọi máy, khoá hoặc mở khoá tài khoản, cấp hoặc thu quyền duyệt riêng.
 - **Nhật ký thao tác** (`audit_log_screen.dart`, nút `history`, khi có `canViewAuditLog`): xem nhật ký, tải thêm từng trang.
 - **Hồ sơ lưu trú** (`stay_guests_dialog.dart`, nút "Hồ sơ lưu trú" trong chi tiết đơn): hiện cho lượt chưa huỷ và chưa không đến. Nhập và xem hồ sơ khai lưu trú của từng khách trong một lượt ở. Danh sách không hiện dữ liệu khách; bấm "Xem" mới tải hồ sơ đầy đủ.

@@ -7,6 +7,7 @@ import {
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import { readGuestPrivacy } from '../privacy/guest-privacy.js';
@@ -150,6 +151,7 @@ export class InboundEmailService {
 
   handleUnmatched(actor: PlatformAdmin, id: string): Promise<InboundEmailView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const email = await this.lock(tx, id, null);
       if (email.status === 'handled') return email;
       const handled = await this.close(tx, id, 'handled_by_admin', actor.id);

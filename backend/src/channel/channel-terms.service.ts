@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../database/database.service.js';
+import { lockPlatformActor } from '../platform/lock-platform-actor.js';
 import { PlatformAuditService } from '../platform/platform-audit.service.js';
 import type { PlatformAdmin } from '../platform/platform.types.js';
 import type { CreateChannelTerms } from './channel-terms.schemas.js';
@@ -93,6 +94,7 @@ export class ChannelTermsService {
     input: CreateChannelTerms,
   ): Promise<ChannelTermsView> {
     return this.db.transaction(async (tx) => {
+      await lockPlatformActor(tx, actor);
       const hotel = await this.hotel(tx, hotelCode);
       // Cùng `now()` của transaction với lúc ghi: không lọt qua nửa đêm.
       if (input.effectiveFrom <= hotel.today) {

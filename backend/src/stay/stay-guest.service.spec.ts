@@ -813,6 +813,8 @@ describe('StayGuestService: quyen doi trong luc cho khoa', () => {
   ][] = [
     ['them', manager, (s) => s.create(manager, 'br1', sameProfile())],
     ['sua', manager, (s) => s.replace(manager, 'g1', sameProfile())],
+    ['xem', manager, (s) => s.view(manager, 'g1')],
+    ['danh sach', manager, (s) => s.list(manager, 'br1')],
     ['xoa', owner, (s) => s.remove(owner, 'g1')],
     ['danh dau khai', manager, (s) => s.declare(manager, 'g1')],
   ];

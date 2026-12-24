@@ -68,12 +68,15 @@ class Channel {
     required this.hasExternalCode,
     required this.isActive,
     required this.system,
+    this.isMessaging = false,
   });
 
   factory Channel.fromJson(Map<String, Object?> json) => Channel(
     code: json['code'] as String,
     name: json['name'] as String,
     hasExternalCode: json['hasExternalCode'] as bool,
+    // Máy chủ bản cũ chưa gửi: coi như không phải kênh nhắn tin (chỉ để hiện).
+    isMessaging: json['isMessaging'] as bool? ?? false,
     isActive: json['isActive'] as bool,
     system: json['system'] as bool,
   );
@@ -84,6 +87,10 @@ class Channel {
 
   /// Kênh có cấp mã đơn (G2J, EZ...). Chỉ đặt lúc tạo.
   final bool hasExternalCode;
+
+  /// Kênh nhắn tin (Zalo, Facebook...): khách trả thẳng khách sạn, đối soát như Zalo.
+  /// Chỉ đặt lúc tạo: đổi sau làm lệch số đối soát kỳ cũ.
+  final bool isMessaging;
 
   /// Tắt thì không nhận booking mới; booking đã có vẫn chạy.
   final bool isActive;
@@ -392,9 +399,11 @@ abstract interface class AdminApi {
     required String code,
     required String name,
     required bool hasExternalCode,
+    required bool isMessaging,
   });
 
-  /// Chỉ gửi trường có giá trị. Không đổi được mã hay "có mã đơn"; không xoá.
+  /// Chỉ gửi trường có giá trị. Không đổi được mã, "có mã đơn" hay "kênh nhắn tin";
+  /// không xoá.
   Future<Channel> updateChannel(String code, {String? name, bool? isActive});
 
   Future<HotelChannelTerms> channelTerms(String hotelCode);
@@ -552,11 +561,13 @@ class HttpAdminApi implements AdminApi {
     required String code,
     required String name,
     required bool hasExternalCode,
+    required bool isMessaging,
   }) async => Channel.fromJson(
     await client.post('platform/channels', {
       'code': code,
       'name': name,
       'hasExternalCode': hasExternalCode,
+      'isMessaging': isMessaging,
     }) as Map<String, Object?>,
   );
 

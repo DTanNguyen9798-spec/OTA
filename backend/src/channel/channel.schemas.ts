@@ -36,10 +36,15 @@ export const createChannelSchema = z.strictObject({
   name,
   /** Kênh có cấp mã đơn (như G2J, EZ). Chỉ đặt lúc tạo. */
   hasExternalCode: z.boolean().default(false),
+  /**
+   * Kênh nhắn tin (như Zalo, Facebook): khách trả thẳng khách sạn, đối soát theo luật
+   * riêng của view `booking_settlement`. Chỉ đặt lúc tạo: đổi sau làm lệch số kỳ cũ.
+   */
+  isMessaging: z.boolean().default(false),
 });
 export type CreateChannel = z.infer<typeof createChannelSchema>;
 
-// Không có `code`, `hasExternalCode`: không đổi được sau khi tạo (strictObject báo 400).
+// Không có `code`, `hasExternalCode`, `isMessaging`: không đổi được sau khi tạo (strictObject báo 400).
 export const updateChannelSchema = z
   .strictObject({ name, isActive: z.boolean() })
   .partial()

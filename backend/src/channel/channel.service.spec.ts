@@ -9,6 +9,7 @@ const view = (over: Record<string, unknown> = {}) => ({
   code: 'g2j',
   name: 'G2J',
   hasExternalCode: true,
+  isMessaging: false,
   isActive: true,
   system: false,
   ...over,
@@ -33,6 +34,7 @@ describe('ChannelService.update', () => {
     const sql = query.mock.calls[1][0] as string;
     expect(sql).not.toMatch(/SET\s+code/i);
     expect(sql).not.toMatch(/has_external_code\s*=/);
+    expect(sql).not.toMatch(/is_messaging\s*=/);
     expect(query.mock.calls[1][1]).toEqual(['g2j', 'G2J mới', null]);
     expect(updateChannelSchema.safeParse({ code: 'khac' }).success).toBe(false);
     expect(
@@ -99,12 +101,42 @@ describe('ChannelService.create', () => {
       code: 'g2j',
       name: 'G2J',
       hasExternalCode: true,
+      isMessaging: false,
     });
     expect(created.code).toBe('g2j');
-    expect(query.mock.calls[0][1]).toEqual(['g2j', 'G2J', true]);
+    expect(query.mock.calls[0][1]).toEqual(['g2j', 'G2J', true, false]);
     expect(audit.record).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ action: 'channel.created' }),
+    );
+  });
+
+  it('kênh nhắn tin: ghi cờ lúc tạo, nhật ký có cờ', async () => {
+    const { service, query, audit } = setup([
+      [
+        view({
+          code: 'tiktok',
+          name: 'TikTok',
+          hasExternalCode: false,
+          isMessaging: true,
+        }),
+      ],
+    ]);
+    const created = await service.create(actor, {
+      code: 'tiktok',
+      name: 'TikTok',
+      hasExternalCode: false,
+      isMessaging: true,
+    });
+    expect(created.isMessaging).toBe(true);
+    expect(query.mock.calls[0][0]).toMatch(/is_messaging/);
+    expect(query.mock.calls[0][1]).toEqual(['tiktok', 'TikTok', false, true]);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'channel.created',
+        details: { name: 'TikTok', hasExternalCode: false, isMessaging: true },
+      }),
     );
   });
 
@@ -120,6 +152,7 @@ describe('ChannelService.create', () => {
         code: 'g2j',
         name: 'G2J',
         hasExternalCode: false,
+        isMessaging: false,
       }),
     ).rejects.toMatchObject({ response: { errorCode: 'channel_code_taken' } });
   });
@@ -131,6 +164,7 @@ describe('ChannelService.listActive', () => {
     db.query.mockResolvedValueOnce([]);
     await service.listActive('h1');
     expect(db.query.mock.calls[0][0]).toMatch(/WHERE is_active/);
+    expect(db.query.mock.calls[0][0]).toMatch(/is_messaging AS "isMessaging"/);
     expect(db.query.mock.calls[0][1]).toEqual(['h1']);
   });
 });

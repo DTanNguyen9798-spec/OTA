@@ -20,8 +20,11 @@ export const channelReportQuerySchema = z
   );
 export type ChannelReportQuery = z.infer<typeof channelReportQuerySchema>;
 
-/** Kênh khách trả thẳng cho khách sạn: bình thường không có điều khoản, không có công nợ. */
-const OWN_CHANNELS = ['walk_in', 'direct', 'zalo', 'facebook'];
+/**
+ * Kênh khách trả thẳng cho khách sạn: bình thường không có điều khoản, không có công nợ.
+ * Ngoài hai kênh hệ thống còn có kênh nhắn tin (cột `channels.is_messaging`).
+ */
+const OWN_SYSTEM_CHANNELS = ['walk_in', 'direct'];
 
 /** Đơn theo ngày ghi nhận (`confirmed_at`). Tiền chỉ cộng đơn `counted`. */
 export interface ChannelRecorded {
@@ -98,11 +101,15 @@ export interface ChannelReportDbRow {
   setBanking: number;
   /** Khách sạn có điều khoản kênh này áp dụng trong kỳ, kể cả dòng còn thiếu số. */
   hasTerms: boolean;
+  /** Kênh nhắn tin (Zalo, Facebook...): khách trả thẳng khách sạn. */
+  isMessaging: boolean;
 }
 
 function toRow(r: ChannelReportDbRow): ChannelReportRow {
   // Kênh trực tiếp mà đã khai điều khoản thì vẫn hiện, kể cả khi thiếu số để tính.
-  const noDebt = OWN_CHANNELS.includes(r.channelCode) && !r.hasTerms;
+  const noDebt =
+    (OWN_SYSTEM_CHANNELS.includes(r.channelCode) || r.isMessaging) &&
+    !r.hasTerms;
   return {
     channelCode: r.channelCode,
     channelName: r.channelName,

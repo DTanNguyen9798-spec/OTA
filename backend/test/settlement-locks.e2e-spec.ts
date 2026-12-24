@@ -403,6 +403,49 @@ describe('khoá kỳ', () => {
     });
   });
 
+  it('kênh nhắn tin thêm sau: không báo thiếu điều khoản như Facebook; kênh thường thì báo', async () => {
+    await pool.query(
+      `INSERT INTO channels (code, name, is_messaging)
+       VALUES ('tiktok', 'TikTok', true), ('kenh_thuong', 'Kênh thường', false)`,
+    );
+    await stayed('2026-04-10', 'tiktok');
+    await stayed('2026-04-10', 'kenh_thuong');
+    await stayed('2026-04-10', 'facebook');
+    const [tiktok] = await periods('2026-04', 'tiktok');
+    const [facebook] = await periods('2026-04', 'facebook');
+    expect(tiktok).toMatchObject({
+      counted: 1,
+      missingTerms: 0,
+      channelNetVnd: null,
+    });
+    // Cùng số với Facebook, chỉ khác mã và tên kênh.
+    expect({
+      ...tiktok,
+      channelCode: facebook.channelCode,
+      channelName: facebook.channelName,
+    }).toEqual(facebook);
+    expect((await periods('2026-04', 'kenh_thuong'))[0]).toMatchObject({
+      counted: 0,
+      missingTerms: 1,
+    });
+    const report = await get('CHU', '/settlements/channels', {
+      from: tiktok.from,
+      to: tiktok.to,
+    }).expect(200);
+    const settled = (code: string) =>
+      (
+        report.body as {
+          channels: { channelCode: string; settled: object | null }[];
+        }
+      ).channels.find((c) => c.channelCode === code)?.settled;
+    expect(settled('tiktok')).toBeNull();
+    expect(settled('facebook')).toBeNull();
+    expect(settled('kenh_thuong')).toMatchObject({
+      bookings: 0,
+      missingTerms: 1,
+    });
+  });
+
   it('điều khoản nhắn tin hiệu lực sau đó: đơn kỳ trước không thành thiếu điều khoản', async () => {
     await stayed('2026-02-10', 'zalo');
     await pool.query(

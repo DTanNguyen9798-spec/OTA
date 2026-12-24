@@ -116,9 +116,9 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 83. Phiên đã lưu vẫn hết hạn theo giờ máy (máy lệch quá 12 giờ sẽ phải đăng nhập lại mỗi lần mở app). Giữ như thiết kế và test hiện có; muốn để máy chủ quyết thì đổi ở `session.dart` của app Lễ tân và web quản trị.
 - 84. Sửa bảng giá phòng: giá đã bị người khác đổi từ lúc mở form thì báo và tải lại, không đè. App gửi thêm `expected`, nên đưa backend lên trước app Đối tác. Xoá giá cũng so giá đang thấy. Đổi ở `room-rates.service.ts`.
 - 85. Đọc thư: Gmail không trả một thư sau 3 lần đọc riêng thì ghi dòng "không đọc được" ở hàng "Cần xem tay" của quản trị hệ thống rồi đọc tiếp (cần migration mới). Đổi ở `imap-mailbox.reader.ts`.
+- 86. Kênh nhắn tin (cột `channels.is_messaging`): chỉ chọn lúc tạo kênh, không đổi sau, vì đổi sau làm lệch số đối soát của đơn cũ. Zalo, Facebook đặt sẵn, kênh có trước giữ nguyên. Muốn cho đổi thì bỏ chặn trong trigger `channels_guard` (migration mới) và thêm trường vào `updateChannelSchema`.
 
 ## Sẵn sàng
-- Kênh nhắn tin thêm sau phải đối soát giống Zalo/Facebook (chủ dự án chốt 24/12/2026). Hiện danh sách `zalo`, `facebook` viết cứng trong view `booking_settlement`, `channel-report.ts`, `settlement-lock.service.ts`: khai loại kênh trên bảng `channels` (migration mới, web quản trị chọn khi tạo kênh). Đụng tiền: Opus làm và review.
 
 ## Bị chặn (không làm)
 - Ghi giá vào đơn phần còn lại: chưa chốt phụ thu quá giờ, tiền gia hạn, giá cuối tuần/lễ.

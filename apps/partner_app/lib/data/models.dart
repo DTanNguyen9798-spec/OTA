@@ -141,6 +141,7 @@ class Booking {
     required this.createdAt,
     required this.stays,
     this.channelCode,
+    this.channelIsMessaging,
     this.status = BookingStatus.confirmed,
     this.nickname,
     this.fullName,
@@ -163,6 +164,7 @@ class Booking {
       code: json['code'] as String,
       channel: json['channelName'] as String,
       channelCode: json['channelCode'] as String?,
+      channelIsMessaging: json['channelIsMessaging'] as bool?,
       createdAt: _time(json['createdAt']),
       status: BookingStatus.values.byName(json['status'] as String),
       nickname: json['guestNickname'] as String?,
@@ -199,6 +201,15 @@ class Booking {
 
   /// Mã kênh (`g2j`, `walk_in`...). `null` khi máy chủ không gửi.
   final String? channelCode;
+
+  /// Kênh nhắn tin (Zalo, Facebook, kênh nhắn tin thêm sau), theo cờ của kênh trên máy
+  /// chủ. `null` khi máy chủ bản cũ không gửi.
+  final bool? channelIsMessaging;
+
+  /// Khách kênh nhắn tin trả thẳng khách sạn: đơn không hoàn tiền chưa thu thì không
+  /// tính (câu 71, 86). Máy chủ bản cũ không gửi cờ thì theo mã Zalo, Facebook như trước.
+  bool get paysHotel =>
+      channelIsMessaging ?? const {'zalo', 'facebook'}.contains(channelCode);
   final DateTime createdAt;
   final BookingStatus status;
   final List<Stay> stays;

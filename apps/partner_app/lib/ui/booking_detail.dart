@@ -97,7 +97,7 @@ class _BookingDetail extends StatelessWidget {
             Text('Giá đã báo khách: ${formatVnd(price)}'),
           if (booking.nonRefundable)
             Text(
-              _paysHotel(booking)
+              booking.paysHotel
                   ? 'Không hoàn tiền: đã thu tiền thì huỷ hay không đến vẫn '
                         'tính doanh thu'
                   : 'Không hoàn tiền: huỷ hay không đến vẫn tính công nợ',
@@ -184,10 +184,6 @@ class _BookingDetail extends StatelessWidget {
     );
   }
 
-  /// Khách nhắn tin trả thẳng khách sạn: chưa thu thì không tính (câu 71).
-  static bool _paysHotel(Booking booking) =>
-      booking.channelCode == 'zalo' || booking.channelCode == 'facebook';
-
   Future<void> _confirmHold(BuildContext context, Booking booking) async {
     // Theo danh sách kênh đang bật trên máy chủ. Chưa biết (chưa tải được, kênh đã tắt)
     // thì vẫn hiện ô mã: máy chủ từ chối mã của kênh không cấp mã.
@@ -230,7 +226,7 @@ class _BookingDetail extends StatelessWidget {
           ? 'Đơn ${booking.code} không hoàn tiền?'
           : 'Bỏ đánh dấu không hoàn tiền của đơn ${booking.code}?',
       body: mark
-          ? _paysHotel(booking)
+          ? booking.paysHotel
                 ? 'Đơn ${booking.channel} đã thu tiền thì khách huỷ hay không '
                       'đến vẫn tính doanh thu; chưa thu thì không tính. '
                       'Có ghi nhật ký.'

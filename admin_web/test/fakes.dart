@@ -260,13 +260,15 @@ class FakeAdminApi implements AdminApi {
     required String code,
     required String name,
     required bool hasExternalCode,
+    required bool isMessaging,
   }) async {
-    calls.add('create channel $code $name $hasExternalCode');
+    calls.add('create channel $code $name $hasExternalCode $isMessaging');
     await _maybeFail(write: true);
     final channel = Channel(
       code: code,
       name: name,
       hasExternalCode: hasExternalCode,
+      isMessaging: isMessaging,
       isActive: true,
       system: false,
     );
@@ -289,6 +291,7 @@ class FakeAdminApi implements AdminApi {
       code: code,
       name: name ?? old.name,
       hasExternalCode: old.hasExternalCode,
+      isMessaging: old.isMessaging,
       isActive: isActive ?? old.isActive,
       system: old.system,
     );

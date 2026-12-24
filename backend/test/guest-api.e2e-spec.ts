@@ -450,6 +450,7 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
       hotelAddress: null,
       hotelLat: null,
       hotelLng: null,
+      hotelPhone: null,
       roomTypeId: hotel.standard,
       roomTypeName: 'Standard',
       stayType: 'hour',

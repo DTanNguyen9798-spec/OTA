@@ -23,15 +23,40 @@ const address = z
   .nullable()
   .optional();
 
+const phoneText =
+  'Số điện thoại là số di động (10 số), máy bàn có mã vùng (11 số) hoặc 1800/1900 (8 hoặc 10 số)';
+/**
+ * Số điện thoại công khai của khách sạn. Lưu dạng chỉ có chữ số: bỏ dấu ngăn, đổi đầu `+84`,
+ * `0084`, `84` về `0`. Không gửi: giữ nguyên. Chuỗi rỗng hoặc `null`: xoá.
+ * Khớp ràng buộc `hotels_phone_format`.
+ */
+const phone = z
+  .string(phoneText)
+  .max(40, phoneText)
+  .transform((value) =>
+    value
+      .replace(/[\s.\-\u2010-\u2015()/]/g, '')
+      .replace(/^(?:\+|00)?840?(?=(?:2\d{9}|[35789]\d{8})$)/, '0'),
+  )
+  .refine(
+    (value) =>
+      /^(?:0[35789]\d{8}|02\d{9}|1[89]00\d{4}(?:\d{2})?)?$/.test(value),
+    phoneText,
+  )
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+
 /**
  * Toạ độ khách sạn (WGS84), luôn đi theo cặp. Cả hai `null` là xoá, cả hai vắng mặt là giữ
- * nguyên. Kèm địa chỉ nếu sửa.
+ * nguyên. Kèm địa chỉ, số điện thoại nếu sửa.
  */
 export const hotelLocationSchema = z
   .strictObject({
     lat: degrees('Vĩ độ', 90),
     lng: degrees('Kinh độ', 180),
     address,
+    phone,
   })
   .refine(
     (v) =>

@@ -1,8 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'theme.dart';
-
 /// Nhịp khoảng cách dùng chung cho mọi màn.
 abstract final class Space {
   static const double xs = 4;
@@ -11,19 +9,6 @@ abstract final class Space {
   static const double l = 16;
   static const double xl = 20;
   static const double xxl = 28;
-}
-
-/// Thời lượng và đường cong (docs/thiet-ke-giao-dien.md mục 4).
-/// Lúc ra luôn nhanh hơn lúc vào.
-abstract final class Motion {
-  static const press = Duration(milliseconds: 110);
-  static const state = Duration(milliseconds: 180);
-  static const page = Duration(milliseconds: 260);
-  static const pageExit = Duration(milliseconds: 220);
-  static const Curve enter = Curves.easeOutCubic;
-
-  /// Dùng làm reverseCurve: chạy ngược nên là easeIn.
-  static const Curve exit = Curves.easeInCubic;
 }
 
 /// Người dùng tắt hiệu ứng (prefers-reduced-motion): mọi chuyển động bỏ hoặc đứng yên.
@@ -39,12 +24,6 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
   const FadeSlidePageTransitionsBuilder();
 
   @override
-  Duration get transitionDuration => Motion.page;
-
-  @override
-  Duration get reverseTransitionDuration => Motion.pageExit;
-
-  @override
   Widget buildTransitions<T>(
     PageRoute<T> route,
     BuildContext context,
@@ -55,8 +34,8 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
     if (reduceMotion(context)) return child;
     final curved = CurvedAnimation(
       parent: animation,
-      curve: Motion.enter,
-      reverseCurve: Motion.exit,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
     );
     return FadeTransition(
       opacity: curved,
@@ -72,59 +51,29 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 /// Hiện dần và trượt lên nhẹ khi xuất hiện; [index] làm các thẻ lần lượt vào.
-class FadeSlideIn extends StatefulWidget {
+class FadeSlideIn extends StatelessWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0});
 
   final Widget child;
   final int index;
 
   @override
-  State<FadeSlideIn> createState() => _FadeSlideInState();
-}
-
-class _FadeSlideInState extends State<FadeSlideIn>
-    with SingleTickerProviderStateMixin {
-  // Thẻ sau vào trễ hơn một nhịp; tổng cộng không quá 300 ms.
-  late final int _delay = 30 * widget.index.clamp(0, 3);
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Motion.state + Duration(milliseconds: _delay),
-  );
-  late final CurvedAnimation _t = CurvedAnimation(
-    parent: _c,
-    curve: Interval(
-      _delay / (Motion.state.inMilliseconds + _delay),
-      1,
-      curve: Motion.enter,
-    ),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (reduceMotion(context)) {
-      _c.value = 1;
-    } else if (_c.isDismissed) {
-      _c.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _t.dispose();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _t,
-      child: AnimatedBuilder(
-        animation: _t,
-        child: widget.child,
-        builder: (context, child) => Transform.translate(
-          offset: Offset(0, 12 * (1 - _t.value)),
+    if (reduceMotion(context)) return child;
+    final delay = Duration(milliseconds: 40 * index.clamp(0, 5));
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 240) + delay,
+      curve: Interval(
+        delay.inMilliseconds / (240 + delay.inMilliseconds),
+        1,
+        curve: Curves.easeOutCubic,
+      ),
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 12 * (1 - t)),
           child: child,
         ),
       ),
@@ -158,8 +107,8 @@ class _PressableState extends State<Pressable> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down && widget.enabled && !reduceMotion(context) ? 0.98 : 1,
-        duration: motionDuration(context, Motion.press),
-        curve: Motion.enter,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
         child: widget.child,
       ),
     );
@@ -167,7 +116,6 @@ class _PressableState extends State<Pressable> {
 }
 
 /// Lớp sáng chạy ngang qua các khối [SkeletonBox]. Tắt hiệu ứng thì đứng yên.
-/// Đây là hiệu ứng lặp duy nhất của app; nó dừng khi khung xương bị gỡ.
 class Shimmer extends StatefulWidget {
   const Shimmer({super.key, required this.child});
 
@@ -208,19 +156,17 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
     if (!(_running ?? false)) return widget.child;
     final base = Theme.of(context).colorScheme.outlineVariant;
     final light = Theme.of(context).colorScheme.surface;
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _c,
-        child: widget.child,
-        builder: (context, child) => ShaderMask(
-          blendMode: BlendMode.srcATop,
-          shaderCallback: (rect) => LinearGradient(
-            colors: [base, Color.lerp(base, light, 0.65)!, base],
-            stops: const [0.25, 0.5, 0.75],
-            transform: _SlideGradient(_c.value),
-          ).createShader(rect),
-          child: child,
-        ),
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) => ShaderMask(
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (rect) => LinearGradient(
+          colors: [base, Color.lerp(base, light, 0.65)!, base],
+          stops: const [0.25, 0.5, 0.75],
+          transform: _SlideGradient(_c.value),
+        ).createShader(rect),
+        child: child,
       ),
     );
   }
@@ -351,7 +297,7 @@ class OfferListSkeleton extends StatelessWidget {
                   const SizedBox(height: Space.m),
                   SkeletonBox(
                     height: 54,
-                    radius: Radii.control,
+                    radius: 16,
                     width: MediaQuery.sizeOf(context).width,
                   ),
                 ],
@@ -365,7 +311,7 @@ class OfferListSkeleton extends StatelessWidget {
   }
 }
 
-/// Dấu tích đặt thành công: hiện và phóng nhẹ một lần, kèm rung nhẹ.
+/// Dấu tích đặt thành công: bật ra kèm vòng sóng, rung nhẹ một lần.
 class SuccessBadge extends StatefulWidget {
   const SuccessBadge({super.key});
 
@@ -373,17 +319,7 @@ class SuccessBadge extends StatefulWidget {
   State<SuccessBadge> createState() => _SuccessBadgeState();
 }
 
-class _SuccessBadgeState extends State<SuccessBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Motion.page,
-  );
-  late final CurvedAnimation _t = CurvedAnimation(
-    parent: _c,
-    curve: Motion.enter,
-  );
-
+class _SuccessBadgeState extends State<SuccessBadge> {
   @override
   void initState() {
     super.initState();
@@ -391,50 +327,59 @@ class _SuccessBadgeState extends State<SuccessBadge>
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (reduceMotion(context)) {
-      _c.value = 1;
-    } else if (_c.isDismissed) {
-      _c.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _t.dispose();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return Semantics(
-      label: 'Đặt phòng thành công',
-      excludeSemantics: true,
-      child: Center(
-        child: FadeTransition(
-          opacity: _t,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.8, end: 1).animate(_t),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.secondary,
-                shape: BoxShape.circle,
-              ),
-              child: SizedBox.square(
-                dimension: 72,
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 44,
-                  color: c.onSecondary,
+    Widget badge(double pop, double ring) => SizedBox(
+      width: 88,
+      height: 88,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (ring > 0)
+            Opacity(
+              opacity: (1 - ring) * 0.45,
+              child: Transform.scale(
+                scale: 0.8 + ring * 0.5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.primary, width: 3),
+                  ),
+                  child: const SizedBox.square(dimension: 88),
                 ),
               ),
             ),
+          Transform.scale(
+            scale: pop,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.primary,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(
+                dimension: 64,
+                child: Icon(Icons.check_rounded, size: 40, color: c.onPrimary),
+              ),
+            ),
           ),
-        ),
+        ],
       ),
+    );
+
+    final child = reduceMotion(context)
+        ? badge(1, 0)
+        : TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 800),
+            builder: (context, t, _) => badge(
+              Curves.easeOutBack.transform((t * 1.6).clamp(0, 1)),
+              Curves.easeOut.transform(t),
+            ),
+          );
+    return Semantics(
+      label: 'Đặt phòng thành công',
+      excludeSemantics: true,
+      child: Center(child: child),
     );
   }
 }

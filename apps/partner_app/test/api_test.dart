@@ -537,7 +537,7 @@ void main() {
         ),
       );
     }
-    // 500 vẫn như cũ: backend đã trả lời, transaction đã huỷ.
+    // outcomeUnknown giữ như cũ cho màn không ghi tiền.
     final (failed, _) = clientWith((_) => http.Response('<html>', 500));
     await expectLater(
       failed.post('x', {'a': 1}),

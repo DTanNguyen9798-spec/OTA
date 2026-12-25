@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   missingFields,
   normalizeProfile,
@@ -42,6 +43,16 @@ describe('stayGuestProfileSchema', () => {
     { extra: 'khong nhan truong la' },
   ])('tu choi %o', (body) => {
     expect(parse(body).success).toBe(false);
+  });
+
+  it('ngay sinh so voi hom nay theo gio Viet Nam, khong theo UTC', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-31T23:00:00Z') }); // 06:00 01/01 VN
+    try {
+      expect(parse({ birthDate: '2027-01-01' }).success).toBe(true);
+      expect(parse({ birthDate: '2027-01-02' }).success).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('khong gui gi cung hop le, thieu moi truong', () => {

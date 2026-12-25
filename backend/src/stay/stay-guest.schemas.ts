@@ -52,6 +52,10 @@ const text = (max: number) =>
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+// Người ở khách sạn Việt Nam (UTC+7): từ 0:00 đến 7:00 giờ VN, ngày UTC còn là hôm qua.
+const todayInVietnam = () =>
+  new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+
 const birthDate = z.string().refine((value) => {
   const match = DATE.exec(value);
   if (!match) return false;
@@ -60,7 +64,7 @@ const birthDate = z.string().refine((value) => {
     !Number.isNaN(date.getTime()) &&
     date.toISOString().startsWith(value) &&
     Number(match[1]) >= 1900 &&
-    date.getTime() <= Date.now()
+    value <= todayInVietnam()
   );
 }, 'Ngày sinh phải dạng YYYY-MM-DD, không ở tương lai');
 

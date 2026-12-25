@@ -35,6 +35,7 @@ Cùng khung với app Đối tác: thanh bên có chữ, bảng có tìm kiếm,
 
 ## 4. Hiệu ứng và độ mượt (bắt buộc)
 - Chạm: 100–120 ms. Đổi trạng thái: 150–200 ms. Chuyển màn, mở bảng: 220–300 ms. Dùng `easeOutCubic` khi vào, nhanh hơn khi ra. Không có hiệu ứng lặp vô hạn ngoài khung xương lúc tải.
+- Hiệu ứng làm màn sinh động (chủ dự án cho thêm 25/12, app Khách): chỉ loại có giới hạn, chạy vài nhịp rồi dừng, màn hiện lại mới chạy lại; mỗi màn không quá 2–3 chỗ động; giảm chuyển động thì đứng yên. Đang dùng: `ShineBadge` (quét sáng 0,8s một lần), `PulseDot` (3 nhịp, tối đa 2 thẻ đầu), biểu tượng loại ở nảy một lần khi chọn, băng thông tin 5s (hai vòng rồi dừng, chạm thì dừng). Nội dung băng và tấm giới thiệu lần đầu chỉ là điều app đang làm thật; không khuyến mãi, giá gạch hay nhãn "Mới" bịa; không bong bóng nổi che giá hay nút.
 - Chỉ động `transform` và `opacity`. Dùng `FadeTransition` thay cho `Opacity` trong builder. Không `BackdropFilter`, không bóng lớn trong danh sách cuộn. `ShaderMask` của khung xương phải dừng ngay khi có dữ liệu.
 - Danh sách dài dùng `ListView.builder`/`SliverList`; ảnh đặt `cacheWidth`; phần đếm giờ bọc `RepaintBoundary` và chỉ vẽ lại chính nó.
 - Tôn trọng "giảm chuyển động" (`reduceMotion`) ở **cả ba** app.

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/clock.dart';
+import 'data/api/device_key.dart';
 import 'data/booking_repository.dart';
 import 'screens/shell_screen.dart';
 import 'ui/app_scope.dart';
@@ -17,6 +18,7 @@ class CustomerApp extends StatefulWidget {
     required this.clock,
     this.clockChanges,
     this.openUrl = openExternal,
+    this.introStore,
   });
 
   final BookingRepository repository;
@@ -26,6 +28,9 @@ class CustomerApp extends StatefulWidget {
   final Listenable? clockChanges;
 
   final Future<bool> Function(Uri url) openUrl;
+
+  /// Kho giữ cờ "đã xem giới thiệu". `null`: không hiện giới thiệu.
+  final SecretStore? introStore;
 
   @override
   State<CustomerApp> createState() => _CustomerAppState();
@@ -37,6 +42,7 @@ class _CustomerAppState extends State<CustomerApp> {
     clock: widget.clock,
     clockChanges: widget.clockChanges,
     openUrl: widget.openUrl,
+    introStore: widget.introStore,
   );
 
   @override

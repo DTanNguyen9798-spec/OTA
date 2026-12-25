@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'core/clock.dart';
+import 'data/api/device_key.dart';
 import 'data/fake_booking_repository.dart';
 
 /// Bản web xem thử: chỉ dữ liệu mẫu, không gọi máy chủ.
@@ -23,6 +24,7 @@ Future<void> main() async {
             latency: const Duration(milliseconds: 250),
           ),
           clock: systemClock,
+          introStore: const SecureSecretStore(),
         ),
       ),
     ),

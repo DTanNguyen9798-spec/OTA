@@ -186,6 +186,22 @@ void main() {
     }
   });
 
+  testWidgets('đổi loại ở thì tấm chọn giờ giữ nguyên chiều cao', (
+    tester,
+  ) async {
+    await open(tester, textScale: 1);
+    await tapText(tester, 'Khung giờ');
+    final sheet = find.byKey(const Key('stay-picker'));
+    final before = tester.getRect(sheet);
+    final overnight = find.descendant(
+      of: find.byType(StayPickerSheet),
+      matching: find.text('Qua đêm'),
+    );
+    await tester.tap(overnight);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(sheet), before);
+  });
+
   testWidgets('giờ vào xếp 4 cột đều, chọn giờ rồi đổi số giờ vẫn giữ giờ', (
     tester,
   ) async {

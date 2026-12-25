@@ -282,14 +282,13 @@ class _StayPickerSheetState extends State<StayPickerSheet> {
     // Nút "Áp dụng" không nằm dưới thanh home của máy.
     return SafeArea(
       top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-        ),
+      // Cao cố định: đổi loại ở thì mép trên của tấm không nhảy.
+      child: SizedBox(
+        key: const Key('stay-picker'),
+        height: MediaQuery.sizeOf(context).height * 0.92,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(
+            Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Column(

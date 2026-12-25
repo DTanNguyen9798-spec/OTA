@@ -480,9 +480,11 @@ void main() {
   });
 
   group('gửi lại lượt treo', () {
-    Future<_FakeReviews> pending(WidgetTester tester) async {
-      final api = _KeepReviews([_item('p1')])
-        ..failApprove = const ApiException('Mất mạng.');
+    Future<_FakeReviews> pending(
+      WidgetTester tester, [
+      ApiException error = const ApiException('Mất mạng.'),
+    ]) async {
+      final api = _KeepReviews([_item('p1')])..failApprove = error;
       await _pump(tester, api);
       await tester.tap(find.byKey(const ValueKey('full-p1')));
       await tester.pump();
@@ -516,6 +518,40 @@ void main() {
         expect(blocksPop(tester, PaymentReviewScreen), isFalse);
       });
     }
+
+    for (final status in [500, 502, 503, 504]) {
+      testWidgets('lần đầu nhận $status: giữ lượt, gửi lại cùng mã', (
+        tester,
+      ) async {
+        final api = await pending(
+          tester,
+          ApiException('Máy chủ đang lỗi', statusCode: status),
+        );
+        expect(
+          find.textContaining('Chưa rõ máy chủ đã ghi lượt duyệt hay chưa'),
+          findsOneWidget,
+        );
+        expect(approve(tester), isNull);
+        expect(blocksPop(tester, PaymentReviewScreen), isTrue);
+        api.failApprove = null;
+        await resend(tester);
+        expect(api.requestIds, hasLength(2));
+        expect(api.requestIds.toSet(), hasLength(1));
+        expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+      });
+    }
+
+    testWidgets('lần đầu nhận 503 có mã lỗi: chắc chắn chưa ghi, bỏ lượt', (
+      tester,
+    ) async {
+      await pending(
+        tester,
+        const ApiException('Tạm ngưng', statusCode: 503, errorCode: 'ma_loi'),
+      );
+      expect(find.text('Tạm ngưng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+      expect(approve(tester), isNotNull);
+    });
 
     testWidgets('bị từ chối: tải lại được mới bỏ lượt', (tester) async {
       final api = await pending(tester);

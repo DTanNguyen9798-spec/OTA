@@ -13,7 +13,7 @@ import '../data/hotel_time.dart';
 
 /// Lời nhắn khi lệnh duyệt không rõ kết quả, theo việc tải lại có được không.
 String reviewErrorText(ApiException error, {required bool reloaded}) =>
-    !error.outcomeUnknown
+    !error.moneyOutcomeUnknown
     ? error.message
     : reloaded
     ? '${error.message}\nChưa rõ máy chủ đã ghi lượt duyệt hay chưa. Hàng chờ đã '
@@ -192,7 +192,9 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
       await run();
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.outcomeUnknown) {
+      // Lần gửi đầu nhận 5xx cũng có thể đã ghi. Gửi lại mà nhận 5xx thì nhánh
+      // lệnh treo bên dưới giữ lệnh.
+      if (e.outcomeUnknown || (_pending == null && e.moneyOutcomeUnknown)) {
         setState(() {
           _pending = run;
           _pendingIds = paymentIds;

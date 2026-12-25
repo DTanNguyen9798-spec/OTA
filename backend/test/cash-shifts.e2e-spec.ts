@@ -329,6 +329,30 @@ describe('khoản chi', () => {
     expect(c.shift).not.toBeNull();
   });
 
+  it('gửi cùng mã song song: cả hai trả đúng một khoản, không mở két rỗng thừa', async () => {
+    const body = {
+      requestId: randomUUID(),
+      amountVnd: 30_000,
+      reason: 'Mua đá',
+    };
+    const results = await Promise.all(
+      [0, 1, 2].map(() => addExpense('LT', body).then((r) => r)),
+    );
+    expect(results.map((r) => r.status)).toEqual([201, 201, 201]);
+    const ids = new Set(results.map((r) => (r.body as CashExpense).id));
+    expect(ids.size).toBe(1);
+    const { rows } = await pool.query<{ expenses: string; open: string }>(
+      `SELECT
+         (SELECT count(*) FROM cash_expenses WHERE hotel_id = $1 AND request_id = $2)
+           AS expenses,
+         (SELECT count(*) FROM cash_shifts WHERE hotel_id = $1 AND closed_at IS NULL)
+           AS open`,
+      [hotelA, body.requestId],
+    );
+    expect(rows[0]).toEqual({ expenses: '1', open: '1' });
+    expect((await current()).expensesVnd).toBe(30_000);
+  });
+
   it('chặn số tiền, lý do sai', async () => {
     for (const bad of [
       { amountVnd: 0, reason: 'a' },

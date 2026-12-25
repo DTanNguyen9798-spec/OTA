@@ -48,6 +48,8 @@ const shiftClosed = (cause?: unknown) =>
  * soát): kết ca của một khách sạn chạy lần lượt.
  */
 const CLOSE_LOCK_SPACE = 1798060;
+/** Khoá tư vấn theo mã yêu cầu khoản chi: hai lần gửi cùng mã chạy lần lượt. */
+const EXPENSE_LOCK_SPACE = 1798061;
 
 const SNAPSHOT = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY';
 
@@ -102,6 +104,13 @@ export class CashShiftService {
 
   recordExpense(actor: StaffUser, input: RecordExpense): Promise<CashExpense> {
     return this.write(actor, async (tx) => {
+      // Hai lần gửi cùng mã cùng lúc: lần sau chờ lần trước xong rồi thấy khoản đã ghi, trả đúng
+      // khoản đó (không báo 409 khiến quầy nhập lại). Không dùng ON CONFLICT: trigger gán két
+      // chạy trước khi xét trùng, có thể mở một két rỗng thừa.
+      await tx.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [
+        EXPENSE_LOCK_SPACE,
+        `${actor.hotelId}:${input.requestId}`,
+      ]);
       const existing = await this.expenseByRequest(tx, actor, input.requestId);
       if (existing) {
         if (
@@ -112,7 +121,8 @@ export class CashShiftService {
         }
         return existing;
       }
-      // Trigger gán két đang mở (mở két mới nếu chưa có). Gửi trùng mã cùng lúc: UNIQUE chặn.
+      // Trigger gán két đang mở (mở két mới nếu chưa có). UNIQUE vẫn chặn nếu khoá trên bị
+      // bỏ qua (ghi thẳng database).
       const { rows } = await tx
         .query<{ id: string; shiftId: string }>(
           `INSERT INTO cash_expenses (hotel_id, amount_vnd, reason, request_id, created_by)

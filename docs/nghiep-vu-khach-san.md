@@ -489,6 +489,7 @@ Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md
   - `npm run platform:admin grant <mã> "<tên>"`: tạo hoặc bật lại quyền, in **một token** (`pa_...`) dùng 12 giờ, chỉ hiện một lần. Token cũ của người đó bị thu hồi. Gửi kèm `Authorization: Bearer <token>`.
   - `npm run platform:admin revoke <mã>`: thôi quyền, đăng xuất mọi phiên.
   - Cả hai ghi `platform_admin.granted`/`platform_admin.revoked` vào `platform_audit_log` (không ghi token).
+  - `npm run platform:admin hotel create <mã khách sạn> "<tên>"`: tạo khách sạn mới, ghi `hotel.created`. Trùng mã thì báo lỗi, không ghi đè. Chưa gán khu vực nên chưa lên app Khách; tạo chủ bằng `staff:owner`.
 - Route quản trị hệ thống nằm dưới `/platform/...`, khai bằng `@PlatformAdminRoute()` + `@Can(PlatformPolicy, ...)`. Trên các route này chỉ token quản trị hệ thống được xét: token nhân viên khách sạn (kể cả chủ) bị `401`. Ngược lại token quản trị hệ thống dùng ở route khách sạn cũng bị `401`.
 - Web quản trị (`admin_web/`, Flutter Web): đăng nhập bằng cách dán token trên. `GET /platform/me` → `{ code, displayName, expiresAt }` để kiểm token; `POST /platform/logout` thu hồi đúng phiên đang dùng, ghi `platform_admin.logged_out` (gọi lại bằng token đã thu hồi thì `401`, không ghi thêm). Quyền `PlatformPolicy.useOwnSession`.
 

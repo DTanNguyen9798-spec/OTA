@@ -1,14 +1,17 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module.js';
-import { platformCommandSchema } from './platform.schemas.js';
+import {
+  platformCommandInput,
+  platformCommandSchema,
+} from './platform.schemas.js';
 import { PlatformAdminService } from './platform-admin.service.js';
 import { PLATFORM_SESSION_HOURS } from './platform-session.service.js';
 
 // npm run platform:admin grant <ma> "<ten hien thi>"
 // npm run platform:admin revoke <ma>
-const [command, code, displayName] = process.argv.slice(2);
+// npm run platform:admin hotel create <ma khach san> "<ten>"
 const input = platformCommandSchema.safeParse(
-  command === 'revoke' ? { command, code } : { command, code, displayName },
+  platformCommandInput(process.argv.slice(2)),
 );
 
 if (!input.success) {
@@ -17,6 +20,7 @@ if (!input.success) {
       'Cach dung:',
       '  npm run platform:admin grant <ma> "<ten hien thi>"   cap quyen quan tri he thong, in token moi',
       '  npm run platform:admin revoke <ma>                   thoi quyen, dang xuat moi phien',
+      '  npm run platform:admin hotel create <ma khach san> "<ten>"   tao khach san moi (ma 2-16 chu cai hoac so)',
     ].join('\n'),
   );
   process.exitCode = 1;
@@ -35,6 +39,14 @@ if (!input.success) {
         `Token, chi hien mot lan, dung ${PLATFORM_SESSION_HOURS} gio (den ${result.expiresAt.toISOString()}):`,
       );
       console.log(result.token);
+    } else if (input.data.command === 'hotel') {
+      await admins.createHotel(input.data);
+      console.log(
+        `Da tao khach san ${input.data.code}. Chua gan khu vuc nen chua hien tren app Khach.`,
+      );
+      console.log(
+        `Tao chu khach san: npm run staff:owner ${input.data.code} <ma nhan vien> "<ten>"`,
+      );
     } else {
       const result = await admins.revoke(input.data.code);
       console.log(

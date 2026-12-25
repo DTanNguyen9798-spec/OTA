@@ -1,8 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
 import { PlatformAuditService } from './platform-audit.service.js';
 import { PlatformSessionService } from './platform-session.service.js';
-import type { GrantPlatformAdmin } from './platform.schemas.js';
+import type { CreateHotel, GrantPlatformAdmin } from './platform.schemas.js';
 
 /** Chỉ lệnh chạy trên máy chủ gọi tới (`npm run platform:admin`), không có API. */
 @Injectable()
@@ -78,6 +82,35 @@ export class PlatformAdminService {
         details: { source: 'server_command', sessionsRevoked },
       });
       return { sessionsRevoked };
+    });
+  }
+
+  /**
+   * Tạo khách sạn mới, chỉ gồm mã và tên. Chưa gán khu vực nên chưa hiện trên app Khách;
+   * các cột khác theo mặc định của database. Trùng mã thì báo lỗi, không sửa dòng đang có.
+   */
+  createHotel(input: Pick<CreateHotel, 'code' | 'name'>): Promise<void> {
+    return this.db.transaction(async (tx) => {
+      const { rows } = await tx.query<{ id: string }>(
+        `INSERT INTO hotels (code, name) VALUES ($1, $2)
+         ON CONFLICT (code) DO NOTHING
+         RETURNING id`,
+        [input.code, input.name],
+      );
+      const hotelId = rows[0]?.id;
+      if (!hotelId) {
+        throw new ConflictException(`Mã khách sạn ${input.code} đã tồn tại`);
+      }
+      await this.audit.record(tx, {
+        actorId: null,
+        action: 'hotel.created',
+        target: { type: 'hotel', id: hotelId },
+        details: {
+          source: 'server_command',
+          code: input.code,
+          name: input.name,
+        },
+      });
     });
   }
 }

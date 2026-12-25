@@ -168,6 +168,40 @@ describe('npm run platform:admin', () => {
     expect(result.out).toBe('');
     expect(result.err).not.toBe('');
   });
+
+  it('hotel create: tao khach san, ghi nhat ky; trung ma thi bao loi, khong ghi de', async () => {
+    const created = () =>
+      rows<{ id: string; name: string; areaId: string | null }>(
+        `SELECT id, name, area_id AS "areaId" FROM hotels WHERE code = 'KSM'`,
+      );
+    const audits = () =>
+      rows(
+        `SELECT actor_id, target_type, target_id, details
+         FROM platform_audit_log WHERE action = 'hotel.created'`,
+      );
+
+    const first = await run('platform', 'hotel', 'create', 'ksm', 'Moi');
+    expect(first.failed).toBe(false);
+    expect(first.out).toContain('Da tao khach san KSM');
+    const [hotel] = await created();
+    expect(hotel).toMatchObject({ name: 'Moi', areaId: null });
+    const logged = [
+      {
+        actor_id: null,
+        target_type: 'hotel',
+        target_id: hotel.id,
+        details: { source: 'server_command', code: 'KSM', name: 'Moi' },
+      },
+    ];
+    expect(await audits()).toEqual(logged);
+
+    const again = await run('platform', 'hotel', 'create', 'KSM', 'Khac');
+    expect(again.failed).toBe(true);
+    expect(again.out).toBe('');
+    expect(again.err).toContain('KSM đã tồn tại');
+    expect(await created()).toEqual([hotel]);
+    expect(await audits()).toEqual(logged);
+  }, 60_000);
 });
 
 describe('npm run alert:rekey', () => {

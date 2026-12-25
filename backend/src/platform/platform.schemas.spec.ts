@@ -1,4 +1,45 @@
-import { platformCommandSchema } from './platform.schemas.js';
+import {
+  platformCommandInput,
+  platformCommandSchema,
+} from './platform.schemas.js';
+
+describe('platformCommandInput', () => {
+  const parse = (...args: string[]) =>
+    platformCommandSchema.safeParse(platformCommandInput(args));
+
+  it('hotel create: mã viết hoa, tên bỏ khoảng trắng thừa', () => {
+    expect(parse('hotel', 'create', 'ksb', ' Khách sạn B ').data).toEqual({
+      command: 'hotel',
+      action: 'create',
+      code: 'KSB',
+      name: 'Khách sạn B',
+    });
+  });
+
+  it('grant và revoke giữ nguyên cách đọc tham số', () => {
+    expect(parse('grant', 'QTHT', 'Chủ').data).toEqual({
+      command: 'grant',
+      code: 'QTHT',
+      displayName: 'Chủ',
+    });
+    expect(parse('revoke', 'QTHT').data).toEqual({
+      command: 'revoke',
+      code: 'QTHT',
+    });
+  });
+
+  it.each([
+    [['hotel']],
+    [['hotel', 'create', 'KSB']],
+    [['hotel', 'create', '1KS', 'B']],
+    [['hotel', 'create', 'KSB', ' ']],
+    [['hotel', 'delete', 'KSB', 'B']],
+    // Quên ngoặc kép quanh tên.
+    [['hotel', 'create', 'KSB', 'Khach', 'san', 'B']],
+  ])('từ chối %j', (args) => {
+    expect(parse(...args).success).toBe(false);
+  });
+});
 
 describe('platformCommandSchema', () => {
   it('grant: mã viết hoa, tên bỏ khoảng trắng thừa', () => {

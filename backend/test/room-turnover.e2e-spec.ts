@@ -336,6 +336,55 @@ describe('Trả muộn: phút dọn từ lúc trả thật (câu 103: A)', () =>
     expect(await stayRow(stay.stayId)).toEqual(first);
   });
 
+  it('gửi lại lệnh trả: còn dọn gấp thì báo lại; đã dọn xong hoặc lượt cũ không có nhắc thì không', async () => {
+    const stay = await guestIn(a, '102', ago(180), ago(60));
+    await insertStay(a, later(5), later(65), { room: '102' });
+    await checkOut(a, stay.stayId).expect(200);
+    const again = await checkOut(a, stay.stayId).expect(200);
+    expect(again.body).toMatchObject({ cleaningRush: true });
+    await cleaned(a, '102', stay.stayId).expect(200);
+    const afterCleaned = await checkOut(a, stay.stayId).expect(200);
+    expect(afterCleaned.body).toMatchObject({ cleaningRush: false });
+
+    // Lượt trả muộn từ trước migration: không có cờ, không có dòng nhắc.
+    const old = await guestIn(a, '202', ago(180), ago(60));
+    await pool.query(
+      `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = now() - interval '5 minutes'
+       WHERE id = $1`,
+      [old.stayId],
+    );
+    await pool.query('DELETE FROM room_cleaning WHERE booking_room_id = $1', [
+      old.stayId,
+    ]);
+    const oldAgain = await checkOut(a, old.stayId).expect(200);
+    expect(oldAgain.body).toMatchObject({ cleaningRush: false });
+  });
+
+  it('dọn 0 phút: trả muộn như trước câu 103 (không giữ thêm, không dọn gấp), vẫn nhắc "Chưa dọn"', async () => {
+    await pool.query('UPDATE hotels SET cleaning_minutes = 0 WHERE id = $1', [
+      a.id,
+    ]);
+    const end = ago(60);
+    const stay = await guestIn(a, '102', ago(180), end);
+    // Lượt kế tiếp đã xếp sát lúc này: dọn 0 phút thì không có phút dọn nào để vướng.
+    await insertStay(a, later(1), later(61), { room: '102' });
+    const response = await checkOut(a, stay.stayId).expect(200);
+    expect(response.body).toMatchObject({
+      status: 'checked_out',
+      cleaningRush: false,
+    });
+    const row = await stayRow(stay.stayId);
+    expect(row.cleanAfterCheckout).toBe(false);
+    expect(Math.abs(minutesBetween(end, row.occupiedUntil))).toBeLessThan(1);
+    const view = await roomsView(a);
+    expect(view['102'].cleaning).toMatchObject({
+      bookingRoomId: stay.stayId,
+      rush: false,
+    });
+    await expectInventoryExact();
+    await expectNoOverlap();
+  });
+
   it('cờ phút dọn sau trả chỉ bật được lúc trả phòng, không bật hay tắt sau đó', async () => {
     const stay = await guestIn(a, '102', ago(180), ago(60));
     await checkOut(a, stay.stayId).expect(200);

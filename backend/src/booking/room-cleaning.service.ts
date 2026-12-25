@@ -14,8 +14,11 @@ import type { StaffUser } from '../staff/staff.types.js';
  * Phút dọn sau lúc trả thật không giữ đủ (vướng lượt kế tiếp hoặc hết hạng lúc trả muộn, câu
  * 103: A): phòng đã bán lại được trước khi dọn xong, quầy phải dọn gấp. `alias` là tên của
  * `booking_rooms` trong câu lệnh; cùng cách tính ở trả phòng, sơ đồ phòng và nút "Đã dọn xong".
+ * Dọn 0 phút thì không có phút dọn nào để thiếu: không bao giờ dọn gấp (trả muộn khi đó vẫn
+ * nhả phòng từ giờ ra hẹn, như trước câu 103).
  */
 export const rushSql = (alias: string) => `(${alias}.status = 'checked_out'
+  AND ${alias}.cleaning_minutes > 0
   AND upper(${alias}.occupied)
     < ${alias}.checked_out_at + make_interval(mins => ${alias}.cleaning_minutes))`;
 

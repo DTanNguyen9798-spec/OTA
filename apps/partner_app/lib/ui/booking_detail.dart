@@ -16,17 +16,28 @@ Future<void> showBookingDetail(
   BuildContext context,
   FrontDeskStore store,
   String bookingId,
-) => _showDetail(
-  context,
-  store,
-  bookingId,
-  ListenableBuilder(
-    listenable: store,
-    // Tra lại theo id: mỗi lần tải là một bộ dữ liệu mới.
-    builder: (_, _) =>
-        _BookingDetail(store: store, booking: store.booking(bookingId)),
-  ),
-);
+) {
+  // Chốt xong một đơn cũ thì đơn rời danh sách của quầy: tải riêng để còn ghi thu. Đã
+  // chuyển thì giữ luôn, vì bản tải riêng cũng nằm trong `store.booking`.
+  var left = false;
+  return _showDetail(
+    context,
+    store,
+    bookingId,
+    ListenableBuilder(
+      listenable: store,
+      // Tra lại theo id: mỗi lần tải là một bộ dữ liệu mới.
+      builder: (_, _) {
+        final booking = left ? null : store.booking(bookingId);
+        if (booking != null) {
+          return _BookingDetail(store: store, booking: booking);
+        }
+        left = true;
+        return _FetchedDetail(store: store, bookingId: bookingId);
+      },
+    ),
+  );
+}
 
 /// Như [showBookingDetail] nhưng tải riêng đơn này từ máy chủ, cho đơn cũ không có
 /// trong danh sách của quầy (mở từ màn đối soát).
@@ -314,7 +325,7 @@ class _BookingDetail extends StatelessWidget {
   const _BookingDetail({required this.store, required this.booking});
 
   final FrontDeskStore store;
-  final Booking? booking;
+  final Booking booking;
 
   /// Việc phụ của cả đơn. "Huỷ đơn" đứng riêng cuối hộp, không nằm ở đây.
   List<_Action> _menuActions(Booking booking) => [
@@ -357,23 +368,6 @@ class _BookingDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final booking = this.booking;
-    if (booking == null) {
-      return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: [
-            const Text('Đơn này không còn trong danh sách.'),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Đóng'),
-            ),
-          ],
-        ),
-      );
-    }
     final statusText = switch (booking.status) {
       BookingStatus.held => 'Đang giữ chỗ, chờ xác nhận',
       BookingStatus.confirmed => null,

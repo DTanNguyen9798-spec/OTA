@@ -89,7 +89,8 @@ abstract interface class FrontDeskApi {
   Future<void> checkIn(String stayId, String roomId);
 
   /// Trả phòng. `true`: khách trả muộn mà giờ dọn vướng khách kế tiếp hoặc hạng đã kín, máy
-  /// chủ vẫn trả phòng, quầy phải dọn gấp (câu 103: A). Gửi lại thì máy chủ trả như lần đầu.
+  /// chủ vẫn trả phòng, quầy phải dọn gấp (câu 103: A). Dọn 0 phút thì luôn `false`. Gửi lại
+  /// thì máy chủ báo lại dọn gấp chỉ khi phòng vẫn chưa bấm "Đã dọn xong".
   Future<bool> checkOut(String stayId);
 
   /// "Đã dọn xong" cho lượt vừa trả [stayId] của phòng [roomId] (câu 101: A). Quầy khác đã

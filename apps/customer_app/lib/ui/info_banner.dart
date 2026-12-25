@@ -21,7 +21,7 @@ final _facts = <({IconData icon, String title, String body})>[
   (
     icon: Icons.payments_outlined,
     title: 'Chưa thu tiền khi đặt',
-    body: 'Bạn xem giá trước rồi mới xác nhận.',
+    body: 'Bạn không cần nhập thẻ để giữ phòng.',
   ),
 ];
 
@@ -44,6 +44,9 @@ class _InfoBannerState extends State<InfoBanner> {
   int _left = 0;
   bool _active = false;
   bool _touching = false;
+
+  /// Quãng vuốt ngang của lần chạm này, dương là sang phải.
+  double _dragged = 0;
   Timer? _timer;
 
   @override
@@ -81,6 +84,8 @@ class _InfoBannerState extends State<InfoBanner> {
   }
 
   void _touch(bool down) {
+    // Băng bị gỡ khi ngón tay còn giữ thì vẫn nhận lúc nhấc tay.
+    if (!mounted) return;
     _touching = down;
     _schedule();
   }
@@ -94,9 +99,13 @@ class _InfoBannerState extends State<InfoBanner> {
       onPointerCancel: (_) => _touch(false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) => _dragged = 0,
+        onHorizontalDragUpdate: (d) => _dragged += d.primaryDelta ?? 0,
         onHorizontalDragEnd: (d) {
+          // Trình đọc màn hình cuộn ngang thì vận tốc luôn bằng 0, chỉ có quãng vuốt.
           final v = d.primaryVelocity ?? 0;
-          if (v != 0) _show(v < 0 ? 1 : -1);
+          final move = v != 0 ? v : (_dragged.abs() >= 40 ? _dragged : 0);
+          if (move != 0) _show(move < 0 ? 1 : -1);
         },
         child: ShineBadge(
           child: DecoratedBox(

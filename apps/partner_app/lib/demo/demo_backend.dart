@@ -784,13 +784,17 @@ class DemoBackend {
 
   /// Trả phòng như máy chủ (câu 101, 103: A): phút dọn tính từ lúc trả thật; vướng lượt kế
   /// tiếp đã xếp vào phòng thì giữ như cũ (từ giờ ra hẹn) và báo dọn gấp. Phòng hiện
-  /// "Chưa dọn" tới khi bấm "Đã dọn xong". Trả về `true` khi phải dọn gấp.
+  /// "Chưa dọn" tới khi bấm "Đã dọn xong". Trả về `true` khi phải dọn gấp. Dọn 0 phút: trả
+  /// muộn như trước câu 103 (phòng trống từ giờ ra hẹn), không bao giờ dọn gấp.
   bool _vacate(Json stay) {
     final now = DateTime.now();
     final end = DateTime.parse(stay['endsAt'] as String);
-    final wanted = now.add(Duration(minutes: _cleaning));
     final late = now.isAfter(end);
+    final wanted = _cleaning == 0 && late
+        ? end
+        : now.add(Duration(minutes: _cleaning));
     final blocked =
+        _cleaning > 0 &&
         late &&
         _bookings.any(
           (b) => _maps(b['stays']).any(
@@ -908,6 +912,15 @@ class DemoBackend {
           ..['status'] = 'checked_in'
           ..['checkedInAt'] = _now;
         _log('booking.checked_in', null, bookingId);
+      case 'check-out' when stay['status'] == 'checked_out':
+        // Gửi lại như máy chủ: không trả lại lần nữa; dọn gấp chỉ khi lượt này còn chưa dọn.
+        final cleaning = _room(stay['roomId'])['cleaning'] as Json?;
+        return {
+          ...stay,
+          'cleaningRush':
+              cleaning?['bookingRoomId'] == stay['bookingRoomId'] &&
+              cleaning?['rush'] == true,
+        };
       case 'check-out':
         final rush = _vacate(stay);
         _log('booking.checked_out', null, bookingId);

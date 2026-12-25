@@ -194,9 +194,16 @@ export class FrontDeskService {
     bookingRoomId: string,
   ): Promise<CheckOutState> {
     let rush = false;
+    // Chỉ báo dọn gấp khi lượt này còn là nhắc "Chưa dọn" của phòng: gửi lại lệnh trả của lượt
+    // từ trước migration (không có nhắc), phòng đã bấm "Đã dọn xong" hay đã có lượt trả sau
+    // thì không báo, dù khoảng chiếm phòng ngắn hơn lúc trả + phút dọn.
     const readRush = async (tx: pg.PoolClient) => {
       const { rows } = await tx.query<{ rush: boolean }>(
-        `SELECT ${rushSql('br')} AS rush FROM booking_rooms br WHERE br.id = $1`,
+        `SELECT ${rushSql('br')} AND EXISTS (
+           SELECT 1 FROM room_cleaning rc
+           WHERE rc.booking_room_id = br.id AND rc.cleaned_at IS NULL
+         ) AS rush
+         FROM booking_rooms br WHERE br.id = $1`,
         [bookingRoomId],
       );
       rush = rows[0]?.rush ?? false;
@@ -222,10 +229,12 @@ export class FrontDeskService {
         const before = await snapshotTypeBlocks(tx, [bookingRoomId]);
         await tx.query('SAVEPOINT clean_after_checkout');
         try {
+          // Dọn 0 phút: không bật cờ, để trả muộn như trước câu 103 (phòng trống từ giờ ra hẹn).
+          // Bật cờ khi đó sẽ kéo khoảng chiếm tới lúc trả thật mà không có phút dọn nào.
           await tx.query(
             `UPDATE booking_rooms
              SET status = 'checked_out', checked_out_at = clock_timestamp(),
-               clean_after_checkout = true
+               clean_after_checkout = cleaning_minutes > 0
              WHERE id = $1`,
             [bookingRoomId],
           );

@@ -359,7 +359,10 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     expect(res.status).toBe(201);
     return (res.body as { bookingRoomId: string }).bookingRoomId;
   };
-  const withoutCleaning = async (work: () => Promise<void>) => {
+  const withCleaning = async (
+    cleaningMinutes: number,
+    work: () => Promise<void>,
+  ) => {
     const { rows } = await pool.query<{ cleaning_minutes: number }>(
       'SELECT cleaning_minutes FROM hotels WHERE id = $1',
       [hotelA],
@@ -369,13 +372,14 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
         hotelA,
         minutes,
       ]);
-    await set(0);
+    await set(cleaningMinutes);
     try {
       await work();
     } finally {
       await set(rows[0].cleaning_minutes);
     }
   };
+  const withoutCleaning = (work: () => Promise<void>) => withCleaning(0, work);
 
   it('ngừng rồi bật lại: tồn phòng theo số phòng đang hoạt động, gọi lại không ghi thêm', async () => {
     const { type, rooms } = await typeWithRooms('NG', 2);
@@ -485,8 +489,9 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     });
   });
 
-  it('khách quá giờ chưa trả phòng: phòng trống còn lại phải giữ cho đơn kế tiếp', async () => {
-    const { type, rooms } = await typeWithRooms('QUA', 2);
+  /** Khách quá giờ 2 tiếng ở `rooms[0]`, một chỗ giữ của hạng từ bây giờ. */
+  const overstayWithHold = async (code: string) => {
+    const { type, rooms } = await typeWithRooms(code, 2);
     // Giờ ra trong quá khứ thì service không cho tạo, ghi thẳng.
     const { rows } = await pool.query<{ id: string }>(
       `WITH b AS (
@@ -515,9 +520,22 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     });
     await refused(rooms[1], 'room_needed_for_bookings');
     await post('LT', `/booking-rooms/${rows[0].id}/check-out`, {}).expect(200);
-    // Câu 103: A: phòng trả muộn còn bận tới lúc trả thật cộng phút dọn (gồm block đang chạy),
-    // nên đơn kế tiếp vẫn cần phòng còn lại.
-    await refused(rooms[1], 'room_needed_for_bookings');
+    return rooms;
+  };
+
+  it('khách quá giờ chưa trả phòng: phòng trống còn lại phải giữ cho đơn kế tiếp', async () => {
+    // Dọn 0 phút (mặc định): trả muộn thì phòng trống lại ngay, như trước câu 103.
+    const rooms = await overstayWithHold('QUA');
+    await stop(rooms[1]).expect(200);
+  });
+
+  it('dọn hơn 0 phút: phòng trả muộn còn bận tới lúc trả thật cộng phút dọn', async () => {
+    await withCleaning(15, async () => {
+      // Câu 103: A: phòng trả muộn bận tới hết block chứa lúc trả + 15 phút (gồm block đang
+      // chạy), nên đơn kế tiếp vẫn cần phòng còn lại.
+      const rooms = await overstayWithHold('QUADON');
+      await refused(rooms[1], 'room_needed_for_bookings');
+    });
   });
 
   it('chỗ giữ đã hết hạn mà chưa nhả thì không chặn', async () => {
@@ -652,15 +670,6 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     await post('LT', `/booking-rooms/${stay}/check-out`, {}).expect(200);
     return stay;
   };
-  const withCleaning = (minutes: number, work: () => Promise<void>) =>
-    withoutCleaning(async () => {
-      await pool.query(
-        'UPDATE hotels SET cleaning_minutes = $2 WHERE id = $1',
-        [hotelA, minutes],
-      );
-      await work();
-    });
-
   it('ngừng phòng trống khi phòng kia có khách: block đang chạy hết chỗ ngay, không bán vượt', async () => {
     await withoutCleaning(async () => {
       const { type, rooms } = await typeWithRooms('CHAY', 2);

@@ -237,15 +237,23 @@ describe('chặn bán vượt', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('chuyển phòng cùng hạng khi hạng đầy (tính cả quá giờ) vẫn bị chặn, như database', async () => {
+  /**
+   * 3 phòng Standard: 102 quá giờ, 202 có khách, 1 chỗ giữ; block đang chạy đã đầy nên
+   * chuyển 202 sang 302 bị chặn. Trả về lượt quá giờ, lượt của 202 và phòng 302.
+   */
+  async function fullWithOverstay(cleaningMinutes: number) {
+    await pool.query('UPDATE hotels SET cleaning_minutes = $2 WHERE id = $1', [
+      HOTEL,
+      cleaningMinutes,
+    ]);
     const { rows: added } = await pool.query<{ id: string }>(
       `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, '302') RETURNING id`,
       [HOTEL, standard],
     );
-    // Quá giờ 40 phút: khoảng chiếm đã ghi của 102 kết thúc trước block đang chạy ở mọi
-    // thời điểm trong block. Quá ít hơn 30 phút thì có lúc 102 vẫn bận thật ở block này
+    // Quá giờ 40 phút (cộng phút dọn): khoảng chiếm đã ghi của 102 kết thúc trước block đang
+    // chạy ở mọi thời điểm trong block. Quá ít hơn thì có lúc 102 vẫn bận thật ở block này
     // sau khi trả phòng, và lần chuyển cuối bị database chặn đúng luật.
-    const late = await overstay('102', 40);
+    const late = await overstay('102', 40 + cleaningMinutes);
     const guest = await checkedIn(
       '202',
       new Date(Date.now() - 60 * MINUTE),
@@ -257,15 +265,30 @@ describe('chặn bán vượt', () => {
     await expect(
       bookings.moveGuest(ACTOR, guest, added[0].id),
     ).rejects.toBeInstanceOf(ConflictException);
+    return { late, guest, to: added[0].id };
+  }
+
+  it('chuyển phòng cùng hạng khi hạng đầy (tính cả quá giờ) vẫn bị chặn, như database', async () => {
+    // Dọn 0 phút (mặc định): trả muộn thì nhả ngay, như trước câu 103.
+    const { late, guest, to } = await fullWithOverstay(0);
+    await expect(desk.checkOut(ACTOR, late)).resolves.toMatchObject({
+      status: 'checked_out',
+      cleaningRush: false,
+    });
+    await bookings.moveGuest(ACTOR, guest, to);
+  });
+
+  it('dọn hơn 0 phút: phòng trả muộn giữ phút dọn từ lúc trả, chuyển phòng vẫn bị chặn', async () => {
+    const { late, guest, to } = await fullWithOverstay(10);
     // Câu 103: A: 102 trả muộn vẫn được giữ phút dọn từ lúc trả (hạng còn chỗ ở block đang
     // chạy cho chính nó), nên block đang chạy vẫn đầy và chuyển phòng vẫn bị chặn.
     await expect(desk.checkOut(ACTOR, late)).resolves.toMatchObject({
       status: 'checked_out',
       cleaningRush: false,
     });
-    await expect(
-      bookings.moveGuest(ACTOR, guest, added[0].id),
-    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(bookings.moveGuest(ACTOR, guest, to)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 
   it('gia hạn vào block mà chính phòng đó đã được đếm thì không báo hết oan', async () => {

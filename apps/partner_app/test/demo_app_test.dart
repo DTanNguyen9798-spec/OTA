@@ -46,6 +46,47 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  test(
+    'dọn 0 phút: trả muộn như trước câu 103, gửi lại lệnh trả không đổi gì',
+    () async {
+      final server = backend();
+      final client = ApiClient(
+        Uri.parse('https://demo.invalid/'),
+        client: MockClient(server.handle),
+      );
+      await HttpHotelSettingsApi(client).updateCleaningMinutes(0);
+      final store = FrontDeskStore(
+        HttpFrontDeskApi(client),
+        payments: HttpPaymentsApi(client),
+        role: () => 'owner',
+      );
+      await store.refresh();
+      Room room(String code) => store.rooms.firstWhere((r) => r.code == code);
+      final late = store.currentStay(room('502'))!;
+      expect(late.isOverdue(store.now), isTrue);
+      expect(await store.checkOut(late), isFalse);
+      final vacated = store.bookings
+          .expand((b) => [...b.stays, ...b.vacated])
+          .firstWhere((s) => s.id == late.id);
+      // Phòng trống từ giờ ra hẹn (không giữ thêm), vẫn nhắc "Chưa dọn", không dọn gấp.
+      expect(vacated.occupiedUntil!.isAtSameMomentAs(late.endsAt), isTrue);
+      expect(store.stateOf(room('502')), RoomState.uncleaned);
+      expect(store.canWalkIn(room('502')), isTrue);
+      expect(store.needsRushCleaning(room('502')), isFalse);
+      final checkedOutAt = vacated.checkedOutAt;
+      expect(await HttpFrontDeskApi(client).checkOut(late.id), isFalse);
+      await store.refresh();
+      expect(
+        store.bookings
+            .expand((b) => [...b.stays, ...b.vacated])
+            .firstWhere((s) => s.id == late.id)
+            .checkedOutAt,
+        checkedOutAt,
+      );
+      expect(server.unhandled, isEmpty);
+    },
+  );
+
   test('thao tác đổi trạng thái trong bộ nhớ, JSON đọc được', () async {
     final server = backend();
     final client = ApiClient(
@@ -84,12 +125,20 @@ void main() {
         .expand((b) => b.stays)
         .firstWhere(store.canCompleteMissedStay);
     final stayedIn = store.roomsForStayed(missed).first;
+    // Danh sách quầy chỉ giữ 24 giờ: sau 11:00 thì đơn đã chốt rời danh sách, nên mở riêng.
+    final opened = store.openBooking(store.bookingOf(missed).id);
+    await store.reloadOpened(opened);
     await store.completeMissedStay(missed, stayedIn, reason: 'Quên nhận');
     final done = store.bookingOf(missed).stays.single;
     expect(done.status, StayStatus.checkedOut);
     expect(done.roomCode, stayedIn.code);
     expect(done.checkedInAt, missed.startsAt);
     expect(done.checkedOutAt, missed.endsAt);
+    store.closeBooking(opened);
+    expect(
+      store.bookings.expand((b) => b.stays).where(store.canCompleteMissedStay),
+      isEmpty,
+    );
 
     await store.walkIn(room('204'), stayType: StayType.hour);
     expect(store.stateOf(room('204')), RoomState.occupied);

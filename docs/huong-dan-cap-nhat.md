@@ -33,6 +33,7 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
 - **Đặt lại mật khẩu** cho Chủ, Kế toán, Quản lý nào trước đây là tài khoản lễ tân do Quản lý tạo hoặc đặt lại mật khẩu. Ai đang có quyền duyệt cũng vậy: thu quyền, Chủ đặt lại mật khẩu, cấp lại. Lý do: Quản lý có thể còn biết mật khẩu cũ.
 - **Số đối soát cũ có thể đổi:** đơn Zalo, Facebook không hoàn tiền mà chưa thu đồng nào không còn tính doanh thu. Xem lại báo cáo tháng trước rồi mới khoá kỳ.
 - **Khoảng cách trên app Khách** chỉ hiện sau khi nhập toạ độ khách sạn (web quản trị, mục Khách sạn) và toạ độ tâm khu vực (mục Khu vực).
+- **Nút Gọi khách sạn trên app Khách** chỉ hiện sau khi nhập số điện thoại công khai của khách sạn (web quản trị, mục Khách sạn).
 - **Wifi cho khách** nên dùng đường mạng riêng với máy quầy: khách và quầy chung một địa chỉ mạng thì khách gõ sai mật khẩu có thể khoá tài khoản đó ở quầy 15 phút.
 
 ## Migration hỏng, cần về bản cũ

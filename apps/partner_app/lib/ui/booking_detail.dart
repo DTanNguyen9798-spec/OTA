@@ -928,6 +928,21 @@ class _StaySection extends StatelessWidget {
                           ? null
                           : () => _pickRoom(context, PickPurpose.checkIn),
                     ),
+                  if (store.canCompleteMissedStay(stay))
+                    FilledButton.tonal(
+                      key: ValueKey('stayed-${stay.id}'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(64, 48),
+                      ),
+                      onPressed: store.busy
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) =>
+                                  _CompleteStayDialog(store: store, stay: stay),
+                            ),
+                      child: const Text('Khách đã ở xong'),
+                    ),
                   if (stay.status == StayStatus.checkedIn)
                     _stageButton(
                       'Trả phòng',
@@ -1019,6 +1034,186 @@ class _StaySection extends StatelessWidget {
     );
     if (!ok || !context.mounted) return;
     await runDeskAction(context, run);
+  }
+}
+
+/// "Khách đã ở xong" (câu 98: A, mục 8): chọn phòng khách đã ở, ghi lý do. Giờ vào/ra
+/// lấy theo đơn. Lỗi hiện ngay trong hộp để không mất lý do đã gõ.
+class _CompleteStayDialog extends StatefulWidget {
+  const _CompleteStayDialog({required this.store, required this.stay});
+
+  final FrontDeskStore store;
+  final Stay stay;
+
+  @override
+  State<_CompleteStayDialog> createState() => _CompleteStayDialogState();
+}
+
+class _CompleteStayDialogState extends State<_CompleteStayDialog> {
+  final _reason = TextEditingController();
+  late final List<Room> _rooms = widget.store.roomsForStayed(widget.stay);
+  late Room? _selected = _rooms
+      .where((r) => r.id == widget.stay.roomId)
+      .firstOrNull;
+  String? _error;
+  bool _busy = false;
+
+  /// Lần gửi trước chưa rõ kết quả: khoá nút, lễ tân đóng hộp xem lại đơn.
+  bool _outcomeUnknown = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save({bool confirmEndedPeriod = false}) async {
+    final room = _selected;
+    if (_busy || room == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? endedPeriod;
+    try {
+      await widget.store.completeMissedStay(
+        widget.stay,
+        room,
+        reason: _reason.text,
+        confirmEndedPeriod: confirmEndedPeriod,
+      );
+      if (mounted) Navigator.pop(context);
+    } on FrontDeskException catch (error) {
+      if (error.errorCode == settlementPeriodEnded && !confirmEndedPeriod) {
+        endedPeriod = error.message;
+      } else if (mounted) {
+        setState(() {
+          _outcomeUnknown = error.outcomeUnknown;
+          _error = error.outcomeUnknown
+              ? '${error.message} Đóng hộp này để xem lại đơn.'
+              : error.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (endedPeriod == null || !mounted) return;
+    if (await _askEndedPeriod(endedPeriod) && mounted) {
+      await _save(confirmEndedPeriod: true);
+    }
+  }
+
+  /// Tham số `confirmEndedPeriod` của [_save] che hàm cùng tên.
+  Future<bool> _askEndedPeriod(String message) =>
+      confirmEndedPeriod(context, message);
+
+  Widget _chips(List<Room> rooms) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final room in rooms)
+        ChoiceChip(
+          key: ValueKey('stayed-room-${room.code}'),
+          showCheckmark: false,
+          label: Text(
+            room.type == widget.stay.type
+                ? room.code
+                : '${room.code} ${room.type.label}',
+          ),
+          selected: _selected == room,
+          onSelected: _busy ? null : (_) => setState(() => _selected = room),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final stay = widget.stay;
+    final now = widget.store.now;
+    final sameType = _rooms.where((r) => r.type == stay.type).toList();
+    final otherType = _rooms.where((r) => r.type != stay.type).toList();
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: const Text('Khách đã ở xong?'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Text(
+                  'Ghi là khách đã nhận và trả phòng đúng giờ của đơn: '
+                  '${formatRange(stay.startsAt, stay.endsAt, now)}. '
+                  'Đơn tính vào kỳ đối soát của giờ ra. Tiền đã ghi không đổi. '
+                  'Có ghi nhật ký, không hoàn lại được.',
+                ),
+                if (stay.roomCode != null && _selected == null)
+                  Text('Phòng ${stay.roomCode} đã xếp có lượt khác trùng giờ.'),
+                Text('Phòng khách đã ở · hạng ${stay.type.label}'),
+                if (sameType.isEmpty)
+                  const Text('Không có phòng cùng hạng trống trong giờ này')
+                else
+                  _chips(sameType),
+                if (otherType.isNotEmpty) ...[
+                  const Text('Khác hạng đã đặt'),
+                  _chips(otherType),
+                ],
+                TextField(
+                  key: const ValueKey('stayed-reason'),
+                  controller: _reason,
+                  enabled: !_busy,
+                  maxLength: FrontDeskStore.amendReasonMaxLength,
+                  // Máy chủ không nhận ký tự điều khiển, kể cả xuống dòng.
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(
+                      RegExp(r'[\x00-\x1F\x7F-\x9F]'),
+                    ),
+                  ],
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Lý do (bắt buộc)',
+                    helperText:
+                        'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
+                  ),
+                ),
+                if (_error case final error?)
+                  Text(
+                    error,
+                    key: const ValueKey('stayed-error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Đóng'),
+          ),
+          FilledButton(
+            key: const ValueKey('stayed-save'),
+            onPressed:
+                _busy ||
+                    _outcomeUnknown ||
+                    _selected == null ||
+                    _reason.text.trim().isEmpty
+                ? null
+                : _save,
+            child: Text(
+              _selected == null
+                  ? 'Ghi đã ở xong'
+                  : 'Ghi đã ở phòng ${_selected!.code}',
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

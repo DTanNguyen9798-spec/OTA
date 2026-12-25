@@ -35,6 +35,15 @@ export class StaffPolicy {
   }
 
   /**
+   * "Khách đã ở xong": chốt lượt đã xác nhận, giờ ra đã qua mà quầy quên nhận phòng (chủ dự án
+   * chốt câu 98: A). Chủ, Quản lý. Đổi số đối soát kênh nên nơi gọi phải đọc lại quyền trong
+   * transaction (`lockActor`), bắt ghi lý do và ghi nhật ký.
+   */
+  completeMissedStays(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
+  /**
    * Duyệt tiền chuyển khoản (lệch tiền, chưa thấy tiền...): Chủ, hoặc người Chủ cấp quyền
    * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Dùng ở
    * `PaymentReviewController` (xem và duyệt hàng chờ). Nơi gọi phải đọc lại quyền trong transaction (xem

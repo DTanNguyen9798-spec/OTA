@@ -59,12 +59,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (riêng tư).
 - TL: A (25/12, chủ dự án chốt trong chat)
 
-### 98. Khách đã ở xong mà quầy quên bấm nhận phòng (hoặc nhập bù đơn cũ) thì chốt đơn thế nào? (ghi 24/12)
-- Hiện giờ: quá giờ ra thì không bấm "Nhận phòng" được nữa, chỉ còn huỷ hoặc "không đến". Đơn kênh chốt "không đến" không vào công nợ kênh, nên báo cáo thiếu tiền kênh phải trả (vd. đơn G2J 300.000đ thiếu 255.000đ).
-- A: thêm nút "Khách đã ở xong" cho Chủ, Quản lý: chọn phòng, ghi lý do, giờ vào/ra lấy theo đơn, tính vào kỳ của giờ ra; kỳ đã khoá thì chặn. B: như A nhưng tính vào kỳ của ngày bấm nút (giống câu 80). C: giữ như hiện giờ.
-- Khuyến nghị: A. Chưa tự làm vì gần với câu 80 bạn đã chốt (kỳ tính theo giờ quầy bấm trả). Cách tạm: đánh dấu "không hoàn tiền" trước khi chốt.
-- TL: A (25/12, chủ dự án chốt trong chat)
-
 ### 101. Khách trả phòng xong, có cần người bấm "Đã dọn xong" thì phòng mới hiện là sạch không? (ghi 24/12)
 - Hiện giờ: phòng hiện "Đang dọn" rồi tự thành trống khi hết số phút đã cài, dù có thể chưa dọn xong.
 - A: thêm nút "Đã dọn xong" cho lễ tân; chưa bấm thì ô phòng ghi "Chưa dọn", chỉ để nhắc, vẫn bán và xếp khách được. B: như A nhưng chưa bấm thì không cho khách vào phòng đó. C: giữ như hiện giờ.
@@ -88,7 +82,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
   TL: Không có điện thoại thật, nên chỉ có thể dùng giả lập thôi, m tự chạy xem giải lập nào là tốt nhất rồi tự chạy luôn đi. (22/12, bạn trả lời trong app)
 - Thử chuông bản web app Lễ tân trên Chrome thật: để tab ẩn hơn 5 phút rồi đặt một đơn, xem chuông có kêu ngay không (chưa kiểm được trên cloud; Chrome có thể làm chậm bộ đếm giờ của tab ẩn tới khoảng 1 phút).
-- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
+- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`; 25/12: `1798040000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
   TL: Tự đề xuất rồi làm việc đi. (22/12, bạn trả lời trong app)
 
 ## Đã tự chọn (không cần trả lời, muốn đổi thì ghi "TL:" ngay sau dòng)
@@ -160,6 +154,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 100. App Đối tác: màn rộng từ 1000 px mở chi tiết đơn ở khung bên phải thay hộp giữa màn; bấm ra ngoài thì đóng. Đổi ở `booking_detail.dart` (`panelFrom`).
 
 - 104. Thông báo đẩy đơn mới: Firebase lỗi tạm thì thử lại 2 lần trong 10 giây, vì chưa có SMS dự phòng. Đổi ở `push.notifier.ts` (`retryDelaysMs`, để trống là tắt).
+- 105. "Khách đã ở xong" (câu 98: A): kỳ đã qua mà chưa khoá thì hỏi xác nhận như nhập bù (câu 91); được chọn phòng khác hạng; chặn thêm phòng có khách khác thật sự ở trong giờ đó (kể cả khách ra muộn hơn giờ hẹn); đơn còn chờ "Nhận đơn" thì đóng dòng chờ, không tính là Chủ/Quản lý nhận trễ (số đo 60 giây vẫn là chưa ai nhận); không gửi gì cho khách, không đụng tiền. Cần chạy migration `1798040000000`, đưa backend lên trước app Đối tác. Đổi ở `front-desk.service.ts` (`completeMissedStay`).
 
 ## Sẵn sàng
 Trống (25/12, 4h).

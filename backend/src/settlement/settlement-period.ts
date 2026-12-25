@@ -59,9 +59,9 @@ export async function readSettlementPeriod(
 }
 
 /**
- * Kỳ đối soát đơn vừa nhập (đang giữ chỗ, chưa có trong `booking_settlement` vì còn `open`)
- * sẽ rơi vào: ngày ra muộn nhất của các lượt, theo múi giờ khách sạn, như
- * `settlement_assert_unlocked`. `null` = kênh khách trả thẳng, không đối soát.
+ * Kỳ đối soát đơn sẽ rơi vào khi kết thúc, kể cả lúc còn `open` (đơn vừa nhập đang giữ chỗ,
+ * lượt chưa chốt): ngày ra muộn nhất của các lượt (giờ trả thật, chưa trả thì giờ ra hẹn), theo
+ * múi giờ khách sạn, như `settlement_assert_unlocked`. `null` = kênh khách trả thẳng.
  */
 export async function readNewBookingPeriod(
   tx: pg.ClientBase,
@@ -75,7 +75,8 @@ export async function readNewBookingPeriod(
            AND d.settle_on BETWEEN l.period_from AND l.period_to) AS locked
      FROM bookings b JOIN hotels h ON h.id = b.hotel_id
      CROSS JOIN LATERAL (
-       SELECT (max(br.ends_at) AT TIME ZONE h.timezone)::date AS settle_on
+       SELECT (max(COALESCE(br.checked_out_at, br.ends_at)) AT TIME ZONE h.timezone)::date
+         AS settle_on
        FROM booking_rooms br WHERE br.booking_id = b.id) d
      CROSS JOIN LATERAL settlement_period(b.hotel_id, b.channel_code, d.settle_on) p
      WHERE b.id = $1 AND d.settle_on IS NOT NULL

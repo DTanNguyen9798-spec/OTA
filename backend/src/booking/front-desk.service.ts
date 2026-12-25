@@ -1,15 +1,20 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import pg from 'pg';
 import { type AuditAction, AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { lockActor } from '../staff/lock-actor.js';
+import { StaffPolicy } from '../staff/staff.policy.js';
+import type { StaffUser } from '../staff/staff.types.js';
 import { BookingAckService } from './booking-ack.service.js';
 import {
   checkSettlementPeriod,
+  readNewBookingPeriod,
   readSettlementPeriod,
 } from '../settlement/settlement-period.js';
 import {
@@ -19,6 +24,7 @@ import {
 } from './booking.errors.js';
 import {
   type AmendStay,
+  type CompleteStay,
   notTooLong,
   TOO_LONG,
   type WalkIn,
@@ -78,6 +84,8 @@ const STAY_COLUMNS = `id AS "bookingRoomId", booking_id AS "bookingId", status,
  */
 @Injectable()
 export class FrontDeskService {
+  private readonly policy = new StaffPolicy();
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -296,6 +304,109 @@ export class FrontDeskService {
     });
   }
 
+  /**
+   * "Khách đã ở xong" (câu 98: A, mục 8): lượt đã xác nhận, giờ ra đã qua mà quầy quên nhận
+   * phòng. Chủ, Quản lý chọn phòng khách đã ở và ghi lý do; giờ nhận/trả lấy đúng giờ hẹn của
+   * đơn, nên kỳ đối soát, báo cáo ngày theo giờ ra hẹn chứ không theo lúc bấm. Kỳ đã qua thì
+   * hỏi xác nhận, kỳ đã khoá thì chặn (trigger cũng chặn).
+   *
+   * Một lệnh UPDATE reserved -> checked_out (trigger `booking_rooms_guard` chỉ cho đúng đường
+   * này): trigger tự ghi outbox `booking.checked_out`, tính lại tồn phòng; ràng buộc chống
+   * trùng chặn phòng đã có lượt khác. Ở đây kiểm thêm khách thật đã ở trong phòng (ra muộn
+   * hơn giờ hẹn thì khoảng chiếm phòng của họ không kéo dài). Không đụng tiền, không gửi
+   * thông báo cho khách. Đơn còn chờ "Nhận đơn" thì đóng dòng chờ, không ghi người bấm là
+   * người đã nhận (số đo 60 giây vẫn tính là chưa ai nhận, như trước khi bấm).
+   */
+  async completeMissedStay(
+    actor: StaffUser,
+    bookingRoomId: string,
+    request: CompleteStay,
+  ): Promise<StayState> {
+    const authorize = async (tx: pg.PoolClient) => {
+      if (!this.policy.completeMissedStays(await lockActor(tx, actor))) {
+        throw new ForbiddenException(
+          'Chỉ Chủ, Quản lý chốt được khách đã ở xong',
+        );
+      }
+    };
+    return this.change(
+      { hotelId: actor.hotelId, staffId: actor.id },
+      bookingRoomId,
+      request.roomId,
+      async (tx, stay) => {
+        // Bấm lại sau lỗi mạng: lần trước đã ghi đúng như thế này.
+        if (
+          stay.status === 'checked_out' &&
+          stay.roomId === request.roomId &&
+          stay.checkedInAt?.getTime() === stay.startsAt.getTime() &&
+          stay.checkedOutAt?.getTime() === stay.endsAt.getTime()
+        ) {
+          return null;
+        }
+        if (stay.status !== 'reserved') {
+          throw new ConflictException(
+            stay.status === 'no_show'
+              ? 'Lượt đã chốt không đến, không dùng "Khách đã ở xong" được'
+              : 'Lượt này đã chốt, không dùng "Khách đã ở xong" được',
+          );
+        }
+        if (stay.endsAt > stay.now) {
+          throw new ConflictException(
+            'Chưa tới giờ ra của đơn. Khách đang ở thì bấm Check-in',
+          );
+        }
+        // Khách khác thật sự ở trong phòng (giờ nhận tới giờ trả thật, chưa trả thì tới nay)
+        // chồng lên giờ của đơn. Hạng của phòng đang bị khoá nên nhận phòng, chốt khác vào
+        // cùng phòng chờ sau câu này.
+        const { rowCount } = await tx.query(
+          `SELECT 1 FROM booking_rooms
+           WHERE room_id = $1 AND id <> $2 AND status IN ('checked_in', 'checked_out')
+             AND tstzrange(checked_in_at, COALESCE(checked_out_at, 'infinity'), '[)')
+               && tstzrange($3, $4, '[)')
+           LIMIT 1`,
+          [request.roomId, bookingRoomId, stay.startsAt, stay.endsAt],
+        );
+        if (rowCount) {
+          throw new ConflictException(
+            'Phòng này có khách khác ở trong giờ của đơn, hãy chọn phòng khác',
+          );
+        }
+        // Báo trước khi ghi để có tên kỳ: đổi số của kỳ đã khoá thì trigger cũng chặn. Ngày
+        // ra của đơn không đổi (checked_out_at = ends_at) nên đọc trước hay sau đều như nhau.
+        const endedPeriod = checkSettlementPeriod(
+          await readNewBookingPeriod(tx, stay.bookingId),
+          request.confirmEndedPeriod,
+        );
+        // Đang khoá dòng bookings (lockStay): đúng thứ tự khoá với booking_acks.
+        const { rowCount: ackClosed } = await tx.query(
+          `UPDATE booking_acks SET status = 'closed'
+           WHERE booking_id = $1 AND status = 'waiting'`,
+          [stay.bookingId],
+        );
+        await tx.query(
+          `UPDATE booking_rooms
+           SET room_id = $2, status = 'checked_out',
+             checked_in_at = starts_at, checked_out_at = ends_at
+           WHERE id = $1`,
+          [bookingRoomId, request.roomId],
+        );
+        return {
+          action: 'booking.stay_completed',
+          details: {
+            reason: request.reason,
+            roomId: request.roomId,
+            fromRoomId: stay.roomId,
+            startsAt: stay.startsAt.toISOString(),
+            endsAt: stay.endsAt.toISOString(),
+            ackClosed: Boolean(ackClosed),
+            ...endedPeriod,
+          },
+        };
+      },
+      authorize,
+    );
+  }
+
   /** Lễ tân tự chốt, từ giờ hẹn trở đi. Phòng được nhả ngay. */
   async markNoShow(
     actor: BookingActor,
@@ -392,17 +503,23 @@ export class FrontDeskService {
     );
   }
 
-  /** `work` trả về dòng nhật ký, hoặc null nếu không có gì thay đổi. */
+  /**
+   * `work` trả về dòng nhật ký, hoặc null nếu không có gì thay đổi. `authorize` (nếu có) chạy
+   * đầu tiên trong transaction, trước mọi khoá khác: `lockActor` phải khoá nhân viên trước
+   * `bookings`.
+   */
   private async change(
     actor: BookingActor,
     bookingRoomId: string,
     newRoomId: string | undefined,
     work: (tx: pg.PoolClient, stay: LockedStay) => Promise<Change | null>,
+    authorize?: (tx: pg.PoolClient) => Promise<void>,
   ): Promise<StayState> {
     // Giữ chỗ đã hết 10 phút không được chặn khách đang đứng ở quầy.
     await this.bookings.releaseExpiredHolds(actor.hotelId);
     return translateErrors(() =>
       this.db.transaction(async (tx) => {
+        await authorize?.(tx);
         const stay = await this.lockStay(
           tx,
           actor.hotelId,

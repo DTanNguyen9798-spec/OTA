@@ -27,6 +27,8 @@ import {
   bookingListSchema,
   type CheckIn,
   checkInSchema,
+  type CompleteStay,
+  completeStaySchema,
   type Confirm,
   confirmSchema,
   type Extend,
@@ -281,6 +283,21 @@ export class BookingRoomController {
     @Body({ schema: amendStaySchema }) body: AmendStay,
   ) {
     return this.frontDesk.amendClosedStay(actorOf(user), id, body);
+  }
+
+  /**
+   * "Khách đã ở xong": lượt quá giờ ra mà quầy quên nhận phòng (câu 98: A). Chủ, Quản lý;
+   * service đọc lại quyền trong transaction. Bắt buộc phòng và lý do, có nhật ký.
+   */
+  @Post(':id/stayed')
+  @HttpCode(200)
+  @Can(StaffPolicy, 'completeMissedStays')
+  completeMissedStay(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: completeStaySchema }) body: CompleteStay,
+  ) {
+    return this.frontDesk.completeMissedStay(user, id, body);
   }
 
   @Post(':id/no-show')

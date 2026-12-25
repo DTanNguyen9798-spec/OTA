@@ -50,6 +50,7 @@ export type AuditAction =
   | 'booking.extended'
   | 'booking.no_show'
   | 'booking.amended'
+  | 'booking.stay_completed'
   | 'booking.external_code_added'
   | 'booking.non_refundable_updated'
   | 'booking.cancelled_by_updated'

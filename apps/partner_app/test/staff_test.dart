@@ -210,6 +210,14 @@ void main() {
       expect(s(role).canDeleteStayGuests, isFalse);
       expect(s(role).canGrantApprovals, isFalse);
     }
+    // "Khách đã ở xong" (StaffPolicy.completeMissedStays, câu 98): chủ, quản lý.
+    expect(
+      [
+        for (final role in [...staffRoles, null])
+          if (s(role).canCompleteMissedStays) role,
+      ],
+      ['owner', 'manager'],
+    );
     expect(
       Staff.fromJson({
         'id': 'x',

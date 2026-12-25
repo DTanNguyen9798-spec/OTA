@@ -60,6 +60,7 @@ const auditActionLabels = {
   'booking.checked_in': 'Nhận phòng',
   'booking.checked_out': 'Trả phòng',
   'booking.extended': 'Gia hạn',
+  'booking.stay_completed': 'Khách đã ở xong',
   'booking.no_show': 'Khách không đến',
   'booking.amended': 'Sửa giờ đơn đã chốt',
   'booking.price_updated': 'Ghi giá thật',

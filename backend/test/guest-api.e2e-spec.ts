@@ -25,6 +25,7 @@ interface Hold {
 interface Order {
   id: string;
   checkinCode: string;
+  areaName: string | null;
   status: string;
   nickname: string;
   priceVnd: number | null;
@@ -365,6 +366,7 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
       checkinCode: expect.stringMatching(/^[0-9]{6}$/),
       hotelId: hotel.id,
       hotelName: 'KSA',
+      areaName: 'Quận 1',
       roomTypeId: hotel.standard,
       roomTypeName: 'Standard',
       stayType: 'hour',
@@ -742,7 +744,8 @@ describe('khách sạn không nhận đặt trên app', () => {
     );
     expect(await statuses()).toEqual(['held', 'held']);
 
-    await confirm(other, otherId).expect(200);
+    const confirmed = await confirm(other, otherId).expect(200);
+    expect((confirmed.body as Order).areaName).toBeNull();
     await release(device, id).expect(204);
     expect(await statuses()).toEqual(['expired', 'confirmed']);
     await cancel(other, otherId).expect(200);

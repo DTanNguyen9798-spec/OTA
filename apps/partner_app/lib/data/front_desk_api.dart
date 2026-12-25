@@ -87,7 +87,15 @@ abstract interface class FrontDeskApi {
   /// Chỉ là gợi ý, lễ tân quyết định.
   Future<List<String>> suggestedRoomIds(String stayId);
   Future<void> checkIn(String stayId, String roomId);
-  Future<void> checkOut(String stayId);
+
+  /// Trả phòng. `true`: khách trả muộn mà giờ dọn vướng khách kế tiếp hoặc hạng đã kín, máy
+  /// chủ vẫn trả phòng, quầy phải dọn gấp (câu 103: A). Dọn 0 phút thì luôn `false`. Gửi lại
+  /// thì máy chủ báo lại dọn gấp chỉ khi phòng vẫn chưa bấm "Đã dọn xong".
+  Future<bool> checkOut(String stayId);
+
+  /// "Đã dọn xong" cho lượt vừa trả [stayId] của phòng [roomId] (câu 101: A). Quầy khác đã
+  /// bấm thì vẫn thành công; phòng vừa có lượt trả khác thì máy chủ trả 409.
+  Future<void> markCleaned(String roomId, String stayId);
   Future<void> move(String stayId, String roomId);
   Future<void> extend(String stayId, DateTime endsAt);
   Future<void> markNoShow(String stayId);
@@ -309,8 +317,16 @@ class HttpFrontDeskApi implements FrontDeskApi {
       client.post('booking-rooms/$stayId/check-in', {'roomId': roomId});
 
   @override
-  Future<void> checkOut(String stayId) =>
-      client.post('booking-rooms/$stayId/check-out');
+  Future<bool> checkOut(String stayId) async =>
+      switch (await client.post('booking-rooms/$stayId/check-out')) {
+        {'cleaningRush': final bool rush} => rush,
+        // Máy chủ cũ chưa báo dọn gấp.
+        _ => false,
+      };
+
+  @override
+  Future<void> markCleaned(String roomId, String stayId) =>
+      client.post('rooms/$roomId/cleaned', {'bookingRoomId': stayId});
 
   @override
   Future<void> move(String stayId, String roomId) =>

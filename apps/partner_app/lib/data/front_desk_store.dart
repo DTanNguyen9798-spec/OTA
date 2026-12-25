@@ -9,7 +9,17 @@ import 'payments_api.dart';
 import 'stay_guest_api.dart';
 import 'hotel_time.dart';
 
-enum RoomState { free, awaiting, occupied, overdue, cleaning, inactive }
+/// `uncleaned`: khách đã trả mà chưa ai bấm "Đã dọn xong" (câu 101: A), chỉ để nhắc, vẫn bán
+/// và nhận khách được. `cleaning`: còn trong phút dọn máy chủ giữ (`occupiedUntil`), không bán.
+enum RoomState {
+  free,
+  awaiting,
+  occupied,
+  overdue,
+  uncleaned,
+  cleaning,
+  inactive,
+}
 
 /// Khách đang ở còn từng này giờ trở xuống thì quầy được nhắc. Tài liệu nghiệp vụ
 /// chưa nêu ngưỡng, 15 phút là số tạm chọn.
@@ -408,7 +418,34 @@ class FrontDeskStore extends ChangeNotifier {
     if (!room.active) return RoomState.inactive;
     final next = nextStay(room);
     if (next != null && !next.startsAt.isAfter(now)) return RoomState.awaiting;
+    if (uncleaned(room) != null) return RoomState.uncleaned;
     return cleaningStay(room) != null ? RoomState.cleaning : RoomState.free;
+  }
+
+  /// Nhắc "Chưa dọn" của phòng (câu 101: A). Có khách đang ở thì không nhắc: khách mới đã vào.
+  RoomCleaning? uncleaned(Room room) =>
+      currentStay(room) == null ? room.cleaning : null;
+
+  /// Phải dọn gấp: chưa dọn mà khách trả muộn đã làm vướng giờ dọn (máy chủ báo), hoặc khách
+  /// kế tiếp đã tới giờ vào.
+  bool needsRushCleaning(Room room) {
+    final cleaning = uncleaned(room);
+    if (cleaning == null) return false;
+    return cleaning.rush || stateOf(room) == RoomState.awaiting;
+  }
+
+  /// Nhận khách vãng lai ngay được: trống, hoặc chưa dọn mà đã hết phút dọn máy chủ giữ.
+  bool canWalkIn(Room room) => switch (stateOf(room)) {
+    RoomState.free => true,
+    RoomState.uncleaned => cleaningStay(room) == null,
+    _ => false,
+  };
+
+  /// "Đã dọn xong" cho [room]. Quầy khác bấm trước thì vẫn thành công.
+  Future<void> markCleaned(Room room) async {
+    final cleaning = room.cleaning;
+    if (cleaning == null) return;
+    await _act(() => api.markCleaned(room.id, cleaning.stayId));
   }
 
   /// Khách đang ở, sắp tới giờ ra. Đã quá giờ thì không tính, sơ đồ phòng báo riêng.
@@ -941,7 +978,12 @@ class FrontDeskStore extends ChangeNotifier {
   Future<void> checkIn(Stay stay, Room room) =>
       _act(() => api.checkIn(stay.id, room.id));
 
-  Future<void> checkOut(Stay stay) => _act(() => api.checkOut(stay.id));
+  /// Trả phòng. `true`: phải dọn gấp (câu 103: A), máy chủ vẫn đã trả phòng.
+  Future<bool> checkOut(Stay stay) async {
+    var rush = false;
+    await _act(() async => rush = await api.checkOut(stay.id));
+    return rush;
+  }
 
   Future<void> moveRoom(Stay stay, Room room) =>
       _act(() => api.move(stay.id, room.id));

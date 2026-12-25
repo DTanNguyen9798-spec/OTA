@@ -12,6 +12,7 @@ import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import { BookingAckService } from './booking-ack.service.js';
+import { rushSql } from './room-cleaning.service.js';
 import {
   checkSettlementPeriod,
   readNewBookingPeriod,
@@ -62,6 +63,25 @@ interface LockedStay extends StayState {
 interface Change {
   action: AuditAction;
   details: Record<string, string | boolean | null>;
+  /** `work` đã tự gọi `assertTypeCapacity` sau lần ghi cuối, khỏi kiểm lại. */
+  capacityChecked?: boolean;
+}
+
+/** Trả phòng: thêm cờ dọn gấp (câu 103: A). */
+export interface CheckOutState extends StayState {
+  /** Phút dọn sau lúc trả thật không giữ đủ: phòng bán lại được trước khi dọn xong. */
+  cleaningRush: boolean;
+}
+
+/** Khoảng chiếm phòng dài ra mà vướng lượt khác cùng phòng hoặc hết hạng. */
+function isTurnoverConflict(error: unknown): boolean {
+  return (
+    error instanceof pg.DatabaseError &&
+    ((error.code === '23P01' &&
+      error.constraint === 'booking_rooms_no_overlap') ||
+      (error.code === '23514' &&
+        error.constraint === 'room_availability_capacity'))
+  );
 }
 
 /** Lượt ở "đã chốt" (mục 2: Checked in, No-show; thêm đã trả phòng). */
@@ -161,32 +181,94 @@ export class FrontDeskService {
     });
   }
 
-  /** Ra sớm thì phòng được nhả ngay. Ra muộn luôn ghi nhận được. */
+  /**
+   * Phút dọn tính từ lúc trả thật (câu 103: A; ra sớm vẫn như trước). Ra muộn mà khoảng chiếm
+   * phòng dài ra vướng lượt kế tiếp cùng phòng hoặc hết hạng (tính cả khách quá giờ) thì quay
+   * lại SAVEPOINT, trả phòng như trước câu 103 (phút dọn từ giờ ra hẹn) và báo dọn gấp: việc trả
+   * phòng không bao giờ hỏng vì phút dọn. Lệnh trả như cũ chỉ co khoảng chiếm phòng nên không
+   * vướng chống trùng hay hết hạng. Giờ trả (kỳ đối soát) luôn là lúc bấm thật.
+   * Trigger tự ghi outbox `booking.checked_out` và dòng nhắc "Chưa dọn" (`room_cleaning`).
+   */
   async checkOut(
     actor: BookingActor,
     bookingRoomId: string,
-  ): Promise<StayState> {
-    return this.change(actor, bookingRoomId, undefined, async (tx, stay) => {
-      // Màn hình cũ: báo thành công ở đây thì khách vẫn đang ở phòng mới mà không ai biết.
-      if (stay.movedAway) {
-        throw new ConflictException(
-          'Khách đã chuyển sang phòng khác, hãy tải lại danh sách',
-        );
-      }
-      if (stay.status === 'checked_out') return null;
-      if (stay.status !== 'checked_in') {
-        throw new ConflictException('Khách chưa nhận phòng');
-      }
-      await tx.query(
-        `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = clock_timestamp()
-         WHERE id = $1`,
+  ): Promise<CheckOutState> {
+    let rush = false;
+    // Chỉ báo dọn gấp khi lượt này còn là nhắc "Chưa dọn" của phòng: gửi lại lệnh trả của lượt
+    // từ trước migration (không có nhắc), phòng đã bấm "Đã dọn xong" hay đã có lượt trả sau
+    // thì không báo, dù khoảng chiếm phòng ngắn hơn lúc trả + phút dọn.
+    const readRush = async (tx: pg.PoolClient) => {
+      const { rows } = await tx.query<{ rush: boolean }>(
+        `SELECT ${rushSql('br')} AND EXISTS (
+           SELECT 1 FROM room_cleaning rc
+           WHERE rc.booking_room_id = br.id AND rc.cleaned_at IS NULL
+         ) AS rush
+         FROM booking_rooms br WHERE br.id = $1`,
         [bookingRoomId],
       );
-      return {
-        action: 'booking.checked_out',
-        details: { roomId: stay.roomId, overdue: stay.endsAt < stay.now },
-      };
-    });
+      rush = rows[0]?.rush ?? false;
+    };
+    const state = await this.change(
+      actor,
+      bookingRoomId,
+      undefined,
+      async (tx, stay) => {
+        // Màn hình cũ: báo thành công ở đây thì khách vẫn đang ở phòng mới mà không ai biết.
+        if (stay.movedAway) {
+          throw new ConflictException(
+            'Khách đã chuyển sang phòng khác, hãy tải lại danh sách',
+          );
+        }
+        if (stay.status === 'checked_out') {
+          await readRush(tx);
+          return null;
+        }
+        if (stay.status !== 'checked_in') {
+          throw new ConflictException('Khách chưa nhận phòng');
+        }
+        const before = await snapshotTypeBlocks(tx, [bookingRoomId]);
+        await tx.query('SAVEPOINT clean_after_checkout');
+        try {
+          // Dọn 0 phút: không bật cờ, để trả muộn như trước câu 103 (phòng trống từ giờ ra hẹn).
+          // Bật cờ khi đó sẽ kéo khoảng chiếm tới lúc trả thật mà không có phút dọn nào.
+          await tx.query(
+            `UPDATE booking_rooms
+             SET status = 'checked_out', checked_out_at = clock_timestamp(),
+               clean_after_checkout = cleaning_minutes > 0
+             WHERE id = $1`,
+            [bookingRoomId],
+          );
+          await assertTypeCapacity(
+            tx,
+            actor.hotelId,
+            before,
+            [bookingRoomId],
+            this.bookings.overstayMinutes,
+          );
+          await tx.query('RELEASE SAVEPOINT clean_after_checkout');
+        } catch (error) {
+          if (!isTurnoverConflict(error)) throw error;
+          await tx.query('ROLLBACK TO SAVEPOINT clean_after_checkout');
+          await tx.query(
+            `UPDATE booking_rooms SET status = 'checked_out', checked_out_at = clock_timestamp()
+             WHERE id = $1`,
+            [bookingRoomId],
+          );
+        }
+        await readRush(tx);
+        return {
+          action: 'booking.checked_out',
+          details: {
+            roomId: stay.roomId,
+            overdue: stay.endsAt < stay.now,
+            cleaningRush: rush,
+          },
+          // Lệnh trả như cũ chỉ nhả phòng; lệnh trả có phút dọn đã kiểm ở trên.
+          capacityChecked: true,
+        };
+      },
+    );
+    return { ...state, cleaningRush: rush };
   }
 
   /** `endsAt` là giờ ra mới, không phải số giờ thêm: bấm hai lần không cộng hai lần. */
@@ -530,14 +612,17 @@ export class FrontDeskService {
         const change = await work(tx, stay);
         if (change) {
           // Nhận phòng sớm, xếp khác hạng, gia hạn, sửa giờ: phần bán thêm phải còn chỗ
-          // sau khi trừ phòng khách quá giờ. Trả phòng, không đến thì chỉ nhả, không chặn.
-          await assertTypeCapacity(
-            tx,
-            actor.hotelId,
-            before,
-            [bookingRoomId],
-            this.bookings.overstayMinutes,
-          );
+          // sau khi trừ phòng khách quá giờ. Không đến thì chỉ nhả, không chặn. Trả phòng tự
+          // kiểm phần phút dọn sau lúc trả (`capacityChecked`), không được hỏng ở đây.
+          if (!change.capacityChecked) {
+            await assertTypeCapacity(
+              tx,
+              actor.hotelId,
+              before,
+              [bookingRoomId],
+              this.bookings.overstayMinutes,
+            );
+          }
           await this.audit.record(tx, {
             hotelId: actor.hotelId,
             actorId: actor.staffId,

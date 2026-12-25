@@ -947,7 +947,15 @@ class _StaySection extends StatelessWidget {
                               title: 'Trả phòng ${stay.roomCode}?',
                               body: 'Thao tác này chưa có cách hoàn lại.',
                               action: 'Trả phòng',
-                              run: () => store.checkOut(stay),
+                              run: () async {
+                                final navigator = Navigator.of(context);
+                                if (await store.checkOut(stay)) {
+                                  await showRushCleaning(
+                                    navigator,
+                                    stay.roomCode,
+                                  );
+                                }
+                              },
                             ),
                     ),
                 ],

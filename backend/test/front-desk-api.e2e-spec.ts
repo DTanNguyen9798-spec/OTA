@@ -319,7 +319,11 @@ describe('một lượt ở từ đầu đến cuối', () => {
       row('QL', 'room_assigned', { fromRoomId: null, toRoomId: roomId }),
       row('LT', 'checked_in', { roomId, fromStatus: 'reserved' }),
       row('CHU', 'extended', { fromEndsAt: before, toEndsAt: endsAt }),
-      row('LT', 'checked_out', { roomId, overdue: false }),
+      row('LT', 'checked_out', {
+        roomId,
+        overdue: false,
+        cleaningRush: false,
+      }),
     ]);
     expect(JSON.stringify(await auditLog())).not.toContain(NICKNAME);
   });

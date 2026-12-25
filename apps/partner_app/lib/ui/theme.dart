@@ -31,7 +31,10 @@ extension RoomStateStyle on RoomState {
     RoomState.awaiting => 'Chờ khách',
     RoomState.occupied => 'Đang ở',
     RoomState.overdue => 'Quá giờ',
-    RoomState.cleaning => 'Đang dọn',
+    RoomState.uncleaned => 'Chưa dọn',
+    // Còn trong phút dọn máy chủ giữ, chưa bán lại (đã bấm "Đã dọn xong" sớm, hoặc lượt trả
+    // trước câu 101).
+    RoomState.cleaning => 'Giữ giờ dọn',
     RoomState.inactive => 'Ngừng dùng',
   };
 
@@ -48,6 +51,10 @@ extension RoomStateStyle on RoomState {
             ? (scheme.primaryContainer, scheme.onPrimaryContainer)
             : (scheme.primary, scheme.onPrimary),
       RoomState.overdue => (scheme.error, scheme.onError),
+      RoomState.uncleaned => (
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+      ),
       RoomState.cleaning => (
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,

@@ -14,6 +14,7 @@ import {
   type StayStatus,
   type StayType,
 } from './booking.service.js';
+import { rushSql } from './room-cleaning.service.js';
 
 export type RoomState =
   'free' | 'awaiting' | 'occupied' | 'overdue' | 'inactive';
@@ -116,14 +117,29 @@ interface RoomInfo {
   roomTypeId: string;
   roomTypeCode: string;
 }
+/**
+ * Nhắc "Chưa dọn" (câu 101: A): khách đã trả mà chưa ai bấm "Đã dọn xong". Chỉ để nhắc, phòng
+ * vẫn bán, xếp, nhận khách được. `rush`: phút dọn sau lúc trả không giữ đủ (câu 103: A).
+ */
+export interface RoomCleaningView {
+  bookingRoomId: string;
+  vacatedAt: Date;
+  rush: boolean;
+}
+
 export interface RoomView extends RoomInfo {
   state: RoomState;
   current: RoomStay | null;
   next: RoomStay | null;
+  /** null: không có gì chờ dọn (kể cả dữ liệu trước câu 101). */
+  cleaning: RoomCleaningView | null;
 }
 
 /** Phòng không có lượt nào thì `stayStatus` và mọi cột của lượt ở đều null. */
 interface RoomRow extends RoomInfo, RoomStay {
+  cleaningStayId: string | null;
+  cleaningVacatedAt: Date;
+  cleaningRush: boolean;
   channelCode: string;
   isActive: boolean;
   stayStatus: 'checked_in' | 'reserved' | null;
@@ -163,9 +179,12 @@ export class BookingListService {
     // Mỗi phòng ra tối đa hai dòng: lượt đang ở, rồi lượt chờ gần nhất.
     const rows = await this.db.query<RoomRow>(
       `SELECT r.id AS "roomId", r.code, rt.id AS "roomTypeId", rt.code AS "roomTypeCode",
-         r.is_active AS "isActive", s.*
+         r.is_active AS "isActive", rc.booking_room_id AS "cleaningStayId",
+         rc.vacated_at AS "cleaningVacatedAt", ${rushSql('vb')} AS "cleaningRush", s.*
        FROM rooms r
        JOIN room_types rt ON rt.id = r.room_type_id
+       LEFT JOIN room_cleaning rc ON rc.room_id = r.id AND rc.cleaned_at IS NULL
+       LEFT JOIN booking_rooms vb ON vb.id = rc.booking_room_id
        LEFT JOIN LATERAL (
          SELECT DISTINCT ON (br.status) br.status AS "stayStatus",
            br.starts_at <= now() AS started, br.ends_at <= now() AS ended,
@@ -194,6 +213,13 @@ export class BookingListService {
         state: row.isActive ? 'free' : 'inactive',
         current: null,
         next: null,
+        cleaning: row.cleaningStayId
+          ? {
+              bookingRoomId: row.cleaningStayId,
+              vacatedAt: row.cleaningVacatedAt,
+              rush: row.cleaningRush,
+            }
+          : null,
       };
       rooms.set(row.roomId, room);
       if (row.stayStatus === null) continue;

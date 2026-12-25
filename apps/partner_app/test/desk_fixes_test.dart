@@ -331,7 +331,7 @@ void main() {
       expect(store.roomsFor(mine, forCheckIn: false), isNot(contains(r102)));
     });
 
-    testWidgets('phòng cũ sau khi chuyển khách: "Đang dọn", bấm xem đơn', (
+    testWidgets('phòng cũ sau khi chuyển khách: "Giữ giờ dọn", bấm xem đơn', (
       tester,
     ) async {
       _phone(tester);
@@ -367,7 +367,8 @@ void main() {
           home: Scaffold(body: RoomBoard(store: store)),
         ),
       );
-      expect(find.text('Đang dọn'), findsOneWidget);
+      // Máy chủ chưa báo "Chưa dọn" (dữ liệu trước câu 101): còn giữ phút dọn.
+      expect(find.text('Giữ giờ dọn'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('room-102')));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);

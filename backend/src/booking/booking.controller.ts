@@ -41,6 +41,8 @@ import {
   moveGuestSchema,
   type NonRefundable,
   nonRefundableSchema,
+  type RoomCleaned,
+  roomCleanedSchema,
   type WalkIn,
   walkInSchema,
   type Cancel,
@@ -50,6 +52,7 @@ import {
 } from './booking.schemas.js';
 import { type BookingActor, BookingService } from './booking.service.js';
 import { FrontDeskService } from './front-desk.service.js';
+import { RoomCleaningService } from './room-cleaning.service.js';
 
 const actorOf = (user: StaffUser): BookingActor => ({
   hotelId: user.hotelId,
@@ -313,11 +316,29 @@ export class BookingRoomController {
 @Controller('rooms')
 @Can(StaffPolicy, 'operateBookings')
 export class RoomController {
-  constructor(private readonly lists: BookingListService) {}
+  constructor(
+    private readonly lists: BookingListService,
+    private readonly cleaning: RoomCleaningService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
   list(@CurrentUser() user: StaffUser) {
     return this.lists.rooms(user.hotelId);
+  }
+
+  /**
+   * "Đã dọn xong" (câu 101: A): bỏ nhắc "Chưa dọn" của lượt trả `bookingRoomId`. Chỉ để nhắc,
+   * không đổi tồn phòng. Service đọc lại quyền trong transaction, có nhật ký.
+   */
+  @Post(':id/cleaned')
+  @HttpCode(200)
+  @Can(StaffPolicy, 'markRoomsCleaned')
+  markCleaned(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: roomCleanedSchema }) body: RoomCleaned,
+  ) {
+    return this.cleaning.markCleaned(user, id, body.bookingRoomId);
   }
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'booking_detail.dart';
+import 'desk_action.dart';
 import 'format.dart';
 import 'motion.dart';
 import 'theme.dart';
@@ -67,6 +68,7 @@ class _RoomBoardState extends State<RoomBoard> {
       final current = store.currentStay(r);
       return states[r] == RoomState.overdue ||
           states[r] == RoomState.awaiting ||
+          store.needsRushCleaning(r) ||
           current != null && store.isEndingSoon(current);
     }
 
@@ -276,7 +278,8 @@ class _FreeSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     String count(RoomType type) {
       final rooms = store.rooms.where((r) => r.type == type);
-      final free = rooms.where((r) => store.stateOf(r) == RoomState.free);
+      // Chưa dọn vẫn bán được (câu 101: A), nên vẫn tính là trống.
+      final free = rooms.where(store.canWalkIn);
       return '${type.label} ${free.length}/${rooms.length}';
     }
 
@@ -322,10 +325,13 @@ class _RoomTile extends StatelessWidget {
     final (background, foreground) = state.colors(scheme);
     final current = store.currentStay(room);
     final next = store.nextStay(room);
-    final cleaning = state == RoomState.cleaning
+    final cleaning = state == RoomState.cleaning || state == RoomState.uncleaned
         ? store.cleaningStay(room)
         : null;
     final stay = current ?? cleaning ?? next;
+    // "Chưa dọn" nhắc cả khi phòng đã có khách kế tiếp chờ (trạng thái chính là "Chờ khách").
+    final uncleaned = store.uncleaned(room);
+    final rush = store.needsRushCleaning(room);
     final endingSoon = current != null && store.isEndingSoon(current);
 
     // Khoảng trắng không ngắt: ô hẹp chỉ xuống dòng sau "Còn", "Trễ".
@@ -336,6 +342,10 @@ class _RoomTile extends StatelessWidget {
       RoomState.awaiting => 'Trễ ${span(now.difference(next!.startsAt))}',
       RoomState.cleaning =>
         'Còn ${span(cleaning!.occupiedUntil!.difference(now))}',
+      RoomState.uncleaned => switch (cleaning?.occupiedUntil) {
+        final until? => 'Giữ ${span(until.difference(now))}',
+        null => 'Trả ${formatMoment(uncleaned!.vacatedAt, now)}',
+      },
       RoomState.free || RoomState.inactive => null,
     };
     // Giờ ra của khách đang trong phòng.
@@ -346,12 +356,14 @@ class _RoomTile extends StatelessWidget {
     final upcoming = state == RoomState.awaiting || compact ? null : next;
 
     final newBooking = this.newBooking;
-    final currentBooking = state == RoomState.free || stay == null
+    final walkIn = store.canWalkIn(room);
+    final currentBooking = walkIn || stay == null
         ? null
         : store.bookingOf(stay);
-    // Việc theo trạng thái phòng: trống thì nhận khách vãng lai, có khách thì xem đơn.
+    // Việc theo trạng thái phòng: trống (kể cả chưa dọn mà hết giờ dọn) thì nhận khách vãng
+    // lai, có khách thì xem đơn.
     final VoidCallback? stateAction = switch (state) {
-      RoomState.free => () => showWalkInDialog(context, store, room),
+      _ when walkIn => () => showWalkInDialog(context, store, room),
       RoomState.inactive => null,
       _ => () => showBookingDetail(context, store, currentBooking!.id),
     };
@@ -359,18 +371,21 @@ class _RoomTile extends StatelessWidget {
     final otherLabel = newBooking == null || currentBooking?.id == newBooking.id
         ? null
         : switch (state) {
-            RoomState.free => 'Vãng lai',
+            _ when walkIn => 'Vãng lai',
             RoomState.awaiting => 'Đơn đến',
             RoomState.occupied || RoomState.overdue => 'Đơn đang ở',
-            RoomState.cleaning => 'Đơn vừa trả',
-            RoomState.inactive => null,
+            RoomState.cleaning || RoomState.uncleaned => 'Đơn vừa trả',
+            RoomState.free || RoomState.inactive => null,
           };
+    final busy = store.busy;
 
     return Material(
       color: background,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: endingSoon
+        side: rush
+            ? BorderSide(color: scheme.error, width: 4)
+            : endingSoon
             ? BorderSide(color: scheme.tertiary, width: 4)
             : state == RoomState.free
             ? BorderSide(color: scheme.outlineVariant)
@@ -437,6 +452,14 @@ class _RoomTile extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   if (timing != null) Text(timing),
+                  if (uncleaned != null && state != RoomState.uncleaned)
+                    const Text('Chưa dọn'),
+                  if (rush)
+                    Text(
+                      'Dọn gấp',
+                      key: ValueKey('room-rush-${room.code}'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   if (checkout != null) Text(checkout),
                   if (upcoming != null)
                     Text('Kế tiếp ${formatMoment(upcoming.startsAt, now)}'),
@@ -454,6 +477,23 @@ class _RoomTile extends StatelessWidget {
                       ),
                       onPressed: stateAction,
                       child: Text(otherLabel),
+                    ),
+                  if (uncleaned != null)
+                    TextButton(
+                      key: ValueKey('room-cleaned-${room.code}'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: foreground,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 48),
+                        textStyle: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                      onPressed: busy
+                          ? null
+                          : () => markRoomCleaned(context, store, room),
+                      child: const Text('Đã dọn xong'),
                     ),
                 ],
               ),

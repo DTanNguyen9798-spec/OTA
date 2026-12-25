@@ -47,12 +47,37 @@ enum CancelledBy { guest, hotel }
 
 enum BookingStatus { held, confirmed, cancelled, expired }
 
+/// Nhắc "Chưa dọn" (câu 101: A): khách đã trả mà chưa ai bấm "Đã dọn xong". Chỉ để nhắc,
+/// phòng vẫn bán, xếp, nhận khách được.
+class RoomCleaning {
+  const RoomCleaning({
+    required this.stayId,
+    required this.vacatedAt,
+    this.rush = false,
+  });
+
+  factory RoomCleaning.fromJson(Map<String, Object?> json) => RoomCleaning(
+    stayId: json['bookingRoomId'] as String,
+    vacatedAt: _time(json['vacatedAt']),
+    rush: json['rush'] as bool? ?? false,
+  );
+
+  /// Lượt vừa trả; gửi kèm khi bấm "Đã dọn xong".
+  final String stayId;
+  final DateTime vacatedAt;
+
+  /// Khách trả muộn mà giờ dọn vướng khách kế tiếp hoặc hạng đã kín (câu 103: A): phòng đã
+  /// bán lại được trước khi dọn xong, phải dọn gấp.
+  final bool rush;
+}
+
 class Room {
   const Room({
     required this.id,
     required this.code,
     required this.type,
     this.active = true,
+    this.cleaning,
   });
 
   factory Room.fromJson(Map<String, Object?> json) => Room(
@@ -60,6 +85,11 @@ class Room {
     code: json['code'] as String,
     type: RoomType(json['roomTypeCode'] as String),
     active: json['state'] != 'inactive',
+    // Máy chủ cũ chưa có trường này: coi như không có gì chờ dọn.
+    cleaning: switch (json['cleaning']) {
+      final Map<String, Object?> cleaning => RoomCleaning.fromJson(cleaning),
+      _ => null,
+    },
   );
 
   final String id;
@@ -68,6 +98,9 @@ class Room {
 
   /// Phòng ngừng dùng thì không xếp khách được.
   final bool active;
+
+  /// `null`: không có gì chờ dọn.
+  final RoomCleaning? cleaning;
 
   /// "302" là tầng 3. Mã không theo kiểu số thì gom vào tầng 0.
   int get floor => code.length > 2

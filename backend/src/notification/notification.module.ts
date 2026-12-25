@@ -1,5 +1,7 @@
 import { Module, OnApplicationBootstrap } from '@nestjs/common';
 import { AlertCoreModule } from '../alert/alert-core.module.js';
+import { BookingModule } from '../booking/booking.module.js';
+import { RoomCleaningService } from '../booking/room-cleaning.service.js';
 import { OutboxModule } from '../outbox/outbox.module.js';
 import { OutboxWorker } from '../outbox/outbox.worker.js';
 import { PushModule } from '../push/push.module.js';
@@ -13,7 +15,13 @@ import { FrontDeskGateway } from './front-desk.gateway.js';
  * bằng tin nhắn, báo đơn mới qua FCM (nếu có khoá). Chỉ ServerModule được nạp.
  */
 @Module({
-  imports: [OutboxModule, StaffModule, AlertCoreModule, PushModule],
+  imports: [
+    OutboxModule,
+    StaffModule,
+    AlertCoreModule,
+    PushModule,
+    BookingModule,
+  ],
   providers: [FrontDeskGateway, EscalationWorker],
 })
 export class NotificationModule implements OnApplicationBootstrap {
@@ -22,6 +30,7 @@ export class NotificationModule implements OnApplicationBootstrap {
     private readonly frontDesk: FrontDeskGateway,
     private readonly escalation: EscalationWorker,
     private readonly push: PushNotifier,
+    private readonly cleaning: RoomCleaningService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -35,6 +44,11 @@ export class NotificationModule implements OnApplicationBootstrap {
       this.frontDesk
         .notifyHotel(hotelId, 'alert.daily_limit_reached')
         .catch(() => {});
+    });
+    // "Đã dọn xong" không đổi booking nên không qua outbox: báo thẳng, mất tin thì quầy vẫn tải
+    // lại theo nhịp. Trả phòng ("Chưa dọn") đã có booking.checked_out của outbox.
+    this.cleaning.onCleaned((hotelId) => {
+      this.frontDesk.notifyHotel(hotelId, 'rooms.changed').catch(() => {});
     });
     this.escalation.start();
   }

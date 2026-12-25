@@ -487,11 +487,49 @@ class FakeApi implements FrontDeskApi {
     () => _setStay(stayId, StayStatus.checkedIn, roomId),
   );
 
+  /// Máy chủ báo dọn gấp khi trả phòng (câu 103: A).
+  bool checkOutRush = false;
+
   @override
-  Future<void> checkOut(String stayId) => _record(
-    'checkOut $stayId',
-    () => _setStay(stayId, StayStatus.checkedOut),
-  );
+  Future<bool> checkOut(String stayId) async {
+    await _record('checkOut $stayId', () {
+      _setStay(stayId, StayStatus.checkedOut);
+      final roomId = bookingList
+          .expand((b) => b.stays)
+          .firstWhere((s) => s.id == stayId)
+          .roomId;
+      _setCleaning(
+        roomId,
+        RoomCleaning(
+          stayId: stayId,
+          vacatedAt: DateTime.utc(2026, 12, 12, 15),
+          rush: checkOutRush,
+        ),
+      );
+    });
+    return checkOutRush;
+  }
+
+  /// Đặt nhắc "Chưa dọn" của phòng như máy chủ.
+  void _setCleaning(String? roomId, RoomCleaning? cleaning) {
+    final i = roomList.indexWhere((r) => r.id == roomId);
+    if (i < 0) return;
+    final r = roomList[i];
+    roomList[i] = Room(
+      id: r.id,
+      code: r.code,
+      type: r.type,
+      active: r.active,
+      cleaning: cleaning,
+    );
+  }
+
+  @override
+  Future<void> markCleaned(String roomId, String stayId) =>
+      _record('cleaned $roomId $stayId', () {
+        final room = roomList.firstWhere((r) => r.id == roomId);
+        if (room.cleaning?.stayId == stayId) _setCleaning(roomId, null);
+      });
 
   @override
   Future<void> move(String stayId, String roomId) =>

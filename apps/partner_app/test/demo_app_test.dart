@@ -46,6 +46,47 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  test(
+    'dọn 0 phút: trả muộn như trước câu 103, gửi lại lệnh trả không đổi gì',
+    () async {
+      final server = backend();
+      final client = ApiClient(
+        Uri.parse('https://demo.invalid/'),
+        client: MockClient(server.handle),
+      );
+      await HttpHotelSettingsApi(client).updateCleaningMinutes(0);
+      final store = FrontDeskStore(
+        HttpFrontDeskApi(client),
+        payments: HttpPaymentsApi(client),
+        role: () => 'owner',
+      );
+      await store.refresh();
+      Room room(String code) => store.rooms.firstWhere((r) => r.code == code);
+      final late = store.currentStay(room('502'))!;
+      expect(late.isOverdue(store.now), isTrue);
+      expect(await store.checkOut(late), isFalse);
+      final vacated = store.bookings
+          .expand((b) => [...b.stays, ...b.vacated])
+          .firstWhere((s) => s.id == late.id);
+      // Phòng trống từ giờ ra hẹn (không giữ thêm), vẫn nhắc "Chưa dọn", không dọn gấp.
+      expect(vacated.occupiedUntil!.isAtSameMomentAs(late.endsAt), isTrue);
+      expect(store.stateOf(room('502')), RoomState.uncleaned);
+      expect(store.canWalkIn(room('502')), isTrue);
+      expect(store.needsRushCleaning(room('502')), isFalse);
+      final checkedOutAt = vacated.checkedOutAt;
+      expect(await HttpFrontDeskApi(client).checkOut(late.id), isFalse);
+      await store.refresh();
+      expect(
+        store.bookings
+            .expand((b) => [...b.stays, ...b.vacated])
+            .firstWhere((s) => s.id == late.id)
+            .checkedOutAt,
+        checkedOutAt,
+      );
+      expect(server.unhandled, isEmpty);
+    },
+  );
+
   test('thao tác đổi trạng thái trong bộ nhớ, JSON đọc được', () async {
     final server = backend();
     final client = ApiClient(
@@ -72,8 +113,12 @@ void main() {
     final awaiting = store.nextStay(room('201'))!;
     await store.checkIn(awaiting, room('201'));
     expect(store.stateOf(room('201')), RoomState.occupied);
-    await store.checkOut(store.currentStay(room('201'))!);
+    expect(await store.checkOut(store.currentStay(room('201'))!), isFalse);
+    // Câu 101: A: chưa bấm "Đã dọn xong" thì nhắc "Chưa dọn"; bấm rồi thì còn giữ phút dọn.
+    expect(store.stateOf(room('201')), RoomState.uncleaned);
+    await store.markCleaned(room('201'));
     expect(store.stateOf(room('201')), RoomState.cleaning);
+    expect(room('201').cleaning, isNull);
 
     // Đơn G2J hôm qua quầy quên nhận phòng: Chủ bấm "Khách đã ở xong".
     final missed = store.bookings
@@ -99,7 +144,7 @@ void main() {
     expect(store.stateOf(room('204')), RoomState.occupied);
     await store.moveRoom(store.currentStay(room('204'))!, room('402'));
     expect(store.stateOf(room('402')), RoomState.occupied);
-    expect(store.stateOf(room('204')), RoomState.cleaning);
+    expect(store.stateOf(room('204')), RoomState.uncleaned);
     await store.extend(
       store.currentStay(room('402'))!,
       store.extensionEnd(store.currentStay(room('402'))!),
@@ -287,7 +332,14 @@ void main() {
     final server = await open(tester, const Size(1400, 1400));
     expect(find.text(demoBannerText), findsOneWidget);
     expect(find.text('Lễ tân · Khách sạn mẫu'), findsOneWidget);
-    for (final label in ['Quá giờ', 'Sắp hết giờ', 'Đang dọn', 'Chờ khách']) {
+    for (final label in [
+      'Quá giờ',
+      'Sắp hết giờ',
+      'Chưa dọn',
+      'Giữ giờ dọn',
+      'Chờ khách',
+      'Đã dọn xong',
+    ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
 

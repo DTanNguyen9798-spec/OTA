@@ -37,6 +37,7 @@ export type AuditAction =
   | 'room.type_changed'
   | 'room.locked'
   | 'room.unlocked'
+  | 'room.cleaned'
   | 'room_type.sale_cap_set'
   | 'booking.held'
   | 'booking.confirmed'

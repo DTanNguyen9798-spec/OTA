@@ -33,7 +33,7 @@ function setup({
     if (sql.includes('staff_sessions')) {
       return { rows: [{ role, permissions: [] }], rowCount: 1 };
     }
-    if (sql.includes('FROM rooms')) {
+    if (sql.startsWith('SELECT 1 FROM rooms')) {
       return { rows: [], rowCount: roomKnown ? 1 : 0 };
     }
     if (sql.startsWith('UPDATE room_cleaning')) {

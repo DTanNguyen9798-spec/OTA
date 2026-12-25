@@ -802,24 +802,26 @@ class DemoBackend {
     final wanted = _cleaning == 0 && late
         ? end
         : now.add(Duration(minutes: _cleaning));
-    final blocked =
-        _cleaning > 0 &&
-        late &&
-        _bookings.any(
-          (b) => _maps(b['stays']).any(
-            (s) =>
-                !identical(s, stay) &&
+    final nextStays = [
+      if (_cleaning > 0 && late)
+        for (final b in _bookings)
+          for (final s in _maps(b['stays']))
+            if (!identical(s, stay) &&
                 s['roomId'] == stay['roomId'] &&
                 s['status'] == 'reserved' &&
-                DateTime.parse(s['startsAt'] as String).isBefore(wanted),
-          ),
-        );
+                DateTime.parse(s['startsAt'] as String).isBefore(wanted))
+              s,
+    ];
+    final blocked = nextStays.isNotEmpty;
     final until = blocked ? end.add(Duration(minutes: _cleaning)) : wanted;
     stay
       ..['status'] = 'checked_out'
       ..['checkedOutAt'] = _iso(now)
       ..['occupiedUntil'] = _iso(until);
-    final rush = until.isBefore(wanted);
+    // Lượt cũ đã qua hết giờ hẹn mà chưa chốt: không ai tới nữa, không báo dọn gấp.
+    final rush = nextStays.any(
+      (s) => DateTime.parse(s['endsAt'] as String).isAfter(now),
+    );
     _room(stay['roomId'])['cleaning'] = {
       'bookingRoomId': stay['bookingRoomId'],
       'vacatedAt': _iso(now),

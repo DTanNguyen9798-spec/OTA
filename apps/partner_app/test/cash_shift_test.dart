@@ -498,6 +498,79 @@ void main() {
       }
     });
 
+    testWidgets('gửi lại kết ca bị từ chối thì xoá số đếm và ghi chú', (
+      tester,
+    ) async {
+      final api = _Fake(_currentJson())..failNext = lost;
+      await _pump(tester, CashShiftScreen(api: api));
+      await tester.enterText(_key('openingCash'), '0');
+      await tester.enterText(_key('countedCash'), '0');
+      await tester.enterText(_key('closeNote'), 'Thối nhầm');
+      await tester.pump();
+      await tester.tap(_key('closeShift'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('confirm'));
+      await tester.pumpAndSettle();
+      api.failNext = const ApiException(
+        'Két đã đổi',
+        statusCode: 409,
+        errorCode: cashShiftChanged,
+      );
+      await tester.tap(_key('resend'));
+      await tester.pumpAndSettle();
+      expect(_key('resend'), findsNothing);
+      for (final field in ['openingCash', 'countedCash', 'closeNote']) {
+        expect(tester.widget<TextField>(_key(field)).controller!.text, '');
+      }
+    });
+
+    testWidgets('gửi lại khoản chi bị từ chối thì giữ số đếm và ghi chú', (
+      tester,
+    ) async {
+      final api = _Fake(_currentJson())..failNext = lost;
+      await _pump(tester, CashShiftScreen(api: api));
+      await tester.enterText(_key('openingCash'), '1000');
+      await tester.enterText(_key('countedCash'), '2000');
+      await tester.enterText(_key('closeNote'), 'Thối nhầm');
+      await tester.pump();
+      await tester.ensureVisible(_key('addExpense'));
+      await tester.tap(_key('addExpense'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_key('expenseAmount'), '25000');
+      await tester.enterText(_key('expenseReason'), 'Mua nước');
+      await tester.tap(_key('saveExpense'));
+      await tester.pumpAndSettle();
+      api.failNext = const ApiException('Không được', statusCode: 400);
+      await tester.ensureVisible(_key('resend'));
+      await tester.tap(_key('resend'));
+      await tester.pumpAndSettle();
+      expect(_key('resend'), findsNothing);
+      expect(
+        [
+          for (final field in ['openingCash', 'countedCash', 'closeNote'])
+            tester.widget<TextField>(_key(field)).controller!.text,
+        ],
+        ['1000', '2000', 'Thối nhầm'],
+      );
+    });
+
+    testWidgets('ghi chú giới hạn theo điểm mã như máy chủ', (tester) async {
+      await _pump(tester, CashShiftScreen(api: _Fake(_currentJson())));
+      String note() =>
+          tester.widget<TextField>(_key('closeNote')).controller!.text;
+      // Cờ là 1 ký tự hiển thị, 2 điểm mã.
+      await tester.enterText(_key('closeNote'), '🇻🇳' * 101);
+      await tester.pump();
+      expect(note(), '🇻🇳' * 100);
+      expect(find.text('200/200'), findsOneWidget);
+      // Đã đầy: gõ thêm không đổi gì.
+      await tester.enterText(_key('closeNote'), 'a${'🇻🇳' * 100}');
+      expect(note(), '🇻🇳' * 100);
+      // Emoji ngoài BMP là 1 điểm mã (2 đơn vị UTF-16).
+      await tester.enterText(_key('closeNote'), '😀' * 200);
+      expect(note(), '😀' * 200);
+    });
+
     for (final status in [429, 500, 503]) {
       testWidgets('gửi lại nhận $status: giữ lệnh, cùng mã', (tester) async {
         final api = _Fake(_currentJson())..failNext = lost;

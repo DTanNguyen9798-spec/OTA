@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/cash_shift_api.dart';
 import '../data/payments_api.dart' show maxVnd, newRequestId, paymentKindLabels;
+import 'code_point_limit.dart';
 import 'desk_action.dart';
 import 'format.dart';
 import 'payments_dialog.dart' show MoneyRow, parseVnd;
@@ -14,6 +15,8 @@ const _tabular = [FontFeature.tabularFigures()];
 
 /// Rộng từ mức này (chia theo cỡ chữ) thì két và phần kết ca nằm hai cột.
 const _twoColumnsFrom = 720.0;
+
+const _closeLabel = 'kết ca';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 String _moment(DateTime t) =>
@@ -81,6 +84,13 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
   }
 
   void _redraw() => setState(() {});
+
+  /// Số đếm của lệnh kết ca đã bỏ không được kết luôn vào két mới.
+  void _clearCloseForm() {
+    _opening.clear();
+    _counted.clear();
+    _note.clear();
+  }
 
   /// `true` khi tải được.
   Future<bool> _load() async {
@@ -153,6 +163,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       setState(() {
         _busy = false;
         if (!keep) {
+          if (resent && label == _closeLabel) _clearCloseForm();
           _pending = null;
           _pendingLabel = null;
         }
@@ -260,7 +271,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
     if (!ok || !mounted) return;
     final requestId = newRequestId();
     await _write(
-      'kết ca',
+      _closeLabel,
       () => widget.api.close(
         requestId: requestId,
         openingCashVnd: opening,
@@ -269,9 +280,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         note: note,
       ),
       (slip) async {
-        _opening.clear();
-        _counted.clear();
-        _note.clear();
+        _clearCloseForm();
         await showCashShiftSlip(context, slip, title: 'Đã kết ca');
       },
     );
@@ -417,7 +426,8 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         key: const ValueKey('closeNote'),
         controller: _note,
         enabled: !_busy && _pending == null,
-        maxLength: cashShiftNoteMax,
+        inputFormatters: const [CodePointLimit(cashShiftNoteMax)],
+        buildCounter: codePointCounter(_note, cashShiftNoteMax),
         decoration: const InputDecoration(
           labelText: 'Ghi chú thừa/thiếu (không bắt buộc)',
           helperText: 'Không ghi tên, số điện thoại khách.',
@@ -536,11 +546,9 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
                                 onPressed: _busy || _loading || _stale
                                     ? null
                                     : () => setState(() {
-                                        // Số đếm của lệnh bỏ đi không được
-                                        // kết luôn vào két mới.
-                                        _opening.clear();
-                                        _counted.clear();
-                                        _note.clear();
+                                        if (_pendingLabel == _closeLabel) {
+                                          _clearCloseForm();
+                                        }
                                         _pending = null;
                                         _pendingLabel = null;
                                         _error = null;
@@ -704,6 +712,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           key: const ValueKey('expenseReason'),
           controller: _reason,
           maxLength: 200,
+          inputFormatters: const [CodePointLimit(200)],
+          buildCounter: codePointCounter(_reason, 200),
           decoration: const InputDecoration(
             labelText: 'Lý do',
             helperText: 'Không ghi tên, số điện thoại khách.',

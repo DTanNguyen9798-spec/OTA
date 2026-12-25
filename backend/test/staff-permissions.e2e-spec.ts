@@ -1,4 +1,9 @@
-import { Controller, Get, INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  INestApplication,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { Test } from '@nestjs/testing';
@@ -305,5 +310,30 @@ describe('quyền duyệt cấp riêng', () => {
     expect((await lock()).permissions).toEqual(['approve_payments']);
     await revoke(owner, id, 'approve_payments').expect(200);
     expect((await lock()).permissions).toEqual([]);
+
+    // Phiên hết hạn trong lúc chờ khoá dòng staff: transaction mở khi phiên còn hạn.
+    const holder = await pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM staff WHERE id = $1 FOR UPDATE', [id]);
+      await pool.query(
+        `UPDATE staff_sessions SET expires_at = clock_timestamp() + interval '1 second'
+         WHERE id = $1`,
+        [actor.sessionId],
+      );
+      const waiting = expect(lock()).rejects.toThrow(UnauthorizedException);
+      await holder.query('SELECT pg_sleep(1.5)');
+      await holder.query('COMMIT');
+      await waiting;
+    } finally {
+      holder.release(true);
+    }
+
+    // Phiên hết hạn sau khi qua cổng đăng nhập thì không hoàn tất được thao tác.
+    await pool.query(
+      `UPDATE staff_sessions SET expires_at = now() - interval '1 second' WHERE id = $1`,
+      [actor.sessionId],
+    );
+    await expect(lock()).rejects.toThrow(UnauthorizedException);
   });
 });

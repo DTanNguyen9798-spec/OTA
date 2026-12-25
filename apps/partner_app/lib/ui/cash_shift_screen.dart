@@ -535,6 +535,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
                                         // kết luôn vào két mới.
                                         _opening.clear();
                                         _counted.clear();
+                                        _note.clear();
                                         _pending = null;
                                         _pendingLabel = null;
                                         _error = null;

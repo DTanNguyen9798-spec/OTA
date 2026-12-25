@@ -477,6 +477,27 @@ void main() {
       expect(blocksPop(tester, CashShiftScreen), isFalse);
     });
 
+    testWidgets('bỏ lệnh kết ca thì xoá số đếm và ghi chú', (tester) async {
+      await _pump(
+        tester,
+        CashShiftScreen(api: _Fake(_currentJson())..failNext = lost),
+      );
+      await tester.enterText(_key('openingCash'), '0');
+      await tester.enterText(_key('countedCash'), '0');
+      await tester.enterText(_key('closeNote'), 'Thối nhầm');
+      await tester.pump();
+      await tester.tap(_key('closeShift'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('confirm'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('dropPending'));
+      await tester.tap(_key('dropPending'));
+      await tester.pumpAndSettle();
+      for (final field in ['openingCash', 'countedCash', 'closeNote']) {
+        expect(tester.widget<TextField>(_key(field)).controller!.text, '');
+      }
+    });
+
     for (final status in [429, 500, 503]) {
       testWidgets('gửi lại nhận $status: giữ lệnh, cùng mã', (tester) async {
         final api = _Fake(_currentJson())..failNext = lost;

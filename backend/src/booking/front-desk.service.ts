@@ -324,7 +324,9 @@ export class FrontDeskService {
   ): Promise<StayState> {
     const authorize = async (tx: pg.PoolClient) => {
       if (!this.policy.completeMissedStays(await lockActor(tx, actor))) {
-        throw new ForbiddenException('Chỉ Chủ, Quản lý chốt được khách đã ở xong');
+        throw new ForbiddenException(
+          'Chỉ Chủ, Quản lý chốt được khách đã ở xong',
+        );
       }
     };
     return this.change(

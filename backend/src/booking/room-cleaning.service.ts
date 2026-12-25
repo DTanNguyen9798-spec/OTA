@@ -11,16 +11,60 @@ import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 
 /**
- * Phút dọn sau lúc trả thật không giữ đủ (vướng lượt kế tiếp hoặc hết hạng lúc trả muộn, câu
- * 103: A): phòng đã bán lại được trước khi dọn xong, quầy phải dọn gấp. `alias` là tên của
- * `booking_rooms` trong câu lệnh; cùng cách tính ở trả phòng, sơ đồ phòng và nút "Đã dọn xong".
- * Dọn 0 phút thì không có phút dọn nào để thiếu: không bao giờ dọn gấp (trả muộn khi đó vẫn
- * nhả phòng từ giờ ra hẹn, như trước câu 103).
+ * Dọn gấp (câu 103: A): phút dọn sau lúc trả thật không giữ đủ, VÀ có người thật cần phòng
+ * trong phút dọn đó. `alias` là tên của `booking_rooms` trong câu lệnh; cùng cách tính ở trả
+ * phòng, sơ đồ phòng và nút "Đã dọn xong".
+ *
+ * Người thật cần phòng: có lượt khác ở chính phòng này, hoặc hạng kín (các phòng còn lại không
+ * đủ cho số lượt và khách quá giờ). Lượt `reserved` đã qua hết giờ hẹn mà quầy chưa chốt thì
+ * không tính: không ai tới nữa. Lượt đó vẫn vướng ràng buộc chống trùng nên phòng vẫn mất phút
+ * dọn; tính theo hiện tại nên có khách mới xếp vào giờ dọn thì lúc đó báo.
+ *
+ * Cùng phòng chỉ tính lượt đang chờ hoặc đang ở: lượt `checked_out` thì khách đã đi, không cần
+ * phòng nữa ("Khách đã ở xong" chốt lượt cũ thẳng sang `checked_out` mà không tạo nhắc dọn mới).
+ * Hạng kín vẫn tính lượt đã trả ở phòng khác, vì phút dọn của nó chiếm phòng đó thật.
+ *
+ * Chỉ đọc để nhắc, không quyết định bán phòng. Dọn 0 phút thì không bao giờ dọn gấp.
  */
-export const rushSql = (alias: string) => `(${alias}.status = 'checked_out'
-  AND ${alias}.cleaning_minutes > 0
-  AND upper(${alias}.occupied)
-    < ${alias}.checked_out_at + make_interval(mins => ${alias}.cleaning_minutes))`;
+export const rushSql = (alias: string) => {
+  const cleanUntil = `${alias}.checked_out_at + make_interval(mins => ${alias}.cleaning_minutes)`;
+  const cleaning = `tstzrange(${alias}.checked_out_at, ${cleanUntil})`;
+  const alive = `o.id <> ${alias}.id AND o.counted_as IS NOT NULL
+    AND NOT (o.status = 'reserved' AND o.ends_at <= clock_timestamp())`;
+  const touchesBlock = `o.occupied && tstzrange(blk, blk + interval '30 minutes')`;
+  // Cận `starts_at` chỉ để dùng index (hotel_id, starts_at), rộng hơn mọi lượt có thể khớp:
+  // lượt dài tối đa 366 ngày + phút dọn tối đa 1 ngày, nhận phòng sớm tối đa 1 ngày (CHECK của
+  // `booking_rooms`), cộng 1 ngày dư. Chỉ bỏ sót khách bị quên trả phòng hơn một năm.
+  const nearby = `o.starts_at > ${alias}.checked_out_at - interval '368 days'
+          AND o.starts_at < ${cleanUntil} + interval '2 days'`;
+  // CASE: chỉ chạy các truy vấn con khi phút dọn thật sự thiếu (hiếm).
+  return `(CASE WHEN ${alias}.status = 'checked_out' AND ${alias}.cleaning_minutes > 0
+      AND upper(${alias}.occupied) < ${cleanUntil}
+    THEN EXISTS (
+      SELECT 1 FROM booking_rooms o
+      WHERE o.room_id = ${alias}.room_id AND ${alive}
+        AND o.status IN ('reserved', 'checked_in') AND o.occupied && ${cleaning}
+    ) OR EXISTS (
+      SELECT 1 FROM rooms own
+      CROSS JOIN LATERAL blocks_of(${cleaning}) AS blk
+      JOIN room_availability av
+        ON av.room_type_id = own.room_type_id AND av.block_start = blk
+      WHERE own.id = ${alias}.room_id AND av.total_rooms - av.blocked <= (
+        -- Mỗi phòng một lần; khách quá giờ đếm riêng với lượt sau đã xếp vào phòng đó, như
+        -- overstayBlocksSql.
+        SELECT count(DISTINCT (COALESCE(o.room_id, o.id), ${touchesBlock}))
+        FROM booking_rooms o LEFT JOIN rooms r ON r.id = o.room_id
+        WHERE o.hotel_id = ${alias}.hotel_id AND ${nearby} AND ${alive}
+          AND COALESCE(r.room_type_id, o.room_type_id) = own.room_type_id
+          AND o.room_id IS DISTINCT FROM ${alias}.room_id
+          AND (${touchesBlock}
+            -- Khách quá giờ còn trong phòng tới giờ, nhưng chỉ từ lúc nhận phòng.
+            OR (o.status = 'checked_in' AND o.ends_at <= clock_timestamp()
+              AND o.checked_in_at < ${cleanUntil}))
+      )
+    )
+    ELSE false END)`;
+};
 
 export interface RoomCleaningState {
   roomId: string;

@@ -69,7 +69,7 @@ interface Change {
 
 /** Trả phòng: thêm cờ dọn gấp (câu 103: A). */
 export interface CheckOutState extends StayState {
-  /** Phút dọn sau lúc trả thật không giữ đủ: phòng bán lại được trước khi dọn xong. */
+  /** Phút dọn sau lúc trả thật không giữ đủ mà có khách thật cần phòng (`rushSql`). */
   cleaningRush: boolean;
 }
 
@@ -184,8 +184,9 @@ export class FrontDeskService {
   /**
    * Phút dọn tính từ lúc trả thật (câu 103: A; ra sớm vẫn như trước). Ra muộn mà khoảng chiếm
    * phòng dài ra vướng lượt kế tiếp cùng phòng hoặc hết hạng (tính cả khách quá giờ) thì quay
-   * lại SAVEPOINT, trả phòng như trước câu 103 (phút dọn từ giờ ra hẹn) và báo dọn gấp: việc trả
-   * phòng không bao giờ hỏng vì phút dọn. Lệnh trả như cũ chỉ co khoảng chiếm phòng nên không
+   * lại SAVEPOINT, trả phòng như trước câu 103 (phút dọn từ giờ ra hẹn): việc trả phòng
+   * không bao giờ hỏng vì phút dọn. Báo dọn gấp khi đó, trừ khi chỉ vướng lượt `reserved` đã
+   * qua hết giờ hẹn mà quầy chưa chốt (`rushSql`). Lệnh trả như cũ chỉ co khoảng chiếm phòng nên không
    * vướng chống trùng hay hết hạng. Giờ trả (kỳ đối soát) luôn là lúc bấm thật.
    * Trigger tự ghi outbox `booking.checked_out` và dòng nhắc "Chưa dọn" (`room_cleaning`).
    */

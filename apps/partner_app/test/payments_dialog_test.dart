@@ -507,8 +507,11 @@ void main() {
 
   group('gửi lại lệnh treo', () {
     /// Ghi khoản thu 50.000 đ, mất phản hồi: còn lệnh treo.
-    Future<_FakeApi> pending(WidgetTester tester) async {
-      final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+    Future<_FakeApi> pending(
+      WidgetTester tester, [
+      ApiException error = const ApiException('Mất mạng.'),
+    ]) async {
+      final api = _FakeApi()..failRecord = error;
       await _pump(tester, api, true);
       await tester.tap(find.text('Ghi khoản thu'));
       await tester.pumpAndSettle();
@@ -548,6 +551,40 @@ void main() {
         expect(record(tester), isNotNull);
       });
     }
+
+    for (final status in [500, 502, 503, 504]) {
+      testWidgets('lần đầu nhận $status: giữ lệnh, gửi lại cùng mã', (
+        tester,
+      ) async {
+        final api = await pending(
+          tester,
+          ApiException('Máy chủ đang lỗi', statusCode: status),
+        );
+        expect(
+          find.textContaining('Chưa rõ máy chủ đã ghi hay chưa'),
+          findsOneWidget,
+        );
+        expect(record(tester), isNull);
+        api.failRecord = null;
+        await resend(tester);
+        expect(api.requestIds, hasLength(2));
+        expect(api.requestIds.toSet(), hasLength(1));
+        expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+        expect(record(tester), isNotNull);
+      });
+    }
+
+    testWidgets('lần đầu nhận 503 có mã lỗi: chắc chắn chưa ghi, bỏ lệnh', (
+      tester,
+    ) async {
+      await pending(
+        tester,
+        const ApiException('Tạm ngưng', statusCode: 503, errorCode: 'ma_loi'),
+      );
+      expect(find.text('Tạm ngưng'), findsOneWidget);
+      expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+      expect(record(tester), isNotNull);
+    });
 
     testWidgets('bị từ chối: tải lại được mới bỏ lệnh', (tester) async {
       final api = await pending(tester);

@@ -29,7 +29,8 @@ const priceChanged = () =>
     errorCode: 'price_changed',
   });
 
-const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, ${RATE_SELECT} AS rate
+const SELECT = `SELECT rt.id AS "roomTypeId", rt.code, rt.name, rt.description,
+    rt.amenities, ${RATE_SELECT} AS rate
   FROM room_types rt LEFT JOIN room_type_rates rr ON rr.room_type_id = rt.id`;
 
 /**

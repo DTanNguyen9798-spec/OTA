@@ -461,7 +461,7 @@ RoomOffer _offer(Object? raw) {
     description: (o['description'] as String?) ?? '',
     amenities: [
       for (final a in (o['amenities'] as List<Object?>?) ?? const [])
-        ...Amenity.values.where((x) => x.name == a),
+        if (a is String && a.trim().isNotEmpty) a,
     ],
     roomsLeft: _int(o, 'roomsLeft') ?? 0,
     price: _int(o, 'priceVnd'),

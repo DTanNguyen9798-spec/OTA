@@ -1618,6 +1618,8 @@ class DemoBackend {
     'roomTypeId': type['id'],
     'code': type['code'],
     'name': type['name'],
+    'description': type['description'] ?? '',
+    'amenities': type['amenities'] ?? const <Object?>[],
     'rate': type['rate'],
   };
 
@@ -1725,6 +1727,13 @@ class DemoBackend {
         return _closeAlerts();
       case ('PATCH', ['rooms', final id]):
         return _updateRoom(id, body);
+      case ('PATCH', ['room-types', final id]):
+        final t = type(id);
+        for (final key in const ['name', 'description', 'amenities']) {
+          if (body.containsKey(key)) t[key] = body[key];
+        }
+        _log('room_type.updated');
+        return _typeRate(t);
       case ('GET', ['room-rates']):
         return _types.map(_typeRate).toList();
       case ('PUT', ['room-rates', final id]):

@@ -133,9 +133,18 @@ describe('GET /hotel/room-rates', () => {
           roomTypeId: standard,
           code: 'STANDARD',
           name: 'Standard',
+          description: '',
+          amenities: [],
           rate: null,
         },
-        { roomTypeId: deluxe, code: 'DELUXE', name: 'Deluxe', rate: null },
+        {
+          roomTypeId: deluxe,
+          code: 'DELUXE',
+          name: 'Deluxe',
+          description: '',
+          amenities: [],
+          rate: null,
+        },
       ]);
     }
   });
@@ -151,6 +160,8 @@ describe('PUT /hotel/room-rates/:roomTypeId', () => {
       roomTypeId: standard,
       code: 'STANDARD',
       name: 'Standard',
+      description: '',
+      amenities: [],
       rate: RATE,
     });
     expect(await rateRow(standard)).toEqual({
@@ -307,6 +318,8 @@ describe('DELETE /hotel/room-rates/:roomTypeId', () => {
       roomTypeId: standard,
       code: 'STANDARD',
       name: 'Standard',
+      description: '',
+      amenities: [],
       rate: null,
     });
     expect(await rateRow(standard)).toBeUndefined();

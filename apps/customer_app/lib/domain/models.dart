@@ -1,16 +1,5 @@
 import 'stay_window.dart';
 
-enum Amenity {
-  aircon,
-  wifi,
-  tv,
-  hotWater,
-  fridge,
-  soundproof,
-  bathtub,
-  parking,
-}
-
 /// Hạng phòng do từng khách sạn tự đặt (bảng `room_types` ở backend).
 class RoomType {
   const RoomType({required this.id, required this.name, this.imageUrl});
@@ -115,7 +104,9 @@ class RoomOffer {
 
   /// Có thể rỗng.
   final String description;
-  final List<Amenity> amenities;
+
+  /// Khách sạn tự ghi, có thể rỗng.
+  final List<String> amenities;
   final int roomsLeft;
 
   /// Giá của cả khung giờ, đồng. null: khách sạn chưa có bảng giá.

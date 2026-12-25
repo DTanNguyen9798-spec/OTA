@@ -7,7 +7,43 @@ export interface RoomTypeCreated {
   code: string;
   name: string;
   sortOrder: number;
+  /** Rỗng: chưa nhập. */
+  description: string;
+  amenities: string[];
 }
+
+// Giống CHECK của migration `mo-ta-hang-phong`. Đếm theo ký tự Unicode như `char_length`.
+export const DESCRIPTION_MAX = 500;
+export const AMENITIES_MAX = 20;
+export const AMENITY_MAX = 40;
+
+const atMost = (max: number) => (value: string) =>
+  (value.match(/./gsu)?.length ?? 0) <= max;
+
+// Cho xuống dòng, không nhận ký tự điều khiển khác. Rỗng là xoá mô tả.
+const descriptionSchema = z
+  .string()
+  .transform((v) => v.replace(/\r\n?/g, '\n').normalize('NFC').trim())
+  .refine((v) => /^(\P{Cc}|\n)*$/u.test(v), 'Mô tả chứa ký tự không hợp lệ')
+  .refine(atMost(DESCRIPTION_MAX), `Mô tả tối đa ${DESCRIPTION_MAX} ký tự`);
+
+const amenitySchema = z
+  .string()
+  .transform((v) => v.normalize('NFC').trim())
+  .refine(
+    (v) => /^\P{Cc}+$/u.test(v),
+    'Tiện ích trống hoặc có ký tự không hợp lệ',
+  )
+  .refine(atMost(AMENITY_MAX), `Mỗi tiện ích tối đa ${AMENITY_MAX} ký tự`);
+
+// Thay cả danh sách; mục trùng (không kể hoa thường) giữ mục đầu.
+const amenitiesSchema = z
+  .array(amenitySchema)
+  .max(AMENITIES_MAX, `Tối đa ${AMENITIES_MAX} tiện ích`)
+  .transform((items) => {
+    const keys = items.map((v) => v.toLowerCase());
+    return items.filter((_, i) => keys.indexOf(keys[i]) === i);
+  });
 
 /** Phòng vừa thêm hoặc vừa sửa. */
 export interface RoomCreated {
@@ -32,10 +68,15 @@ export const createRoomTypeSchema = z.strictObject({
 });
 export type CreateRoomType = z.infer<typeof createRoomTypeSchema>;
 
-// Chỉ sửa tên. Mã hạng không đổi sau khi tạo: màn map hạng theo kênh tìm hạng bằng mã.
-export const updateRoomTypeSchema = z.strictObject({
-  name: displayNameSchema,
-});
+// Sửa tên, mô tả, tiện ích; trường vắng mặt là giữ nguyên (app cũ chỉ gửi tên). Mã hạng không
+// đổi sau khi tạo: màn map hạng theo kênh tìm hạng bằng mã.
+export const updateRoomTypeSchema = z
+  .strictObject({
+    name: displayNameSchema.optional(),
+    description: descriptionSchema.optional(),
+    amenities: amenitiesSchema.optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Không có gì để sửa');
 export type UpdateRoomType = z.infer<typeof updateRoomTypeSchema>;
 
 const roomCodeSchema = z

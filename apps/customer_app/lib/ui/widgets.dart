@@ -2,32 +2,22 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/exceptions.dart';
-import '../domain/models.dart';
 import 'app_scope.dart';
 import 'format.dart';
 import 'motion.dart';
 import 'theme.dart';
 
-String amenityLabel(Amenity a) => switch (a) {
-  Amenity.aircon => 'Máy lạnh',
-  Amenity.wifi => 'Wi-Fi',
-  Amenity.tv => 'TV',
-  Amenity.hotWater => 'Nước nóng',
-  Amenity.fridge => 'Tủ lạnh',
-  Amenity.soundproof => 'Cách âm',
-  Amenity.bathtub => 'Bồn tắm',
-  Amenity.parking => 'Chỗ để xe',
-};
-
-IconData amenityIcon(Amenity a) => switch (a) {
-  Amenity.aircon => Icons.ac_unit,
-  Amenity.wifi => Icons.wifi,
-  Amenity.tv => Icons.tv,
-  Amenity.hotWater => Icons.hot_tub_outlined,
-  Amenity.fridge => Icons.kitchen_outlined,
-  Amenity.soundproof => Icons.volume_off_outlined,
-  Amenity.bathtub => Icons.bathtub_outlined,
-  Amenity.parking => Icons.local_parking,
+/// Biểu tượng theo nhãn gợi ý sẵn ở app Đối tác; chữ khác thì dấu tích chung.
+IconData amenityIcon(String amenity) => switch (amenity.toLowerCase()) {
+  'máy lạnh' => Icons.ac_unit,
+  'wi-fi' => Icons.wifi,
+  'tv' => Icons.tv,
+  'nước nóng' => Icons.hot_tub_outlined,
+  'tủ lạnh' => Icons.kitchen_outlined,
+  'cách âm' => Icons.volume_off_outlined,
+  'bồn tắm' => Icons.bathtub_outlined,
+  'chỗ để xe' => Icons.local_parking,
+  _ => Icons.check_circle_outline,
 };
 
 /// Nhãn nhỏ bo tròn, tự xuống dòng khi chật.

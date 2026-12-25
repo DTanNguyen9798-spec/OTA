@@ -17,7 +17,7 @@ import {
 import { RoomSetupService } from './room-setup.service.js';
 
 /**
- * Thêm hạng phòng và phòng, sửa tên hạng; ngừng, bật lại, sửa mã, đổi hạng của phòng, cho
+ * Thêm hạng phòng và phòng, sửa tên, mô tả, tiện ích của hạng; ngừng, bật lại, sửa mã, đổi hạng của phòng, cho
  * khách sạn người đăng nhập (chủ, quản lý).
  */
 @Controller('hotel')

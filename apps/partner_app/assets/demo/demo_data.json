@@ -3,9 +3,9 @@
   "hotelName": "Khách sạn mẫu",
   "cleaningMinutes": 15,
   "roomTypes": [
-    {"id": "rt-std", "code": "STANDARD", "name": "Standard", "rate": {"hourFirstHours": 2, "hourFirstVnd": 160000, "hourExtraVnd": 40000, "nightVnd": 300000, "dayVnd": 420000}},
-    {"id": "rt-dlx", "code": "DELUXE", "name": "Deluxe", "rate": {"hourFirstHours": 2, "hourFirstVnd": 220000, "hourExtraVnd": 60000, "nightVnd": 420000, "dayVnd": 580000}},
-    {"id": "rt-lux", "code": "LUXURY", "name": "Luxury", "rate": {"hourFirstHours": 2, "hourFirstVnd": 320000, "hourExtraVnd": 80000, "nightVnd": 600000, "dayVnd": 800000}}
+    {"id": "rt-std", "code": "STANDARD", "name": "Standard", "description": "Phòng gọn, đủ tiện nghi cơ bản.", "amenities": ["Máy lạnh", "Wi-Fi", "TV", "Nước nóng"], "rate": {"hourFirstHours": 2, "hourFirstVnd": 160000, "hourExtraVnd": 40000, "nightVnd": 300000, "dayVnd": 420000}},
+    {"id": "rt-dlx", "code": "DELUXE", "name": "Deluxe", "description": "Rộng hơn, giường lớn, cách âm tốt.", "amenities": ["Máy lạnh", "Wi-Fi", "TV", "Nước nóng", "Tủ lạnh", "Cách âm"], "rate": {"hourFirstHours": 2, "hourFirstVnd": 220000, "hourExtraVnd": 60000, "nightVnd": 420000, "dayVnd": 580000}},
+    {"id": "rt-lux", "code": "LUXURY", "name": "Luxury", "description": "Phòng lớn nhất, có bồn tắm, yên tĩnh.", "amenities": ["Máy lạnh", "Wi-Fi", "TV", "Nước nóng", "Tủ lạnh", "Cách âm", "Bồn tắm", "Chỗ để xe"], "rate": {"hourFirstHours": 2, "hourFirstVnd": 320000, "hourExtraVnd": 80000, "nightVnd": 600000, "dayVnd": 800000}}
   ],
   "rooms": [
     {"code": "101", "type": "STANDARD"}, {"code": "102", "type": "STANDARD"}, {"code": "103", "type": "STANDARD"}, {"code": "104", "type": "STANDARD"},

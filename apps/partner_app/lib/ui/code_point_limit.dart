@@ -15,10 +15,13 @@ class CodePointLimit extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     if (newValue.text.runes.length <= max) return newValue;
-    // Đã đầy mà gõ chèn thì bỏ phần gõ, không cắt mất đuôi.
-    if (oldValue.selection.isCollapsed && oldValue.text.runes.length == max) {
+    // Chỉ cắt khi thêm vào cuối. Chèn hay thay ở giữa mà quá thì bỏ lần sửa,
+    // không cắt mất đuôi đang có.
+    if (oldValue.text.runes.length <= max &&
+        !newValue.text.startsWith(oldValue.text)) {
       return oldValue;
     }
+    if (oldValue.text.runes.length == max) return oldValue;
     // Cắt theo ký tự hiển thị để không xé đôi một emoji.
     final kept = StringBuffer();
     var length = 0;

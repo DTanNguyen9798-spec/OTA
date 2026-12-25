@@ -546,7 +546,9 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
                                 onPressed: _busy || _loading || _stale
                                     ? null
                                     : () => setState(() {
-                                        _clearCloseForm();
+                                        if (_pendingLabel == _closeLabel) {
+                                          _clearCloseForm();
+                                        }
                                         _pending = null;
                                         _pendingLabel = null;
                                         _error = null;

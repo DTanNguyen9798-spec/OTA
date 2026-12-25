@@ -14,13 +14,13 @@ import 'package:partner_app/ui/inbound_emails_screen.dart';
 
 import 'fake_api.dart';
 
-InboundEmail _email(String id) => InboundEmail(
+InboundEmail _email(String id, {DateTime? handledAt}) => InboundEmail(
   id: id,
   receivedAt: DateTime.utc(2026, 12, 23, 9),
   sender: 'kenh@example.test',
   messageId: '$id@example.test',
   reason: 'not_parsed',
-  handledAt: null,
+  handledAt: handledAt,
 );
 
 class _FakeEmails implements InboundEmailsApi {
@@ -220,6 +220,39 @@ void main() {
     expect(text.data, content);
     expect(find.byKey(const ValueKey('rawTruncated')), findsOneWidget);
     expect(api.rawCalls, ['e1', 'e1']);
+  });
+
+  testWidgets('thư đã xử lý chỉ còn việc đọc: chạm cả ô là mở', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final api = _FakeEmails()
+      ..onRaw = (() async => RawInboundEmail(
+        content: 'x',
+        truncated: false,
+        expiresAt: DateTime.utc(2027, 1, 22, 9),
+      ))
+      ..items = [_email('e1', handledAt: DateTime.utc(2026, 12, 23, 1))];
+    // Danh sách giả lọc "đã xử lý" trả rỗng, nên để thư ở danh sách đang mở.
+    await tester.pumpWidget(
+      MaterialApp(home: InboundEmailsScreen(api: api, canViewRaw: true)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đọc thư gốc'), findsNothing);
+    expect(
+      tester.getSemantics(find.text('Chưa tự đọc được nội dung thư')),
+      isSemantics(isButton: true, hasTapAction: true, hint: 'Đọc thư gốc'),
+    );
+    for (final target in [
+      find.textContaining('Đã xử lý lúc'),
+      find.textContaining('rfc822msgid:'),
+    ]) {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rawContent')), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(api.rawCalls, ['e1', 'e1']);
+    semantics.dispose();
   });
 
   testWidgets('hiện lý do, đánh dấu đã xử lý sau khi xác nhận', (tester) async {

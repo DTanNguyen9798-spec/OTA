@@ -8,7 +8,7 @@ import '../data/hotel_time.dart';
 
 /// Ai còn thiếu khai lưu trú (docs/nghiep-vu-khach-san.md mục 5). App không gửi
 /// gì đi: quầy khai ở nơi khác rồi bấm "Đánh dấu đã khai". Danh sách không có dữ
-/// liệu khách (chỉ phòng, mã đơn, thứ tự khách); bấm "Hồ sơ" mới mở hộp thoại
+/// liệu khách (chỉ phòng, mã đơn, thứ tự khách); chạm ô của phòng mới mở hộp thoại
 /// hồ sơ của phòng đó.
 class StayDeclarationScreen extends StatefulWidget {
   const StayDeclarationScreen({
@@ -215,57 +215,65 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
     final checkedOut = stay.checkedOutAt;
     return Card(
       key: ValueKey('declaration-stay-${stay.bookingRoomId}'),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      clipBehavior: Clip.antiAlias,
+      semanticContainer: false,
+      // Chạm cả ô là mở hồ sơ; nút "Đánh dấu đã khai" bên trong vẫn riêng.
+      child: InkWell(
+        key: ValueKey('declaration-open-${stay.bookingRoomId}'),
+        onTap: _busy ? null : () => _openStay(stay),
+        child: Semantics(
+          button: true,
+          enabled: !_busy,
+          hint: 'Mở hồ sơ lưu trú phòng ${stay.roomCode}',
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Phòng ${stay.roomCode} · đơn ${stay.bookingCode}',
-                        style: theme.textTheme.titleSmall,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Phòng ${stay.roomCode} · đơn ${stay.bookingCode}',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            checkedOut == null
+                                ? 'Nhận phòng ${formatMoment(stay.checkedInAt, now)}'
+                                : 'Trả phòng ${formatMoment(checkedOut, now)}',
+                          ),
+                        ],
                       ),
-                      Text(
-                        checkedOut == null
-                            ? 'Nhận phòng ${formatMoment(stay.checkedInAt, now)}'
-                            : 'Trả phòng ${formatMoment(checkedOut, now)}',
-                      ),
-                    ],
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+                if (stay.guestCount == 0)
+                  Text(
+                    'Chưa nhập khách nào.',
+                    style: TextStyle(color: theme.colorScheme.error),
                   ),
-                ),
-                OutlinedButton(
-                  key: ValueKey('declaration-open-${stay.bookingRoomId}'),
-                  onPressed: _busy ? null : () => _openStay(stay),
-                  child: const Text('Hồ sơ'),
-                ),
+                for (final guest in stay.guests)
+                  ListTile(
+                    key: ValueKey('declaration-guest-${guest.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Khách ${guest.position}'),
+                    subtitle: Text(
+                      '${stayDeclarationLabels[guest.declarationStatus]} · '
+                      '${missingText(guest.missingFields)}',
+                    ),
+                    trailing: TextButton(
+                      key: ValueKey('declaration-declare-${guest.id}'),
+                      onPressed: _busy ? null : () => _declare(guest),
+                      child: const Text('Đánh dấu đã khai'),
+                    ),
+                  ),
               ],
             ),
-            if (stay.guestCount == 0)
-              Text(
-                'Chưa nhập khách nào.',
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            for (final guest in stay.guests)
-              ListTile(
-                key: ValueKey('declaration-guest-${guest.id}'),
-                contentPadding: EdgeInsets.zero,
-                title: Text('Khách ${guest.position}'),
-                subtitle: Text(
-                  '${stayDeclarationLabels[guest.declarationStatus]} · '
-                  '${missingText(guest.missingFields)}',
-                ),
-                trailing: TextButton(
-                  key: ValueKey('declaration-declare-${guest.id}'),
-                  onPressed: _busy ? null : () => _declare(guest),
-                  child: const Text('Đánh dấu đã khai'),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );

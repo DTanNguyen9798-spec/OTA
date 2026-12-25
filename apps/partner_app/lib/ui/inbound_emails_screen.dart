@@ -207,55 +207,80 @@ class _InboundEmailsScreenState extends State<InboundEmailsScreen> {
 
   Widget _row(InboundEmail email) {
     final now = hotelNow();
+    void openRaw() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RawEmailScreen(api: widget.api, emailId: email.id),
+      ),
+    );
+    // Thư đã xử lý chỉ còn việc đọc thư gốc: chạm cả ô là mở. Chưa xử lý thì
+    // còn nút "Đã xử lý" nên giữ nút từng việc.
+    final viewOnly = widget.canViewRaw && email.handledAt != null;
+    final reason = Text(
+      inboundEmailReasonLabels[email.reason] ?? email.reason,
+      style: Theme.of(context).textTheme.titleSmall,
+    );
+    final content = Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          if (viewOnly)
+            Row(
+              children: [
+                Expanded(child: reason),
+                const Icon(Icons.chevron_right),
+              ],
+            )
+          else
+            reason,
+          Text('Nhận lúc ${formatMoment(email.receivedAt, now)}'),
+          if (email.sender case final sender?) Text('Người gửi: $sender'),
+          // Chép được để tìm thư gốc.
+          SelectableText(
+            'Tìm trong Gmail của khách sạn: rfc822msgid:${email.messageId}',
+            // Chạm vào chữ cũng mở; giữ lâu vẫn chọn để chép được.
+            onTap: viewOnly ? openRaw : null,
+          ),
+          if (widget.canViewRaw && !viewOnly)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: ValueKey('raw-${email.id}'),
+                onPressed: openRaw,
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('Đọc thư gốc'),
+              ),
+            ),
+          if (email.handledAt case final at?)
+            Text('Đã xử lý lúc ${formatMoment(at, now)}')
+          else
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.tonal(
+                key: ValueKey('handled-${email.id}'),
+                onPressed: _busy || _marking ? null : () => _markHandled(email),
+                child: const Text('Đã xử lý'),
+              ),
+            ),
+        ],
+      ),
+    );
     return Card(
       key: ValueKey('email-${email.id}'),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 4,
-          children: [
-            Text(
-              inboundEmailReasonLabels[email.reason] ?? email.reason,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            Text('Nhận lúc ${formatMoment(email.receivedAt, now)}'),
-            if (email.sender case final sender?) Text('Người gửi: $sender'),
-            // Chép được để tìm thư gốc.
-            SelectableText(
-              'Tìm trong Gmail của khách sạn: rfc822msgid:${email.messageId}',
-            ),
-            if (widget.canViewRaw)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: ValueKey('raw-${email.id}'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          RawEmailScreen(api: widget.api, emailId: email.id),
-                    ),
-                  ),
-                  icon: const Icon(Icons.description_outlined),
-                  label: const Text('Đọc thư gốc'),
-                ),
+      clipBehavior: Clip.antiAlias,
+      semanticContainer: !viewOnly,
+      child: viewOnly
+          ? InkWell(
+              key: ValueKey('raw-${email.id}'),
+              onTap: openRaw,
+              child: Semantics(
+                button: true,
+                hint: 'Đọc thư gốc',
+                child: content,
               ),
-            if (email.handledAt case final at?)
-              Text('Đã xử lý lúc ${formatMoment(at, now)}')
-            else
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonal(
-                  key: ValueKey('handled-${email.id}'),
-                  onPressed: _busy || _marking
-                      ? null
-                      : () => _markHandled(email),
-                  child: const Text('Đã xử lý'),
-                ),
-              ),
-          ],
-        ),
-      ),
+            )
+          : content,
     );
   }
 }

@@ -247,6 +247,26 @@ void main() {
     expect(api.saved['g1'], containsPair('nationality', 'VN'));
   });
 
+  testWidgets('khách đã khai chỉ còn việc xem: chạm cả dòng là mở', (
+    tester,
+  ) async {
+    final fake = FakeStayGuestApi()
+      ..saved['g1'] = {for (final f in stayGuestFields) f: null}
+      ..declared.add('g1');
+    final api = await open(tester, StayStatus.checkedIn, guests: fake);
+    await tap(tester, key('stay-guests-a1'));
+    expect(find.text('Xem'), findsNothing);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Khách 1')),
+      isSemantics(isButton: true, hasTapAction: true, hint: 'Xem hồ sơ'),
+    );
+    semantics.dispose();
+    await tap(tester, key('stay-guest-g1'));
+    expect(api.calls, ['list a1', 'view g1']);
+  });
+
   testWidgets('đang lưu thì không đóng được form, lưu xong danh sách tải lại', (
     tester,
   ) async {
@@ -1089,7 +1109,7 @@ void main() {
       expect(find.text('Không còn ai chưa khai.'), findsNothing);
     });
 
-    testWidgets('bấm Hồ sơ mở hộp thoại của phòng, đóng thì tải lại', (
+    testWidgets('chạm ô phòng mở hộp thoại của phòng, đóng thì tải lại', (
       tester,
     ) async {
       final fake = FakeStayGuestApi()

@@ -106,19 +106,34 @@ class _GuestLookupScreenState extends State<GuestLookupScreen> {
     // (CLAUDE.md), nên không cho mở hồ sơ lưu trú từ màn tra.
     final api = hit.guestAnonymous ? null : widget.stayGuests;
     final ids = api == null ? const <String>[] : hit.stayGuestIds;
+    // Một hồ sơ thì chạm cả dòng là mở; nhiều hồ sơ thì mỗi hồ sơ một nút.
+    final only = api != null && ids.length == 1 ? ids.first : null;
+    final tile = ListTile(
+      key: ValueKey('guest-lookup-hit-${hit.bookingId}'),
+      leading: Icon(
+        hit.guestAnonymous ? Icons.visibility_off_outlined : Icons.person,
+      ),
+      title: Text(hit.displayName),
+      subtitle: Text(lines.join('\n')),
+      isThreeLine: true,
+      trailing: only == null ? null : const Icon(Icons.chevron_right),
+      onTap: only == null || _busy ? null : () => _openProfile(api!, only),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListTile(
-          key: ValueKey('guest-lookup-hit-${hit.bookingId}'),
-          leading: Icon(
-            hit.guestAnonymous ? Icons.visibility_off_outlined : Icons.person,
+        if (only == null)
+          tile
+        else
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              enabled: !_busy,
+              hint: 'Mở hồ sơ lưu trú',
+              child: tile,
+            ),
           ),
-          title: Text(hit.displayName),
-          subtitle: Text(lines.join('\n')),
-          isThreeLine: true,
-        ),
-        if (api != null && ids.isNotEmpty)
+        if (api != null && ids.length > 1)
           Padding(
             padding: const EdgeInsets.only(left: 56),
             child: Wrap(
@@ -129,9 +144,7 @@ class _GuestLookupScreenState extends State<GuestLookupScreen> {
                     key: ValueKey('guest-lookup-open-$id'),
                     onPressed: _busy ? null : () => _openProfile(api, id),
                     icon: const Icon(Icons.badge_outlined),
-                    label: Text(
-                      ids.length == 1 ? 'Mở hồ sơ' : 'Mở hồ sơ ${index + 1}',
-                    ),
+                    label: Text('Mở hồ sơ ${index + 1}'),
                   ),
               ],
             ),

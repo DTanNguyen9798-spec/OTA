@@ -59,6 +59,22 @@ describe('PlatformPolicy', () => {
     }
   });
 
+  it('chỉ quản trị hệ thống mở khoá được máy khách bị chặn vì không đến', () => {
+    expect(policy.resetGuestNoShows(admin)).toBe(true);
+    expect(policy.resetGuestNoShows(null)).toBe(false);
+    for (const role of STAFF_ROLES) {
+      expect(
+        policy.resetGuestNoShows(staff(role) as unknown as PlatformAdmin),
+      ).toBe(false);
+    }
+    expect(
+      policy.resetGuestNoShows({
+        ...admin,
+        kind: 'staff',
+      } as unknown as PlatformAdmin),
+    ).toBe(false);
+  });
+
   it('chỉ quản trị hệ thống dùng được phiên quản trị (xem mình, đăng xuất)', () => {
     expect(policy.useOwnSession(admin)).toBe(true);
     expect(policy.useOwnSession(null)).toBe(false);

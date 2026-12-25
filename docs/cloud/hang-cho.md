@@ -154,10 +154,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 100. App Đối tác: màn rộng từ 1000 px mở chi tiết đơn ở khung bên phải thay hộp giữa màn; bấm ra ngoài thì đóng. Đổi ở `booking_detail.dart` (`panelFrom`).
 
 - 104. Thông báo đẩy đơn mới: Firebase lỗi tạm thì thử lại 2 lần trong 10 giây, vì chưa có SMS dự phòng. Đổi ở `push.notifier.ts` (`retryDelaysMs`, để trống là tắt).
-- 105. "Khách đã ở xong" (câu 98: A): kỳ đã qua mà chưa khoá thì hỏi xác nhận như nhập bù (câu 91); được chọn phòng khác hạng; chặn thêm phòng có khách khác thật sự ở trong giờ đó (kể cả khách ra muộn hơn giờ hẹn); đơn còn chờ "Nhận đơn" thì đóng dòng chờ, không tính là Chủ/Quản lý nhận trễ (số đo 60 giây vẫn là chưa ai nhận); không gửi gì cho khách, không đụng tiền. Cần chạy migration `1798040000000`, đưa backend lên trước app Đối tác. Đổi ở `front-desk.service.ts` (`completeMissedStay`).
+- 105. "Khách đã ở xong" (câu 98: A): kỳ đã qua mà chưa khoá thì hỏi xác nhận như nhập bù (câu 91); được chọn phòng khác hạng; chặn thêm phòng có khách khác thật sự ở trong giờ đó (kể cả khách ra muộn hơn giờ hẹn); đơn còn chờ "Nhận đơn" thì đóng dòng chờ, không tính là Chủ/Quản lý nhận trễ (số đo 60 giây vẫn là chưa ai nhận); không gửi gì cho khách, không đụng tiền; chuyển khoản ghi sau khi chốt vào thẳng đối soát, không qua hàng chờ duyệt (như khách đã nhận phòng). Cần chạy migration `1798040000000`, đưa backend lên trước app Đối tác. Đổi ở `front-desk.service.ts` (`completeMissedStay`).
 
 ## Sẵn sàng
-Trống (25/12, 4h).
+Trống (25/12, 12h). Câu 101, 103 (PR 392) và câu 102 do phiên trên máy làm tiếp, cloud không đụng.
+- Chờ PR 392 gộp rồi làm (cùng file): đơn đã ra quá 24 giờ, không phải G2J, chưa có chỗ mở lại để ghi thu hay sửa. Cách đề xuất: sơ đồ giờ của ngày đã qua cho chạm để mở đơn (`showFetchedBookingDetail`) | `room_timeline.dart` | Sonnet
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

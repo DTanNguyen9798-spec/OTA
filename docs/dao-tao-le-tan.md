@@ -52,6 +52,12 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Khách đã ở xong mà quầy **quên bấm nhận phòng**, nay đã qua giờ ra: báo Chủ hoặc Quản lý mở đơn, bấm **Khách đã ở xong**, chọn phòng khách đã ở và ghi lý do. **Đừng chốt không đến**: chốt rồi thì không dùng được nút này.
 - Khách chuyển phòng giữa chừng: dùng **Chuyển phòng**, không trả rồi nhận lại.
 
+## 5a. Dọn phòng
+- Trả phòng hoặc chuyển phòng xong, phòng cũ hiện **Chưa dọn** cho tới khi bấm **Đã dọn xong** (Chủ, Quản lý, Lễ tân). Dọn xong mới bấm. Sơ đồ theo giờ: chạm chữ **Chưa dọn** hoặc **Dọn gấp** dưới mã phòng.
+- **Chưa dọn chỉ là lời nhắc**: hết giờ dọn thì app vẫn cho nhận, xếp khách vào phòng đó. Nhìn kỹ trước khi giao phòng.
+- **Dọn gấp** (viền đỏ): khách kế tiếp đang chờ mà phòng chưa dọn, hoặc khách trước trả muộn không còn đủ giờ dọn. Báo dọn ngay rồi bấm **Đã dọn xong**.
+- **Giữ giờ dọn**: còn trong phút dọn khách sạn đã cài, app Khách chưa bán lại. Bấm **Đã dọn xong** sớm cũng không nhả số phút còn lại.
+
 ## 6. Ghi thu
 - Mở chi tiết đơn → **Giá và khoản thu**. Chọn loại: **tiền phòng** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
 - Bấm nhầm thì dùng **sửa/hoàn bớt**, không xoá. Không hoàn quá số đã thu.
@@ -66,6 +72,14 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Lễ tân, Quản lý và Chủ đều làm được. Mọi lần bật hoặc tắt đều được ghi lịch sử, ai làm và lúc nào.
 - Chỉ áp cho kênh Chủ đã bật ở app Đối tác, mục Cài đặt khách sạn. Đơn app Khách và khách vãng lai không có ô này.
 - Sửa đơn thuộc **kỳ đối soát đã qua**: app cảnh báo, đọc lại rồi xác nhận; việc vẫn được ghi lịch sử. Nếu kỳ đã khoá thì không sửa được, báo Chủ.
+
+## 6b. Kết ca
+Mục **Kết ca** trong nhóm Tiền (Chủ, Quản lý, Lễ tân). Khách sạn chỉ có một két đang mở: tiền mặt mọi người ghi (thu, hoàn, sửa bớt) đều vào két đó, chuyển khoản không tính.
+- **Chi từ két:** lấy tiền lúc nào thì bấm **Ghi khoản chi** lúc đó, nhập số tiền và lý do (không ghi tên, số điện thoại khách). Ghi nhầm thì bấm nút **Huỷ khoản chi ghi nhầm** khi ca chưa kết; dòng vẫn hiện, không tính vào chi.
+- **Kết ca:** đếm tiền trong két, nhập **Tiền đầu ca** và **Tiền đếm được**, xem thừa/thiếu rồi bấm **Kết ca** và xác nhận. Tiền phải có = đầu ca + thu vào − hoàn/sửa bớt − khoản chi.
+- **Kết rồi không sửa được**, nên đếm kỹ trước. Khoản ghi sau đó vào ca mới.
+- App báo số trong két đã đổi: xem lại số mới rồi kết lại. Mất mạng, app hiện nút **Gửi lại** thì bấm nút đó, đừng nhập lại.
+- Xem lại **Phiếu kết ca** cũ: chỉ Chủ, Quản lý.
 
 ## 7. Duyệt chuyển khoản
 - **Chỉ Chủ duyệt**, hoặc người Chủ cấp quyền riêng. Lễ tân không có quyền thì chỉ ghi thu, không duyệt.

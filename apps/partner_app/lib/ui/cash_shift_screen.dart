@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -6,6 +8,7 @@ import '../data/payments_api.dart' show maxVnd, newRequestId;
 import 'desk_action.dart';
 import 'format.dart';
 import 'payments_dialog.dart' show MoneyRow, parseVnd;
+import 'pop_block.dart';
 
 const _tabular = [FontFeature.tabularFigures()];
 
@@ -41,9 +44,14 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
   bool _busy = false;
 
   /// Lệnh ghi chưa rõ kết quả (mất mạng): gửi lại đúng lệnh đó, cùng mã yêu
-  /// cầu, nên máy chủ không ghi hai lần.
+  /// cầu, nên máy chủ không ghi hai lần. Còn lệnh treo thì khoá mọi lệnh ghi mới.
   Future<void> Function()? _pending;
   String? _pendingLabel;
+
+  /// Lần tải gần nhất hỏng: số đang hiện có thể đã cũ, khoá ghi.
+  bool _stale = true;
+
+  bool get _canWrite => !_busy && !_loading && !_stale && _pending == null;
 
   final _opening = TextEditingController();
   final _counted = TextEditingController();
@@ -79,18 +87,22 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
     setState(() {
       _loading = false;
       if (shift != null) _shift = shift;
+      _stale = shift == null;
       _error = error;
     });
     return shift != null;
   }
 
-  /// Chạy một lệnh ghi rồi [onDone]; lỗi chưa rõ kết quả thì giữ lệnh để gửi
-  /// lại đúng lệnh đó (cùng mã yêu cầu).
+  /// Chạy một lệnh ghi, tải lại két rồi [onDone]. Lỗi chưa rõ kết quả thì giữ
+  /// lệnh để gửi lại đúng lệnh đó (cùng mã yêu cầu).
+  ///
+  /// `_busy` giữ tới khi tải lại xong, để không lệnh nào chen vào giữa rồi bị
+  /// lời báo của lệnh cũ đè lên.
   Future<void> _write<T>(
     String label,
-    Future<T> Function() run,
-    Future<void> Function(T result) onDone,
-  ) async {
+    Future<T> Function() run, [
+    Future<void> Function(T result)? onDone,
+  ]) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -102,40 +114,79 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       if (!mounted) return;
       if (e.outcomeUnknown) {
         setState(() {
-          _busy = false;
           _pending = () => _write(label, run, onDone);
           _pendingLabel = label;
         });
         final ok = await _load();
         if (!mounted) return;
-        setState(
-          () => _error =
+        setState(() {
+          _busy = false;
+          _error =
               'Chưa rõ đã $label chưa. Bấm "Gửi lại" (không ghi hai lần)'
-              '${ok ? '' : '. CHƯA tải lại được két'}.',
-        );
+              '${ok ? '' : '. CHƯA tải lại được két'}.';
+        });
         return;
       }
+      final resent = _pending != null;
       final reload =
+          resent ||
           e.errorCode == cashShiftChanged ||
-          e.errorCode == cashShiftClosed ||
-          _pending != null;
+          e.errorCode == cashShiftClosed;
+      final ok = !reload || await _load();
+      if (!mounted) return;
+      // Gửi lại mà máy chủ bận/lỗi (429, 5xx) hoặc chưa thấy được két: vẫn chưa
+      // biết lần gửi đầu đã ghi chưa, lệnh còn treo.
+      final status = e.statusCode ?? 500;
+      final keep = resent && (!ok || status == 429 || status >= 500);
       setState(() {
         _busy = false;
-        _pending = null;
-        _pendingLabel = null;
+        if (!keep) {
+          _pending = null;
+          _pendingLabel = null;
+        }
+        _error = [
+          e.message,
+          if (!ok) 'CHƯA tải lại được két. Tải lại trước khi ghi.',
+          if (keep)
+            'Vẫn chưa rõ đã $label chưa: bấm "Gửi lại" (không ghi hai lần).'
+          else if (resent)
+            'Lần gửi trước có thể đã ghi: kiểm tra két trước khi ghi tiếp.',
+        ].join('\n');
       });
-      if (reload) await _load();
-      if (!mounted) return;
-      setState(() => _error = e.message);
       return;
     }
     if (!mounted) return;
     setState(() {
-      _busy = false;
       _pending = null;
       _pendingLabel = null;
     });
-    await onDone(result);
+    final ok = await _load();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (!ok) {
+        _error =
+            'Đã $label nhưng CHƯA tải lại được két. Tải lại trước khi ghi.';
+      }
+    });
+    await onDone?.call(result);
+  }
+
+  /// Rời màn là mất mã của lệnh đang treo, ghi lại sẽ thành khoản thứ hai: hỏi
+  /// lại. Đang gửi thì chờ xong (có giới hạn thời gian).
+  Future<void> _leave() async {
+    if (_busy || _pending == null) return;
+    final navigator = Navigator.of(context);
+    final ok = await confirmAction(
+      context,
+      title: 'Rời màn khi chưa rõ đã $_pendingLabel chưa?',
+      body:
+          'Lệnh vừa rồi có thể đã được ghi. Rời màn thì không gửi lại được lệnh '
+          'đó: lần sau mở lại, kiểm tra két trước khi ghi, nếu không sẽ ghi '
+          'trùng.',
+      action: 'Rời màn',
+    );
+    if (ok && mounted) navigator.pop();
   }
 
   Future<void> _addExpense() async {
@@ -152,7 +203,6 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         amountVnd: form.amountVnd,
         reason: form.reason,
       ),
-      (_) => _load(),
     );
   }
 
@@ -166,11 +216,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       action: 'Huỷ khoản chi',
     );
     if (!ok || !mounted) return;
-    await _write(
-      'huỷ khoản chi',
-      () => widget.api.voidExpense(expense.id),
-      (_) => _load(),
-    );
+    await _write('huỷ khoản chi', () => widget.api.voidExpense(expense.id));
   }
 
   int? _amount(TextEditingController c) {
@@ -209,8 +255,6 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       (slip) async {
         _opening.clear();
         _counted.clear();
-        await _load();
-        if (!mounted) return;
         await showCashShiftSlip(context, slip, title: 'Đã kết ca');
       },
     );
@@ -276,7 +320,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
           ),
           TextButton.icon(
             key: const ValueKey('addExpense'),
-            onPressed: _busy || _pending != null ? null : _addExpense,
+            onPressed: _canWrite ? _addExpense : null,
             icon: const Icon(Icons.add),
             label: const Text('Ghi khoản chi'),
           ),
@@ -286,7 +330,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       for (final e in s.expenses)
         _ExpenseTile(
           expense: e,
-          onVoid: _busy || _pending != null ? null : () => _voidExpense(e),
+          onVoid: _canWrite ? () => _voidExpense(e) : null,
         ),
       const SizedBox(height: 8),
       Text(
@@ -356,9 +400,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       const SizedBox(height: 12),
       FilledButton(
         key: const ValueKey('closeShift'),
-        onPressed: _busy || _pending != null || difference == null
-            ? null
-            : _close,
+        onPressed: _canWrite && difference != null ? _close : null,
         child: const Text('Kết ca'),
       ),
     ]);
@@ -386,6 +428,22 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
 
   @override
   Widget build(BuildContext context) {
+    setPopBlockReason(
+      context,
+      _busy || _pending == null
+          ? null
+          : 'Còn lệnh chưa rõ kết quả: gửi lại hoặc bỏ lệnh rồi bấm lại',
+    );
+    return PopScope(
+      canPop: !_busy && _pending == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: _screen(context),
+    );
+  }
+
+  Widget _screen(BuildContext context) {
     final shift = _shift;
     final error = _error;
     return Scaffold(
@@ -437,12 +495,27 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
                             ),
                           ),
                         if (_pending case final resend?)
-                          Center(
-                            child: FilledButton.tonal(
-                              key: const ValueKey('resend'),
-                              onPressed: _busy ? null : resend,
-                              child: Text('Gửi lại: $_pendingLabel'),
-                            ),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            children: [
+                              FilledButton.tonal(
+                                key: const ValueKey('resend'),
+                                onPressed: _busy || _loading ? null : resend,
+                                child: Text('Gửi lại: $_pendingLabel'),
+                              ),
+                              TextButton(
+                                key: const ValueKey('dropPending'),
+                                onPressed: _busy || _loading || _stale
+                                    ? null
+                                    : () => setState(() {
+                                        _pending = null;
+                                        _pendingLabel = null;
+                                        _error = null;
+                                      }),
+                                child: const Text('Bỏ lệnh (đã kiểm tra)'),
+                              ),
+                            ],
                           )
                         else if (error != null && shift == null)
                           Center(

@@ -100,9 +100,11 @@ class _KeepReviews extends _FakeReviews {
     required List<ReviewDecision> items,
   }) async {
     final before = this.items;
-    final result = await super.approve(requestId: requestId, items: items);
-    this.items = before;
-    return result;
+    try {
+      return await super.approve(requestId: requestId, items: items);
+    } finally {
+      this.items = before;
+    }
   }
 }
 
@@ -475,6 +477,65 @@ void main() {
       isNull,
     );
     expect(find.byKey(const ValueKey('reload-stale')), findsOneWidget);
+  });
+
+  group('gửi lại lượt treo', () {
+    Future<_FakeReviews> pending(WidgetTester tester) async {
+      final api = _KeepReviews([_item('p1')])
+        ..failApprove = const ApiException('Mất mạng.');
+      await _pump(tester, api);
+      await tester.tap(find.byKey(const ValueKey('full-p1')));
+      await tester.pump();
+      await _approveAndConfirm(tester);
+      return api;
+    }
+
+    Future<void> resend(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('resend-pending')));
+      await tester.pumpAndSettle();
+    }
+
+    VoidCallback? approve(WidgetTester tester) => tester
+        .widget<FilledButton>(find.byKey(const ValueKey('approve')))
+        .onPressed;
+
+    for (final status in [429, 500, 503]) {
+      testWidgets('nhận $status: giữ lượt, cùng mã', (tester) async {
+        final api = await pending(tester);
+        api.failApprove = ApiException('Máy chủ bận', statusCode: status);
+        await resend(tester);
+        expect(find.textContaining('Máy chủ bận'), findsOneWidget);
+        expect(find.textContaining('Vẫn chưa rõ'), findsOneWidget);
+        expect(approve(tester), isNull);
+        expect(blocksPop(tester, PaymentReviewScreen), isTrue);
+        api.failApprove = null;
+        await resend(tester);
+        expect(api.requestIds, hasLength(3));
+        expect(api.requestIds.toSet(), hasLength(1));
+        expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+        expect(blocksPop(tester, PaymentReviewScreen), isFalse);
+      });
+    }
+
+    testWidgets('bị từ chối: tải lại được mới bỏ lượt', (tester) async {
+      final api = await pending(tester);
+      api
+        ..failApprove = const ApiException('Bị từ chối', statusCode: 403)
+        ..failQueue = const ApiException('Mất mạng.');
+      await resend(tester);
+      expect(find.textContaining('CHƯA tải lại được'), findsOneWidget);
+      expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
+      api.failQueue = null;
+      await tester.tap(find.byKey(const ValueKey('reload-stale')));
+      await tester.pumpAndSettle();
+      await resend(tester);
+      expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+      expect(
+        find.textContaining('Lần gửi trước có thể đã ghi'),
+        findsOneWidget,
+      );
+      expect(approve(tester), isNotNull);
+    });
   });
 
   testWidgets('lỗi rõ kết quả (403) không giữ lượt treo', (tester) async {

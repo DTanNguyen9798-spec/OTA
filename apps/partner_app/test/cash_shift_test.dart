@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,8 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/cash_shift_api.dart';
 import 'package:partner_app/data/session.dart';
+import 'package:partner_app/demo/demo_backend.dart';
 import 'package:partner_app/ui/cash_shift_screen.dart';
+import 'package:partner_app/ui/pop_block.dart';
 import 'package:partner_app/ui/theme.dart';
+
+import 'fake_api.dart' show blocksPop;
 
 const _lt = {'code': 'LT', 'displayName': 'Lan'};
 
@@ -73,6 +79,11 @@ class _Fake implements CashShiftApi {
   ApiException? failNext;
   List<ClosedCashShift> Function(int? before)? pages;
 
+  /// Lỗi khi tải két; có [loadGate] / [writeGate] thì chờ tới khi mở.
+  ApiException? failLoad;
+  Completer<void>? loadGate;
+  Completer<void>? writeGate;
+
   ApiException? _takeFail() {
     final f = failNext;
     failNext = null;
@@ -82,6 +93,8 @@ class _Fake implements CashShiftApi {
   @override
   Future<CurrentCashShift> current() async {
     calls.add('current');
+    await loadGate?.future;
+    if (failLoad case final f?) throw f;
     return CurrentCashShift.fromJson(state);
   }
 
@@ -96,6 +109,7 @@ class _Fake implements CashShiftApi {
       'amountVnd': amountVnd,
       'reason': reason,
     });
+    await writeGate?.future;
     if (_takeFail() case final f?) throw f;
     final e = _expenseJson('e${added.length}', amountVnd, reason);
     state = _currentJson(expenses: [...(state['expenses'] as List).cast(), e]);
@@ -338,6 +352,210 @@ void main() {
       expect(_key('cashShiftHistory'), findsOneWidget);
     });
   });
+
+  group('Kết ca: lệnh treo', () {
+    const lost = ApiException('Mất mạng');
+
+    /// Mở màn trên một màn khác, ghi một khoản chi 25.000 đ.
+    Future<void> openAndSpend(WidgetTester tester, _Fake api) async {
+      await _pump(tester, const Scaffold(body: Text('Trang chủ')));
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => CashShiftScreen(api: api),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_key('addExpense'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_key('expenseAmount'), '25000');
+      await tester.enterText(_key('expenseReason'), 'Mua nước');
+      await tester.tap(_key('saveExpense'));
+      // Đang gửi thì thanh chạy không dừng: không pumpAndSettle được.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    bool canAdd(WidgetTester tester) =>
+        tester.widget<ButtonStyleButton>(_key('addExpense')).onPressed != null;
+
+    testWidgets('đang gửi hoặc còn lệnh treo thì chặn rời màn, hỏi lại', (
+      tester,
+    ) async {
+      final api = _Fake(_currentJson())..writeGate = Completer();
+      await openAndSpend(tester, api);
+      final route = ModalRoute.of(
+        tester.element(find.byType(CashShiftScreen)),
+      )!;
+      expect(blocksPop(tester, CashShiftScreen), isTrue);
+      expect(popBlockReason(route), sendingBlockText);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(CashShiftScreen), findsOneWidget);
+
+      api
+        ..failNext = lost
+        ..writeGate!.complete();
+      await tester.pumpAndSettle();
+      expect(blocksPop(tester, CashShiftScreen), isTrue);
+      expect(popBlockReason(route), contains('gửi lại hoặc bỏ lệnh'));
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(_key('resend'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(_key('confirm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Trang chủ'), findsOneWidget);
+    });
+
+    testWidgets('gửi lại xong hoặc bỏ lệnh thì rời màn được', (tester) async {
+      final api = _Fake(_currentJson())..failNext = lost;
+      await openAndSpend(tester, api);
+      await tester.pumpAndSettle();
+      await tester.tap(_key('dropPending'));
+      await tester.pumpAndSettle();
+      expect(_key('resend'), findsNothing);
+      expect(canAdd(tester), isTrue);
+      expect(blocksPop(tester, CashShiftScreen), isFalse);
+    });
+
+    for (final status in [429, 500, 503]) {
+      testWidgets('gửi lại nhận $status: giữ lệnh, cùng mã', (tester) async {
+        final api = _Fake(_currentJson())..failNext = lost;
+        await openAndSpend(tester, api);
+        await tester.pumpAndSettle();
+        api.failNext = ApiException('Máy chủ bận', statusCode: status);
+        await tester.tap(_key('resend'));
+        await tester.pumpAndSettle();
+        expect(_text(tester, 'cashShiftError'), contains('Máy chủ bận'));
+        expect(canAdd(tester), isFalse);
+        await tester.tap(_key('resend'));
+        await tester.pumpAndSettle();
+        expect(api.added, hasLength(3));
+        expect({for (final a in api.added) a['requestId']}, hasLength(1));
+        expect(_key('resend'), findsNothing);
+        expect(blocksPop(tester, CashShiftScreen), isFalse);
+      });
+    }
+
+    testWidgets('gửi lại bị từ chối: tải lại được mới bỏ lệnh', (tester) async {
+      const refused = ApiException('Bị từ chối', statusCode: 409);
+      final api = _Fake(_currentJson())..failNext = lost;
+      await openAndSpend(tester, api);
+      await tester.pumpAndSettle();
+      api
+        ..failNext = refused
+        ..failLoad = lost;
+      await tester.tap(_key('resend'));
+      await tester.pumpAndSettle();
+      expect(_text(tester, 'cashShiftError'), contains('CHƯA tải lại được'));
+      expect(_key('resend'), findsOneWidget);
+      // Chưa thấy két mới thì chưa cho bỏ lệnh.
+      expect(tester.widget<TextButton>(_key('dropPending')).onPressed, isNull);
+      api
+        ..failNext = refused
+        ..failLoad = null;
+      await tester.tap(_key('resend'));
+      await tester.pumpAndSettle();
+      expect(_key('resend'), findsNothing);
+      expect(
+        _text(tester, 'cashShiftError'),
+        contains('Lần gửi trước có thể đã ghi'),
+      );
+      expect(canAdd(tester), isTrue);
+    });
+
+    testWidgets('đang tải lại sau lỗi thì chưa cho gửi lại hay ghi tiếp', (
+      tester,
+    ) async {
+      final api = _Fake(_currentJson())..writeGate = Completer();
+      await openAndSpend(tester, api);
+      api
+        ..failNext = lost
+        ..loadGate = Completer()
+        ..writeGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(api.calls.where((c) => c == 'current'), hasLength(2));
+      expect(tester.widget<FilledButton>(_key('resend')).onPressed, isNull);
+      expect(canAdd(tester), isFalse);
+      expect(blocksPop(tester, CashShiftScreen), isTrue);
+      api.loadGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa rõ đã ghi khoản chi'), findsOneWidget);
+      await tester.tap(_key('resend'));
+      await tester.pumpAndSettle();
+      expect(_key('cashShiftError'), findsNothing);
+      expect(_text(tester, 'expenses'), '25.000 đ');
+    });
+
+    testWidgets('ghi xong mà tải lại hỏng: báo đã ghi, khoá ghi tới khi tải', (
+      tester,
+    ) async {
+      final api = _Fake(_currentJson())..writeGate = Completer();
+      await openAndSpend(tester, api);
+      api
+        ..failLoad = lost
+        ..writeGate!.complete();
+      await tester.pumpAndSettle();
+      expect(_text(tester, 'cashShiftError'), startsWith('Đã ghi khoản chi'));
+      expect(canAdd(tester), isFalse);
+      api.failLoad = null;
+      await tester.tap(_key('reload'));
+      await tester.pumpAndSettle();
+      expect(canAdd(tester), isTrue);
+      expect(_text(tester, 'expenses'), '25.000 đ');
+    });
+  });
+
+  test(
+    'bản xem thử trả errorCode như máy chủ khi két đổi, ca đã kết',
+    () async {
+      final api = HttpCashShiftApi(
+        ApiClient(
+          Uri.parse('https://demo.invalid/'),
+          client: MockClient(
+            DemoBackend(
+              jsonDecode(File('assets/demo/demo_data.json').readAsStringSync())
+                  as Map<String, Object?>,
+            ).handle,
+          ),
+        ),
+      );
+      Matcher failsWith(String code) => throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 409)
+            .having((e) => e.errorCode, 'errorCode', code),
+      );
+      Future<ClosedCashShift> close(String id, CurrentCashShift seen) =>
+          api.close(
+            requestId: id,
+            openingCashVnd: 0,
+            countedCashVnd: 0,
+            seen: seen,
+          );
+      final before = await api.current();
+      final expense = await api.addExpense(
+        requestId: 'r1',
+        amountVnd: 1000,
+        reason: 'Mua đá',
+      );
+      await expectLater(close('r2', before), failsWith(cashShiftChanged));
+      await close('r3', await api.current());
+      await expectLater(
+        api.voidExpense(expense.id),
+        failsWith(cashShiftClosed),
+      );
+    },
+  );
 
   group('Phiếu kết ca', () {
     testWidgets('mới nhất trước, thừa/thiếu, xem thêm, mở chi tiết', (

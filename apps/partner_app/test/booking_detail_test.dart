@@ -198,6 +198,52 @@ void main() {
     expect(api.calls, ['confirm a G2J-9']);
   });
 
+  for (final (name, opener, field) in [
+    ('xác nhận đơn', 'Xác nhận đơn', 'external-code'),
+    ('sửa giờ', 'amend-a1', 'amend-reason'),
+    ('khách đã ở xong', 'stayed-a1', 'stayed-reason'),
+  ]) {
+    testWidgets('điện thoại ngang mở bàn phím: hộp $name không tràn', (
+      tester,
+    ) async {
+      await open(tester, [
+        switch (field) {
+          'external-code' => booking('a', [
+            stay('a1', at(30), at(90)),
+          ], status: BookingStatus.held),
+          'amend-reason' => booking('a', [
+            stay(
+              'a1',
+              at(-60),
+              at(30),
+              room: r101,
+              status: StayStatus.checkedIn,
+            ),
+          ]),
+          _ => booking('a', [
+            stay('a1', at(-180), at(-60)),
+          ], channelCode: 'g2j'),
+        },
+      ], role: 'owner');
+      await tap(
+        tester,
+        field == 'external-code' ? find.text(opener) : key(opener),
+      );
+      tester.view
+        ..physicalSize = const Size(740, 360)
+        ..devicePixelRatio = 1
+        ..viewInsets = const FakeViewPadding(bottom: 200);
+      addTearDown(tester.view.reset);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(key(field));
+      await tester.enterText(key(field), 'G2J-1');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(key(field).hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('kênh có mã đơn (theo máy chủ): hỏi mã, ghi tên kênh', (
     tester,
   ) async {

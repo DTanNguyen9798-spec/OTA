@@ -72,8 +72,9 @@ _Bar _barFor(Booking booking, Stay stay, DateTime now) {
 /// khách vãng lai vào phòng đó, khối sau này thì nhập đơn kênh điền sẵn giờ, hạng.
 ///
 /// Từ hôm nay trở đi dùng danh sách đơn [FrontDeskStore] đã tải. Ngày đã qua tải
-/// riêng từ máy chủ và chỉ đọc: lượt đã trả tô xám, bấm thanh không mở chi tiết
-/// (không thao tác được trên ngày đã qua).
+/// riêng từ máy chủ: lượt đã trả tô xám, chạm ô trống không tạo đơn. Bấm thanh mở
+/// chi tiết đơn tải riêng (đơn cũ đã rời danh sách vẫn ghi thu, sửa được), đóng lại
+/// thì tải lại ngày đang xem.
 /// Đơn huỷ, hết hạn giữ chỗ và lượt huỷ, không đến không chiếm phòng nên không vẽ.
 class RoomTimeline extends StatefulWidget {
   const RoomTimeline({
@@ -145,10 +146,11 @@ class _RoomTimelineState extends State<RoomTimeline> {
   }
 
   /// Tải đơn của một ngày đã qua. Lần tải cũ về muộn không đè lên ngày đang xem.
-  void _loadPast(DateTime day) {
+  /// [keep]: tải lại ngày đang xem, giữ sơ đồ cũ (và chỗ cuộn) tới khi có bản mới.
+  void _loadPast(DateTime day, {bool keep = false}) {
     final sequence = ++_pastSequence;
     _pastDay = day;
-    _pastBookings = null;
+    if (!keep) _pastBookings = null;
     _pastError = null;
     final end = DateTime.utc(day.year, day.month, day.day + 1);
     widget.store
@@ -167,6 +169,14 @@ class _RoomTimelineState extends State<RoomTimeline> {
             );
           },
         );
+  }
+
+  /// Đơn ngày đã qua thường không còn trong danh sách của quầy nên tải riêng.
+  Future<void> _openPast(String bookingId) async {
+    await showFetchedBookingDetail(context, widget.store, bookingId);
+    // Đóng hộp khi đang gửi: chờ ghi xong mới tải lại sơ đồ.
+    await widget.store.whenIdle();
+    if (mounted && _past) setState(() => _loadPast(_pastDay!, keep: true));
   }
 
   @override
@@ -380,7 +390,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
           child: Text(
             switch (_ahead) {
               0 => 'Hôm nay $date',
-              < 0 => '$date · Đã qua, chỉ xem',
+              < 0 => '$date · Đã qua',
               _ => date,
             },
             textAlign: TextAlign.center,
@@ -578,9 +588,8 @@ class _RoomTimelineState extends State<RoomTimeline> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('timeline-${stay.id}'),
-          // Ngày đã qua chỉ đọc: chi tiết đơn có nút thao tác nên không mở.
           onTap: _past
-              ? null
+              ? () => _openPast(bar.booking.id)
               : () => showBookingDetail(context, widget.store, bar.booking.id),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),

@@ -747,6 +747,7 @@ class _ConfirmHoldDialogState extends State<_ConfirmHoldDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: const Text('Xác nhận đơn?'),
     content: TextField(
       key: const ValueKey('external-code'),
@@ -1137,60 +1138,57 @@ class _CompleteStayDialogState extends State<_CompleteStayDialog> {
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
+        scrollable: true,
         title: const Text('Khách đã ở xong?'),
         content: SizedBox(
           width: 360,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                Text(
-                  'Ghi là khách đã nhận và trả phòng đúng giờ của đơn: '
-                  '${formatRange(stay.startsAt, stay.endsAt, now)}. '
-                  'Đơn tính vào kỳ đối soát của giờ ra. Tiền đã ghi không đổi. '
-                  'Có ghi nhật ký, không hoàn lại được.',
-                ),
-                if (stay.roomCode != null && _selected == null)
-                  Text('Phòng ${stay.roomCode} đã xếp có lượt khác trùng giờ.'),
-                Text('Phòng khách đã ở · hạng ${stay.type.label}'),
-                if (sameType.isEmpty)
-                  const Text('Không có phòng cùng hạng trống trong giờ này')
-                else
-                  _chips(sameType),
-                if (otherType.isNotEmpty) ...[
-                  const Text('Khác hạng đã đặt'),
-                  _chips(otherType),
-                ],
-                TextField(
-                  key: const ValueKey('stayed-reason'),
-                  controller: _reason,
-                  enabled: !_busy,
-                  maxLength: FrontDeskStore.amendReasonMaxLength,
-                  // Máy chủ không nhận ký tự điều khiển, kể cả xuống dòng.
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(
-                      RegExp(r'[\x00-\x1F\x7F-\x9F]'),
-                    ),
-                  ],
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Lý do (bắt buộc)',
-                    helperText:
-                        'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
-                  ),
-                ),
-                if (_error case final error?)
-                  Text(
-                    error,
-                    key: const ValueKey('stayed-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              Text(
+                'Ghi là khách đã nhận và trả phòng đúng giờ của đơn: '
+                '${formatRange(stay.startsAt, stay.endsAt, now)}. '
+                'Đơn tính vào kỳ đối soát của giờ ra. Tiền đã ghi không đổi. '
+                'Có ghi nhật ký, không hoàn lại được.',
+              ),
+              if (stay.roomCode != null && _selected == null)
+                Text('Phòng ${stay.roomCode} đã xếp có lượt khác trùng giờ.'),
+              Text('Phòng khách đã ở · hạng ${stay.type.label}'),
+              if (sameType.isEmpty)
+                const Text('Không có phòng cùng hạng trống trong giờ này')
+              else
+                _chips(sameType),
+              if (otherType.isNotEmpty) ...[
+                const Text('Khác hạng đã đặt'),
+                _chips(otherType),
               ],
-            ),
+              TextField(
+                key: const ValueKey('stayed-reason'),
+                controller: _reason,
+                enabled: !_busy,
+                maxLength: FrontDeskStore.amendReasonMaxLength,
+                // Máy chủ không nhận ký tự điều khiển, kể cả xuống dòng.
+                inputFormatters: [
+                  FilteringTextInputFormatter.deny(
+                    RegExp(r'[\x00-\x1F\x7F-\x9F]'),
+                  ),
+                ],
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Lý do (bắt buộc)',
+                  helperText:
+                      'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
+                ),
+              ),
+              if (_error case final error?)
+                Text(
+                  error,
+                  key: const ValueKey('stayed-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
           ),
         ),
         actions: [
@@ -1390,57 +1388,56 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
       // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
       canPop: !_busy,
       child: AlertDialog(
+        scrollable: true,
         title: Text(
           stay.roomCode == null
               ? 'Sửa giờ lượt ${stay.type.label}'
               : 'Sửa giờ phòng ${stay.roomCode}',
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Text(
+              'Đang ghi: ${formatRange(stay.startsAt, stay.endsAt, now)}. '
+              'Chỉ sửa giờ vào/ra dự kiến; phòng, trạng thái và tiền không đổi.',
+            ),
+            if (stay.status == StayStatus.checkedIn)
+              const Text('Khách đang ở: giờ ra mới phải sau bây giờ.'),
+            _moment(
+              'Giờ vào',
+              'start',
+              _start,
+              stay.startsAt,
+              (v) => _start = v,
+            ),
+            _moment('Giờ ra', 'end', _end, stay.endsAt, (v) => _end = v),
+            TextField(
+              key: const ValueKey('amend-reason'),
+              controller: _reason,
+              enabled: !_busy,
+              maxLength: FrontDeskStore.amendReasonMaxLength,
+              // Máy chủ không nhận ký tự điều khiển, kể cả xuống dòng.
+              inputFormatters: [
+                FilteringTextInputFormatter.deny(
+                  RegExp(r'[\x00-\x1F\x7F-\x9F]'),
+                ),
+              ],
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Lý do sửa (bắt buộc)',
+                helperText:
+                    'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
+              ),
+            ),
+            if (_error case final error?)
               Text(
-                'Đang ghi: ${formatRange(stay.startsAt, stay.endsAt, now)}. '
-                'Chỉ sửa giờ vào/ra dự kiến; phòng, trạng thái và tiền không đổi.',
+                error,
+                key: const ValueKey('amend-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-              if (stay.status == StayStatus.checkedIn)
-                const Text('Khách đang ở: giờ ra mới phải sau bây giờ.'),
-              _moment(
-                'Giờ vào',
-                'start',
-                _start,
-                stay.startsAt,
-                (v) => _start = v,
-              ),
-              _moment('Giờ ra', 'end', _end, stay.endsAt, (v) => _end = v),
-              TextField(
-                key: const ValueKey('amend-reason'),
-                controller: _reason,
-                enabled: !_busy,
-                maxLength: FrontDeskStore.amendReasonMaxLength,
-                // Máy chủ không nhận ký tự điều khiển, kể cả xuống dòng.
-                inputFormatters: [
-                  FilteringTextInputFormatter.deny(
-                    RegExp(r'[\x00-\x1F\x7F-\x9F]'),
-                  ),
-                ],
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Lý do sửa (bắt buộc)',
-                  helperText:
-                      'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
-                ),
-              ),
-              if (_error case final error?)
-                Text(
-                  error,
-                  key: const ValueKey('amend-error'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
+          ],
         ),
         actions: [
           TextButton(

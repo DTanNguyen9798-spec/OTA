@@ -211,9 +211,28 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
               ? e.message
               : '${e.message}\nCHƯA tải lại được hàng chờ. Tải lại trước khi duyệt.',
         );
+      } else if (_pending != null) {
+        // Gửi lại lượt treo mà bị từ chối: lần gửi đầu vẫn có thể đã ghi. Máy chủ
+        // bận/lỗi (429, 5xx) hoặc chưa tải lại được thì lượt còn treo.
+        final ok = await _load();
+        if (!mounted) return;
+        final status = e.statusCode ?? 500;
+        final keep = !ok || status == 429 || status >= 500;
+        setState(() {
+          if (!keep) _pending = null;
+          _error = [
+            e.message,
+            if (!ok) 'CHƯA tải lại được hàng chờ. Tải lại trước khi duyệt.',
+            if (keep)
+              'Vẫn chưa rõ máy chủ đã ghi lượt duyệt hay chưa: gửi lại đúng lượt '
+                  'này (cùng mã, không ghi trùng), hoặc kiểm tra rồi bỏ lượt.'
+            else
+              'Lần gửi trước có thể đã ghi: kiểm tra hàng chờ trước khi duyệt '
+                  'tiếp.',
+          ].join('\n');
+        });
       } else {
         setState(() {
-          _pending = null;
           _busy = false;
           _error = e.message;
         });

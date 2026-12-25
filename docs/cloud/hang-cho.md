@@ -141,8 +141,10 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 107. Kết ca (câu 102: A): mỗi khách sạn một két đang mở, không gắn với người; mọi khoản tiền mặt ghi mới (thu, hoàn, sửa bớt chọn tiền mặt, kể cả Chủ, Quản lý ghi) và khoản chi vào két đang mở lúc ghi; hai người cùng ca dùng chung két; quên kết ca thì két chạy tiếp, người sau kết gộp; nhân viên bị khoá thì két vẫn mở, người khác kết; tiền đầu ca nhập lúc kết, app không gợi ý; két mở ở khoản tiền mặt hoặc khoản chi đầu tiên sau lần kết trước (chưa ghi gì vẫn kết được, phiếu 0 đồng); khoản chi chỉ huỷ khi két còn mở, ai kết ca được thì huỷ được mọi khoản; phiếu đã kết không sửa; kết ca, khoản chi: Chủ, Quản lý, Lễ tân (Kế toán không); xem lại phiếu: Chủ, Quản lý; tiền ghi trước migration không thuộc két nào. Cần chạy migration `1798060000000`, đưa backend lên trước app Đối tác. Đổi ở `backend/src/cash-shift/`, `staff.policy.ts` (`closeCashShifts`, `viewCashShifts`).
 
 ## Sẵn sàng
-Trống (25/12, 12h). Câu 101, 103 (PR 392) và câu 102 do phiên trên máy làm tiếp, cloud không đụng.
-- Chờ PR 392 gộp rồi làm (cùng file): đơn đã ra quá 24 giờ, không phải G2J, chưa có chỗ mở lại để ghi thu hay sửa. Cách đề xuất: sơ đồ giờ của ngày đã qua cho chạm để mở đơn (`showFetchedBookingDetail`) | `room_timeline.dart` | Sonnet
+- Phiếu kết ca: thêm danh sách từng khoản tiền mặt của ca (chỉ đọc) | `backend/src/cash-shift/`, `cash_shift_screen.dart` | Opus
+- Phiếu kết ca: ghi chú giải thích thừa/thiếu (cần migration) | như trên | Opus
+- Hạng phòng: mô tả và tiện ích (Chủ, Quản lý nhập như khai hạng; app Khách hiện) | `room-setup.*`, `guest-catalog.service.ts`, app Đối tác, app Khách, migration | Sonnet
+- App Đối tác: lần gửi đầu nhận 500, 502, 503, 504 cũng coi là chưa rõ đã ghi (mất database đúng lúc COMMIT) ở ba màn ghi tiền | `api_client.dart` (`outcomeUnknown`, nhiều màn dùng chung) | Opus
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

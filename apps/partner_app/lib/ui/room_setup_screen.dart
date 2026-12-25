@@ -8,6 +8,7 @@ import '../data/api_client.dart';
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import '../data/room_setup_api.dart';
+import 'code_point_limit.dart';
 
 const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
 
@@ -828,7 +829,8 @@ class _InfoDialogState extends State<_InfoDialog> {
                 enabled: !_busy,
                 minLines: 2,
                 maxLines: 5,
-                maxLength: _descriptionMax,
+                inputFormatters: const [CodePointLimit(_descriptionMax)],
+                buildCounter: codePointCounter(_description, _descriptionMax),
                 decoration: const InputDecoration(labelText: 'Mô tả'),
                 onChanged: (_) => _edit(() {}),
               ),
@@ -852,7 +854,8 @@ class _InfoDialogState extends State<_InfoDialog> {
                 controller: _amenity,
                 // Còn chữ thì vẫn mở để xoá được.
                 enabled: !_busy && (!_full || _amenity.text.isNotEmpty),
-                maxLength: _amenityMax,
+                inputFormatters: const [CodePointLimit(_amenityMax)],
+                buildCounter: codePointCounter(_amenity, _amenityMax),
                 decoration: InputDecoration(
                   labelText: 'Thêm tiện ích',
                   errorText: _overflow

@@ -578,6 +578,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('mô tả và tiện ích: giới hạn theo điểm mã như máy chủ', (
+    tester,
+  ) async {
+    await _open(tester, _Server());
+    await _tap(tester, 'info-t1');
+    for (final (key, max) in [('typeDescription', 500), ('typeAmenity', 40)]) {
+      // Cờ là 1 ký tự hiển thị, 2 điểm mã.
+      await _type(tester, key, '🇻🇳' * (max ~/ 2 + 1));
+      final field = tester.widget<TextField>(find.byKey(ValueKey(key)));
+      expect(field.controller!.text, '🇻🇳' * (max ~/ 2));
+      expect(find.text('$max/$max'), findsOneWidget);
+    }
+  });
+
   testWidgets('mô tả và tiện ích: người khác vừa sửa thì tải lại và báo', (
     tester,
   ) async {

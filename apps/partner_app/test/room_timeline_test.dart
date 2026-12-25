@@ -6,6 +6,7 @@ import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/room_timeline.dart';
 
 import 'fake_api.dart';
+import 'menu_helpers.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 12, 15);
@@ -215,44 +216,83 @@ void main() {
     expect(bar('a1'), findsOneWidget);
   });
 
-  testWidgets(
-    'ngày đã qua chỉ xem: lượt đã trả tô xám, bấm không mở chi tiết',
-    (tester) async {
-      final out = Stay(
-        id: 'a1',
-        type: standard,
-        stayType: StayType.hour,
-        startsAt: at(-24),
-        endsAt: at(-22),
-        roomId: r101.id,
-        roomCode: r101.code,
-        status: StayStatus.checkedOut,
-        checkedInAt: at(-24),
-        checkedOutAt: at(-22),
-      );
-      await open(tester, [
-        booking('a', [out]),
-      ]);
-      expect(bar('a1'), findsNothing);
+  testWidgets('ngày đã qua: lượt đã trả tô xám, chạm ô trống không tạo đơn', (
+    tester,
+  ) async {
+    final out = Stay(
+      id: 'a1',
+      type: standard,
+      stayType: StayType.hour,
+      startsAt: at(-24),
+      endsAt: at(-22),
+      roomId: r101.id,
+      roomCode: r101.code,
+      status: StayStatus.checkedOut,
+      checkedInAt: at(-24),
+      checkedOutAt: at(-22),
+    );
+    await open(tester, [
+      booking('a', [out]),
+    ]);
+    expect(bar('a1'), findsNothing);
 
+    await tester.tap(find.byKey(const ValueKey('timelinePrevious')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('· Đã qua'), findsOneWidget);
+    expect(bar('a1'), findsOneWidget);
+    expect(find.textContaining('Đã trả'), findsOneWidget);
+    final scheme = Theme.of(tester.element(bar('a1'))).colorScheme;
+    final material = tester.widget<Material>(
+      find.ancestor(of: bar('a1'), matching: find.byType(Material)).first,
+    );
+    expect(material.color, scheme.surfaceContainerHighest);
+    expect(find.byKey(const ValueKey('timelineRow-101')), findsNothing);
+  });
+
+  testWidgets('ngày đã qua: chạm lượt mở đơn cũ, đóng thì tải lại sơ đồ', (
+    tester,
+  ) async {
+    Booking old(Room room) => booking('a', [
+      stay('a1', at(-48), at(-46), room: room, status: StayStatus.checkedOut),
+    ]);
+    final api = FakeApi(bookings: [old(r101)]);
+    api.oldBookings['a'] = old(r101);
+    final store = FrontDeskStore(api, clock: () => now, role: () => 'manager');
+    addTearDown(store.dispose);
+    // Danh sách của quầy không còn đơn này; chỉ lần tải theo ngày mới trả.
+    api.bookingList.clear();
+    await store.refresh();
+    api.bookingList.add(old(r101));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: RoomTimeline(store: store)),
+      ),
+    );
+    for (var i = 0; i < 2; i++) {
       await tester.tap(find.byKey(const ValueKey('timelinePrevious')));
       await tester.pumpAndSettle();
+    }
+    expect(store.booking('a'), isNull);
 
-      expect(find.textContaining('Đã qua, chỉ xem'), findsOneWidget);
-      expect(bar('a1'), findsOneWidget);
-      expect(find.textContaining('Đã trả'), findsOneWidget);
-      final scheme = Theme.of(tester.element(bar('a1'))).colorScheme;
-      final material = tester.widget<Material>(
-        find.ancestor(of: bar('a1'), matching: find.byType(Material)).first,
-      );
-      expect(material.color, scheme.surfaceContainerHighest);
-      expect(tester.widget<InkWell>(bar('a1')).onTap, isNull);
+    await tester.tap(bar('a1'));
+    await tester.pumpAndSettle();
+    expect(api.bookingAsked, ['a']);
+    expect(find.textContaining('MA-a'), findsWidgets);
+    await expectInMenu(
+      tester,
+      find.byKey(const ValueKey('amend-a1')),
+      findsOneWidget,
+    );
 
-      await tester.tap(bar('a1'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('MA-a'), findsNothing);
-    },
-  );
+    // Giờ, phòng đã sửa: đóng hộp thì sơ đồ ngày đó tải lại.
+    api.bookingList[0] = old(r102);
+    final before = tester.getTopLeft(bar('a1')).dy;
+    await tester.tap(find.byTooltip('Đóng'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bar('a1')).dy, greaterThan(before));
+    expect(store.booking('a'), isNull);
+  });
 
   testWidgets('ngày đã qua tải hỏng thì báo và cho thử lại', (tester) async {
     final api = FakeApi(
@@ -278,6 +318,21 @@ void main() {
     await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(bar('a1'), findsOneWidget);
+
+    // Đóng đơn đúng lúc rớt mạng: sơ đồ cũ còn đó nhưng phải báo lỗi.
+    api.oldBookings['a'] = api.bookingList.first;
+    await tester.tap(bar('a1'));
+    await tester.pumpAndSettle();
+    api.loadFailure = const ApiException('Máy chủ lỗi');
+    await tester.tap(find.byTooltip('Đóng'));
+    await tester.pumpAndSettle();
+    expect(bar('a1'), findsOneWidget);
+    expect(find.text('Máy chủ lỗi'), findsOneWidget);
+
+    api.loadFailure = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ lỗi'), findsNothing);
   });
 
   Finder cleaning(String stayId) =>

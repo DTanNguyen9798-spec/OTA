@@ -52,6 +52,9 @@ const TABLE = {
   manageCleaning: ['owner', 'manager'],
   // Không có trong bảng chốt: thêm hạng phòng, phòng theo mẫu bảng giá.
   manageRooms: ['owner', 'manager'],
+  // Bảng giá theo hạng phòng: ai cũng xem để báo giá; sửa theo mẫu quy tắc nhận khách.
+  viewRoomRates: ['owner', 'manager', 'receptionist', 'accountant'],
+  manageRoomRates: ['owner', 'manager'],
   // Gán, gỡ khu vực cho khách sạn mình (phương án B, chốt 15/12/2026).
   assignHotelArea: ['owner'],
   // Nút ẩn danh của khách sạn (chốt 15/12/2026), theo mẫu quy tắc nhận khách.
@@ -79,6 +82,14 @@ const TABLE = {
 } as const;
 
 describe('StaffPolicy', () => {
+  it('mọi quyền của StaffPolicy đều có trong bảng', () => {
+    // `manageRole` nhận thêm vai trò đích nên có test riêng bên dưới.
+    const abilities = Object.getOwnPropertyNames(StaffPolicy.prototype).filter(
+      (name) => name !== 'constructor' && name !== 'manageRole',
+    );
+    expect(abilities.sort()).toEqual(Object.keys(TABLE).sort());
+  });
+
   it.each(Object.entries(TABLE))('%s: chỉ %j', (ability, allowed) => {
     const check = (user: StaffUser | null) =>
       policy[ability as keyof typeof TABLE](user);

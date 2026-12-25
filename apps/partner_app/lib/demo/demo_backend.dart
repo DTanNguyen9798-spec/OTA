@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../data/cash_shift_api.dart' show cashShiftChanged, cashShiftClosed;
+
 typedef Json = Map<String, Object?>;
 
 const _offset = Duration(hours: 7);
@@ -13,9 +15,10 @@ const _staffId = 'st-owner';
 const _directPay = {'direct', 'walk_in', 'zalo', 'facebook'};
 
 class _Fail implements Exception {
-  const _Fail(this.status, this.message);
+  const _Fail(this.status, this.message, [this.errorCode]);
   final int status;
   final String message;
+  final String? errorCode;
 }
 
 class DemoBackend {
@@ -374,7 +377,11 @@ class DemoBackend {
       );
       return _json(result, result == null ? 204 : 200);
     } on _Fail catch (e) {
-      return _json({'statusCode': e.status, 'message': e.message}, e.status);
+      return _json({
+        'statusCode': e.status,
+        'message': e.message,
+        'errorCode': ?e.errorCode,
+      }, e.status);
     }
   }
 
@@ -1106,6 +1113,7 @@ class DemoBackend {
         409,
         'Tiền trong két vừa đổi (có khoản mới, hoặc người khác vừa kết ca). '
         'Xem lại rồi kết ca',
+        cashShiftChanged,
       );
     }
     final id = _shiftOpen();
@@ -1172,7 +1180,11 @@ class DemoBackend {
         );
         if (expense['voidedAt'] == null) {
           if (expense['shiftId'] != _openShift?['id']) {
-            throw const _Fail(409, 'Ca này đã kết, không sửa được nữa');
+            throw const _Fail(
+              409,
+              'Ca này đã kết, không sửa được nữa',
+              cashShiftClosed,
+            );
           }
           expense
             ..['voidedAt'] = _now

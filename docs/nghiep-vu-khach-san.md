@@ -445,7 +445,7 @@ Thứ tự giữa bước 2–5 là đề xuất, chưa chốt.
 
 **Chốt 19/12/2026 (sau khi so với RevPilot), ba việc đi trước danh sách trên:**
 - [x] Khoá tạm phòng và số phòng mở bán theo mốc (Opus). Làm 19/12/2026, xem mục 8 "Khoá phòng và số phòng mở bán".
-- [x] Sơ đồ phòng theo giờ, màn chỉ xem.
+- [x] Sơ đồ phòng theo giờ: không kéo thả, không sửa giờ trên sơ đồ. Ngày đã qua chạm một lượt thì mở chi tiết đơn (kể cả đơn đã ra quá 24 giờ, đã rời danh sách) để ghi thu hoặc sửa theo quyền như bình thường.
 - [x] Tài liệu đào tạo lễ tân.
 
 Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md`, **chưa chốt, chưa vào thứ tự làm**.

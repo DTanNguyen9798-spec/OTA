@@ -238,15 +238,24 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
         setState(() => _error = paymentErrorText(e, reloaded: ok));
       } else if (_pending != null) {
         // Gửi lại lệnh treo mà bị từ chối: lần gửi đầu vẫn có thể đã ghi. Tải lại để
-        // thấy trước khi mở khoá ghi. Bị giới hạn tần suất thì lệnh còn treo.
+        // thấy trước khi mở khoá ghi. Máy chủ bận/lỗi (429, 5xx) hoặc chưa tải lại
+        // được: vẫn chưa biết lần gửi đầu đã ghi chưa, lệnh còn treo.
         final ok = await _load();
         if (!mounted) return;
+        final status = e.statusCode ?? 500;
+        final keep = !ok || status == 429 || status >= 500;
         setState(() {
-          if (ok && e.statusCode != 429) _pending = null;
-          _error = ok
-              ? '${e.message}\nLần gửi trước có thể đã ghi: kiểm tra danh sách bên '
-                    'dưới trước khi ghi tiếp.'
-              : '${e.message}\nCHƯA tải lại được danh sách. Tải lại trước khi ghi.';
+          if (!keep) _pending = null;
+          _error = [
+            e.message,
+            if (!ok) 'CHƯA tải lại được danh sách. Tải lại trước khi ghi.',
+            if (keep)
+              'Vẫn chưa rõ máy chủ đã ghi hay chưa: gửi lại đúng lệnh này (cùng '
+                  'mã, không ghi trùng), hoặc kiểm tra danh sách rồi bỏ lệnh.'
+            else
+              'Lần gửi trước có thể đã ghi: kiểm tra danh sách bên dưới trước '
+                  'khi ghi tiếp.',
+          ].join('\n');
         });
       } else if (e.errorCode == priceChanged) {
         // Người khác vừa sửa giá: hiện giá mới để nhập lại, không gửi đè.

@@ -74,8 +74,8 @@ Số đo tham khảo: chữ 12/14/16/22; khoảng cách 4/8/12/16/24; bo 12 cho 
 ### 5.3 Nghiệp vụ PMS còn thiếu
 | Nghiệp vụ | Tình trạng |
 |---|---|
-| Buồng phòng (bẩn, sạch, bảo trì) | Mới có "Đang dọn" tự hết theo phút |
-| Kết ca, quỹ, bàn giao | Thiếu; đụng tiền, làm theo mục ý tưởng mới của `LUAT.md` |
+| Buồng phòng (bẩn, sạch, bảo trì) | Có bản nhỏ (25/12): "Chưa dọn", "Đã dọn xong", "Dọn gấp"; hỏng thì khoá tạm hoặc ngừng phòng. Chưa có việc của nhân viên buồng phòng, lịch bảo trì |
+| Kết ca, quỹ, bàn giao | Có bản nhỏ (25/12): một két mỗi ca, khoản chi từ két, phiếu kết ca. Chưa có: ghi chú bàn giao, nhiều két |
 | Minibar, dịch vụ thêm | Thiếu |
 | Báo cáo ngày | Có bản nhỏ (24/12): lượt vào/ra, tiền ghi nhận, huỷ, không đến |
 | Công suất, doanh thu trung bình mỗi phòng | Thiếu |

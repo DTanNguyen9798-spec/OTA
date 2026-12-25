@@ -505,6 +505,71 @@ void main() {
     expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
   });
 
+  group('gửi lại lệnh treo', () {
+    /// Ghi khoản thu 50.000 đ, mất phản hồi: còn lệnh treo.
+    Future<_FakeApi> pending(WidgetTester tester) async {
+      final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
+      await _pump(tester, api, true);
+      await tester.tap(find.text('Ghi khoản thu'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('payment-amount')),
+        '50000',
+      );
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    Future<void> resend(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('resend-pending')));
+      await tester.pumpAndSettle();
+    }
+
+    VoidCallback? record(WidgetTester tester) => tester
+        .widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Ghi khoản thu'),
+        )
+        .onPressed;
+
+    for (final status in [429, 500, 503]) {
+      testWidgets('nhận $status: giữ lệnh, cùng mã', (tester) async {
+        final api = await pending(tester);
+        api.failRecord = ApiException('Máy chủ bận', statusCode: status);
+        await resend(tester);
+        expect(find.textContaining('Máy chủ bận'), findsOneWidget);
+        expect(find.textContaining('Vẫn chưa rõ'), findsOneWidget);
+        expect(record(tester), isNull);
+        api.failRecord = null;
+        await resend(tester);
+        expect(api.requestIds, hasLength(3));
+        expect(api.requestIds.toSet(), hasLength(1));
+        expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+        expect(record(tester), isNotNull);
+      });
+    }
+
+    testWidgets('bị từ chối: tải lại được mới bỏ lệnh', (tester) async {
+      final api = await pending(tester);
+      api
+        ..failRecord = const ApiException('Bị từ chối', statusCode: 409)
+        ..failList = const ApiException('Mất mạng.');
+      await resend(tester);
+      expect(find.textContaining('CHƯA tải lại được'), findsOneWidget);
+      expect(find.byKey(const ValueKey('resend-pending')), findsOneWidget);
+      api.failList = null;
+      await tester.tap(find.byKey(const ValueKey('reload')));
+      await tester.pumpAndSettle();
+      await resend(tester);
+      expect(find.byKey(const ValueKey('resend-pending')), findsNothing);
+      expect(
+        find.textContaining('Lần gửi trước có thể đã ghi'),
+        findsOneWidget,
+      );
+      expect(record(tester), isNotNull);
+    });
+  });
+
   testWidgets('không tải lại được: báo rõ và khoá ghi', (tester) async {
     final api = _FakeApi()..failRecord = const ApiException('Mất mạng.');
     await _pump(tester, api, true);

@@ -77,9 +77,10 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 Mục **Kết ca** trong nhóm Tiền (Chủ, Quản lý, Lễ tân). Khách sạn chỉ có một két đang mở: tiền mặt mọi người ghi (thu, hoàn, sửa bớt) đều vào két đó, chuyển khoản không tính.
 - **Chi từ két:** lấy tiền lúc nào thì bấm **Ghi khoản chi** lúc đó, nhập số tiền và lý do (không ghi tên, số điện thoại khách). Ghi nhầm thì bấm nút **Huỷ khoản chi ghi nhầm** khi ca chưa kết; dòng vẫn hiện, không tính vào chi.
 - **Kết ca:** đếm tiền trong két, nhập **Tiền đầu ca** và **Tiền đếm được**, xem thừa/thiếu rồi bấm **Kết ca** và xác nhận. Tiền phải có = đầu ca + thu vào − hoàn/sửa bớt − khoản chi.
+- **Ghi chú thừa/thiếu** (không bắt buộc): tiền lệch thì ghi ngắn lý do trước khi kết, vd. "thối nhầm". Không ghi tên, số điện thoại khách. Kết rồi không sửa được ghi chú.
 - **Kết rồi không sửa được**, nên đếm kỹ trước. Khoản ghi sau đó vào ca mới.
 - App báo số trong két đã đổi: xem lại số mới rồi kết lại. Mất mạng, app hiện nút **Gửi lại** thì bấm nút đó, đừng nhập lại.
-- Xem lại **Phiếu kết ca** cũ: chỉ Chủ, Quản lý.
+- Xem lại **Phiếu kết ca** cũ: chỉ Chủ, Quản lý. Mở phiếu thấy ghi chú, khoản chi và từng khoản tiền mặt của ca kèm mã đơn.
 
 ## 7. Duyệt chuyển khoản
 - **Chỉ Chủ duyệt**, hoặc người Chủ cấp quyền riêng. Lễ tân không có quyền thì chỉ ghi thu, không duyệt.

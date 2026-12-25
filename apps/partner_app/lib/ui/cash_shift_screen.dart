@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/cash_shift_api.dart';
-import '../data/payments_api.dart' show maxVnd, newRequestId;
+import '../data/payments_api.dart' show maxVnd, newRequestId, paymentKindLabels;
 import 'desk_action.dart';
 import 'format.dart';
 import 'payments_dialog.dart' show MoneyRow, parseVnd;
@@ -55,6 +55,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
 
   final _opening = TextEditingController();
   final _counted = TextEditingController();
+  final _note = TextEditingController();
 
   @override
   void initState() {
@@ -68,6 +69,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
   void dispose() {
     _opening.dispose();
     _counted.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -232,6 +234,8 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
     final opening = _amount(_opening);
     final counted = _amount(_counted);
     if (shift == null || opening == null || counted == null) return;
+    final typed = _note.text.trim();
+    final note = typed.isEmpty ? null : typed;
     final expected = shift.expectedWith(opening);
     final ok = await confirmAction(
       context,
@@ -239,6 +243,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       body:
           'Tiền phải có ${formatVnd(expected)}, đếm được ${formatVnd(counted)}: '
           '${cashDifferenceLabel(counted - expected, formatVnd)}.\n'
+          '${note == null ? '' : 'Ghi chú: $note\n'}'
           'Kết rồi thì không sửa được. Khoản ghi sau lúc này vào ca mới.',
       action: 'Kết ca',
     );
@@ -251,10 +256,12 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         openingCashVnd: opening,
         countedCashVnd: counted,
         seen: shift,
+        note: note,
       ),
       (slip) async {
         _opening.clear();
         _counted.clear();
+        _note.clear();
         await showCashShiftSlip(context, slip, title: 'Đã kết ca');
       },
     );
@@ -397,6 +404,18 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
             ),
           ),
         ),
+      const SizedBox(height: 8),
+      TextField(
+        key: const ValueKey('closeNote'),
+        controller: _note,
+        enabled: !_busy && _pending == null,
+        maxLength: cashShiftNoteMax,
+        decoration: const InputDecoration(
+          labelText: 'Ghi chú thừa/thiếu (không bắt buộc)',
+          helperText: 'Không ghi tên, số điện thoại khách.',
+          helperMaxLines: 2,
+        ),
+      ),
       const SizedBox(height: 12),
       FilledButton(
         key: const ValueKey('closeShift'),
@@ -675,11 +694,13 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   );
 }
 
-/// Một phiếu kết ca: đủ số và (nếu có) các khoản chi.
+/// Một phiếu kết ca: đủ số, ghi chú và (nếu có) các khoản chi. Có [api] (người
+/// được xem lại phiếu) thì kèm danh sách từng khoản tiền mặt.
 class CashShiftSlip extends StatelessWidget {
-  const CashShiftSlip({super.key, required this.slip});
+  const CashShiftSlip({super.key, required this.slip, this.api});
 
   final ClosedCashShift slip;
+  final CashShiftApi? api;
 
   @override
   Widget build(BuildContext context) {
@@ -725,20 +746,140 @@ class CashShiftSlip extends StatelessWidget {
             fontFeatures: _tabular,
           ),
         ),
+        if (s.note case final note?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Ghi chú: $note', key: const ValueKey('slipNote')),
+          ),
         if (s.expenses case final expenses? when expenses.isNotEmpty) ...[
           const Divider(height: 24),
           Text('Khoản chi', style: Theme.of(context).textTheme.labelLarge),
           for (final e in expenses) _ExpenseTile(expense: e),
+        ],
+        // Cả hai số 0 thì ca không có khoản tiền mặt nào.
+        if (api case final api? when s.cashInVnd > 0 || s.cashOutVnd > 0) ...[
+          const Divider(height: 24),
+          _SlipPayments(api: api, shiftId: s.id),
         ],
       ],
     );
   }
 }
 
+/// Từng khoản tiền mặt của phiếu, cũ nhất trước, tải từng trang. Chỉ đọc.
+class _SlipPayments extends StatefulWidget {
+  const _SlipPayments({required this.api, required this.shiftId});
+
+  final CashShiftApi api;
+  final String shiftId;
+
+  @override
+  State<_SlipPayments> createState() => _SlipPaymentsState();
+}
+
+class _SlipPaymentsState extends State<_SlipPayments> {
+  final List<CashShiftPayment> _items = [];
+  bool _loading = false;
+  bool _done = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _more();
+  }
+
+  Future<void> _more() async {
+    if (_loading || _done) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    List<CashShiftPayment>? page;
+    String? error;
+    try {
+      page = await widget.api.payments(
+        widget.shiftId,
+        after: _items.isEmpty ? null : _items.last.id,
+      );
+    } on ApiException catch (e) {
+      error = e.message;
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = error;
+      if (page != null) {
+        _items.addAll(page);
+        _done = page.length < cashShiftPaymentsPageSize;
+      }
+    });
+  }
+
+  Widget _tile(CashShiftPayment p) {
+    final kind = paymentKindLabels[p.kind] ?? p.kind;
+    return Padding(
+      key: ValueKey('cashPayment-${p.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.amountVnd < 0 ? 'Hoàn/sửa bớt ($kind)' : kind),
+                Text(
+                  '${_moment(p.createdAt)} · Đơn ${p.bookingCode}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            formatVnd(p.amountVnd),
+            style: const TextStyle(fontFeatures: _tabular),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Khoản tiền mặt', style: Theme.of(context).textTheme.labelLarge),
+      for (final p in _items) _tile(p),
+      if (_loading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: LinearProgressIndicator(),
+        ),
+      if (_error case final error?)
+        Text(
+          error,
+          key: const ValueKey('cashPaymentsError'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (!_loading && !_done)
+        Center(
+          child: TextButton(
+            key: const ValueKey('moreCashPayments'),
+            onPressed: _more,
+            child: Text(_error == null ? 'Xem thêm' : 'Thử lại'),
+          ),
+        ),
+    ],
+  );
+}
+
 Future<void> showCashShiftSlip(
   BuildContext context,
   ClosedCashShift slip, {
   String title = 'Phiếu kết ca',
+  CashShiftApi? api,
 }) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
@@ -746,7 +887,7 @@ Future<void> showCashShiftSlip(
     title: Text(title),
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
-      child: CashShiftSlip(slip: slip),
+      child: CashShiftSlip(slip: slip, api: api),
     ),
     actions: [
       FilledButton(
@@ -816,7 +957,7 @@ class _CashShiftsScreenState extends State<CashShiftsScreen> {
       return;
     }
     if (!mounted) return;
-    await showCashShiftSlip(context, detail);
+    await showCashShiftSlip(context, detail, api: widget.api);
   }
 
   Widget _tile(ClosedCashShift s) => ListTile(
@@ -824,7 +965,8 @@ class _CashShiftsScreenState extends State<CashShiftsScreen> {
     title: Text('${_moment(s.closedAt)} · ${s.closedBy.code}'),
     subtitle: Text(
       'Phải có ${formatVnd(s.expectedCashVnd)} · đếm ${formatVnd(s.countedCashVnd)}'
-      '${s.expenseCount > 0 ? ' · ${s.expenseCount} khoản chi' : ''}',
+      '${s.expenseCount > 0 ? ' · ${s.expenseCount} khoản chi' : ''}'
+      '${s.note != null ? ' · có ghi chú' : ''}',
     ),
     trailing: Text(
       cashDifferenceLabel(s.differenceVnd, formatVnd),

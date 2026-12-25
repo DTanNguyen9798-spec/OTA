@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
+import 'package:partner_app/data/cash_shift_api.dart';
 import 'package:partner_app/data/channel_closing_api.dart';
 import 'package:partner_app/data/daily_report_api.dart';
 import 'package:partner_app/data/front_desk_api.dart';
@@ -187,6 +188,20 @@ void main() {
       method: 'cash',
       amountVnd: 100000,
     );
+    // Hoàn tiền mặt vào két đang mở; phiếu kết ca kèm khoản đó và mã đơn.
+    final shifts = HttpCashShiftApi(client);
+    final slip = await shifts.close(
+      requestId: newRequestId(),
+      openingCashVnd: 100000,
+      countedCashVnd: 0,
+      seen: await shifts.current(),
+      note: 'Khớp',
+    );
+    expect(slip.note, 'Khớp');
+    final cash = await shifts.payments(slip.id);
+    expect(cash.single.amountVnd, -100000);
+    expect(cash.single.bookingCode, booking.code);
+    expect(await shifts.payments(slip.id, after: cash.single.id), isEmpty);
 
     final reviews = HttpPaymentReviewsApi(client);
     final queue = await reviews.queue();

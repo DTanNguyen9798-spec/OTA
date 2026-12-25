@@ -16,6 +16,7 @@ import type {
   ClosedShift,
   ClosedShiftDetail,
   CurrentShift,
+  ShiftPayment,
 } from '../src/cash-shift/cash-shift.js';
 import { StaffRole } from '../src/staff/staff.types.js';
 import { createTestDatabase, TestDatabase } from './support/test-database.js';
@@ -761,6 +762,157 @@ describe('Chủ, Quản lý xem lại phiếu', () => {
       .get(`/cash-shifts/${(await openShiftId())!}`)
       .set(auth('CHU'))
       .expect(404);
+  });
+});
+
+describe('ghi chú thừa/thiếu', () => {
+  beforeEach(closeAll);
+
+  it('lưu cùng phiếu, không vào nhật ký; gửi lại phải đúng ghi chú', async () => {
+    await pay(await booking(), 'cash', 50_000);
+    const body = {
+      ...closeBody(await current(), 0, 45_000),
+      note: '  Thối nhầm bí mật  ',
+    };
+    const slip = (await close('LT', body).expect(201)).body as ClosedShift;
+    expect(slip.note).toBe('Thối nhầm bí mật');
+    expect((await close('LT', body).expect(201)).body).toEqual(slip);
+    for (const note of ['Khác', undefined]) {
+      const reused = await close('LT', { ...body, note }).expect(409);
+      expect(reused.body).toMatchObject({ errorCode: 'request_id_reused' });
+      expect(JSON.stringify(reused.body)).not.toContain('bí mật');
+    }
+    const detail = await http()
+      .get(`/cash-shifts/${slip.id}`)
+      .set(auth('QL'))
+      .expect(200);
+    expect(detail.body).toMatchObject({ note: 'Thối nhầm bí mật' });
+    const { rows } = await pool.query(
+      `SELECT * FROM audit_log WHERE action = 'cash_shift.closed' AND target_id = $1`,
+      [slip.id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain('bí mật');
+    // Bất biến như phiếu.
+    await expect(
+      pool.query(`UPDATE cash_shifts SET close_note = 'x' WHERE id = $1`, [
+        slip.id,
+      ]),
+    ).rejects.toMatchObject({ constraint: 'cash_shift_closed' });
+  });
+
+  it('app cũ không gửi ghi chú vẫn kết được; gửi lại kèm ghi chú thì 409', async () => {
+    const body = closeBody(await current(), 0, 0);
+    const slip = (await close('LT', body).expect(201)).body as ClosedShift;
+    expect(slip.note).toBeNull();
+    expect((await close('LT', body).expect(201)).body).toEqual(slip);
+    await close('LT', { ...body, note: 'Thêm sau' }).expect(409);
+  });
+
+  it('chặn ghi chú sai; database cũng chặn', async () => {
+    await pay(await booking(), 'cash', 1_000);
+    const c = await current();
+    for (const note of ['  ', 'a\nb', 'x'.repeat(201)]) {
+      await close('LT', { ...closeBody(c, 0, 0), note }).expect(400);
+      await expect(
+        pool.query(
+          `UPDATE cash_shifts SET closed_at = now(), closed_by = $2,
+             close_request_id = $3, opening_cash_vnd = 0, counted_cash_vnd = 0,
+             close_note = $4
+           WHERE id = $1`,
+          [c.shift!.id, IDS.LT, randomUUID(), note.trim()],
+        ),
+      ).rejects.toMatchObject({ constraint: 'cash_shifts_close_note' });
+    }
+    expect(await openShiftId()).toBe(c.shift!.id);
+  });
+});
+
+describe('từng khoản tiền mặt của phiếu', () => {
+  const payments = (who: Who, id: string, query: object = {}) =>
+    http().get(`/cash-shifts/${id}/payments`).query(query).set(auth(who));
+
+  it('đủ khoản tiền mặt của ca, kèm mã đơn, không thông tin khách; phân trang', async () => {
+    await closeAll();
+    const id = await booking();
+    const {
+      rows: [{ code }],
+    } = await pool.query<{ code: string }>(
+      `UPDATE bookings SET guest_full_name = 'Nguyen Van Kin'
+       WHERE id = $1 RETURNING code`,
+      [id],
+    );
+    // Cùng một transaction: created_at bằng nhau, chia trang vẫn không sót, không lặp.
+    const client = await pool.connect();
+    const paid: string[] = [];
+    try {
+      await client.query('BEGIN');
+      for (const amount of [100_000, 200_000, 300_000]) {
+        paid.push((await pay(id, 'cash', amount, { db: client })).id);
+      }
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+    const bank = await pay(id, 'banking', 900_000);
+    paid.push((await pay(id, 'cash', -40_000, { corrects: paid[0] })).id);
+    paid.push((await pay(id, 'cash', -50_000, { corrects: bank.id })).id);
+    const open = await openShiftId();
+    await payments('QL', open!).expect(404);
+    const slip = (
+      await close('LT', closeBody(await current(), 0, 510_000)).expect(201)
+    ).body as ClosedShift;
+    // Khoản ghi sau khi kết thuộc két mới.
+    const later = await pay(id, 'cash', 7_000);
+
+    const all = (await payments('QL', slip.id).expect(200))
+      .body as ShiftPayment[];
+    expect(all.map((p) => p.id).sort()).toEqual([...paid].sort());
+    expect(all.slice(3).map((p) => p.amountVnd)).toEqual([-40_000, -50_000]);
+    expect(all.reduce((sum, p) => sum + p.amountVnd, 0)).toBe(
+      slip.cashInVnd - slip.cashOutVnd,
+    );
+    for (const p of all) {
+      expect(Object.keys(p).sort()).toEqual([
+        'amountVnd',
+        'bookingCode',
+        'createdAt',
+        'id',
+        'kind',
+      ]);
+      expect(p).toMatchObject({ bookingCode: code, kind: 'booking' });
+    }
+
+    const paged: ShiftPayment[] = [];
+    for (;;) {
+      const page = (
+        await payments('CHU', slip.id, {
+          limit: 2,
+          after: paged.at(-1)?.id,
+        }).expect(200)
+      ).body as ShiftPayment[];
+      paged.push(...page);
+      if (page.length < 2) break;
+    }
+    expect(paged).toEqual(all);
+    await payments('QL', slip.id, { after: later.id }).expect(400);
+    await payments('QL', slip.id, { limit: 101 }).expect(400);
+  });
+
+  it('chỉ ai xem được phiếu; khách sạn khác 404', async () => {
+    const [slip] = (
+      await http().get('/cash-shifts').query({ limit: 1 }).set(auth('QL'))
+    ).body as ClosedShift[];
+    await payments('LT', slip.id).expect(403);
+    await payments('KT', slip.id).expect(403);
+    await payments('QL', randomUUID()).expect(404);
+    await pool.query(`UPDATE staff SET role = 'manager' WHERE id = $1`, [
+      IDS.LTB,
+    ]);
+    await payments('LTB', slip.id).expect(404);
+    await pool.query(`UPDATE staff SET role = 'receptionist' WHERE id = $1`, [
+      IDS.LTB,
+    ]);
   });
 });
 

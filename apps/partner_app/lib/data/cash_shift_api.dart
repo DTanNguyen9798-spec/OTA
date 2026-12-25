@@ -125,6 +125,7 @@ class ClosedCashShift {
     required this.countedCashVnd,
     required this.differenceVnd,
     required this.expenseCount,
+    this.note,
     this.expenses,
   });
 
@@ -143,6 +144,7 @@ class ClosedCashShift {
         countedCashVnd: _int(json['countedCashVnd']),
         differenceVnd: _int(json['differenceVnd']),
         expenseCount: _int(json['expenseCount']),
+        note: json['note'] as String?,
         expenses: switch (json['expenses']) {
           final List<Object?> list => [
             for (final e in list)
@@ -170,8 +172,43 @@ class ClosedCashShift {
   final int differenceVnd;
   final int expenseCount;
 
+  /// Ghi chú thừa/thiếu nhập lúc kết; `null` khi không ghi (hoặc máy chủ cũ).
+  final String? note;
+
   /// Chỉ có ở [CashShiftApi.detail].
   final List<CashExpense>? expenses;
+}
+
+/// Một khoản tiền mặt của ca đã kết. Chỉ có mã đơn, không thông tin khách.
+class CashShiftPayment {
+  const CashShiftPayment({
+    required this.id,
+    required this.bookingCode,
+    required this.kind,
+    required this.amountVnd,
+    required this.createdAt,
+  });
+
+  factory CashShiftPayment.fromJson(Map<String, Object?> json) =>
+      CashShiftPayment(
+        id: json['id'] as String,
+        bookingCode: json['bookingCode'] as String,
+        kind: json['kind'] as String,
+        amountVnd: _int(json['amountVnd']),
+        createdAt: _time(json['createdAt'])!,
+      );
+
+  final String id;
+  final String bookingCode;
+
+  /// `booking` hoặc `extra`.
+  final String kind;
+
+  /// Âm là hoàn hoặc sửa bớt.
+  final int amountVnd;
+
+  /// Giờ khách sạn.
+  final DateTime createdAt;
 }
 
 /// "Thừa 5.000 đ", "Thiếu 5.000 đ", "Khớp".
@@ -199,20 +236,34 @@ abstract interface class CashShiftApi {
   Future<CashExpense> voidExpense(String expenseId);
 
   /// [seen] là két người kết ca đang thấy: đã đổi thì 409 [cashShiftChanged].
+  /// [note] giải thích thừa/thiếu, không bắt buộc; gửi lại phải giữ nguyên.
   Future<ClosedCashShift> close({
     required String requestId,
     required int openingCashVnd,
     required int countedCashVnd,
     required CurrentCashShift seen,
+    String? note,
   });
 
   /// Mới nhất trước; [before] là [ClosedCashShift.seq] của dòng cuối trang trước.
   Future<List<ClosedCashShift>> list({int? before, int limit});
 
   Future<ClosedCashShift> detail(String shiftId);
+
+  /// Từng khoản tiền mặt của phiếu, cũ nhất trước; [after] là
+  /// [CashShiftPayment.id] của dòng cuối trang trước.
+  Future<List<CashShiftPayment>> payments(
+    String shiftId, {
+    String? after,
+    int limit,
+  });
 }
 
 const cashShiftPageSize = 30;
+const cashShiftPaymentsPageSize = 50;
+
+/// Trần của máy chủ.
+const cashShiftNoteMax = 200;
 
 class HttpCashShiftApi implements CashShiftApi {
   HttpCashShiftApi(this.client);
@@ -283,11 +334,14 @@ class HttpCashShiftApi implements CashShiftApi {
     required int openingCashVnd,
     required int countedCashVnd,
     required CurrentCashShift seen,
+    String? note,
   }) async => _parse(
     await client.post('cash-shifts/current/close', {
       'requestId': requestId,
       'openingCashVnd': openingCashVnd,
       'countedCashVnd': countedCashVnd,
+      // Không ghi thì không gửi: máy chủ cũ không nhận trường lạ.
+      'note': ?note,
       'expected': {
         'shiftId': seen.shiftId,
         'cashInVnd': seen.cashInVnd,
@@ -317,4 +371,32 @@ class HttpCashShiftApi implements CashShiftApi {
     await client.get('cash-shifts/${Uri.encodeComponent(shiftId)}'),
     (j) => ClosedCashShift.fromJson(_map(j)),
   );
+
+  @override
+  Future<List<CashShiftPayment>> payments(
+    String shiftId, {
+    String? after,
+    int limit = cashShiftPaymentsPageSize,
+  }) async {
+    final Object? body;
+    try {
+      body = await client.get(
+        'cash-shifts/${Uri.encodeComponent(shiftId)}/payments',
+        {'limit': '$limit', 'after': ?after},
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      // Phiếu vừa mở được mà 404: máy chủ chưa có đường dẫn này.
+      throw const ApiException(
+        'Máy chủ chưa có danh sách khoản tiền mặt. Cần cập nhật máy chủ.',
+        statusCode: 404,
+      );
+    }
+    return _parse(
+      body,
+      (j) => [
+        for (final p in j as List<Object?>) CashShiftPayment.fromJson(_map(p)),
+      ],
+    );
+  }
 }

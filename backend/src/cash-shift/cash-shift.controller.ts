@@ -17,6 +17,8 @@ import {
   closeShiftSchema,
   type RecordExpense,
   recordExpenseSchema,
+  type ShiftPaymentsQuery,
+  shiftPaymentsQuerySchema,
   type ShiftsQuery,
   shiftsQuerySchema,
 } from './cash-shift.js';
@@ -77,5 +79,15 @@ export class CashShiftController {
     @Param('id', { schema: idSchema }) id: string,
   ) {
     return this.shifts.detail(user, id);
+  }
+
+  @Get(':id/payments')
+  @Can(StaffPolicy, 'viewCashShifts')
+  payments(
+    @CurrentUser() user: StaffUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Query({ schema: shiftPaymentsQuerySchema }) query: ShiftPaymentsQuery,
+  ) {
+    return this.shifts.payments(user, id, query);
   }
 }

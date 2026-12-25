@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_VND } from '../payment/payment.js';
+import { MAX_VND, type PAYMENT_KINDS } from '../payment/payment.js';
 import { idSchema } from '../staff/staff.schemas.js';
 
 /**
@@ -30,6 +30,9 @@ export const recordExpenseSchema = z.strictObject({
 });
 export type RecordExpense = z.infer<typeof recordExpenseSchema>;
 
+/** Ghi chú thừa/thiếu: chỉ lưu ở `cash_shifts.close_note`, không ghi vào nhật ký hay log. */
+export const CLOSE_NOTE_MAX = 200;
+
 /**
  * `expected` là số người kết ca đang thấy (`GET /cash-shifts/current`). Két đã đổi (có khoản
  * mới, người khác vừa kết ca) thì 409 `cash_shift_changed`, không chốt số người đó chưa thấy.
@@ -39,6 +42,17 @@ export const closeShiftSchema = z.strictObject({
   requestId: z.uuid('Mã yêu cầu không hợp lệ'),
   openingCashVnd: cashVnd('Tiền đầu ca'),
   countedCashVnd: cashVnd('Tiền đếm được'),
+  /** Không bắt buộc; app cũ không gửi. Có gửi thì phải có chữ, một dòng. */
+  note: z
+    .string('Ghi chú không hợp lệ')
+    .trim()
+    .min(1, 'Ghi chú không được để trống')
+    .max(CLOSE_NOTE_MAX, `Ghi chú tối đa ${CLOSE_NOTE_MAX} ký tự`)
+    .regex(
+      /^[^\p{Cc}\p{Zl}\p{Zp}]+$/u,
+      'Ghi chú chỉ một dòng, không có ký tự đặc biệt',
+    )
+    .optional(),
   expected: z.strictObject({
     shiftId: idSchema.nullable(),
     cashInVnd: z.int().min(0),
@@ -57,6 +71,13 @@ export const shiftsQuerySchema = z.object({
     .optional(),
 });
 export type ShiftsQuery = z.infer<typeof shiftsQuerySchema>;
+
+export const shiftPaymentsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  /** `id` của khoản cuối trang trước. */
+  after: idSchema.optional(),
+});
+export type ShiftPaymentsQuery = z.infer<typeof shiftPaymentsQuerySchema>;
 
 export interface StaffRef {
   code: string;
@@ -106,6 +127,19 @@ export interface ClosedShift {
   differenceVnd: number;
   /** Số khoản chi chưa huỷ. */
   expenseCount: number;
+  /** Ghi chú thừa/thiếu nhập lúc kết; `null` = không ghi. */
+  note: string | null;
+}
+
+/** Một khoản tiền mặt của két đã kết. Không có tên hay số điện thoại khách. */
+export interface ShiftPayment {
+  id: string;
+  /** Mã đơn. */
+  bookingCode: string;
+  kind: (typeof PAYMENT_KINDS)[number];
+  /** Âm = hoàn hoặc sửa bớt. */
+  amountVnd: number;
+  createdAt: Date;
 }
 
 export interface ClosedShiftDetail extends ClosedShift {

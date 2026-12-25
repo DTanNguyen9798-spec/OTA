@@ -79,6 +79,9 @@ class _Fake implements CashShiftApi {
   ApiException? failNext;
   List<ClosedCashShift> Function(int? before)? pages;
 
+  /// Trang khoản tiền mặt của phiếu.
+  List<CashShiftPayment> Function(String? after)? paymentPages;
+
   /// Lỗi khi tải két; có [loadGate] / [writeGate] thì chờ tới khi mở.
   ApiException? failLoad;
   Completer<void>? loadGate;
@@ -140,6 +143,7 @@ class _Fake implements CashShiftApi {
     required int openingCashVnd,
     required int countedCashVnd,
     required CurrentCashShift seen,
+    String? note,
   }) async {
     closes.add({
       'requestId': requestId,
@@ -147,6 +151,7 @@ class _Fake implements CashShiftApi {
       'counted': countedCashVnd,
       'shiftId': seen.shiftId,
       'cashIn': seen.cashInVnd,
+      'note': note,
     });
     if (_takeFail() case final f?) throw f;
     final expected = seen.expectedWith(openingCashVnd);
@@ -156,6 +161,7 @@ class _Fake implements CashShiftApi {
       'openingCashVnd': openingCashVnd,
       'expectedCashVnd': expected,
       'countedCashVnd': countedCashVnd,
+      'note': note,
     });
   }
 
@@ -171,7 +177,19 @@ class _Fake implements CashShiftApi {
     return ClosedCashShift.fromJson({
       ..._slipJson(shiftId, 1, -5000),
       'expenses': [_expenseJson('e1', 45000, 'Mua đá')],
+      'note': 'Thối nhầm',
     });
+  }
+
+  @override
+  Future<List<CashShiftPayment>> payments(
+    String shiftId, {
+    String? after,
+    int limit = 50,
+  }) async {
+    calls.add('payments $shiftId $after');
+    if (_takeFail() case final f?) throw f;
+    return paymentPages?.call(after) ?? [];
   }
 }
 
@@ -227,7 +245,9 @@ void main() {
           'counted': 820000,
           'shiftId': 'shift-1',
           'cashIn': 700000,
+          'note': null,
         });
+        expect(_key('slipNote'), findsNothing);
         expect(find.text('Đã kết ca'), findsOneWidget);
         expect(_text(tester, 'slipDifference'), 'Thiếu 5.000 đ');
         await tester.tap(find.text('Đóng'));
@@ -240,6 +260,36 @@ void main() {
         );
       },
     );
+
+    testWidgets('ghi chú: nhắc không ghi tên khách, gửi lại giữ nguyên, hiện '
+        'trên phiếu', (tester) async {
+      final api = _Fake(_currentJson())
+        ..failNext = const ApiException('Mất mạng');
+      await _pump(tester, CashShiftScreen(api: api));
+      expect(find.text('Không ghi tên, số điện thoại khách.'), findsOneWidget);
+      await tester.enterText(_key('openingCash'), '0');
+      await tester.enterText(_key('countedCash'), '0');
+      await tester.enterText(_key('closeNote'), '  Thối nhầm ');
+      await tester.pump();
+      await tester.tap(_key('closeShift'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ghi chú: Thối nhầm'), findsOneWidget);
+      await tester.tap(_key('confirm'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_key('closeNote')).enabled, isFalse);
+      await tester.tap(_key('resend'));
+      await tester.pumpAndSettle();
+      expect(
+        [for (final c in api.closes) c['note']],
+        ['Thối nhầm', 'Thối nhầm'],
+      );
+      expect(_text(tester, 'slipNote'), 'Ghi chú: Thối nhầm');
+      // Người vừa kết ca có thể là Lễ tân: không tải danh sách khoản tiền mặt.
+      expect(find.text('Khoản tiền mặt'), findsNothing);
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_key('closeNote')).controller!.text, '');
+    });
 
     testWidgets('số gõ sai thì báo, không cho kết', (tester) async {
       await _pump(tester, CashShiftScreen(api: _Fake(_currentJson())));
@@ -550,6 +600,9 @@ void main() {
       );
       await expectLater(close('r2', before), failsWith(cashShiftChanged));
       await close('r3', await api.current());
+      final slip = await api.detail((await api.list()).single.id);
+      expect(slip.note, isNull);
+      expect(await api.payments(slip.id), isEmpty);
       await expectLater(
         api.voidExpense(expense.id),
         failsWith(cashShiftClosed),
@@ -584,6 +637,86 @@ void main() {
       expect(api.calls, contains('list 71'));
       expect(find.text('Thừa 2.000 đ'), findsOneWidget);
       expect(_key('moreSlips'), findsNothing);
+    });
+  });
+
+  group('Khoản tiền mặt của phiếu', () {
+    CashShiftPayment payment(int i, int amount, {String kind = 'booking'}) =>
+        CashShiftPayment.fromJson({
+          'id': 'p$i',
+          'bookingCode': 'AB12CD',
+          'kind': kind,
+          'amountVnd': amount,
+          'createdAt': '2026-12-25T03:00:00.000Z',
+        });
+
+    Future<_Fake> open(
+      WidgetTester tester,
+      List<CashShiftPayment> Function(String? after) pages, {
+      ApiException? fail,
+    }) async {
+      final api = _Fake(_currentJson())
+        ..pages = ((_) => [ClosedCashShift.fromJson(_slipJson('s0', 1, 0))])
+        ..paymentPages = pages
+        ..failNext = fail;
+      await _pump(tester, CashShiftsScreen(api: api));
+      await tester.tap(_key('slip-s0'));
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    testWidgets('thu, thu thêm, hoàn/sửa bớt kèm mã đơn; hiện ghi chú', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        (_) => [
+          payment(1, 300000),
+          payment(2, 20000, kind: 'extra'),
+          payment(3, -50000),
+        ],
+      );
+      expect(_text(tester, 'slipNote'), 'Ghi chú: Thối nhầm');
+      expect(find.text('Tiền phòng'), findsOneWidget);
+      expect(find.text('Thu thêm'), findsOneWidget);
+      expect(find.text('Hoàn/sửa bớt (Tiền phòng)'), findsOneWidget);
+      expect(find.text('-50.000 đ'), findsOneWidget);
+      expect(find.text('10:00 25/12 · Đơn AB12CD'), findsNWidgets(3));
+      expect(_key('moreCashPayments'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('quá một trang thì xem thêm từ khoản cuối', (tester) async {
+      final api = await open(
+        tester,
+        (after) => after == null
+            ? [
+                for (var i = 0; i < cashShiftPaymentsPageSize; i++)
+                  payment(i, 1000),
+              ]
+            : [payment(99, 7000)],
+      );
+      await tester.ensureVisible(_key('moreCashPayments'));
+      await tester.tap(_key('moreCashPayments'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('payments s0 p49'));
+      expect(find.text('7.000 đ'), findsOneWidget);
+      expect(_key('moreCashPayments'), findsNothing);
+    });
+
+    testWidgets('tải hỏng thì phiếu vẫn hiện, thử lại được', (tester) async {
+      await open(
+        tester,
+        (_) => [payment(1, 300000)],
+        fail: const ApiException('Mất mạng'),
+      );
+      expect(_text(tester, 'slipExpected'), '825.000 đ');
+      expect(_text(tester, 'cashPaymentsError'), 'Mất mạng');
+      await tester.ensureVisible(_key('moreCashPayments'));
+      await tester.tap(_key('moreCashPayments'));
+      await tester.pumpAndSettle();
+      expect(_key('cashPaymentsError'), findsNothing);
+      expect(_key('cashPayment-p1'), findsOneWidget);
     });
   });
 
@@ -628,6 +761,39 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('khoản tiền mặt: đường dẫn, mốc trang; máy chủ cũ báo rõ', () async {
+      final seen = <http.Request>[];
+      await HttpCashShiftApi(client(200, <Object?>[], seen))
+          .payments('s1', after: 'p9');
+      expect(seen.single.url.path, '/cash-shifts/s1/payments');
+      expect(seen.single.url.queryParameters, {'limit': '50', 'after': 'p9'});
+      await expectLater(
+        HttpCashShiftApi(client(404, {'message': 'x'}, [])).payments('s1'),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            contains('cập nhật máy chủ'),
+          ),
+        ),
+      );
+    });
+
+    test('ghi chú chỉ gửi khi có', () async {
+      final seen = <http.Request>[];
+      final api = HttpCashShiftApi(client(201, _slipJson('s1', 1, 0), seen));
+      final slip = await api.close(
+        requestId: 'r1',
+        openingCashVnd: 0,
+        countedCashVnd: 0,
+        seen: CurrentCashShift.fromJson(_currentJson()),
+        note: 'Thối nhầm',
+      );
+      expect((jsonDecode(seen.single.body) as Map)['note'], 'Thối nhầm');
+      // Máy chủ cũ không trả trường ghi chú.
+      expect(slip.note, isNull);
     });
 
     test('kết ca gửi số đang thấy; phản hồi sai dạng thì báo lỗi', () async {

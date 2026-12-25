@@ -8,6 +8,7 @@ import { AlertModule } from './alert/alert.module.js';
 import { AreaModule } from './area/area.module.js';
 import { AppController } from './app.controller.js';
 import { BookingModule } from './booking/booking.module.js';
+import { CashShiftModule } from './cash-shift/cash-shift.module.js';
 import { ChannelModule } from './channel/channel.module.js';
 import { GuestModule } from './booking/guest.module.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -50,6 +51,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     HotelModule,
     OutboxModule,
     PaymentModule,
+    CashShiftModule,
     AlertModule,
     AreaModule,
     ChannelModule,

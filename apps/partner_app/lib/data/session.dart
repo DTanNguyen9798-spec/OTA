@@ -119,6 +119,14 @@ class Staff {
   bool get canViewSettlements =>
       role == 'owner' || role == 'manager' || role == 'accountant';
 
+  /// Kết ca, ghi khoản chi từ két: chủ, quản lý, lễ tân
+  /// (`StaffPolicy.closeCashShifts`, câu 102).
+  bool get canCloseCashShifts =>
+      role == 'owner' || role == 'manager' || role == 'receptionist';
+
+  /// Xem lại phiếu kết ca: chủ, quản lý (`StaffPolicy.viewCashShifts`).
+  bool get canViewCashShifts => role == 'owner' || role == 'manager';
+
   /// Khoá kỳ đối soát: chủ, kế toán (`lockSettlements`).
   bool get canLockSettlements => role == 'owner' || role == 'accountant';
 

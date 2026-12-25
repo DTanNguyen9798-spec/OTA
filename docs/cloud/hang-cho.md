@@ -59,18 +59,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Khuyến nghị: A (riêng tư).
 - TL: A (25/12, chủ dự án chốt trong chat)
 
-### 102. Khi đổi ca, lễ tân có cần chốt tiền mặt trong app không? (ghi 24/12)
-- Hiện giờ: app có Báo cáo ngày, chưa có theo ca.
-- A: nút "Kết ca": nhập tiền đầu ca và tiền đếm được, app so với tiền mặt đã ghi, hiện thừa/thiếu, Chủ và Quản lý xem lại. B: chưa cần, vẫn chốt bằng sổ hoặc Zalo.
-- Khuyến nghị: A. Chọn A thì cho biết thêm: mỗi ca một người hay nhiều người chung một két; tiền chi lặt vặt có lấy từ két không. Chưa tự làm vì là quy tắc tiền của khách sạn.
-- TL: A (25/12, chủ dự án chốt trong chat). Mỗi ca một két riêng; có chi lặt vặt lấy từ két, nên "Kết ca" phải ghi được khoản chi (số tiền, lý do) và trừ ra khi đối chiếu.
-
 ### Việc chỉ bạn làm được (không gấp, làm khi sẵn sàng)
 - Chọn nhà cung cấp tin nhắn: mã OTP chống đặt ảo (câu 6) và tin Zalo báo lại sau 60 giây, nền tảng trả tiền (câu 4). Cảnh báo hết hạn mức tin (câu 35) chờ theo.
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
   TL: Không có điện thoại thật, nên chỉ có thể dùng giả lập thôi, m tự chạy xem giải lập nào là tốt nhất rồi tự chạy luôn đi. (22/12, bạn trả lời trong app)
 - Thử chuông bản web app Lễ tân trên Chrome thật: để tab ẩn hơn 5 phút rồi đặt một đơn, xem chuông có kêu ngay không (chưa kiểm được trên cloud; Chrome có thể làm chậm bộ đếm giờ của tab ẩn tới khoảng 1 phút).
-- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`; 25/12: `1798040000000`, `1798050000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
+- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`; 25/12: `1798040000000`, `1798050000000`, `1798060000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
   TL: Tự đề xuất rồi làm việc đi. (22/12, bạn trả lời trong app)
 
 ## Đã tự chọn (không cần trả lời, muốn đổi thì ghi "TL:" ngay sau dòng)
@@ -144,6 +138,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 104. Thông báo đẩy đơn mới: Firebase lỗi tạm thì thử lại 2 lần trong 10 giây, vì chưa có SMS dự phòng. Đổi ở `push.notifier.ts` (`retryDelaysMs`, để trống là tắt).
 - 105. "Khách đã ở xong" (câu 98: A): kỳ đã qua mà chưa khoá thì hỏi xác nhận như nhập bù (câu 91); được chọn phòng khác hạng; chặn thêm phòng có khách khác thật sự ở trong giờ đó (kể cả khách ra muộn hơn giờ hẹn); đơn còn chờ "Nhận đơn" thì đóng dòng chờ, không tính là Chủ/Quản lý nhận trễ (số đo 60 giây vẫn là chưa ai nhận); không gửi gì cho khách, không đụng tiền; chuyển khoản ghi sau khi chốt vào thẳng đối soát, không qua hàng chờ duyệt (như khách đã nhận phòng). Cần chạy migration `1798040000000`, đưa backend lên trước app Đối tác. Đổi ở `front-desk.service.ts` (`completeMissedStay`).
 - 106. Dọn phòng (câu 101, 103: A): bấm "Đã dọn xong" là Chủ, Quản lý, Lễ tân (như nhận, trả phòng); bấm sớm không nhả phút dọn còn lại; "Khách đã ở xong" và dữ liệu trước migration không hiện "Chưa dọn"; chưa dọn vẫn tính là phòng trống khi đã hết phút dọn; trả sớm giữ như cũ (phút dọn đã tính từ lúc trả thật); "Dọn gấp" khi phút dọn sau lúc trả muộn vướng lượt kế tiếp cùng phòng hoặc hạng đã kín, hoặc khách kế tiếp đã tới giờ mà phòng chưa dọn (cả khi dọn 0 phút, vì là tình trạng phòng thật); dọn 0 phút (mặc định) thì trả muộn như trước PR, không bật cờ, máy chủ không báo dọn gấp; gửi lại lệnh trả chỉ báo dọn gấp khi lượt đó còn chưa dọn; lượt `reserved` cũ đã qua giờ mà quầy chưa chốt làm báo dọn gấp oan và mất phút dọn: chưa sửa (phải đổi lượt cũ hoặc nới chống trùng), ghi ở docs mục 8; báo quầy khác bằng `rooms.changed` (không qua outbox, vì outbox chỉ cho đổi trạng thái booking). Cần chạy migration `1798050000000`, đưa backend lên trước app Đối tác. Đổi ở `front-desk.service.ts` (`checkOut`), `room-cleaning.service.ts`, `staff.policy.ts` (`markRoomsCleaned`).
+- 107. Kết ca (câu 102: A): mỗi khách sạn một két đang mở, không gắn với người; mọi khoản tiền mặt ghi mới (thu, hoàn, sửa bớt chọn tiền mặt, kể cả Chủ, Quản lý ghi) và khoản chi vào két đang mở lúc ghi; hai người cùng ca dùng chung két; quên kết ca thì két chạy tiếp, người sau kết gộp; nhân viên bị khoá thì két vẫn mở, người khác kết; tiền đầu ca nhập lúc kết, app không gợi ý; két mở ở khoản tiền mặt hoặc khoản chi đầu tiên sau lần kết trước (chưa ghi gì vẫn kết được, phiếu 0 đồng); khoản chi chỉ huỷ khi két còn mở, ai kết ca được thì huỷ được mọi khoản; phiếu đã kết không sửa; kết ca, khoản chi: Chủ, Quản lý, Lễ tân (Kế toán không); xem lại phiếu: Chủ, Quản lý; tiền ghi trước migration không thuộc két nào. Cần chạy migration `1798060000000`, đưa backend lên trước app Đối tác. Đổi ở `backend/src/cash-shift/`, `staff.policy.ts` (`closeCashShifts`, `viewCashShifts`).
 
 ## Sẵn sàng
 Trống (25/12, 12h). Câu 101, 103 (PR 392) và câu 102 do phiên trên máy làm tiếp, cloud không đụng.

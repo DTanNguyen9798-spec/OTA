@@ -360,6 +360,8 @@ void main() {
       'paymentReviews',
       'inboundEmails',
       'dailyReport',
+      'cashShift',
+      'cashShifts',
       'settlements',
       'auditLog',
     ]) {

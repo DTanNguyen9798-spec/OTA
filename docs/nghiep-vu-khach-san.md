@@ -109,7 +109,19 @@ Một booking có thể có nhiều hình thức cùng lúc.
   - **Huỷ** (đơn vị đơn): theo `cancelled_at`, chỉ đơn đã xác nhận; giữ chỗ bị bỏ không tính.
   - **Không đến** (đơn vị đơn): theo giờ hẹn vào. Đơn nhiều phòng tính một lần; đơn có phòng khách đã đến, hoặc đã huỷ sau đó, thì không tính.
   - **Khoản chờ duyệt**: đếm lúc xem, mọi ngày, gồm chờ duyệt lại.
-- Đây không phải số đối soát, cũng không phải kết ca hay quỹ. Chưa có: giờ phòng có khách, công suất, đơn theo kênh trong ngày.
+- Đây không phải số đối soát, cũng không phải kết ca hay quỹ (kết ca: mục dưới). Chưa có: giờ phòng có khách, công suất, đơn theo kênh trong ngày.
+
+### Kết ca [Có]
+- **Đã làm (câu 102: A, chủ dự án chốt 25/12/2026):** mỗi ca một két riêng; có chi lặt vặt lấy từ két. `backend/src/cash-shift/`, migration `1798060000000_ket-ca`. App Đối tác: mục "Kết ca" trong nhóm Tiền (Chủ, Quản lý, Lễ tân), "Phiếu kết ca" (Chủ, Quản lý).
+- **Két:** mỗi khách sạn có đúng một két đang mở. Mọi khoản tiền mặt ghi mới (thu, thu thêm, hoàn và sửa bớt chọn tiền mặt, bất kể ai ghi, kể cả Chủ, Quản lý) và mọi khoản chi thuộc két đang mở lúc ghi; chuyển khoản không tính. Chưa có két mở thì tự mở két mới ở khoản đầu tiên. Kết ca đóng két; khoản ghi sau đó vào két mới. Database gán két (trigger trên `payments` và `cash_expenses`, khoá dòng két), code không tự gán. Hoàn tiền mặt cho khoản thu của ca trước tính vào ca đang mở (tiền ra khỏi két lúc đó).
+- **Tiền phải có** = tiền đầu ca + tiền mặt thu vào − hoàn/sửa bớt bằng tiền mặt − khoản chi chưa huỷ. **Thừa/thiếu** = tiền đếm được − tiền phải có (dương thừa, âm thiếu). Tiền đầu ca và tiền đếm được do người kết ca nhập lúc kết; app không gợi ý tiền đầu ca. Số cộng do database tính lúc đóng két.
+- **Khoản chi:** số tiền (số nguyên VND, 1 tới 1 tỷ) và lý do (1–200 ký tự, không xuống dòng), ghi bất kỳ lúc nào trong ca. Không sửa, không xoá; ghi nhầm thì **huỷ** khi két còn mở (dòng vẫn hiện, ghi người huỷ và lúc huỷ, không tính vào chi). Ai kết ca được thì ghi và huỷ được mọi khoản chi của két. Lý do chỉ nằm ở bảng `cash_expenses`, không ghi vào nhật ký thao tác hay log máy chủ.
+- **Phiếu đã kết** không sửa, không xoá (trigger chặn cả sửa thẳng database); khoản chi của két đã kết không huỷ được (`409 cash_shift_closed`). Chưa có cách sửa phiếu kết nhầm (chủ dự án chưa nói cần).
+- **Ghi đúng lúc kết ca:** kết ca giữ khoá dòng két, chờ các lệnh ghi tiền đang dở xong rồi mới cộng; lệnh ghi tới sau chờ kết xong rồi vào két mới. App gửi kèm số đang thấy (`expected`: két, thu vào, hoàn/sửa bớt, khoản chi); khác số lúc chốt thì `409 cash_shift_changed`, không chốt, app tải lại. Hai người cùng kết một két: một phiếu, người sau 409.
+- **Gửi lại:** khoản chi và kết ca có `requestId` do app sinh; gửi lại cùng mã trả đúng khoản/phiếu cũ, mã dùng lại cho số khác `409 request_id_reused`. App mất mạng lúc gửi thì có nút "Gửi lại" dùng đúng mã cũ.
+- **Tiền ghi trước migration** không thuộc két nào (cột `payments.cash_shift_id` để trống), không dồn vào ca đầu.
+- API: `GET /cash-shifts/current` (két đang mở, số lúc xem, khoản chi), `POST /cash-shifts/current/expenses` `{ requestId, amountVnd, reason }`, `POST /cash-shifts/expenses/:id/void`, `POST /cash-shifts/current/close` `{ requestId, openingCashVnd, countedCashVnd, expected }` (quyền `closeCashShifts`); `GET /cash-shifts?limit=&before=` (mới nhất trước, `before` là `seq` dòng cuối), `GET /cash-shifts/:id` (phiếu kèm khoản chi; két đang mở `404`) (quyền `viewCashShifts`). Đọc lại quyền trong transaction. Nhật ký: `cash_shift.expense_recorded`, `cash_shift.expense_voided` (mã khoản, số tiền, không có lý do), `cash_shift.closed` (đủ số của phiếu).
+- Không đổi số đối soát, báo cáo ngày, báo cáo kênh. Chưa có: danh sách từng khoản tiền mặt trong phiếu, ghi chú giải thích thừa/thiếu, nhiều két cùng lúc trong một khách sạn (vd. hai quầy).
 
 [Đề xuất] Tỷ lệ, phí, kỳ và mốc ngày là **cấu hình theo kênh, có ngày hiệu lực**. Không viết cứng trong code.
 
@@ -485,6 +497,8 @@ Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md
 | Thêm hạng phòng và phòng (`manageRooms`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
 | Đặt ngưỡng đóng kênh (`manageChannelThresholds`; mọi nhân viên xem) | ✓ | ✓ | | |
 | Ghi giá và khoản thu tại quầy (`recordPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | |
+| Kết ca, ghi và huỷ khoản chi từ két (`closeCashShifts`; câu 102, tự chọn theo người ghi thu) | ✓ | ✓ | ✓ | |
+| Xem lại phiếu kết ca (`viewCashShifts`; câu 102: Chủ, Quản lý) | ✓ | ✓ | | |
 | Xem giá thật và khoản đã thu (`viewPayments`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | ✓ | ✓ |
 | Sửa giá booking đã huỷ hoặc đã có khoản thu (`editLockedPrice`; theo code, chưa hỏi chủ dự án) | ✓ | ✓ | | |
 | Đánh dấu, bỏ đánh dấu đơn không hoàn tiền (`markNonRefundable`; chủ dự án chốt 22/12/2026) | ✓ | ✓ | ✓ | |
@@ -519,7 +533,7 @@ Các ý tưởng khác (giá phút chót…) nằm ở `docs/y-tuong-san-pham.md
 - **Báo lại bằng tin nhắn** (`backend/src/alert/alert-settings.*`, chưa có trong bảng chốt): xem `GET /hotel/alert-settings` cho chủ, quản lý, lễ tân (`viewAlertSettings`: quầy cần biết khi tin nhắn dự phòng hết hạn mức; kế toán không cần); sửa `PATCH /hotel/alert-settings` cho chủ, quản lý (`manageAlertSettings`, theo quyền số nhận tin vì tốn tiền), ghi `hotel.alert_settings_updated`. Chi tiết ở mục 8.
 - **Khoá phòng và số phòng mở bán** (chủ dự án chốt 19/12/2026): `manageRoomSales` = chủ, quản lý, lễ tân (kế toán không), cả xem lẫn sửa. Chi tiết ở mục 8.
 - **Số đo nhận đơn** (`backend/src/alert/ack-stats.*`, chưa có trong bảng chốt): `GET /hotel/ack-stats` cho chủ, quản lý (`viewAckStats`, tự chọn theo quyền sửa hạn mức tin; lễ tân, kế toán không xem). Chi tiết ở mục 8.
-- Màn nhật ký thao tác trong app Đối tác (`apps/partner_app/lib/ui/audit_log_screen.dart`) hiện tên tiếng Việt cho `hotel.room_rate_updated` ("Sửa bảng giá phòng"), `hotel.alert_settings_updated` ("Sửa báo lại bằng tin nhắn"), `booking.amended` ("Sửa giờ đơn đã chốt"), `booking.non_refundable_updated` ("Đánh dấu đơn không hoàn tiền"), `room.code_updated` ("Sửa mã phòng") và `room.type_changed` ("Đổi hạng phòng"); mã chưa có tên thì hiện nguyên mã.
+- Màn nhật ký thao tác trong app Đối tác (`apps/partner_app/lib/ui/audit_log_screen.dart`) hiện tên tiếng Việt cho `hotel.room_rate_updated` ("Sửa bảng giá phòng"), `hotel.alert_settings_updated` ("Sửa báo lại bằng tin nhắn"), `booking.amended` ("Sửa giờ đơn đã chốt"), `booking.non_refundable_updated` ("Đánh dấu đơn không hoàn tiền"), `room.code_updated` ("Sửa mã phòng"), `room.type_changed` ("Đổi hạng phòng"), `cash_shift.expense_recorded` ("Ghi khoản chi từ két"), `cash_shift.expense_voided` ("Huỷ khoản chi từ két") và `cash_shift.closed` ("Kết ca"); mã chưa có tên thì hiện nguyên mã.
 - **Đánh dấu đơn không hoàn tiền** (chủ dự án chốt 22/12/2026): Chủ, Quản lý, Lễ tân (`markNonRefundable`), theo danh sách kênh Chủ bật (`manageNonRefundableChannels`, chỉ Chủ). Chi tiết ở mục 8.
 - **Quyền duyệt cấp riêng** (`staff_permissions`, migration `1797630000000`, làm 16/12/2026): hai quyền `approve_payments` (duyệt chuyển khoản, mục 3) và `approve_channel_bookings` (duyệt tay booking từ kênh, mục 2). Chủ luôn có; **mặc định không ai khác có**. `StaffPolicy.approvePayments`/`approveChannelBookings` = Chủ hoặc người được cấp; `grantApprovals` (cấp/thu) chỉ Chủ.
   - API: `PUT /staff/:id/permissions/:permission` cấp, `DELETE` cùng đường dẫn thu; trả tài khoản kèm `permissions`. Gọi lại cùng giá trị thì không đổi, không ghi nhật ký. Ghi `staff.permission_granted`/`staff.permission_revoked` (`details.permission`). `GET /staff` và `GET /auth/me` trả thêm `permissions`.

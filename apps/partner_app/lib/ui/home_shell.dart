@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../alarm/alarm.dart';
 import '../data/api_client.dart';
+import '../data/cash_shift_api.dart';
 import '../data/channel_closing_api.dart';
 import '../data/daily_report_api.dart';
 import '../data/front_desk_store.dart';
@@ -25,6 +26,7 @@ import 'audit_log_screen.dart';
 import 'desk_action.dart' show confirmAction;
 import 'booking_detail.dart';
 import 'booking_list.dart';
+import 'cash_shift_screen.dart';
 import 'channel_booking_dialog.dart';
 import 'daily_report_screen.dart';
 import 'channel_close_notice.dart';
@@ -83,6 +85,7 @@ class HomeShell extends StatefulWidget {
     this.roomSetupApi,
     this.paymentReviewsApi,
     this.settlementsApi,
+    this.cashShiftApi,
     this.guestLookupApi,
     this.inboundEmailsApi,
     this.channelClosingApi,
@@ -116,6 +119,9 @@ class HomeShell extends StatefulWidget {
 
   /// Như [settingsApi], cho màn đối soát G2J và báo cáo theo kênh.
   final SettlementsApi? settlementsApi;
+
+  /// Như [settingsApi], cho màn kết ca và phiếu kết ca.
+  final CashShiftApi? cashShiftApi;
 
   /// Như [settingsApi], cho màn tra khách cũ.
   final GuestLookupApi? guestLookupApi;
@@ -532,6 +538,24 @@ class _HomeShellState extends State<HomeShell> {
     ];
   }
 
+  CashShiftApi get _cashShiftApi =>
+      widget.cashShiftApi ?? HttpCashShiftApi(widget.auth.api);
+
+  void _openCashShiftHistory() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => CashShiftsScreen(api: _cashShiftApi),
+    ),
+  );
+
+  void _openCashShift(Staff me) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => CashShiftScreen(
+        api: _cashShiftApi,
+        onOpenHistory: me.canViewCashShifts ? _openCashShiftHistory : null,
+      ),
+    ),
+  );
+
   void _openDailyReport() => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) =>
@@ -765,6 +789,22 @@ class _HomeShellState extends State<HomeShell> {
         Icons.assignment_ind_outlined,
         () => _openDeclarations(api, me),
         group: ShellGroup.operations,
+      ),
+    if (me != null && me.canCloseCashShifts)
+      ShellItem(
+        'cashShift',
+        'Kết ca',
+        Icons.point_of_sale_outlined,
+        () => _openCashShift(me),
+        group: ShellGroup.money,
+      ),
+    if (me != null && me.canViewCashShifts)
+      ShellItem(
+        'cashShifts',
+        'Phiếu kết ca',
+        Icons.receipt_long_outlined,
+        _openCashShiftHistory,
+        group: ShellGroup.money,
       ),
     if (me != null && me.canApprovePayments)
       ShellItem(

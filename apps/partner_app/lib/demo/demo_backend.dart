@@ -419,6 +419,8 @@ class DemoBackend {
         return _stayRoute(method, id, action, body);
       case (_, ['hotel', ...final rest]):
         return _hotelRoute(method, rest, query, body);
+      case (_, ['cash-shifts', ...final rest]):
+        return _cashShiftRoute(method, rest, query, body);
       case ('GET', ['reports', 'daily']):
         return _dailyReport(query['date']!);
       case (_, ['settlements', ...final rest]):
@@ -1001,6 +1003,7 @@ class DemoBackend {
         'correctsId': null,
         'createdAt': _now,
       });
+      _cashMoved(body['method'], body['amountVnd'] as int);
       _log('payment.recorded', null, booking['bookingId'] as String);
     }
     return _payments(booking);
@@ -1020,9 +1023,181 @@ class DemoBackend {
         'correctsId': original['id'],
         'createdAt': _now,
       });
+      _cashMoved(body['method'], -(body['amountVnd'] as int));
       _log('payment.corrected', null, booking['bookingId'] as String);
     }
     return _payments(booking);
+  }
+
+  // ---- Kết ca (câu 102) ----
+  // Tiền mặt có sẵn trong dữ liệu mẫu coi như ghi trước khi có Kết ca: không
+  // vào két nào, như máy chủ thật.
+
+  Json? _openShift;
+  final _shiftCash = <String, List<int>>{};
+  final _shiftExpenses = <Json>[];
+  final _closedShifts = <Json>[];
+  int _shiftSeq = 0;
+
+  Json get _meRef => {'code': 'CHU', 'displayName': hotelName};
+
+  String _shiftOpen() =>
+      (_openShift ??= {
+            'id': _newId('shift'),
+            'openedAt': _now,
+            'seq': ++_shiftSeq,
+          })['id']
+          as String;
+
+  void _cashMoved(Object? method, int amountVnd) {
+    if (method == 'cash') {
+      _shiftCash.putIfAbsent(_shiftOpen(), () => []).add(amountVnd);
+    }
+  }
+
+  ({int cashIn, int cashOut, int expenses}) _shiftSums(String? id) {
+    var cashIn = 0;
+    var cashOut = 0;
+    for (final a in _shiftCash[id] ?? const <int>[]) {
+      a > 0 ? cashIn += a : cashOut -= a;
+    }
+    final expenses = _shiftExpenses
+        .where((e) => e['shiftId'] == id && e['voidedAt'] == null)
+        .fold<int>(0, (sum, e) => sum + (e['amountVnd'] as int));
+    return (cashIn: cashIn, cashOut: cashOut, expenses: expenses);
+  }
+
+  Json _expenseOut(Json e) => {...e}..remove('shiftId');
+
+  List<Json> _expensesOf(String? id) => [
+    for (final e in _shiftExpenses)
+      if (e['shiftId'] == id) _expenseOut(e),
+  ];
+
+  Json _currentShift() {
+    final open = _openShift;
+    final sums = _shiftSums(open?['id'] as String?);
+    return {
+      'shift': open == null
+          ? null
+          : {'id': open['id'], 'openedAt': open['openedAt']},
+      'previousClosedAt': _closedShifts.isEmpty
+          ? null
+          : _closedShifts.first['closedAt'],
+      'cashInVnd': sums.cashIn,
+      'cashOutVnd': sums.cashOut,
+      'expensesVnd': sums.expenses,
+      'expenses': open == null ? <Json>[] : _expensesOf(open['id'] as String),
+    };
+  }
+
+  Json _closeShift(Json body) {
+    final requestId = body['requestId'] as String;
+    for (final s in _closedShifts) {
+      if (s['requestId'] == requestId) return {...s}..remove('requestId');
+    }
+    final expected = body['expected'] as Json;
+    final sums = _shiftSums(_openShift?['id'] as String?);
+    if (_openShift?['id'] != expected['shiftId'] ||
+        sums.cashIn != expected['cashInVnd'] ||
+        sums.cashOut != expected['cashOutVnd'] ||
+        sums.expenses != expected['expensesVnd']) {
+      throw const _Fail(
+        409,
+        'Tiền trong két vừa đổi (có khoản mới, hoặc người khác vừa kết ca). '
+        'Xem lại rồi kết ca',
+      );
+    }
+    final id = _shiftOpen();
+    final open = _openShift!;
+    _openShift = null;
+    final opening = body['openingCashVnd'] as int;
+    final counted = body['countedCashVnd'] as int;
+    final expectedCash = opening + sums.cashIn - sums.cashOut - sums.expenses;
+    final slip = <String, Object?>{
+      'id': id,
+      'seq': open['seq'],
+      'openedAt': open['openedAt'],
+      'closedAt': _now,
+      'closedBy': _meRef,
+      'openingCashVnd': opening,
+      'cashInVnd': sums.cashIn,
+      'cashOutVnd': sums.cashOut,
+      'expensesVnd': sums.expenses,
+      'expectedCashVnd': expectedCash,
+      'countedCashVnd': counted,
+      'differenceVnd': counted - expectedCash,
+      'expenseCount': _shiftExpenses
+          .where((e) => e['shiftId'] == id && e['voidedAt'] == null)
+          .length,
+      'requestId': requestId,
+    };
+    _closedShifts.insert(0, slip);
+    _log('cash_shift.closed');
+    return {...slip}..remove('requestId');
+  }
+
+  Object? _cashShiftRoute(
+    String method,
+    List<String> path,
+    Map<String, String> query,
+    Json body,
+  ) {
+    switch ((method, path)) {
+      case ('GET', ['current']):
+        return _currentShift();
+      case ('POST', ['current', 'expenses']):
+        final requestId = body['requestId'] as String;
+        for (final e in _shiftExpenses) {
+          if (e['requestId'] == requestId) return _expenseOut(e);
+        }
+        final expense = <String, Object?>{
+          'id': _newId('exp'),
+          'shiftId': _shiftOpen(),
+          'requestId': requestId,
+          'amountVnd': body['amountVnd'],
+          'reason': (body['reason'] as String).trim(),
+          'createdAt': _now,
+          'createdBy': _meRef,
+          'voidedAt': null,
+          'voidedBy': null,
+        };
+        _shiftExpenses.add(expense);
+        _log('cash_shift.expense_recorded');
+        return _expenseOut(expense);
+      case ('POST', ['expenses', final id, 'void']):
+        final expense = _shiftExpenses.firstWhere(
+          (e) => e['id'] == id,
+          orElse: () => throw const _Fail(404, 'Không tìm thấy khoản chi'),
+        );
+        if (expense['voidedAt'] == null) {
+          if (expense['shiftId'] != _openShift?['id']) {
+            throw const _Fail(409, 'Ca này đã kết, không sửa được nữa');
+          }
+          expense
+            ..['voidedAt'] = _now
+            ..['voidedBy'] = _meRef;
+          _log('cash_shift.expense_voided');
+        }
+        return _expenseOut(expense);
+      case ('POST', ['current', 'close']):
+        return _closeShift(body);
+      case ('GET', []):
+        final before = int.tryParse(query['before'] ?? '');
+        return [
+          for (final s in _closedShifts)
+            if (before == null || (s['seq'] as int) < before)
+              {...s}..remove('requestId'),
+        ].take(int.parse(query['limit'] ?? '30')).toList();
+      case ('GET', [final id]):
+        final slip = _closedShifts.firstWhere(
+          (s) => s['id'] == id,
+          orElse: () => throw const _Fail(404, 'Không tìm thấy phiếu kết ca'),
+        );
+        return {...slip, 'expenses': _expensesOf(id)}..remove('requestId');
+    }
+    unhandled.add('$method cash-shifts/${path.join('/')}');
+    throw const _Fail(404, 'Demo chưa có đường dẫn này.');
   }
 
   List<Json> _reviewQueue(String? status) {

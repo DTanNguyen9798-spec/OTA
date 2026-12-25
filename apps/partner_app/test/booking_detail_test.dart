@@ -3,10 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
+import 'package:partner_app/data/payments_api.dart';
 import 'package:partner_app/ui/booking_detail.dart';
 
 import 'fake_api.dart';
 import 'menu_helpers.dart';
+
+/// Chỉ để mục "Giá và khoản thu" hiện trong menu; không test nào gọi vào.
+class _FakePayments extends Fake implements PaymentsApi {}
 
 void main() {
   final now = DateTime.utc(2026, 12, 12, 15);
@@ -25,6 +29,7 @@ void main() {
   Future<void> open(
     WidgetTester tester,
     List<Booking> bookings, {
+    PaymentsApi? payments,
     String id = 'a',
     String? role,
     DateTime Function()? clock,
@@ -38,6 +43,7 @@ void main() {
       api,
       clock: clock ?? () => now,
       role: role == null ? null : () => role,
+      payments: payments,
     );
     addTearDown(store.dispose);
     await store.refresh();
@@ -703,16 +709,16 @@ void main() {
     expect(find.text('Phòng đã trả rồi'), findsOneWidget);
   });
 
-  testWidgets('đơn không còn trong danh sách: báo và đóng được', (
+  testWidgets('đơn không còn ở danh sách lẫn máy chủ: báo và đóng được', (
     tester,
   ) async {
     await open(tester, [
       booking('a', [stay('a1', at(60), at(180))]),
     ], id: 'khong-co');
-    expect(find.text('Đơn này không còn trong danh sách.'), findsOneWidget);
+    expect(find.text('Không tìm thấy đơn này trên máy chủ.'), findsOneWidget);
 
     await tap(tester, find.text('Đóng'));
-    expect(find.text('Đơn này không còn trong danh sách.'), findsNothing);
+    expect(find.text('Không tìm thấy đơn này trên máy chủ.'), findsNothing);
   });
 
   group('sửa giờ lượt đã chốt', () {
@@ -899,6 +905,39 @@ void main() {
       expect(key('stayed-save'), findsNothing);
       // Tải lại: lượt đã trả phòng, nút không còn.
       expect(key('stayed-a1'), findsNothing);
+    });
+
+    testWidgets('chốt xong đơn rời danh sách: đơn vẫn mở để ghi thu', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        [missed(room: r102)],
+        role: 'owner',
+        payments: _FakePayments(),
+      );
+      final code = api.bookingList.single.code;
+      await tap(tester, key('stayed-a1'));
+      await tester.enterText(key('stayed-reason'), 'Quên nhận');
+      await tester.pump();
+      // Đơn ra quá 24 giờ: máy chủ vẫn có nhưng danh sách không trả nữa.
+      api.oldBookings['a'] = booking('a', [
+        stay(
+          'a1',
+          at(-2000),
+          at(-1900),
+          room: r102,
+          status: StayStatus.checkedOut,
+        ),
+      ]);
+      api.bookingList.clear();
+      await tap(tester, key('stayed-save'));
+      expect(key('stayed-save'), findsNothing);
+      expect(key('stayed-a1'), findsNothing);
+      expect(find.textContaining(code), findsWidgets);
+      expect(find.textContaining('Đã trả'), findsWidgets);
+      await revealInMenu(tester, key('payments-a'));
+      expect(key('payments-a'), findsOneWidget);
     });
 
     testWidgets('kỳ đối soát đã qua: hỏi lại rồi gửi kèm xác nhận', (

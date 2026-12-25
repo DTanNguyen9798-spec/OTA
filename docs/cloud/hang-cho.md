@@ -158,7 +158,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 ## Sẵn sàng
 Trống (25/12, 12h). Câu 101, 103 (PR 392) và câu 102 do phiên trên máy làm tiếp, cloud không đụng.
-- Chờ PR 392 gộp rồi làm (cùng file): chốt "Khách đã ở xong" cho lượt ra quá 24 giờ thì đơn rời danh sách, khung chi tiết chỉ còn "Đơn này không còn trong danh sách", muốn ghi thu phải mở lại từ màn Đối soát. Nên giữ đơn mở (dùng `openBooking`) | `booking_detail.dart` | Sonnet
+- Chờ PR 392 gộp rồi làm (cùng file): đơn đã ra quá 24 giờ, không phải G2J, chưa có chỗ mở lại để ghi thu hay sửa. Cách đề xuất: sơ đồ giờ của ngày đã qua cho chạm để mở đơn (`showFetchedBookingDetail`) | `room_timeline.dart` | Sonnet
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

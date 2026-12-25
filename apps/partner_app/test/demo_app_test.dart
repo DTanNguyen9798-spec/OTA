@@ -90,6 +90,10 @@ void main() {
     expect(done.checkedInAt, missed.startsAt);
     expect(done.checkedOutAt, missed.endsAt);
     store.closeBooking(opened);
+    expect(
+      store.bookings.expand((b) => b.stays).where(store.canCompleteMissedStay),
+      isEmpty,
+    );
 
     await store.walkIn(room('204'), stayType: StayType.hour);
     expect(store.stateOf(room('204')), RoomState.occupied);

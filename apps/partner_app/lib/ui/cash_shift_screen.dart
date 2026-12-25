@@ -19,6 +19,13 @@ String _two(int n) => n.toString().padLeft(2, '0');
 String _moment(DateTime t) =>
     '${_two(t.hour)}:${_two(t.minute)} ${_two(t.day)}/${_two(t.month)}';
 
+/// Màn hẹp so với cỡ chữ: số tiền không đứng cạnh nội dung được.
+/// Không dùng LayoutBuilder: hộp phiếu đo bề rộng tự nhiên của nội dung.
+bool _narrow(BuildContext context) =>
+    MediaQuery.sizeOf(context).width /
+        (MediaQuery.textScalerOf(context).scale(14) / 14) <
+    300;
+
 /// Màu của dòng thừa/thiếu: thiếu đỏ, thừa và khớp như chữ thường.
 Color? _differenceColor(BuildContext context, int difference) =>
     difference < 0 ? Theme.of(context).colorScheme.error : null;
@@ -320,14 +327,12 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         valueKey: const ValueKey('expenses'),
       ),
       const Divider(height: 24),
-      Row(
+      // Chật (chữ to) thì nút xuống dòng dưới.
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: Text(
-              'Khoản chi',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
+          Text('Khoản chi', style: Theme.of(context).textTheme.labelLarge),
           TextButton.icon(
             key: const ValueKey('addExpense'),
             onPressed: _canWrite ? _addExpense : null,
@@ -565,6 +570,42 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
   }
 }
 
+/// Một khoản tiền: nội dung bên trái, số tiền bên phải. Chật (màn hẹp, chữ to)
+/// thì số tiền xuống dưới nội dung, để không tràn và nội dung còn chỗ đọc.
+class _AmountRow extends StatelessWidget {
+  const _AmountRow({
+    super.key,
+    required this.children,
+    required this.amount,
+    this.trailing,
+  });
+
+  final List<Widget> children;
+  final Widget amount;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final stacked = _narrow(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [...children, if (stacked) amount],
+            ),
+          ),
+          if (!stacked) ...[const SizedBox(width: 8), amount],
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
 class _ExpenseTile extends StatelessWidget {
   const _ExpenseTile({required this.expense, this.onVoid});
 
@@ -580,40 +621,29 @@ class _ExpenseTile extends StatelessWidget {
     final struck = e.voided
         ? const TextStyle(decoration: TextDecoration.lineThrough)
         : null;
-    return Padding(
+    return _AmountRow(
       key: ValueKey('expense-${e.id}'),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.reason, style: struck),
-                Text(
-                  '${_moment(e.createdAt)} · ${e.createdBy.code}'
-                  '${e.voided ? ' · đã huỷ bởi ${e.voidedBy?.code ?? ''} lúc '
-                            '${_moment(e.voidedAt!)}' : ''}',
-                  style: small,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            formatVnd(e.amountVnd),
-            style: const TextStyle(fontFeatures: _tabular).merge(struck),
-          ),
-          if (!e.voided && onVoid != null)
-            IconButton(
+      amount: Text(
+        formatVnd(e.amountVnd),
+        style: const TextStyle(fontFeatures: _tabular).merge(struck),
+      ),
+      trailing: e.voided || onVoid == null
+          ? null
+          : IconButton(
               key: ValueKey('void-${e.id}'),
               tooltip: 'Huỷ khoản chi ghi nhầm',
               onPressed: onVoid,
               icon: const Icon(Icons.undo),
             ),
-        ],
-      ),
+      children: [
+        Text(e.reason, style: struck),
+        Text(
+          '${_moment(e.createdAt)} · ${e.createdBy.code}'
+          '${e.voided ? ' · đã huỷ bởi ${e.voidedBy?.code ?? ''} lúc '
+                    '${_moment(e.voidedAt!)}' : ''}',
+          style: small,
+        ),
+      ],
     );
   }
 }
@@ -826,31 +856,19 @@ class _SlipPaymentsState extends State<_SlipPayments> {
 
   Widget _tile(CashShiftPayment p) {
     final kind = paymentKindLabels[p.kind] ?? p.kind;
-    return Padding(
+    return _AmountRow(
       key: ValueKey('cashPayment-${p.id}'),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(p.amountVnd < 0 ? 'Hoàn/sửa bớt ($kind)' : kind),
-                Text(
-                  '${_moment(p.createdAt)} · Đơn ${p.bookingCode}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            formatVnd(p.amountVnd),
-            style: const TextStyle(fontFeatures: _tabular),
-          ),
-        ],
+      amount: Text(
+        formatVnd(p.amountVnd),
+        style: const TextStyle(fontFeatures: _tabular),
       ),
+      children: [
+        Text(p.amountVnd < 0 ? 'Hoàn/sửa bớt ($kind)' : kind),
+        Text(
+          '${_moment(p.createdAt)} · Đơn ${p.bookingCode}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     );
   }
 
@@ -968,24 +986,35 @@ class _CashShiftsScreenState extends State<CashShiftsScreen> {
     await showCashShiftSlip(context, detail, api: widget.api);
   }
 
-  Widget _tile(ClosedCashShift s) => ListTile(
-    key: ValueKey('slip-${s.id}'),
-    title: Text('${_moment(s.closedAt)} · ${s.closedBy.code}'),
-    subtitle: Text(
-      'Phải có ${formatVnd(s.expectedCashVnd)} · đếm ${formatVnd(s.countedCashVnd)}'
-      '${s.expenseCount > 0 ? ' · ${s.expenseCount} khoản chi' : ''}'
-      '${s.note != null ? ' · có ghi chú' : ''}',
-    ),
-    trailing: Text(
+  Widget _tile(ClosedCashShift s) {
+    final narrow = _narrow(context);
+    final difference = Text(
       cashDifferenceLabel(s.differenceVnd, formatVnd),
       style: TextStyle(
         color: _differenceColor(context, s.differenceVnd),
         fontWeight: FontWeight.bold,
         fontFeatures: _tabular,
       ),
-    ),
-    onTap: () => _open(s),
-  );
+    );
+    final detail = Text(
+      'Phải có ${formatVnd(s.expectedCashVnd)} · đếm ${formatVnd(s.countedCashVnd)}'
+      '${s.expenseCount > 0 ? ' · ${s.expenseCount} khoản chi' : ''}'
+      '${s.note != null ? ' · có ghi chú' : ''}',
+    );
+    return ListTile(
+      key: ValueKey('slip-${s.id}'),
+      title: Text('${_moment(s.closedAt)} · ${s.closedBy.code}'),
+      // Chật thì thừa/thiếu xuống dưới: để bên phải sẽ ép mất phần còn lại.
+      subtitle: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [detail, difference],
+            )
+          : detail,
+      trailing: narrow ? null : difference,
+      onTap: () => _open(s),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

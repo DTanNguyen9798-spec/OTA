@@ -21,6 +21,8 @@ class CountingRepository extends FakeBookingRepository {
   Completer<void>? holdGate;
   Completer<void>? offersGate;
   Set<RoomType> soldOut = {};
+  String? description;
+  List<String>? amenities;
 
   @override
   Future<List<RoomOffer>> offers({
@@ -33,8 +35,8 @@ class CountingRepository extends FakeBookingRepository {
       for (final o in list)
         RoomOffer(
           roomType: o.roomType,
-          description: o.description,
-          amenities: o.amenities,
+          description: description ?? o.description,
+          amenities: amenities ?? o.amenities,
           roomsLeft: soldOut.contains(o.roomType) ? 0 : o.roomsLeft,
           price: o.price,
         ),
@@ -186,4 +188,42 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(tester.hasRunningAnimations, isFalse);
   });
+
+  for (final size in const [Size(360, 780), Size(780, 360), Size(1280, 800)]) {
+    testWidgets(
+      '${size.width.toInt()}x${size.height.toInt()} chữ 1,5: mô tả 500 '
+      'ký tự, 20 tiện ích dài hiện đủ, không tràn',
+      (tester) async {
+        repo.description = 'Phòng rộng, yên tĩnh, có ban công. ' * 15;
+        repo.description = repo.description!.substring(0, 500);
+        repo.amenities = [
+          for (var i = 10; i < 30; i++)
+            'Tiện ích số $i rất dài '.padRight(40, 'm'),
+        ];
+        await pumpApp(tester, clock, repo, textScale: 1.5);
+        await tapText(tester, 'Sắc Lam');
+        tester.view.physicalSize = size;
+        await settle(tester);
+        expectNoOverflow(tester);
+
+        // Cả ba hạng cùng mô tả và tiện ích; danh sách dựng lười.
+        final last = find.text(repo.amenities!.last);
+        for (var i = 0; i < 100 && last.evaluate().isEmpty; i++) {
+          await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+          await tester.pump();
+        }
+        expect(last, findsWidgets);
+        expect(tester.getRect(last.first).right, lessThanOrEqualTo(size.width));
+        expect(button.hitTestable(), findsOneWidget);
+        // Cuộn hết trang: các phần dưới cũng không tràn.
+        for (var i = 0; i < 60; i++) {
+          await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+          await tester.pump();
+          expectNoOverflow(tester);
+        }
+        await settle(tester);
+        expectNoOverflow(tester);
+      },
+    );
+  }
 }

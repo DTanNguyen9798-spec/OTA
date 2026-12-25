@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -625,4 +626,69 @@ void main() {
     expect(_canSubmit(tester), isTrue);
     expect(server.posts, isEmpty);
   });
+
+  for (final (size, keyboard) in const [
+    (Size(360, 780), 300.0),
+    (Size(780, 360), 200.0),
+    (Size(1280, 800), 0.0),
+  ]) {
+    testWidgets(
+      '${size.width.toInt()}x${size.height.toInt()} chữ 1,5: hộp mô tả '
+      '20 tiện ích dài, có bàn phím',
+      (tester) async {
+        final amenities = [
+          for (var i = 10; i < 30; i++)
+            'Tiện ích số $i rất dài '.padRight(40, 'm'),
+        ];
+        final server = _Server()
+          ..types[0] = {
+            ..._standardType,
+            'description': 'Mô tả dài. ' * 45,
+            'amenities': amenities,
+          };
+        await _open(tester, server, size: size, textScale: 1.5);
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(find.byKey(const ValueKey('info-t1')));
+        await tester.pumpAndSettle();
+        await _tap(tester, 'info-t1');
+        expect(tester.takeException(), isNull);
+
+        // Nhãn dài phải đọc được hết, không bị cắt một dòng.
+        final label = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(amenities.last),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: label, matching: find.byType(RichText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse);
+        // Đủ rộng để đọc (không bị nút bỏ ép còn một cột hẹp), và cao hơn một dòng
+        // khi không vừa.
+        expect(paragraph.size.width, greaterThan(150));
+        if (paragraph.getMaxIntrinsicWidth(double.infinity) >
+            paragraph.size.width) {
+          expect(paragraph.size.height, greaterThan(40));
+        }
+        expect(find.byTooltip('Bỏ ${amenities.last}'), findsOneWidget);
+
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await tester.pumpAndSettle();
+        for (final key in ['typeDescription', 'typeAmenity']) {
+          await tester.ensureVisible(find.byKey(ValueKey(key)));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+        // Đủ 20 nên ô thêm tiện ích khoá; sửa mô tả rồi lưu.
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('typeDescription')),
+        );
+        await _type(tester, 'typeDescription', 'Mới ' * 100);
+        expect(
+          find.byKey(const ValueKey('setupSubmit')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

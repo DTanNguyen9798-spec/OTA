@@ -839,9 +839,8 @@ class _InfoDialogState extends State<_InfoDialog> {
                   runSpacing: 4,
                   children: [
                     for (final item in _items)
-                      InputChip(
-                        label: Text(item),
-                        deleteButtonTooltipMessage: 'Bỏ $item',
+                      _AmenityChip(
+                        label: item,
                         onDeleted: _busy
                             ? null
                             : () => _edit(() => _items.remove(item)),
@@ -908,6 +907,38 @@ class _InfoDialogState extends State<_InfoDialog> {
       ),
     );
   }
+}
+
+/// Một tiện ích đã thêm, có nút bỏ. Không dùng InputChip: nhãn dài xuống dòng
+/// thì chip nới nút xoá theo chiều cao, chữ còn rất ít chỗ.
+class _AmenityChip extends StatelessWidget {
+  const _AmenityChip({required this.label, required this.onDeleted});
+
+  final String label;
+  final VoidCallback? onDeleted;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.only(left: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(label)),
+          IconButton(
+            tooltip: 'Bỏ $label',
+            onPressed: onDeleted,
+            iconSize: 18,
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Các trường đã đổi; `null` là giữ nguyên, không gửi.

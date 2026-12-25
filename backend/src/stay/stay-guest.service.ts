@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,7 @@ import { AuthorizationService } from '@nestjs/authorization';
 import pg from 'pg';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { readGuestPrivacy } from '../privacy/guest-privacy.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
 import {
@@ -114,7 +116,8 @@ interface StayState {
  * đang ở (lượt `reserved`, `checked_in`) thì chủ, quản lý, lễ tân; khách cũ thì chủ, quản lý.
  * Chuyển phòng giữa chừng thì hồ sơ đi theo cả chuỗi lượt (`moved_from_id`).
  *
- * Mọi lần xem đầy đủ ghi `stay_guest.viewed`. Nhật ký, lỗi và log không chứa dữ liệu khách.
+ * Nút ẩn danh của khách sạn bật thì không trả hồ sơ khách cũ (xem, sửa), khách đang ở
+ * vẫn xem được. Mọi lần xem đầy đủ ghi `stay_guest.viewed`. Nhật ký, lỗi và log không chứa dữ liệu khách.
  */
 @Injectable()
 export class StayGuestService {
@@ -200,6 +203,8 @@ export class StayGuestService {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, true);
       await this.authorizeStay(actor, state);
+      // Trả cả hồ sơ, nên chặn như xem.
+      await this.assertPastProfileVisible(tx, actor, state);
       const changed = STAY_GUEST_FIELDS.filter((f) => row[f] !== profile[f]);
       if (changed.length === 0) return viewOf(row);
       const sets = STAY_GUEST_FIELDS.map(
@@ -227,6 +232,7 @@ export class StayGuestService {
     return this.db.transaction(async (tx) => {
       const { row, state } = await this.load(tx, actor, id, false);
       await this.authorizeStay(actor, state);
+      await this.assertPastProfileVisible(tx, actor, state);
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
@@ -350,6 +356,34 @@ export class StayGuestService {
         'viewPastGuestDocuments',
         actor,
       );
+    }
+  }
+
+  /**
+   * Hồ sơ khách cũ không trả ra khi nút ẩn danh của khách sạn bật (chốt TL câu 63, 64: A).
+   * Đọc nút trong cùng transaction; thiếu dòng thì coi như đang ẩn (`readGuestPrivacy`).
+   */
+  private async assertPastProfileVisible(
+    tx: pg.ClientBase,
+    actor: StaffUser,
+    state: StayState,
+  ) {
+    if (state.current) return;
+    const flags = await readGuestPrivacy(
+      {
+        query: async <T extends pg.QueryResultRow>(
+          sql: string,
+          params?: unknown[],
+        ) => (await tx.query<T>(sql, params)).rows,
+      },
+      actor.hotelId,
+    );
+    if (flags.hotelAnonymous) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: 'Khách sạn đang bật ẩn danh, không xem hồ sơ khách cũ',
+        errorCode: 'guest_anonymous',
+      });
     }
   }
 }

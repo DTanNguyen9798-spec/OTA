@@ -19,6 +19,7 @@ import 'package:partner_app/data/payment_reviews_api.dart';
 import 'package:partner_app/data/payments_api.dart';
 import 'package:partner_app/data/room_rates_api.dart';
 import 'package:partner_app/data/room_sales_api.dart';
+import 'package:partner_app/data/room_setup_api.dart';
 import 'package:partner_app/data/settlements_api.dart';
 import 'package:partner_app/data/staff_api.dart';
 import 'package:partner_app/data/stay_guest_api.dart';
@@ -437,6 +438,30 @@ void main() {
       expect((await api.daily(day(1))).noShow, 0);
     },
   );
+
+  test('mô tả hạng: bản đang thấy đã cũ thì 409', () async {
+    final api = HttpRoomSetupApi(
+      ApiClient(
+        Uri.parse('https://demo.invalid/'),
+        client: MockClient(backend().handle),
+      ),
+    );
+    final seen = (await api.roomTypes()).first;
+    await api.updateRoomTypeInfo(seen: seen, description: 'Người thứ nhất');
+    // Gửi lại đúng nội dung đã lưu thì không 409.
+    await api.updateRoomTypeInfo(seen: seen, description: 'Người thứ nhất');
+    await expectLater(
+      api.updateRoomTypeInfo(seen: seen, description: 'Người thứ hai'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.errorCode,
+          'errorCode',
+          roomTypeInfoChanged,
+        ),
+      ),
+    );
+    expect((await api.roomTypes()).first.description, 'Người thứ nhất');
+  });
 
   testWidgets('bấm dòng đối soát thì mở chi tiết đơn', (tester) async {
     final server = await open(tester, const Size(1400, 1400));

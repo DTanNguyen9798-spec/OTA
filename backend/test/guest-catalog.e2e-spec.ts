@@ -415,6 +415,27 @@ describe('GET /public/hotels/:id/offers', () => {
     ]);
   });
 
+  it('trả mô tả và tiện ích khách sạn đã nhập', async () => {
+    const set = (description: string, amenities: string[]) =>
+      pool.query(
+        'UPDATE room_types SET description = $2, amenities = $3 WHERE id = $1',
+        [beta.types.STANDARD, description, amenities],
+      );
+    await set('Phòng yên tĩnh', ['Wi-Fi', 'Ghế dài']);
+    try {
+      const response = await get(
+        `/public/hotels/${beta.id}/offers`,
+        hourWindow,
+      ).expect(200);
+      expect((response.body as object[])[0]).toMatchObject({
+        description: 'Phòng yên tĩnh',
+        amenities: ['Wi-Fi', 'Ghế dài'],
+      });
+    } finally {
+      await set('', []);
+    }
+  });
+
   it('khách sạn không nhận đặt hoặc không có thì 404', async () => {
     for (const id of [...hidden.map((h) => h.id), UNKNOWN]) {
       const response = await get(`/public/hotels/${id}/offers`, hourWindow);

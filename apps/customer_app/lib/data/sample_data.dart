@@ -25,7 +25,7 @@ class TierSpec {
 
   final RoomType roomType;
   final String description;
-  final List<Amenity> amenities;
+  final List<String> amenities;
   final int rooms;
   final int hourlyFirst;
   final int hourlyExtra;
@@ -37,7 +37,7 @@ const tierSpecs = <TierSpec>[
   TierSpec(
     roomType: RoomType(id: 'standard', name: 'Standard'),
     description: 'Phòng gọn, đủ tiện nghi cơ bản.',
-    amenities: [Amenity.aircon, Amenity.wifi, Amenity.tv, Amenity.hotWater],
+    amenities: ['Máy lạnh', 'Wi-Fi', 'TV', 'Nước nóng'],
     rooms: 4,
     hourlyFirst: 90000,
     hourlyExtra: 50000,
@@ -47,14 +47,7 @@ const tierSpecs = <TierSpec>[
   TierSpec(
     roomType: RoomType(id: 'deluxe', name: 'Deluxe'),
     description: 'Rộng hơn, giường lớn, cách âm tốt.',
-    amenities: [
-      Amenity.aircon,
-      Amenity.wifi,
-      Amenity.tv,
-      Amenity.hotWater,
-      Amenity.fridge,
-      Amenity.soundproof,
-    ],
+    amenities: ['Máy lạnh', 'Wi-Fi', 'TV', 'Nước nóng', 'Tủ lạnh', 'Cách âm'],
     rooms: 3,
     hourlyFirst: 130000,
     hourlyExtra: 70000,
@@ -65,14 +58,14 @@ const tierSpecs = <TierSpec>[
     roomType: RoomType(id: 'luxury', name: 'Luxury'),
     description: 'Phòng lớn nhất, bồn tắm, yên tĩnh.',
     amenities: [
-      Amenity.aircon,
-      Amenity.wifi,
-      Amenity.tv,
-      Amenity.hotWater,
-      Amenity.fridge,
-      Amenity.soundproof,
-      Amenity.bathtub,
-      Amenity.parking,
+      'Máy lạnh',
+      'Wi-Fi',
+      'TV',
+      'Nước nóng',
+      'Tủ lạnh',
+      'Cách âm',
+      'Bồn tắm',
+      'Chỗ để xe',
     ],
     rooms: 2,
     hourlyFirst: 190000,

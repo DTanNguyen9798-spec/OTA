@@ -105,7 +105,7 @@ export class RoomSetupService {
            VALUES ($1, $2, $3, (
              SELECT COALESCE(max(sort_order), 0) + 1 FROM room_types WHERE hotel_id = $1
            ))
-           RETURNING id, code, name, sort_order AS "sortOrder"`,
+           RETURNING id, code, name, sort_order AS "sortOrder", description, amenities`,
           [actor.hotelId, input.code, input.name],
         );
         await this.audit.record(tx, {
@@ -123,8 +123,9 @@ export class RoomSetupService {
   }
 
   /**
-   * Đổi tên hiển thị của hạng. Không đụng phòng, giá, tồn phòng hay đơn đã có.
-   * Tên không đổi thì không ghi, không có nhật ký.
+   * Sửa tên hiển thị, mô tả, tiện ích của hạng; trường không gửi giữ nguyên. Không đụng phòng,
+   * giá, tồn phòng hay đơn đã có. Không đổi gì thì không ghi, không có nhật ký. Có
+   * `expected` mà mô tả, tiện ích đã khác thì 409 `room_type_info_changed`.
    */
   updateRoomType(
     actor: StaffUser,
@@ -133,27 +134,68 @@ export class RoomSetupService {
   ): Promise<RoomTypeCreated> {
     return this.db.transaction(async (tx) => {
       await this.authorize(tx, actor);
-      // Khoá rồi mới lấy tên cũ, để nhật ký đúng khi hai người sửa cùng lúc.
+      // Khoá rồi mới lấy giá trị cũ, để nhật ký đúng khi hai người sửa cùng lúc.
       const { rows } = await tx.query<RoomTypeCreated>(
-        `SELECT id, code, name, sort_order AS "sortOrder" FROM room_types
-         WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,
+        `SELECT id, code, name, sort_order AS "sortOrder", description, amenities
+         FROM room_types WHERE id = $1 AND hotel_id = $2 FOR NO KEY UPDATE`,
         [roomTypeId, actor.hotelId],
       );
       const before = rows[0];
       if (!before) throw new NotFoundException('Không tìm thấy hạng phòng');
-      if (before.name === input.name) return before;
+      const after: RoomTypeCreated = {
+        ...before,
+        name: input.name ?? before.name,
+        description: input.description ?? before.description,
+        amenities: input.amenities ?? before.amenities,
+      };
+      const details: Record<string, string> = {};
+      if (after.name !== before.name) {
+        details.nameFrom = before.name;
+        details.nameTo = after.name;
+      }
+      if (after.description !== before.description) {
+        details.descriptionFrom = before.description;
+        details.descriptionTo = after.description;
+      }
+      if (
+        JSON.stringify(after.amenities) !== JSON.stringify(before.amenities)
+      ) {
+        details.amenitiesFrom = before.amenities.join(', ');
+        details.amenitiesTo = after.amenities.join(', ');
+      }
+      // Đã giống nội dung muốn lưu thì coi như xong, để gửi lại sau lỗi mạng không bị 409.
+      if (Object.keys(details).length === 0) return before;
+      const { expected } = input;
+      if (
+        expected !== undefined &&
+        (expected.description !== before.description ||
+          JSON.stringify(expected.amenities) !==
+            JSON.stringify(before.amenities))
+      ) {
+        throw conflict(
+          'Mô tả hoặc tiện ích vừa được sửa từ nơi khác. Xem nội dung mới rồi nhập lại',
+          'room_type_info_changed',
+        );
+      }
       await tx.query(
-        `UPDATE room_types SET name = $3 WHERE id = $1 AND hotel_id = $2`,
-        [roomTypeId, actor.hotelId, input.name],
+        `UPDATE room_types SET name = $3, description = $4, amenities = $5
+         WHERE id = $1 AND hotel_id = $2`,
+        [
+          roomTypeId,
+          actor.hotelId,
+          after.name,
+          after.description,
+          after.amenities,
+        ],
       );
       await this.audit.record(tx, {
         hotelId: actor.hotelId,
         actorId: actor.id,
         action: 'room_type.updated',
         target: { type: 'room_type', id: roomTypeId },
-        details: { nameFrom: before.name, nameTo: input.name },
+        details,
       });
-      return { ...before, name: input.name };
+      return after;
     });
   }
 

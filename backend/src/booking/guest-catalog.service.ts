@@ -57,7 +57,7 @@ export interface HotelListingView {
 export interface RoomOfferView {
   roomTypeId: string;
   name: string;
-  /** Rỗng: chưa có dữ liệu mô tả và tiện ích. */
+  /** Khách sạn nhập ở màn hạng phòng; rỗng: chưa nhập. */
   description: string;
   amenities: string[];
   roomsLeft: number;
@@ -85,6 +85,8 @@ interface TypeRow {
   hotelId: string;
   roomTypeId: string;
   name: string;
+  description: string;
+  amenities: string[];
   roomsLeft: number;
   /** Giá thường; giá thật cho khung giờ đã chọn còn phải qua `rules`. */
   rate: RoomRate | null;
@@ -179,8 +181,8 @@ export class GuestCatalogService {
     return types.map((type) => ({
       roomTypeId: type.roomTypeId,
       name: type.name,
-      description: '',
-      amenities: [],
+      description: type.description,
+      amenities: type.amenities,
       roomsLeft: type.roomsLeft,
       priceVnd: this.price(type, query, hotel.timezone),
     }));
@@ -269,6 +271,7 @@ export class GuestCatalogService {
        -- Phòng khách quá giờ chưa trả: coi như còn bận (overstay.ts).
        overstay AS MATERIALIZED (${overstayBlocksSql('br.hotel_id = ANY ($1::uuid[])', '$4')})
        SELECT rt.hotel_id AS "hotelId", rt.id AS "roomTypeId", rt.name,
+         rt.description, rt.amenities,
          GREATEST(LEAST(COALESCE(own.n, 0), 1), LEAST(n.active, (
            -- Mọi block trong khung: block chưa có dòng tồn phòng vẫn có thể bận vì quá giờ.
            -- Trừ thêm phòng khoá và áp số phòng mở bán như lúc giữ chỗ (sale-limits.ts).

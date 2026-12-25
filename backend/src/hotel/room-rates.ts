@@ -9,6 +9,9 @@ export interface RoomTypeRate {
   roomTypeId: string;
   code: string;
   name: string;
+  /** Để màn khai hạng phòng của app Đối tác đọc; sửa ở `PATCH /hotel/room-types/:id`. */
+  description: string;
+  amenities: string[];
   /** `null` = hạng chưa có giá. */
   rate: RoomRate | null;
 }

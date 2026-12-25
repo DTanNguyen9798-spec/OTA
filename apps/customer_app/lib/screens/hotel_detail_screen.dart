@@ -654,9 +654,12 @@ class _OfferCard extends StatelessWidget {
                                 color: c.onSurfaceVariant,
                               ),
                               const SizedBox(width: Space.xs),
-                              Text(
-                                amenityLabel(a),
-                                style: const TextStyle(fontSize: 13),
+                              // Chữ tự do: dài hơn dòng thì xuống dòng.
+                              Flexible(
+                                child: Text(
+                                  a,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
                               ),
                             ],
                           ),

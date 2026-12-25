@@ -128,6 +128,8 @@ describe('POST /hotel/room-types', () => {
       code: 'STD',
       name: 'Std',
       sortOrder: 1,
+      description: '',
+      amenities: [],
     });
     const second = await addType('QL', { code: 'DLX', name: 'Dlx' });
     expect(second.status).toBe(201);
@@ -183,6 +185,8 @@ describe('PATCH /hotel/room-types/:id', () => {
         code: 'TEN',
         name: 'Tên mới',
         sortOrder: expect.any(Number) as number,
+        description: '',
+        amenities: [],
       });
     }
     expect(await stock(type)).toEqual([{ total_rooms: 1, held: 1 }]);
@@ -196,6 +200,84 @@ describe('PATCH /hotel/room-types/:id', () => {
     ]);
   });
 
+  it('mô tả, tiện ích: lưu, ghi nhật ký; app cũ chỉ gửi tên không xoá', async () => {
+    const type = await newType('MOTA');
+    await rename('QL', type, {
+      description: ' Phòng rộng ',
+      amenities: ['Wi-Fi', 'Bồn tắm'],
+    }).expect(200);
+    // App cũ chỉ gửi tên; gửi một trường không đụng trường kia.
+    await rename('CHU', type, { name: 'Đổi tên' }).expect(200);
+    const kept = await rename('CHU', type, { amenities: ['Wi-Fi'] });
+    expect(kept.body).toMatchObject({
+      name: 'Đổi tên',
+      description: 'Phòng rộng',
+      amenities: ['Wi-Fi'],
+    });
+    const listed = await http()
+      .get('/hotel/room-rates')
+      .set('Authorization', `Bearer ${tokens.CHU}`)
+      .expect(200);
+    expect(
+      (listed.body as { roomTypeId: string }[]).find(
+        (t) => t.roomTypeId === type,
+      ),
+    ).toMatchObject({ description: 'Phòng rộng', amenities: ['Wi-Fi'] });
+    const { rows } = await pool.query<{ details: object }>(
+      `SELECT details FROM audit_log
+       WHERE target_id = $1 AND action = 'room_type.updated' ORDER BY id`,
+      [type],
+    );
+    expect(rows.map((r) => r.details)).toEqual([
+      {
+        descriptionFrom: '',
+        descriptionTo: 'Phòng rộng',
+        amenitiesFrom: '',
+        amenitiesTo: 'Wi-Fi, Bồn tắm',
+      },
+      { nameFrom: 'MOTA', nameTo: 'Đổi tên' },
+      { amenitiesFrom: 'Wi-Fi, Bồn tắm', amenitiesTo: 'Wi-Fi' },
+    ]);
+  });
+
+  it('hai người sửa: expected đã cũ thì 409, không đè', async () => {
+    const type = await newType('DE');
+    const expected = { description: '', amenities: [] };
+    await rename('CHU', type, { amenities: ['TV'], expected }).expect(200);
+    const stale = await rename('QL', type, {
+      amenities: ['Wi-Fi'],
+      expected,
+    }).expect(409);
+    expect(stale.body).toMatchObject({ errorCode: 'room_type_info_changed' });
+    // Gửi lại đúng nội dung đã lưu (mất mạng) thì không 409.
+    await rename('CHU', type, { amenities: ['TV'], expected }).expect(200);
+    await rename('CHU', type, { amenities: ['***'] }).expect(400);
+    const { rows } = await pool.query(
+      'SELECT amenities FROM room_types WHERE id = $1',
+      [type],
+    );
+    expect(rows).toEqual([{ amenities: ['TV'] }]);
+  });
+
+  it('database tự chặn mô tả quá dài và tiện ích sai', async () => {
+    const type = await newType('CHECK');
+    const many = Array.from({ length: 21 }, (_, i) => `muc ${i}`);
+    for (const [column, value, constraint] of [
+      ['description', 'a'.repeat(501), 'room_types_description_length'],
+      ['amenities', many, 'room_types_amenities_valid'],
+      ['amenities', ['a'.repeat(41)], 'room_types_amenities_valid'],
+      ['amenities', ['  '], 'room_types_amenities_valid'],
+      ['amenities', [null], 'room_types_amenities_valid'],
+    ] as const) {
+      await expect(
+        pool.query(`UPDATE room_types SET ${column} = $2 WHERE id = $1`, [
+          type,
+          value,
+        ]),
+      ).rejects.toMatchObject({ constraint });
+    }
+  });
+
   it('phân quyền, khách sạn khác 404, sai dạng 400', async () => {
     const type = await newType('TENPQ');
     const body = { name: 'Khac' };
@@ -204,6 +286,10 @@ describe('PATCH /hotel/room-types/:id', () => {
     await rename('CHUB', type, body).expect(404);
     await rename('CHU', 'x', body).expect(400);
     await rename('CHU', type, { ...body, code: 'KHAC' }).expect(400);
+    const text = { description: 'Khac', amenities: ['TV'] };
+    for (const who of ['LT', 'KT']) await rename(who, type, text).expect(403);
+    await rename('CHUB', type, text).expect(404);
+    await rename('CHU', type, { description: 'a'.repeat(501) }).expect(400);
     const { rows } = await pool.query(
       'SELECT code, name FROM room_types WHERE id = $1',
       [type],

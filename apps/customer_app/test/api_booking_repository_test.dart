@@ -196,7 +196,7 @@ void main() {
               'roomTypeId': 'rt-1',
               'name': 'Phòng đôi',
               'description': '',
-              'amenities': ['wifi', 'chua-biet'],
+              'amenities': ['Wi-Fi', 'Ghế dài', ' ', 1],
               'roomsLeft': 0,
               'priceVnd': null,
             },
@@ -214,7 +214,7 @@ void main() {
     expect(offer.roomType.name, 'Phòng đôi');
     expect(offer.price, isNull);
     expect(offer.description, isEmpty);
-    expect(offer.amenities, [Amenity.wifi]);
+    expect(offer.amenities, ['Wi-Fi', 'Ghế dài']);
     expect(offer.roomsLeft, 0);
   });
 

@@ -187,8 +187,44 @@ describe('updateRoomTypeSchema', () => {
     });
   });
 
+  it('cắt khoảng trắng, chuẩn xuống dòng, bỏ tiện ích trùng', () => {
+    expect(
+      updateRoomTypeSchema.parse({
+        description: ' Dòng 1\r\nDòng 2 ',
+        amenities: [' Wi-Fi ', 'TV', 'wi-fi'],
+      }),
+    ).toEqual({
+      description: 'Dòng 1\nDòng 2',
+      amenities: ['Wi-Fi', 'TV'],
+    });
+  });
+
+  it('nhận đúng mức tối đa, và nhận rỗng để xoá', () => {
+    const amenities = Array.from({ length: 20 }, (_, i) =>
+      String(i).padEnd(40, 'a'),
+    );
+    const max = { description: '😀'.repeat(500), amenities };
+    expect(updateRoomTypeSchema.parse(max)).toEqual(max);
+    expect(
+      updateRoomTypeSchema.parse({ description: ' ', amenities: [] }),
+    ).toEqual({ description: '', amenities: [] });
+  });
+
   it.each([
     {},
+    { description: 'a'.repeat(501) },
+    { description: 'a\u0000b' },
+    { description: null },
+    { amenities: 'TV' },
+    { amenities: [''] },
+    { amenities: ['  '] },
+    { amenities: ['a\nb'] },
+    { amenities: ['---'] },
+    { amenities: ['TV', '😀'] },
+    { expected: { description: '', amenities: [] } },
+    { name: 'VIP', expected: { description: '' } },
+    { amenities: ['a'.repeat(41)] },
+    { amenities: Array.from({ length: 21 }, (_, i) => `muc ${i}`) },
     { name: '   ' },
     { name: 'a'.repeat(101) },
     { name: 'VIP', code: 'VIP2' },
@@ -199,7 +235,14 @@ describe('updateRoomTypeSchema', () => {
 });
 
 describe('RoomSetupService.updateRoomType', () => {
-  const before = { id: TYPE_ID, code: 'VIP', name: 'Cũ', sortOrder: 4 };
+  const before = {
+    id: TYPE_ID,
+    code: 'VIP',
+    name: 'Cũ',
+    sortOrder: 4,
+    description: 'Mô tả cũ',
+    amenities: ['TV'],
+  };
 
   it('khoá hạng của khách sạn mình, đổi tên, ghi nhật ký cũ và mới', async () => {
     const { service, txQuery, record, tx } = setup({ rows: [before] }, {});
@@ -210,7 +253,7 @@ describe('RoomSetupService.updateRoomType', () => {
       [expect.stringContaining('FOR NO KEY UPDATE'), [TYPE_ID, 'hotel-1']],
       [
         expect.stringContaining('UPDATE room_types SET name = $3'),
-        [TYPE_ID, 'hotel-1', 'Mới'],
+        [TYPE_ID, 'hotel-1', 'Mới', 'Mô tả cũ', ['TV']],
       ],
     ]);
     expect(record).toHaveBeenCalledWith(tx, {
@@ -220,6 +263,74 @@ describe('RoomSetupService.updateRoomType', () => {
       target: { type: 'room_type', id: TYPE_ID },
       details: { nameFrom: 'Cũ', nameTo: 'Mới' },
     });
+  });
+
+  it('sửa mô tả và tiện ích, không gửi tên thì giữ tên', async () => {
+    const { service, txQuery, record, tx } = setup({ rows: [before] }, {});
+    await expect(
+      service.updateRoomType(actor, TYPE_ID, {
+        description: '',
+        amenities: ['TV', 'Wi-Fi'],
+      }),
+    ).resolves.toEqual({
+      ...before,
+      description: '',
+      amenities: ['TV', 'Wi-Fi'],
+    });
+    expect(txQuery.mock.calls[1][1]).toEqual([
+      TYPE_ID,
+      'hotel-1',
+      'Cũ',
+      '',
+      ['TV', 'Wi-Fi'],
+    ]);
+    expect(record).toHaveBeenCalledWith(tx, {
+      hotelId: 'hotel-1',
+      actorId: 'staff-1',
+      action: 'room_type.updated',
+      target: { type: 'room_type', id: TYPE_ID },
+      details: {
+        descriptionFrom: 'Mô tả cũ',
+        descriptionTo: '',
+        amenitiesFrom: 'TV',
+        amenitiesTo: 'TV, Wi-Fi',
+      },
+    });
+  });
+
+  it('expected khớp thì ghi', async () => {
+    const { service, txQuery } = setup({ rows: [before] }, {});
+    await service.updateRoomType(actor, TYPE_ID, {
+      description: 'Mới',
+      expected: { description: 'Mô tả cũ', amenities: ['TV'] },
+    });
+    expect(txQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { description: 'Khác', amenities: ['TV'] },
+    { description: 'Mô tả cũ', amenities: [] },
+  ])('expected đã cũ %j thì 409, không ghi', async (expected) => {
+    const { service, txQuery, record } = setup({ rows: [before] });
+    const error: unknown = await service
+      .updateRoomType(actor, TYPE_ID, { description: 'Mới', expected })
+      .catch((e: unknown) => e);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      errorCode: 'room_type_info_changed',
+    });
+    expect(txQuery).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('gửi lại nội dung đã lưu với expected cũ thì không 409', async () => {
+    const { service, record } = setup({ rows: [before] });
+    await expect(
+      service.updateRoomType(actor, TYPE_ID, {
+        description: 'Mô tả cũ',
+        expected: { description: '', amenities: [] },
+      }),
+    ).resolves.toEqual(before);
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('tên không đổi thì trả nguyên, không ghi gì', async () => {

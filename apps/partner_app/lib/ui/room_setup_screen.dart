@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,7 +15,25 @@ const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
 final _roomCodePattern = RegExp(r'^[A-Z0-9]+(-[A-Z0-9]+)*$');
 final _roomCodeCharacters = RegExp('[A-Za-z0-9-]');
 
-/// Thêm hạng phòng và phòng, sửa tên hạng, sửa mã, đổi hạng, ngừng và bật lại phòng, chỉ chủ
+/// Giống giới hạn của backend.
+const _descriptionMax = 500;
+const _amenitiesMax = 20;
+const _amenityMax = 40;
+
+/// Gợi ý bấm thêm cho nhanh, khách sạn gõ mục khác tuỳ ý. Trùng nhãn thì app Khách hiện
+/// biểu tượng riêng (`amenityIcon`).
+const _amenitySuggestions = [
+  'Máy lạnh',
+  'Wi-Fi',
+  'TV',
+  'Nước nóng',
+  'Tủ lạnh',
+  'Cách âm',
+  'Bồn tắm',
+  'Chỗ để xe',
+];
+
+/// Thêm hạng phòng và phòng, sửa tên, mô tả, tiện ích của hạng, sửa mã, đổi hạng, ngừng và bật lại phòng, chỉ chủ
 /// và quản lý (máy chủ cũng chặn). Danh sách phòng lấy từ [FrontDeskStore], sửa xong thì tải lại cho sơ đồ phòng.
 class RoomSetupScreen extends StatefulWidget {
   const RoomSetupScreen({super.key, required this.api, required this.desk});
@@ -171,6 +190,65 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     await _explainUnknown('Chưa biết đã lưu hay chưa', '$failure\n\n$state');
   }
 
+  Future<void> _editInfo(SetupRoomType type) async {
+    String? description;
+    List<String>? amenities;
+    var changedByOther = false;
+    final result = await showDialog<_Result>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _InfoDialog(
+        type: type,
+        send: (text, items) async {
+          description = text;
+          amenities = items;
+          try {
+            await widget.api.updateRoomTypeInfo(
+              seen: type,
+              description: text,
+              amenities: items,
+            );
+          } on ApiException catch (e) {
+            changedByOther = e.errorCode == roomTypeInfoChanged;
+            rethrow;
+          }
+        },
+      ),
+    );
+    if (result == null || !mounted) return;
+    final failure = result.unknownFailure;
+    if (failure == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã lưu mô tả và tiện ích')));
+      await _reload();
+      return;
+    }
+    final (loaded, _) = await (_load(), widget.desk.refresh()).wait;
+    if (!mounted) return;
+    if (changedByOther) {
+      await _explainUnknown(
+        'Chưa lưu',
+        loaded
+            ? failure
+            : '$failure\n\nChưa tải lại được danh sách. Tải lại khi có mạng.',
+      );
+      return;
+    }
+    final now = _types?.where((t) => t.id == type.id).firstOrNull;
+    final String state;
+    if (!loaded) {
+      state = 'Chưa tải lại được danh sách. Tải lại khi có mạng rồi kiểm tra.';
+    } else if (now != null &&
+        (description == null || now.description == description) &&
+        (amenities == null || listEquals(now.amenities, amenities))) {
+      state = 'Danh sách đã tải lại và đã có nội dung mới.';
+    } else {
+      state = 'Danh sách đã tải lại, chưa thấy nội dung mới. Sửa lại nếu cần.';
+    }
+    await _explainUnknown('Chưa biết đã lưu hay chưa', '$failure\n\n$state');
+  }
+
   /// Sửa mã, đổi hạng, ngừng hoặc bật lại một phòng.
   Future<void> _editRoom(SetupRoomType type, Room room) async {
     _RoomChange? change;
@@ -312,6 +390,20 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
                 icon: const Icon(Icons.edit_outlined),
               ),
             ],
+          ),
+          if (type.description.isNotEmpty)
+            Text(
+              type.description,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          if (type.amenities.isNotEmpty)
+            Text('Tiện ích: ${type.amenities.join(', ')}'),
+          TextButton.icon(
+            key: ValueKey('info-${type.id}'),
+            onPressed: () => _editInfo(type),
+            icon: const Icon(Icons.notes),
+            label: const Text('Mô tả và tiện ích'),
           ),
           if (loaded && rooms.isEmpty)
             const Text('Chưa có phòng nên chưa bán được.'),
@@ -594,6 +686,223 @@ class _AddDialogState extends State<_AddDialog> {
             key: const ValueKey('setupSubmit'),
             onPressed: _ready && !_busy ? _submit : null,
             child: Text(widget.initialName == null ? 'Thêm' : 'Lưu'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sửa mô tả và tiện ích của hạng, gửi ngay trong hộp thoại. Chỉ gửi trường đã đổi.
+class _InfoDialog extends StatefulWidget {
+  const _InfoDialog({required this.type, required this.send});
+
+  final SetupRoomType type;
+  final Future<void> Function(String? description, List<String>? amenities)
+  send;
+
+  @override
+  State<_InfoDialog> createState() => _InfoDialogState();
+}
+
+class _InfoDialogState extends State<_InfoDialog> {
+  late final _description = TextEditingController(
+    text: widget.type.description,
+  );
+  final _amenity = TextEditingController();
+  late final _items = [...widget.type.amenities];
+  bool _busy = false;
+  String? _failure;
+
+  @override
+  void dispose() {
+    _description.dispose();
+    _amenity.dispose();
+    super.dispose();
+  }
+
+  bool _has(String value) =>
+      _items.any((i) => i.toLowerCase() == value.toLowerCase());
+
+  bool get _full => _items.length >= _amenitiesMax;
+
+  /// Đang gõ một mục mới khi danh sách đã đủ: không lưu, để khỏi bỏ mất mà không báo.
+  bool get _overflow {
+    final typed = _amenity.text.trim();
+    return _full && typed.isNotEmpty && !_has(typed);
+  }
+
+  /// Mục đang gõ mà chưa bấm thêm cũng được lưu.
+  List<String> get _amenities {
+    final typed = _amenity.text.trim();
+    return [..._items, if (typed.isNotEmpty && !_full && !_has(typed)) typed];
+  }
+
+  String? get _newDescription {
+    final value = _description.text.trim();
+    return value == widget.type.description ? null : value;
+  }
+
+  List<String>? get _newAmenities {
+    final value = _amenities;
+    return listEquals(value, widget.type.amenities) ? null : value;
+  }
+
+  bool get _ready =>
+      !_overflow && (_newDescription != null || _newAmenities != null);
+
+  void _edit(VoidCallback change) => setState(() {
+    change();
+    _failure = null;
+  });
+
+  void _add(String value) {
+    final item = value.trim();
+    if (item.isEmpty || _full) return;
+    _edit(() {
+      if (!_has(item)) _items.add(item);
+    });
+  }
+
+  void _addTyped() {
+    if (_full) return;
+    _add(_amenity.text);
+    _amenity.clear();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !_ready) return;
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    String? failure;
+    var unknown = false;
+    var stale = false;
+    try {
+      await widget.send(_newDescription, _newAmenities);
+    } on ApiException catch (e) {
+      failure = e.message;
+      unknown = e.outcomeUnknown;
+      stale = e.errorCode == roomTypeInfoChanged;
+    } on TypeError {
+      failure = _badData;
+      unknown = true;
+    } on FormatException {
+      failure = _badData;
+      unknown = true;
+    }
+    final message = failure; // né lỗi dart2js, xem apps/README.md
+    if (!mounted) return;
+    // Nội dung đang sửa đã cũ: đóng để màn chính tải lại rồi báo.
+    if (message == null || unknown || stale) {
+      Navigator.pop<_Result>(context, (unknownFailure: message));
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _failure = message;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final suggestions = _amenitySuggestions.where((s) => !_has(s));
+    return PopScope(
+      // Đang gửi thì không cho đóng: mất kết quả.
+      canPop: !_busy,
+      child: AlertDialog(
+        scrollable: true,
+        title: Text('Mô tả và tiện ích: ${widget.type.name}'),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              const Text('Khách thấy nội dung này trên app đặt phòng.'),
+              TextField(
+                key: const ValueKey('typeDescription'),
+                controller: _description,
+                enabled: !_busy,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: _descriptionMax,
+                decoration: const InputDecoration(labelText: 'Mô tả'),
+                onChanged: (_) => _edit(() {}),
+              ),
+              Text('Tiện ích (${_items.length}/$_amenitiesMax)'),
+              if (_items.isNotEmpty)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final item in _items)
+                      InputChip(
+                        label: Text(item),
+                        deleteButtonTooltipMessage: 'Bỏ $item',
+                        onDeleted: _busy
+                            ? null
+                            : () => _edit(() => _items.remove(item)),
+                      ),
+                  ],
+                ),
+              TextField(
+                key: const ValueKey('typeAmenity'),
+                controller: _amenity,
+                // Còn chữ thì vẫn mở để xoá được.
+                enabled: !_busy && (!_full || _amenity.text.isNotEmpty),
+                maxLength: _amenityMax,
+                decoration: InputDecoration(
+                  labelText: 'Thêm tiện ích',
+                  errorText: _overflow
+                      ? 'Đã đủ $_amenitiesMax tiện ích, mục đang gõ chưa được '
+                            'thêm. Bỏ bớt một mục hoặc xoá chữ này.'
+                      : null,
+                  errorMaxLines: 4,
+                  suffixIcon: IconButton(
+                    key: const ValueKey('addAmenity'),
+                    tooltip: 'Thêm tiện ích',
+                    onPressed: _busy || _full ? null : _addTyped,
+                    icon: const Icon(Icons.add),
+                  ),
+                ),
+                onChanged: (_) => _edit(() {}),
+                onSubmitted: (_) => _addTyped(),
+              ),
+              if (suggestions.isNotEmpty && !_full)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final s in suggestions)
+                      ActionChip(
+                        avatar: const Icon(Icons.add),
+                        label: Text(s),
+                        onPressed: _busy ? null : () => _add(s),
+                      ),
+                  ],
+                ),
+              if (_failure case final failure?)
+                Text(
+                  failure,
+                  key: const ValueKey('setupError'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              if (_busy) const LinearProgressIndicator(),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            key: const ValueKey('setupSubmit'),
+            onPressed: _ready && !_busy ? _submit : null,
+            child: const Text('Lưu'),
           ),
         ],
       ),

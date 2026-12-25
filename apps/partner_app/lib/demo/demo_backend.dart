@@ -1618,6 +1618,8 @@ class DemoBackend {
     'roomTypeId': type['id'],
     'code': type['code'],
     'name': type['name'],
+    'description': type['description'] ?? '',
+    'amenities': type['amenities'] ?? const <Object?>[],
     'rate': type['rate'],
   };
 
@@ -1725,6 +1727,34 @@ class DemoBackend {
         return _closeAlerts();
       case ('PATCH', ['rooms', final id]):
         return _updateRoom(id, body);
+      case ('PATCH', ['room-types', final id]):
+        final t = type(id);
+        if (body['expected'] case final Map<String, Object?> expected) {
+          final now = <String, Object?>{
+            'description': t['description'] ?? '',
+            'amenities': t['amenities'] ?? const <Object?>[],
+          };
+          // So JSON để so được cả danh sách.
+          String json(Map<String, Object?> m, String key) => jsonEncode(m[key]);
+          final changes = ['name', 'description', 'amenities'].any(
+            (k) =>
+                body.containsKey(k) && json(body, k) != json({...t, ...now}, k),
+          );
+          if (changes &&
+              now.keys.any((k) => json(expected, k) != json(now, k))) {
+            throw const _Fail(
+              409,
+              'Mô tả hoặc tiện ích vừa được sửa từ nơi khác. Xem nội dung mới '
+                  'rồi nhập lại',
+              'room_type_info_changed',
+            );
+          }
+        }
+        for (final key in const ['name', 'description', 'amenities']) {
+          if (body.containsKey(key)) t[key] = body[key];
+        }
+        _log('room_type.updated');
+        return _typeRate(t);
       case ('GET', ['room-rates']):
         return _types.map(_typeRate).toList();
       case ('PUT', ['room-rates', final id]):

@@ -883,4 +883,106 @@ void main() {
       });
     });
   });
+
+  group('bố cục, chữ 1,5', () {
+    const long =
+        'Thối nhầm cho khách ca tối, đã báo quản lý, chờ đối chiếu lại với sổ. ';
+    // Đủ 200 ký tự, có đoạn liền không dấu cách.
+    final note = '${'x' * 60} ${long * 3}'.substring(0, 200);
+
+    for (final (size, keyboard) in const [
+      (Size(360, 780), 300.0),
+      (Size(780, 360), 200.0),
+      (Size(1280, 800), 0.0),
+    ]) {
+      testWidgets(
+        '${size.width.toInt()}x${size.height.toInt()}: kết ca, khoản chi, phiếu',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final api =
+              _Fake(
+                  _currentJson(
+                    cashIn: 999999999,
+                    expenses: [_expenseJson('e1', 999999999, note)],
+                  ),
+                )
+                ..pages = (_) => [
+                  ClosedCashShift.fromJson({
+                    ..._slipJson('s1', 1, -999999999),
+                    'note': note,
+                  }),
+                ];
+          api.paymentPages = (_) => [
+            for (var i = 0; i < 3; i++)
+              CashShiftPayment.fromJson({
+                'id': 'p$i',
+                'bookingCode': 'ABCD2345',
+                'kind': 'booking',
+                'amountVnd': i.isEven ? 999999999 : -999999999,
+                'createdAt': '2026-12-25T03:00:00.000Z',
+              }),
+          ];
+          await _pump(tester, CashShiftScreen(api: api), size: size);
+          expect(tester.takeException(), isNull);
+
+          Future<void> tap(String key) async {
+            await tester.ensureVisible(_key(key));
+            await tester.pumpAndSettle();
+            await tester.tap(_key(key));
+            await tester.pumpAndSettle();
+          }
+
+          Future<void> keys(bool open) async {
+            tester.view.viewInsets = FakeViewPadding(
+              bottom: open ? keyboard : 0,
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await tap('addExpense');
+          await keys(true);
+          await tester.enterText(_key('expenseReason'), note);
+          await tap('saveExpense'); // Thiếu số tiền: hiện lỗi.
+          await tester.ensureVisible(_key('expenseFormError'));
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.text('Huỷ'));
+          await tester.pumpAndSettle();
+          await keys(false);
+
+          await keys(true);
+          for (final (key, value) in [
+            ('openingCash', '999999999'),
+            ('countedCash', '1'),
+            ('closeNote', note),
+          ]) {
+            await tester.ensureVisible(_key(key));
+            await tester.enterText(_key(key), value);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+          await keys(false);
+          await tap('closeShift');
+          expect(tester.takeException(), isNull);
+          expect(_key('confirm').hitTestable(), findsOneWidget);
+          await tap('confirm');
+          expect(find.text('Đã kết ca'), findsOneWidget);
+          await tester.ensureVisible(_key('slipNote'));
+          expect(find.text('Đóng').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(find.text('Đóng'));
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox());
+          await _pump(tester, CashShiftsScreen(api: api), size: size);
+          expect(tester.takeException(), isNull);
+          await tap('slip-s1');
+          await tester.ensureVisible(_key('cashPayment-p2'));
+          await tester.pumpAndSettle();
+          expect(find.text('Đóng').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
 }

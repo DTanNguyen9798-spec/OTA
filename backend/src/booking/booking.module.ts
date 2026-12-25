@@ -13,6 +13,7 @@ import {
   RoomLockController,
   SaleCapController,
 } from './room-sales.controller.js';
+import { RoomCleaningService } from './room-cleaning.service.js';
 import { RoomSalesService } from './room-sales.service.js';
 
 @Module({
@@ -30,7 +31,8 @@ import { RoomSalesService } from './room-sales.service.js';
     FrontDeskService,
     BookingListService,
     RoomSalesService,
+    RoomCleaningService,
   ],
-  exports: [BookingService],
+  exports: [BookingService, RoomCleaningService],
 })
 export class BookingModule {}

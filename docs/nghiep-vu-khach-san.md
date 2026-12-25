@@ -187,14 +187,14 @@ Một booking có thể có nhiều hình thức cùng lúc.
 Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`) khi bán, và ràng buộc loại trừ theo **phòng + khoảng giờ** (`btree_gist`, đã bật) khi gán phòng.
 
 **Đã làm (12/12/2026):** `hotels`, `room_types`, `rooms`, `channels`, `bookings`, `booking_rooms` và lớp chống trùng theo phòng. Xem `backend/db/migrations/`.
-- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm) + phút dọn. Phút dọn do từng khách sạn tự cấu hình (`hotels.cleaning_minutes`, mặc định 0; chốt 14/12/2026). Xem và sửa bằng `/hotel/cleaning` và màn Cài đặt của app Lễ tân (mục 11).
+- Khoảng chiếm phòng = giờ vào dự kiến (đã nhận phòng thì lấy giờ đến thật) tới giờ ra (hoặc giờ trả sớm; trả muộn thì lúc trả thật, câu 103: A, xem "Dọn phòng sau khi khách trả") + phút dọn. Phút dọn do từng khách sạn tự cấu hình (`hotels.cleaning_minutes`, mặc định 0; chốt 14/12/2026). Xem và sửa bằng `/hotel/cleaning` và màn Cài đặt của app Lễ tân (mục 11).
   - Mỗi lượt ở chụp lại phút dọn lúc được thêm. Đổi cấu hình **không** làm dịch khoảng chiếm phòng hay tồn phòng của lượt đã có (kể cả khi dời giờ ra, nhận, trả phòng). Lượt thêm mới, lượt mở ra khi chuyển phòng và kết quả tra phòng trống dùng số mới.
   - Hệ quả: tăng phút dọn thì khách mới vẫn được xếp sát sau lượt cũ theo số phút cũ; giảm thì lượt cũ vẫn giữ phòng lâu hơn. Chủ dự án chưa chốt có cần áp lại cho đơn đã có không.
   - Tồn theo hạng tính theo block 30 phút, nên phút dọn lẻ (vd 10) vẫn làm hạng bận tới hết block; ràng buộc theo phòng thì tính đúng phút.
 - Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
 - Biệt danh và họ tên không được chứa số điện thoại.
 - Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
-- Trả phòng muộn luôn ghi nhận được. Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
+- Trả phòng muộn luôn ghi nhận được, kể cả khi phút dọn sau lúc trả vướng khách kế tiếp (khi đó báo dọn gấp, xem "Dọn phòng sau khi khách trả"). Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
 - Sửa lượt đã chốt: xem "Sửa lượt ở đã chốt" ở mục 8 (chỉ sửa giờ; trạng thái, phòng chưa sửa được. API sửa lượt (amend) không đổi tiền, sửa tiền làm ở "Ghi giá và khoản thu tại quầy").
 
 **Đã làm tiếp:** `room_availability` (tồn theo hạng, block 30 phút) và `BookingService` (tra phòng trống, giữ chỗ 10 phút, xác nhận, huỷ).
@@ -258,6 +258,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Chỉ tính lượt `checked_in`: lượt đã trả phòng, không đến, đã huỷ thì không giữ trước. Khách chưa tới giờ ra thì không giữ trước.
 - Phòng khách quá giờ mà đã xếp cho lượt sau thì đếm cả hai (khách sau cần phòng khác cùng hạng), nên có thể báo hết sớm hơn thực tế.
 - Khách quá giờ tự gia hạn thì phần giữ trước thành giờ đã bán, không đếm hai lần.
+- Bấm trả phòng thì phần giữ trước hết; phòng còn bận tới lúc trả thật cộng phút dọn nếu hạng và phòng còn chỗ (câu 103: A), không thì báo dọn gấp.
 - Chưa làm: phụ thu quá giờ; sơ đồ phòng và gợi ý phòng theo **từng phòng** vẫn chỉ nhìn khoảng chiếm đã ghi (nhận khách vào chính phòng đó thì database vẫn chặn vì phòng đang có khách).
 
 **Khoá phòng và số phòng mở bán** (làm 19/12/2026, chủ dự án chốt quy tắc; migration `khoa-phong-so-mo-ban`, code `backend/src/booking/sale-limits.ts`, `room-sales.*`). Cả hai **chỉ chặn đơn mới của app Khách** (tra phòng `roomsLeft` và `POST /public/holds`). Quầy, kênh, khách tại quầy, tra phòng của nhân viên (`GET /bookings/availability`) và đơn đã có (kể cả chỗ app đang giữ) **giữ nguyên hành vi cũ**. Không dùng cột `room_availability.blocked` (cột đó chặn mọi kênh).
@@ -396,6 +397,16 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
 - Không đụng tiền: giá, khoản thu, cọc giữ nguyên; tiền chưa ghi thì ghi ở "Giá và khoản thu" (kỳ đã qua cũng hỏi xác nhận). Đơn còn chờ "Nhận đơn" thì dòng chờ được đóng, không ghi ai là người nhận: số đo 60 giây và đơn nhận trễ theo lễ tân vẫn tính là chưa ai nhận, như trước khi bấm.
 - Khai lưu trú: lượt này thành khách đã trả phòng, nên hiện ở danh sách thiếu khai của khách cũ; nhập, khai hồ sơ cần quyền xem khách cũ (chủ, quản lý), như khách cũ khác.
 - App Đối tác: nút "Khách đã ở xong" trong chi tiết đơn, ở lượt đủ điều kiện, chỉ chủ và quản lý thấy; hộp chọn phòng (chỉ phòng trống trong giờ của đơn theo dữ liệu đã tải, phòng đã xếp được chọn sẵn) và ô lý do.
+
+**Dọn phòng sau khi khách trả** (câu 101: A và 103: A, chủ dự án chốt 25/12/2026; migration `1798050000000`):
+- **Phút dọn tính từ lúc bấm trả thật** khi khách trả muộn hơn giờ hẹn. Hẹn ra 10:00, dọn 30 phút, khách trả 12:00: phòng bận tới 12:30 (trước đây bán lại được ngay 12:00). Trả sớm: như trước, phút dọn đã tính từ lúc trả thật. "Khách đã ở xong" (câu 98) có giờ trả = giờ ra hẹn nên không đổi.
+- Trả phòng không bao giờ hỏng vì phút dọn: máy chủ thử giữ phút dọn sau lúc trả (cờ `booking_rooms.clean_after_checkout`, trong SAVEPOINT); vướng lượt kế tiếp đã xếp vào phòng (ràng buộc chống trùng) hoặc hạng đã kín ở giờ dọn (tính cả khách quá giờ) thì trả phòng như trước (phút dọn từ giờ ra hẹn) và trả `cleaningRush: true`. App hiện "Phòng ... cần dọn gấp" và ô phòng ghi "Dọn gấp" (viền đỏ, bộ lọc không giấu). Cờ chỉ bật được đúng lúc trả phòng, không bật hay tắt sau đó (trigger chặn).
+- Giờ trả (`checked_out_at`, kỳ đối soát, báo cáo ngày) luôn là lúc bấm thật; phút dọn chỉ đổi khoảng chiếm phòng và tồn phòng. Code không ghi outbox: trả phòng vẫn chỉ có `booking.checked_out` của trigger.
+- Hệ quả: khách trả muộn rồi thì block đang chạy vẫn tính phòng đó bận (như khách trả sớm), nên chuyển phòng hay ngừng phòng ngay sau đó có thể bị chặn vì hạng đầy cho tới hết phút dọn.
+- **"Chưa dọn"**: trả phòng hoặc chuyển phòng (lượt `checked_in -> checked_out`) thì trigger ghi bảng `room_cleaning` (mỗi phòng một dòng, lượt trả gần nhất). Phòng hiện "Chưa dọn" tới khi lễ tân bấm **"Đã dọn xong"**, kể cả đã hết phút dọn (trước đây tự thành trống). **Chỉ để nhắc**: không đụng tồn phòng hay chống trùng, phòng chưa dọn vẫn bán, xếp, nhận khách được (sơ đồ phòng tính là trống khi đã hết phút dọn). Có khách mới vào phòng thì thôi nhắc. "Khách đã ở xong" không tạo nhắc. Dữ liệu trước migration không có nhắc.
+- `POST /rooms/:id/cleaned` `{ bookingRoomId }` (lượt trả đang thấy trên màn hình), quyền `markRoomsCleaned` (chủ, quản lý, lễ tân; **tự chọn**, như nhận, trả phòng), đọc lại quyền trong transaction. Bấm lại hoặc hai máy cùng bấm: một lần ghi `room.cleaned` (kèm lượt, giờ trả, dọn gấp), các lần sau trả `200` như đã có. Màn hình cũ (phòng đã có lượt trả sau) hoặc không có gì chờ dọn: `409`. Phòng khách sạn khác: `404`. Báo các quầy khác qua kênh WebSocket (`rooms.changed`, không qua outbox; mất tin thì quầy tải lại theo nhịp 20 giây).
+- Bấm "Đã dọn xong" sớm **không** nhả phút dọn còn lại (vẫn không bán được tới hết phút dọn): ô phòng ghi "Giữ giờ dọn". Muốn nhả sớm thì phải hỏi chủ dự án.
+- `GET /rooms` trả thêm `cleaning: { bookingRoomId, vacatedAt, rush } | null`. App Đối tác: ô phòng "Chưa dọn" (giữ bao lâu hoặc giờ trả) có nút "Đã dọn xong"; phòng có khách kế tiếp đang chờ mà chưa dọn thì ghi thêm "Chưa dọn" và "Dọn gấp"; sơ đồ giờ ghi "Chưa dọn"/"Dọn gấp" dưới mã phòng, chạm để báo đã dọn xong.
 
 **Chưa có:** nhà cung cấp tin nhắn thật (SMS/Zalo) cho báo lại sau 60 giây.
 

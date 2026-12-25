@@ -257,8 +257,15 @@ describe('chặn bán vượt', () => {
     await expect(
       bookings.moveGuest(ACTOR, guest, added[0].id),
     ).rejects.toBeInstanceOf(ConflictException);
-    await desk.checkOut(ACTOR, late);
-    await bookings.moveGuest(ACTOR, guest, added[0].id);
+    // Câu 103: A: 102 trả muộn vẫn được giữ phút dọn từ lúc trả (hạng còn chỗ ở block đang
+    // chạy cho chính nó), nên block đang chạy vẫn đầy và chuyển phòng vẫn bị chặn.
+    await expect(desk.checkOut(ACTOR, late)).resolves.toMatchObject({
+      status: 'checked_out',
+      cleaningRush: false,
+    });
+    await expect(
+      bookings.moveGuest(ACTOR, guest, added[0].id),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('gia hạn vào block mà chính phòng đó đã được đếm thì không báo hết oan', async () => {

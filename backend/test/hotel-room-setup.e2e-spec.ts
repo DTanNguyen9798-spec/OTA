@@ -515,7 +515,9 @@ describe('PATCH /hotel/rooms/:roomId (ngừng, bật lại)', () => {
     });
     await refused(rooms[1], 'room_needed_for_bookings');
     await post('LT', `/booking-rooms/${rows[0].id}/check-out`, {}).expect(200);
-    await stop(rooms[1]).expect(200);
+    // Câu 103: A: phòng trả muộn còn bận tới lúc trả thật cộng phút dọn (gồm block đang chạy),
+    // nên đơn kế tiếp vẫn cần phòng còn lại.
+    await refused(rooms[1], 'room_needed_for_bookings');
   });
 
   it('chỗ giữ đã hết hạn mà chưa nhả thì không chặn', async () => {

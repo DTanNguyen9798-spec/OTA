@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
+import '../data/models.dart';
 
 /// Chạy thao tác quầy, báo lỗi bằng hộp thoại (SnackBar sẽ nằm khuất sau).
 /// Trả về `true` nếu làm được.
@@ -76,3 +77,46 @@ Future<bool> confirmEndedPeriod(BuildContext context, String message) =>
       body: '$message\nVẫn đổi thì có ghi nhật ký.',
       action: 'Vẫn đổi',
     );
+
+/// "Đã dọn xong" (câu 101: A). Chỉ là lời nhắc nên không hỏi lại; quầy khác bấm trước thì vẫn
+/// báo xong.
+Future<void> markRoomCleaned(
+  BuildContext context,
+  FrontDeskStore store,
+  Room room,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final ok = await runDeskAction(context, () => store.markCleaned(room));
+  if (ok) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Phòng ${room.code} đã dọn xong')),
+    );
+  }
+}
+
+/// Báo quầy dọn gấp sau khi trả phòng (câu 103: A): khách trả muộn, giờ dọn vướng khách kế
+/// tiếp hoặc hạng đã kín, nên phòng bán lại được ngay. Phòng đã trả xong.
+Future<void> showRushCleaning(
+  NavigatorState navigator,
+  String? roomCode,
+) async {
+  if (!navigator.mounted) return;
+  final room = roomCode == null ? 'Phòng' : 'Phòng $roomCode';
+  await showDialog<void>(
+    context: navigator.context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('rush-cleaning'),
+      title: Text('$room cần dọn gấp'),
+      content: const Text(
+        'Đã trả phòng. Khách trả muộn nên không còn đủ phút dọn: phòng đã có '
+        'khách kế tiếp hoặc hạng đã kín. Báo dọn ngay rồi bấm "Đã dọn xong".',
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Đã hiểu'),
+        ),
+      ],
+    ),
+  );
+}

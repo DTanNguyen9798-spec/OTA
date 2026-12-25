@@ -26,7 +26,7 @@
     {"code": "MA7K2Q", "channel": "walk_in", "nickname": "Mèo Mập", "stays": [{"room": "101", "start": -70, "end": 50, "status": "checked_in"}], "payments": [{"method": "cash", "amountVnd": 160000}]},
     {"code": "MB3N8D", "channel": "g2j", "externalCode": "G2J-10482", "nickname": "Gấu Trúc", "stays": [{"room": "102", "start": -105, "end": 15, "status": "checked_in"}], "payments": [{"method": "banking", "amountVnd": 100000}]},
     {"code": "MC9T4H", "channel": "zalo", "nickname": "Thỏ Con", "stays": [{"room": "502", "start": -150, "end": -25, "status": "checked_in"}]},
-    {"code": "MD2F6L", "channel": "facebook", "nickname": "Cá Vàng", "stays": [{"room": "104", "start": -122, "end": -2, "status": "checked_out"}], "payments": [{"method": "cash", "amountVnd": 160000}]},
+    {"code": "MD2F6L", "channel": "facebook", "nickname": "Cá Vàng", "stays": [{"room": "104", "start": -122, "end": -2, "status": "checked_out", "uncleaned": true}], "payments": [{"method": "cash", "amountVnd": 160000}]},
     {"code": "ME5R1W", "channel": "direct", "nickname": "Sóc Nâu", "checkinCode": "482913", "stays": [{"room": "201", "start": -10, "end": 110, "status": "reserved"}]},
     {"code": "MF8J3P", "channel": "facebook", "nickname": "Mây Hồng", "stays": [{"room": "203", "stayType": "night", "start": -600, "end": 165, "status": "checked_in"}], "payments": [{"method": "banking", "amountVnd": 300000}]},
     {"code": "MG4V7C", "channel": "ez", "externalCode": "EZ-55217", "nickname": "Cú Đêm", "stays": [{"room": "301", "start": -40, "end": 140, "status": "checked_in"}]},

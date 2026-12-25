@@ -44,6 +44,15 @@ export class StaffPolicy {
   }
 
   /**
+   * Bấm "Đã dọn xong" cho phòng khách vừa trả (câu 101: A). Cùng người với nhận, trả phòng
+   * (tự chọn, mục 11 chưa có dòng riêng). Chỉ là lời nhắc, không đổi tồn phòng. Nơi gọi đọc
+   * lại quyền trong transaction và ghi nhật ký.
+   */
+  markRoomsCleaned(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /**
    * Duyệt tiền chuyển khoản (lệch tiền, chưa thấy tiền...): Chủ, hoặc người Chủ cấp quyền
    * `approve_payments` (chốt 15/12/2026, "admin = Chủ", mục 11). Dùng ở
    * `PaymentReviewController` (xem và duyệt hàng chờ). Nơi gọi phải đọc lại quyền trong transaction (xem

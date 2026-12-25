@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'booking_detail.dart';
+import 'desk_action.dart';
 import 'format.dart';
 import 'motion.dart';
 import 'theme.dart';
@@ -402,16 +403,40 @@ class _RoomTimelineState extends State<RoomTimeline> {
     );
   }
 
-  Widget _roomLabel(Room room) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      Text(room.code, style: const TextStyle(fontWeight: FontWeight.w700)),
-      if (!room.active)
-        const Text('Ngừng', style: TextStyle(fontSize: 11))
-      else if (widget.lockedRoomCodes.contains(room.code))
-        const Icon(Icons.lock, size: 14, semanticLabel: 'Đang khoá trên app'),
-    ],
-  );
+  Widget _roomLabel(Room room) {
+    final store = widget.store;
+    // "Chưa dọn" (câu 101: A): chạm để báo đã dọn xong.
+    final uncleaned = store.uncleaned(room) != null;
+    final rush = store.needsRushCleaning(room);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(room.code, style: const TextStyle(fontWeight: FontWeight.w700)),
+        if (!room.active)
+          const Text('Ngừng', style: TextStyle(fontSize: 11))
+        else if (widget.lockedRoomCodes.contains(room.code))
+          const Icon(Icons.lock, size: 14, semanticLabel: 'Đang khoá trên app'),
+        if (uncleaned)
+          Tooltip(
+            message: 'Bấm khi đã dọn xong',
+            child: InkWell(
+              key: ValueKey('timelineCleaned-${room.code}'),
+              onTap: store.busy
+                  ? null
+                  : () => markRoomCleaned(context, store, room),
+              child: Text(
+                rush ? 'Dọn gấp' : 'Chưa dọn',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: rush ? FontWeight.w700 : null,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   /// Chạm chỗ trống ở toạ độ ngang [dx]. Khối đã qua hoặc đang có lượt, đang dọn
   /// thì bỏ qua.
@@ -425,7 +450,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
     if (bars.any((b) => b.from.isBefore(to) && b.end.isAfter(free))) return;
     if (from.isAfter(now)) {
       widget.onNewChannelBooking?.call(from, room.type.code);
-    } else if (widget.store.stateOf(room) == RoomState.free) {
+    } else if (widget.store.canWalkIn(room)) {
       showWalkInDialog(context, widget.store, room);
     }
   }

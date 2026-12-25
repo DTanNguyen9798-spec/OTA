@@ -110,6 +110,10 @@ export type UpdateCancelledBy = z.infer<typeof updateCancelledBySchema>;
 export const assignRoomSchema = z.strictObject({ roomId: idSchema });
 export type AssignRoom = z.infer<typeof assignRoomSchema>;
 
+/** "Đã dọn xong": lượt trả quầy đang thấy trên màn hình (câu 101: A). */
+export const roomCleanedSchema = z.strictObject({ bookingRoomId: idSchema });
+export type RoomCleaned = z.infer<typeof roomCleanedSchema>;
+
 export const checkInSchema = z
   .strictObject({ roomId: idSchema.optional() })
   .default({});

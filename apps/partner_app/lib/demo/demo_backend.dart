@@ -172,6 +172,14 @@ class DemoBackend {
         'checkedOutAt': state == 'checked_out' ? _iso(end) : null,
         'occupiedUntil': _iso(end.add(Duration(minutes: _cleaning))),
       });
+      // Phòng khách vừa trả mà chưa ai bấm "Đã dọn xong" (câu 101: A).
+      if (room != null && state == 'checked_out' && s['uncleaned'] == true) {
+        room['cleaning'] = {
+          'bookingRoomId': 'br-$index-$i',
+          'vacatedAt': _iso(end),
+          'rush': false,
+        };
+      }
     }
     final starts = DateTime.parse(stays.first['startsAt'] as String);
     final created = starts.isBefore(_base)
@@ -395,6 +403,8 @@ class DemoBackend {
         return null;
       case ('GET', ['rooms']):
         return _rooms;
+      case ('POST', ['rooms', final id, 'cleaned']):
+        return _markCleaned(id, body);
       case ('GET', ['channels']):
         return [
           for (final c in _channels)
@@ -772,6 +782,51 @@ class DemoBackend {
     ),
   );
 
+  /// Trả phòng như máy chủ (câu 101, 103: A): phút dọn tính từ lúc trả thật; vướng lượt kế
+  /// tiếp đã xếp vào phòng thì giữ như cũ (từ giờ ra hẹn) và báo dọn gấp. Phòng hiện
+  /// "Chưa dọn" tới khi bấm "Đã dọn xong". Trả về `true` khi phải dọn gấp.
+  bool _vacate(Json stay) {
+    final now = DateTime.now();
+    final end = DateTime.parse(stay['endsAt'] as String);
+    final wanted = now.add(Duration(minutes: _cleaning));
+    final late = now.isAfter(end);
+    final blocked =
+        late &&
+        _bookings.any(
+          (b) => _maps(b['stays']).any(
+            (s) =>
+                !identical(s, stay) &&
+                s['roomId'] == stay['roomId'] &&
+                s['status'] == 'reserved' &&
+                DateTime.parse(s['startsAt'] as String).isBefore(wanted),
+          ),
+        );
+    final until = blocked ? end.add(Duration(minutes: _cleaning)) : wanted;
+    stay
+      ..['status'] = 'checked_out'
+      ..['checkedOutAt'] = _iso(now)
+      ..['occupiedUntil'] = _iso(until);
+    final rush = until.isBefore(wanted);
+    _room(stay['roomId'])['cleaning'] = {
+      'bookingRoomId': stay['bookingRoomId'],
+      'vacatedAt': _iso(now),
+      'rush': rush,
+    };
+    return rush;
+  }
+
+  Json _markCleaned(String roomId, Json body) {
+    final room = _room(roomId);
+    final cleaning = room['cleaning'] as Json?;
+    if (cleaning == null) return {'roomId': roomId, 'cleanedAt': _now};
+    if (cleaning['bookingRoomId'] != body['bookingRoomId']) {
+      throw const _Fail(409, 'Phòng này vừa có lượt trả khác, hãy tải lại.');
+    }
+    room.remove('cleaning');
+    _log('room.cleaned');
+    return {...cleaning, 'roomId': roomId, 'cleanedAt': _now};
+  }
+
   bool _occupied(Object? roomId) => _bookings.any(
     (b) =>
         _maps(b['stays'])
@@ -854,13 +909,9 @@ class DemoBackend {
           ..['checkedInAt'] = _now;
         _log('booking.checked_in', null, bookingId);
       case 'check-out':
-        stay
-          ..['status'] = 'checked_out'
-          ..['checkedOutAt'] = _now
-          ..['occupiedUntil'] = _iso(
-            DateTime.now().add(Duration(minutes: _cleaning)),
-          );
+        final rush = _vacate(stay);
         _log('booking.checked_out', null, bookingId);
+        return {...stay, 'cleaningRush': rush};
       case 'move':
         if (_occupied(body['roomId'])) {
           throw const _Fail(409, 'Phòng đang có khách.');
@@ -875,12 +926,7 @@ class DemoBackend {
             'checkedInAt': _now,
           };
           place(next, body['roomId']);
-          stay
-            ..['status'] = 'checked_out'
-            ..['checkedOutAt'] = _now
-            ..['occupiedUntil'] = _iso(
-              DateTime.now().add(Duration(minutes: _cleaning)),
-            );
+          _vacate(stay);
           (booking['stays'] as List<Json>).add(next);
           if (_guests.remove(id) case final guests?) {
             _guests[next['bookingRoomId'] as String] = guests;

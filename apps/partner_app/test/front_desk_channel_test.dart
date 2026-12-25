@@ -65,6 +65,15 @@ void main() {
     expect(changes, 1);
   });
 
+  testWidgets('quầy khác bấm "Đã dọn xong" (rooms.changed) thì tải lại', (
+    tester,
+  ) async {
+    await open(tester);
+    links.single.push('rooms.changed', {});
+    await flush(tester);
+    expect(changes, 1);
+  });
+
   testWidgets('mọi sự kiện đơn đều tải lại, tin gửi lại thì bỏ', (
     tester,
   ) async {

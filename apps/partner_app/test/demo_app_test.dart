@@ -72,8 +72,12 @@ void main() {
     final awaiting = store.nextStay(room('201'))!;
     await store.checkIn(awaiting, room('201'));
     expect(store.stateOf(room('201')), RoomState.occupied);
-    await store.checkOut(store.currentStay(room('201'))!);
+    expect(await store.checkOut(store.currentStay(room('201'))!), isFalse);
+    // Câu 101: A: chưa bấm "Đã dọn xong" thì nhắc "Chưa dọn"; bấm rồi thì còn giữ phút dọn.
+    expect(store.stateOf(room('201')), RoomState.uncleaned);
+    await store.markCleaned(room('201'));
     expect(store.stateOf(room('201')), RoomState.cleaning);
+    expect(room('201').cleaning, isNull);
 
     // Đơn G2J hôm qua quầy quên nhận phòng: Chủ bấm "Khách đã ở xong".
     final missed = store.bookings
@@ -91,7 +95,7 @@ void main() {
     expect(store.stateOf(room('204')), RoomState.occupied);
     await store.moveRoom(store.currentStay(room('204'))!, room('402'));
     expect(store.stateOf(room('402')), RoomState.occupied);
-    expect(store.stateOf(room('204')), RoomState.cleaning);
+    expect(store.stateOf(room('204')), RoomState.uncleaned);
     await store.extend(
       store.currentStay(room('402'))!,
       store.extensionEnd(store.currentStay(room('402'))!),
@@ -279,7 +283,14 @@ void main() {
     final server = await open(tester, const Size(1400, 1400));
     expect(find.text(demoBannerText), findsOneWidget);
     expect(find.text('Lễ tân · Khách sạn mẫu'), findsOneWidget);
-    for (final label in ['Quá giờ', 'Sắp hết giờ', 'Đang dọn', 'Chờ khách']) {
+    for (final label in [
+      'Quá giờ',
+      'Sắp hết giờ',
+      'Chưa dọn',
+      'Giữ giờ dọn',
+      'Chờ khách',
+      'Đã dọn xong',
+    ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
 

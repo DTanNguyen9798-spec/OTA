@@ -142,6 +142,59 @@ void main() {
       expect(jsonDecode(sent[3].body), {'name': 'G2J mới'});
     });
 
+    test('điều khoản kênh: đọc, thêm gửi đủ trường kể cả null', () async {
+      final terms = {
+        'channelCode': 'g2j',
+        'channelName': 'G2J',
+        'effectiveFrom': '2026-12-18',
+        'commissionBps': 1620,
+        'serviceFeeVnd': 15000.0,
+        'settlementCycle': null,
+        'freeCancelMinutes': null,
+        'current': false,
+      };
+      final (api, sent) = apiWith(
+        (r) => reply(
+          r.method == 'GET'
+              ? {
+                  'hotelCode': 'MAU',
+                  'hotelName': 'Mẫu',
+                  'today': '2026-12-17',
+                  'terms': [terms],
+                }
+              : terms,
+        ),
+      );
+      final list = await api.channelTerms('MAU');
+      expect(list.today, '2026-12-17');
+      final first = list.terms.single;
+      expect(first.commissionBps, 1620);
+      expect(first.serviceFeeVnd, 15000);
+      expect(first.settlementCycle, isNull);
+      expect(first.freeCancelMinutes, isNull);
+      await api.createChannelTerms(
+        'MAU',
+        channelCode: 'g2j',
+        effectiveFrom: '2026-12-18',
+        commissionBps: 1620,
+        serviceFeeVnd: null,
+        settlementCycle: null,
+        freeCancelMinutes: 0,
+      );
+      expect(sent.map((r) => '${r.method} ${r.url.path}'), [
+        'GET /api/platform/hotels/MAU/channel-terms',
+        'POST /api/platform/hotels/MAU/channel-terms',
+      ]);
+      expect(jsonDecode(sent[1].body), {
+        'channelCode': 'g2j',
+        'effectiveFrom': '2026-12-18',
+        'commissionBps': 1620,
+        'serviceFeeVnd': null,
+        'settlementCycle': null,
+        'freeCancelMinutes': 0,
+      });
+    });
+
     test('lỗi máy chủ: hiện thông báo tiếng Việt của máy chủ', () async {
       final (api, _) = apiWith(
         (_) => reply({'message': 'Tên khu vực đã có'}, 409),

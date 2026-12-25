@@ -20,6 +20,7 @@ CustomerApp _app() {
         latency: const Duration(milliseconds: 250),
       ),
       clock: systemClock,
+      introStore: const SecureSecretStore(),
     );
   }
   // Máy đặt sai giờ thì theo giờ máy chủ.
@@ -35,5 +36,6 @@ CustomerApp _app() {
     ),
     clock: clock.call,
     clockChanges: clock,
+    introStore: const SecureSecretStore(),
   );
 }

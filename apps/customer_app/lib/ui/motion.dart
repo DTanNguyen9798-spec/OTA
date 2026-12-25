@@ -447,3 +447,153 @@ class _SuccessBadgeState extends State<SuccessBadge>
     );
   }
 }
+
+/// Hiệu ứng được chạy hay không: khách không bật giảm chuyển động và màn đang hiện
+/// (tab khác hoặc màn khác che thì [TickerMode] tắt).
+bool motionActive(BuildContext context) =>
+    !reduceMotion(context) && TickerMode.valuesOf(context).enabled;
+
+/// Nền cho hiệu ứng thu hút: chạy [beats] nhịp rồi dừng, màn hiện lại thì chạy lại.
+mixin _Beats<T extends StatefulWidget>
+    on State<T>, SingleTickerProviderStateMixin<T> {
+  Duration get beat;
+  int get beats;
+
+  late final AnimationController _beat = AnimationController(
+    vsync: this,
+    duration: beat,
+  );
+  bool _active = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = motionActive(context);
+    if (active == _active) return;
+    _active = active;
+    if (active) {
+      _beat
+        ..value = 0
+        ..repeat(count: beats);
+    } else {
+      _beat
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _beat.dispose();
+    super.dispose();
+  }
+}
+
+/// Một vệt sáng quét ngang qua [child] khi màn hiện ra.
+class ShineBadge extends StatefulWidget {
+  const ShineBadge({super.key, required this.child, this.radius = Radii.card});
+
+  final Widget child;
+  final double radius;
+
+  @override
+  State<ShineBadge> createState() => _ShineBadgeState();
+}
+
+class _ShineBadgeState extends State<ShineBadge>
+    with SingleTickerProviderStateMixin, _Beats {
+  @override
+  Duration get beat => const Duration(milliseconds: 800);
+
+  @override
+  int get beats => 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).colorScheme.surface;
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.radius),
+        child: Stack(
+          children: [
+            widget.child,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _beat,
+                  // Ngoài lúc quét thì không vẽ gì đè lên chữ.
+                  builder: (context, band) =>
+                      _beat.isAnimating ? band! : const SizedBox.shrink(),
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(-1, 0),
+                      end: const Offset(1, 0),
+                    ).animate(_beat),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            light.withValues(alpha: 0),
+                            light.withValues(alpha: 0.55),
+                            light.withValues(alpha: 0),
+                          ],
+                          stops: const [0.3, 0.5, 0.7],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Chấm tròn toả vòng vài nhịp rồi đứng yên.
+class PulseDot extends StatefulWidget {
+  const PulseDot({super.key, required this.color, this.size = 8});
+
+  final Color color;
+  final double size;
+
+  @override
+  State<PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<PulseDot>
+    with SingleTickerProviderStateMixin, _Beats {
+  @override
+  Duration get beat => const Duration(milliseconds: 1200);
+
+  @override
+  int get beats => 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = DecoratedBox(
+      decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+      child: SizedBox.square(dimension: widget.size),
+    );
+    return RepaintBoundary(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: FadeTransition(
+              // Đứng yên ở giá trị 0: vòng trùng khít sau chấm, không thấy.
+              opacity: Tween<double>(begin: 0.6, end: 0).animate(_beat),
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 1, end: 2.4).animate(_beat),
+                child: dot,
+              ),
+            ),
+          ),
+          dot,
+        ],
+      ),
+    );
+  }
+}

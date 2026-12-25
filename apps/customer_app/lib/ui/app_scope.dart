@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/clock.dart';
+import '../data/api/device_key.dart';
 import '../data/booking_repository.dart';
 import 'open_external.dart';
 
@@ -11,6 +12,7 @@ class AppServices {
     required this.clock,
     this.clockChanges,
     this.openUrl = openExternal,
+    this.introStore,
   }) : tabIndex = ValueNotifier<int>(0);
 
   final BookingRepository repository;
@@ -20,6 +22,9 @@ class AppServices {
   /// Mở liên kết ngoài app (bản đồ). `false`: không mở được.
   final Future<bool> Function(Uri url) openUrl;
   final ValueNotifier<int> tabIndex;
+
+  /// Kho cờ giới thiệu lần đầu; `null` thì không hiện.
+  final SecretStore? introStore;
 }
 
 class AppScope extends InheritedWidget {

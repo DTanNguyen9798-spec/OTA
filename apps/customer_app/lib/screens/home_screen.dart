@@ -6,6 +6,7 @@ import '../domain/models.dart';
 import '../domain/stay_window.dart';
 import '../ui/app_scope.dart';
 import '../ui/format.dart';
+import '../ui/info_banner.dart';
 import '../ui/motion.dart';
 import '../ui/room_photo.dart';
 import '../ui/stay_picker_sheet.dart';
@@ -359,7 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         'Tìm phòng theo giờ',
                         style: t.textTheme.headlineSmall,
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: Space.m),
                       _searchCard(now),
                       const SizedBox(height: 20),
                     ],
@@ -439,6 +440,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Khu vực, loại ở và khung giờ trong một thẻ.
   Widget _searchCard(DateTime now) {
+    final c = Theme.of(context).colorScheme;
     return Card(
       key: const Key('search-card'),
       clipBehavior: Clip.antiAlias,
@@ -458,6 +460,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 for (final type in StayType.values)
                   ChoiceTile(
                     title: type.label,
+                    icon: switch (type) {
+                      StayType.hour => Icons.timelapse,
+                      StayType.night => Icons.nightlight_round,
+                      StayType.day => Icons.wb_sunny,
+                    },
+                    iconColor: switch (type) {
+                      StayType.hour => c.primary,
+                      StayType.night => c.secondary,
+                      StayType.day => c.tertiary,
+                    },
                     subtitle: type.hint,
                     selected: _window.type == type,
                     onTap: () =>
@@ -553,18 +565,34 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         SliverList.builder(
           itemCount: list.length,
-          itemBuilder: (context, i) => Padding(
-            padding: const EdgeInsets.only(bottom: Space.m),
-            child: FadeSlideIn(
-              index: i,
-              animate: _entered.add(list[i].hotel.id),
-              child: _HotelCard(
-                listing: list[i],
-                window: _window,
-                onTap: () => _openHotel(list[i]),
+          itemBuilder: (context, i) {
+            final card = Padding(
+              padding: const EdgeInsets.only(bottom: Space.m),
+              child: FadeSlideIn(
+                index: i,
+                animate: _entered.add(list[i].hotel.id),
+                child: _HotelCard(
+                  listing: list[i],
+                  // Chỉ hai thẻ đầu có chấm nhịp, để màn không nhiều chỗ động.
+                  pulse: i < 2,
+                  window: _window,
+                  onTap: () => _openHotel(list[i]),
+                ),
               ),
-            ),
-          ),
+            );
+            if (i > 0) return card;
+            // Sau thẻ đầu: không đẩy khách sạn, khung xương hay báo lỗi xuống.
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                card,
+                const Padding(
+                  padding: EdgeInsets.only(bottom: Space.m),
+                  child: InfoBanner(),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -707,8 +735,10 @@ class _HotelCard extends StatelessWidget {
     required this.listing,
     required this.window,
     required this.onTap,
+    this.pulse = false,
   });
 
+  final bool pulse;
   final HotelListing listing;
   final StayWindow window;
   final VoidCallback onTap;
@@ -736,6 +766,13 @@ class _HotelCard extends StatelessWidget {
                     : Pill(
                         'Còn ${listing.roomsLeft} phòng',
                         icon: Icons.king_bed_outlined,
+                        leading: pulse
+                            ? PulseDot(
+                                color: listing.roomsLeft <= 2
+                                    ? c.onTertiaryContainer
+                                    : c.onSecondaryContainer,
+                              )
+                            : null,
                         tone: listing.roomsLeft <= 2
                             ? PillTone.accent
                             : PillTone.neutral,

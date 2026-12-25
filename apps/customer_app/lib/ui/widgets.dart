@@ -32,10 +32,19 @@ IconData amenityIcon(Amenity a) => switch (a) {
 
 /// Nhãn nhỏ bo tròn, tự xuống dòng khi chật.
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.icon, this.tone = PillTone.neutral});
+  const Pill(
+    this.text, {
+    super.key,
+    this.icon,
+    this.leading,
+    this.tone = PillTone.neutral,
+  });
 
   final String text;
   final IconData? icon;
+
+  /// Thay chỗ [icon] khi có (vd. [PulseDot]).
+  final Widget? leading;
   final PillTone tone;
 
   @override
@@ -61,7 +70,10 @@ class Pill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[
+            if (leading != null) ...[
+              leading!,
+              const SizedBox(width: 8),
+            ] else if (icon != null) ...[
               Icon(icon, size: 16, color: fg),
               const SizedBox(width: 6),
             ],
@@ -264,8 +276,12 @@ class ChoiceTile extends StatelessWidget {
     this.subtitle,
     required this.selected,
     required this.onTap,
+    this.icon,
+    this.iconColor,
   });
 
+  final IconData? icon;
+  final Color? iconColor;
   final String title;
   final String? subtitle;
   final bool selected;
@@ -289,7 +305,11 @@ class ChoiceTile extends StatelessWidget {
             },
             borderRadius: BorderRadius.circular(Radii.control),
             child: Ink(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              padding: EdgeInsets.symmetric(
+                horizontal: 8,
+                // Có biểu tượng thì đệm mỏng hơn, để thẻ tìm không cao thêm nhiều.
+                vertical: icon == null ? 12 : 8,
+              ),
               decoration: BoxDecoration(
                 color: selected ? c.primaryContainer : c.surface,
                 borderRadius: BorderRadius.circular(Radii.control),
@@ -307,6 +327,9 @@ class ChoiceTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    if (icon != null) ...[
+                      _BounceIcon(icon!, color: iconColor, bounce: selected),
+                    ],
                     Text(
                       title,
                       textAlign: TextAlign.center,
@@ -333,6 +356,52 @@ class ChoiceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Biểu tượng nảy một lần lúc ô vừa được chọn.
+class _BounceIcon extends StatefulWidget {
+  const _BounceIcon(this.icon, {this.color, required this.bounce});
+
+  final IconData icon;
+  final Color? color;
+  final bool bounce;
+
+  @override
+  State<_BounceIcon> createState() => _BounceIconState();
+}
+
+class _BounceIconState extends State<_BounceIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Motion.page,
+  );
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 1, end: 1.25), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1.25, end: 1), weight: 1),
+  ]).animate(_c);
+
+  @override
+  void didUpdateWidget(_BounceIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.bounce && !old.bounce && !reduceMotion(context)) {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: ScaleTransition(
+      scale: _scale,
+      child: Icon(widget.icon, size: 20, color: widget.color),
+    ),
+  );
 }
 
 /// Hàng các [ChoiceTile] cao bằng nhau, chia đều bề ngang. Màn hẹp mà chữ rất to thì

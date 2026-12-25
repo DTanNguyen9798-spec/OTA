@@ -527,11 +527,17 @@ void main() {
         throwsA(
           isA<ApiException>()
               .having((e) => e.statusCode, 'statusCode', 503)
-              .having((e) => e.outcomeUnknown, 'outcomeUnknown', false),
+              .having((e) => e.outcomeUnknown, 'outcomeUnknown', false)
+              // Có mã lỗi: backend chủ động từ chối, màn ghi tiền bỏ lệnh.
+              .having(
+                (e) => e.moneyOutcomeUnknown,
+                'moneyOutcomeUnknown',
+                body['errorCode'] == null,
+              ),
         ),
       );
     }
-    // 500 vẫn như cũ: backend đã trả lời, transaction đã huỷ.
+    // outcomeUnknown giữ như cũ cho màn không ghi tiền.
     final (failed, _) = clientWith((_) => http.Response('<html>', 500));
     await expectLater(
       failed.post('x', {'a': 1}),
@@ -539,6 +545,22 @@ void main() {
         isA<ApiException>().having((e) => e.outcomeUnknown, 'unknown', false),
       ),
     );
+  });
+
+  test('ghi tiền: 5xx không mã lỗi là chưa rõ, 4xx là chắc chắn chưa ghi', () {
+    bool unknown(int? status, [String? code]) => ApiException(
+      'x',
+      statusCode: status,
+      errorCode: code,
+    ).moneyOutcomeUnknown;
+    for (final status in [null, 500, 502, 503, 504]) {
+      expect(unknown(status), isTrue, reason: '$status');
+    }
+    for (final status in [400, 401, 403, 404, 409, 429]) {
+      expect(unknown(status), isFalse, reason: '$status');
+    }
+    expect(unknown(503, 'field_encryption_unavailable'), isFalse);
+    expect(unknown(200, ApiException.invalidResponseCode), isTrue);
   });
 
   test('2xx mà body hỏng là lỗi dữ liệu, không phải lỗi mạng', () async {

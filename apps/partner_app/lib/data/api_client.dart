@@ -34,6 +34,13 @@ class ApiException implements Exception {
   bool get outcomeUnknown =>
       isNetwork || isInvalidResponse || gatewayAfterWrite;
 
+  /// Như [outcomeUnknown], chặt hơn, cho màn ghi tiền giữ lệnh và mã yêu cầu:
+  /// mất kết nối database đúng lúc COMMIT thì backend trả 500 (hoặc 5xx) dù
+  /// khoản có thể đã ghi. 5xx có [errorCode] là backend chủ động từ chối, chắc
+  /// chắn chưa ghi. Màn không gửi lại được cùng mã thì dùng [outcomeUnknown].
+  bool get moneyOutcomeUnknown =>
+      outcomeUnknown || (statusCode! >= 500 && errorCode == null);
+
   static const invalidResponseCode = 'invalid_response';
 
   @override
@@ -136,7 +143,8 @@ class ApiClient {
     final fields = data is Map<String, Object?> ? data : const {};
     final errorCode = fields['errorCode'] as String?;
     // 502/503/504 của backend (NestJS) luôn có body JSON mang `statusCode`
-    // trùng mã HTTP, và đều ném trước khi ghi hoặc trong transaction đã huỷ.
+    // trùng mã HTTP, và gần như luôn là chưa ghi (trừ mất kết nối database lúc
+    // COMMIT, xem [ApiException.moneyOutcomeUnknown]).
     // Không có body đó thì là proxy: lệnh ghi có thể đã chạy xong.
     final gatewayAfterWrite =
         method != 'GET' &&

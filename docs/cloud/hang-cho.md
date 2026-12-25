@@ -144,7 +144,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Phiếu kết ca: thêm danh sách từng khoản tiền mặt của ca (chỉ đọc) | `backend/src/cash-shift/`, `cash_shift_screen.dart` | Opus
 - Phiếu kết ca: ghi chú giải thích thừa/thiếu (cần migration) | như trên | Opus
 - Hạng phòng: mô tả và tiện ích (Chủ, Quản lý nhập như khai hạng; app Khách hiện) | `room-setup.*`, `guest-catalog.service.ts`, app Đối tác, app Khách, migration | Sonnet
-- App Đối tác: lần gửi đầu nhận 500, 502, 503, 504 cũng coi là chưa rõ đã ghi (mất database đúng lúc COMMIT) ở ba màn ghi tiền | `api_client.dart` (`outcomeUnknown`, nhiều màn dùng chung) | Opus
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.

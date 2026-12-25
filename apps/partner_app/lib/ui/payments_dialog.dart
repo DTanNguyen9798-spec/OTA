@@ -67,7 +67,7 @@ const priceLockedText =
 
 /// Lời nhắn khi lệnh ghi không rõ kết quả, theo việc tải lại có được không.
 String paymentErrorText(ApiException error, {required bool reloaded}) =>
-    !error.outcomeUnknown
+    !error.moneyOutcomeUnknown
     ? error.message
     : reloaded
     ? '${error.message}\nChưa rõ máy chủ đã ghi hay chưa. Danh sách đã được tải '
@@ -231,7 +231,9 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
         if (proceed && mounted) await _write(run, confirmed: true);
         return;
       }
-      if (e.outcomeUnknown) {
+      // Lần gửi đầu nhận 5xx cũng có thể đã ghi. Gửi lại mà nhận 5xx thì nhánh
+      // lệnh treo bên dưới giữ lệnh.
+      if (e.outcomeUnknown || (_pending == null && e.moneyOutcomeUnknown)) {
         setState(() => _pending = () => _write(run, confirmed: confirmed));
         final ok = await _load();
         if (!mounted) return;

@@ -43,7 +43,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
   bool _loading = false;
   bool _busy = false;
 
-  /// Lệnh ghi chưa rõ kết quả (mất mạng): gửi lại đúng lệnh đó, cùng mã yêu
+  /// Lệnh ghi chưa rõ kết quả (mất mạng, máy chủ lỗi 5xx): gửi lại đúng lệnh đó, cùng mã yêu
   /// cầu, nên máy chủ không ghi hai lần. Còn lệnh treo thì khoá mọi lệnh ghi mới.
   Future<void> Function()? _pending;
   String? _pendingLabel;
@@ -114,7 +114,9 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
       result = await run();
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.outcomeUnknown) {
+      // Lần gửi đầu nhận 5xx cũng có thể đã ghi. Gửi lại mà nhận 5xx thì nhánh
+      // lệnh treo bên dưới giữ lệnh.
+      if (e.outcomeUnknown || (_pending == null && e.moneyOutcomeUnknown)) {
         setState(() {
           _pending = () => _write(label, run, onDone);
           _pendingLabel = label;
@@ -124,7 +126,8 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         setState(() {
           _busy = false;
           _error =
-              'Chưa rõ đã $label chưa. Bấm "Gửi lại" (không ghi hai lần)'
+              'Chưa rõ đã $label chưa. Bấm "Gửi lại" (không ghi hai lần); '
+              'kiểm két rồi mới bỏ lệnh'
               '${ok ? '' : '. CHƯA tải lại được két'}.';
         });
         return;
@@ -528,6 +531,10 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
                                 onPressed: _busy || _loading || _stale
                                     ? null
                                     : () => setState(() {
+                                        // Số đếm của lệnh bỏ đi không được
+                                        // kết luôn vào két mới.
+                                        _opening.clear();
+                                        _counted.clear();
                                         _pending = null;
                                         _pendingLabel = null;
                                         _error = null;

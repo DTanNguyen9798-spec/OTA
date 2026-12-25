@@ -496,6 +496,45 @@ void main() {
       });
     }
 
+    for (final status in [500, 502, 503, 504]) {
+      testWidgets('lần đầu nhận $status: giữ lệnh, gửi lại cùng mã', (
+        tester,
+      ) async {
+        final api = _Fake(_currentJson())
+          ..failNext = ApiException('Máy chủ đang lỗi', statusCode: status);
+        await openAndSpend(tester, api);
+        await tester.pumpAndSettle();
+        expect(
+          _text(tester, 'cashShiftError'),
+          contains('Chưa rõ đã ghi khoản chi chưa'),
+        );
+        expect(canAdd(tester), isFalse);
+        expect(blocksPop(tester, CashShiftScreen), isTrue);
+        await tester.tap(_key('resend'));
+        await tester.pumpAndSettle();
+        expect(api.added, hasLength(2));
+        expect({for (final a in api.added) a['requestId']}, hasLength(1));
+        expect(_key('resend'), findsNothing);
+        expect(canAdd(tester), isTrue);
+      });
+    }
+
+    testWidgets('lần đầu nhận 503 có mã lỗi: chắc chắn chưa ghi, bỏ lệnh', (
+      tester,
+    ) async {
+      final api = _Fake(_currentJson())
+        ..failNext = const ApiException(
+          'Tạm ngưng',
+          statusCode: 503,
+          errorCode: 'ma_loi',
+        );
+      await openAndSpend(tester, api);
+      await tester.pumpAndSettle();
+      expect(_text(tester, 'cashShiftError'), 'Tạm ngưng');
+      expect(_key('resend'), findsNothing);
+      expect(canAdd(tester), isTrue);
+    });
+
     testWidgets('gửi lại bị từ chối: tải lại được mới bỏ lệnh', (tester) async {
       const refused = ApiException('Bị từ chối', statusCode: 409);
       final api = _Fake(_currentJson())..failNext = lost;

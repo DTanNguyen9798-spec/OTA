@@ -193,19 +193,25 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
   Future<void> _editInfo(SetupRoomType type) async {
     String? description;
     List<String>? amenities;
+    var changedByOther = false;
     final result = await showDialog<_Result>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _InfoDialog(
         type: type,
-        send: (text, items) {
+        send: (text, items) async {
           description = text;
           amenities = items;
-          return widget.api.updateRoomTypeInfo(
-            roomTypeId: type.id,
-            description: text,
-            amenities: items,
-          );
+          try {
+            await widget.api.updateRoomTypeInfo(
+              seen: type,
+              description: text,
+              amenities: items,
+            );
+          } on ApiException catch (e) {
+            changedByOther = e.errorCode == roomTypeInfoChanged;
+            rethrow;
+          }
         },
       ),
     );
@@ -220,6 +226,15 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
     }
     final (loaded, _) = await (_load(), widget.desk.refresh()).wait;
     if (!mounted) return;
+    if (changedByOther) {
+      await _explainUnknown(
+        'Chưa lưu',
+        loaded
+            ? failure
+            : '$failure\n\nChưa tải lại được danh sách. Tải lại khi có mạng.',
+      );
+      return;
+    }
     final now = _types?.where((t) => t.id == type.id).firstOrNull;
     final String state;
     if (!loaded) {
@@ -711,6 +726,12 @@ class _InfoDialogState extends State<_InfoDialog> {
 
   bool get _full => _items.length >= _amenitiesMax;
 
+  /// Đang gõ một mục mới khi danh sách đã đủ: không lưu, để khỏi bỏ mất mà không báo.
+  bool get _overflow {
+    final typed = _amenity.text.trim();
+    return _full && typed.isNotEmpty && !_has(typed);
+  }
+
   /// Mục đang gõ mà chưa bấm thêm cũng được lưu.
   List<String> get _amenities {
     final typed = _amenity.text.trim();
@@ -727,7 +748,8 @@ class _InfoDialogState extends State<_InfoDialog> {
     return listEquals(value, widget.type.amenities) ? null : value;
   }
 
-  bool get _ready => _newDescription != null || _newAmenities != null;
+  bool get _ready =>
+      !_overflow && (_newDescription != null || _newAmenities != null);
 
   void _edit(VoidCallback change) => setState(() {
     change();
@@ -756,11 +778,13 @@ class _InfoDialogState extends State<_InfoDialog> {
     });
     String? failure;
     var unknown = false;
+    var stale = false;
     try {
       await widget.send(_newDescription, _newAmenities);
     } on ApiException catch (e) {
       failure = e.message;
       unknown = e.outcomeUnknown;
+      stale = e.errorCode == roomTypeInfoChanged;
     } on TypeError {
       failure = _badData;
       unknown = true;
@@ -770,7 +794,8 @@ class _InfoDialogState extends State<_InfoDialog> {
     }
     final message = failure; // né lỗi dart2js, xem apps/README.md
     if (!mounted) return;
-    if (message == null || unknown) {
+    // Nội dung đang sửa đã cũ: đóng để màn chính tải lại rồi báo.
+    if (message == null || unknown || stale) {
       Navigator.pop<_Result>(context, (unknownFailure: message));
       return;
     }
@@ -826,10 +851,16 @@ class _InfoDialogState extends State<_InfoDialog> {
               TextField(
                 key: const ValueKey('typeAmenity'),
                 controller: _amenity,
-                enabled: !_busy && !_full,
+                // Còn chữ thì vẫn mở để xoá được.
+                enabled: !_busy && (!_full || _amenity.text.isNotEmpty),
                 maxLength: _amenityMax,
                 decoration: InputDecoration(
                   labelText: 'Thêm tiện ích',
+                  errorText: _overflow
+                      ? 'Đã đủ $_amenitiesMax tiện ích, mục đang gõ chưa được '
+                            'thêm. Bỏ bớt một mục hoặc xoá chữ này.'
+                      : null,
+                  errorMaxLines: 4,
                   suffixIcon: IconButton(
                     key: const ValueKey('addAmenity'),
                     tooltip: 'Thêm tiện ích',

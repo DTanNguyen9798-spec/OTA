@@ -219,6 +219,10 @@ describe('updateRoomTypeSchema', () => {
     { amenities: [''] },
     { amenities: ['  '] },
     { amenities: ['a\nb'] },
+    { amenities: ['---'] },
+    { amenities: ['TV', '😀'] },
+    { expected: { description: '', amenities: [] } },
+    { name: 'VIP', expected: { description: '' } },
     { amenities: ['a'.repeat(41)] },
     { amenities: Array.from({ length: 21 }, (_, i) => `muc ${i}`) },
     { name: '   ' },
@@ -292,6 +296,41 @@ describe('RoomSetupService.updateRoomType', () => {
         amenitiesTo: 'TV, Wi-Fi',
       },
     });
+  });
+
+  it('expected khớp thì ghi', async () => {
+    const { service, txQuery } = setup({ rows: [before] }, {});
+    await service.updateRoomType(actor, TYPE_ID, {
+      description: 'Mới',
+      expected: { description: 'Mô tả cũ', amenities: ['TV'] },
+    });
+    expect(txQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { description: 'Khác', amenities: ['TV'] },
+    { description: 'Mô tả cũ', amenities: [] },
+  ])('expected đã cũ %j thì 409, không ghi', async (expected) => {
+    const { service, txQuery, record } = setup({ rows: [before] });
+    const error: unknown = await service
+      .updateRoomType(actor, TYPE_ID, { description: 'Mới', expected })
+      .catch((e: unknown) => e);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      errorCode: 'room_type_info_changed',
+    });
+    expect(txQuery).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('gửi lại nội dung đã lưu với expected cũ thì không 409', async () => {
+    const { service, record } = setup({ rows: [before] });
+    await expect(
+      service.updateRoomType(actor, TYPE_ID, {
+        description: 'Mô tả cũ',
+        expected: { description: '', amenities: [] },
+      }),
+    ).resolves.toEqual(before);
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('tên không đổi thì trả nguyên, không ghi gì', async () => {

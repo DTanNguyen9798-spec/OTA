@@ -240,6 +240,25 @@ describe('PATCH /hotel/room-types/:id', () => {
     ]);
   });
 
+  it('hai người sửa: expected đã cũ thì 409, không đè', async () => {
+    const type = await newType('DE');
+    const expected = { description: '', amenities: [] };
+    await rename('CHU', type, { amenities: ['TV'], expected }).expect(200);
+    const stale = await rename('QL', type, {
+      amenities: ['Wi-Fi'],
+      expected,
+    }).expect(409);
+    expect(stale.body).toMatchObject({ errorCode: 'room_type_info_changed' });
+    // Gửi lại đúng nội dung đã lưu (mất mạng) thì không 409.
+    await rename('CHU', type, { amenities: ['TV'], expected }).expect(200);
+    await rename('CHU', type, { amenities: ['***'] }).expect(400);
+    const { rows } = await pool.query(
+      'SELECT amenities FROM room_types WHERE id = $1',
+      [type],
+    );
+    expect(rows).toEqual([{ amenities: ['TV'] }]);
+  });
+
   it('database tự chặn mô tả quá dài và tiện ích sai', async () => {
     const type = await newType('CHECK');
     const many = Array.from({ length: 21 }, (_, i) => `muc ${i}`);

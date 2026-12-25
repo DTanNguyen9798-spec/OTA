@@ -34,6 +34,10 @@ const amenitySchema = z
     (v) => /^\P{Cc}+$/u.test(v),
     'Tiện ích trống hoặc có ký tự không hợp lệ',
   )
+  .refine(
+    (v) => /[\p{L}\p{N}]/u.test(v),
+    'Tiện ích cần có ít nhất một chữ hoặc số',
+  )
   .refine(atMost(AMENITY_MAX), `Mỗi tiện ích tối đa ${AMENITY_MAX} ký tự`);
 
 // Thay cả danh sách; mục trùng (không kể hoa thường) giữ mục đầu.
@@ -68,15 +72,27 @@ export const createRoomTypeSchema = z.strictObject({
 });
 export type CreateRoomType = z.infer<typeof createRoomTypeSchema>;
 
+// Nội dung người sửa đang thấy, chỉ để so: không chuẩn hoá, không áp luật nhập (bản đã lưu
+// có thể trước luật mới). Giới hạn chỉ để chặn gửi quá lớn.
+const expectedInfoSchema = z.strictObject({
+  description: z.string().max(2000),
+  amenities: z.array(z.string().max(200)).max(AMENITIES_MAX),
+});
+
 // Sửa tên, mô tả, tiện ích; trường vắng mặt là giữ nguyên (app cũ chỉ gửi tên). Mã hạng không
-// đổi sau khi tạo: màn map hạng theo kênh tìm hạng bằng mã.
+// đổi sau khi tạo: màn map hạng theo kênh tìm hạng bằng mã. `expected` khác bản đang lưu thì
+// 409 `room_type_info_changed`; app cũ không gửi thì không so.
 export const updateRoomTypeSchema = z
   .strictObject({
     name: displayNameSchema.optional(),
     description: descriptionSchema.optional(),
     amenities: amenitiesSchema.optional(),
+    expected: expectedInfoSchema.optional(),
   })
-  .refine((v) => Object.keys(v).length > 0, 'Không có gì để sửa');
+  .refine(
+    (v) => Object.keys(v).some((k) => k !== 'expected'),
+    'Không có gì để sửa',
+  );
 export type UpdateRoomType = z.infer<typeof updateRoomTypeSchema>;
 
 const roomCodeSchema = z

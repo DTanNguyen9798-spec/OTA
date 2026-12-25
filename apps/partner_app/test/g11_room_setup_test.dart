@@ -548,6 +548,10 @@ void main() {
     expect(server.posts.single.$1, '/hotel/room-types/t1');
     expect(server.posts.single.$2, {
       'amenities': ['TV', 'Wi-Fi', 'Ghế dài'],
+      'expected': {
+        'description': 'Phòng gọn',
+        'amenities': ['TV'],
+      },
     });
     expect(find.text('Tiện ích: TV, Wi-Fi, Ghế dài'), findsOneWidget);
   });
@@ -564,9 +568,61 @@ void main() {
     await _type(tester, 'typeDescription', 'Yên tĩnh');
     await _tap(tester, 'setupSubmit');
 
-    expect(server.posts.single.$2, {'description': 'Yên tĩnh'});
+    expect(server.posts.single.$2, {
+      'description': 'Yên tĩnh',
+      'expected': {'description': '', 'amenities': <String>[]},
+    });
     expect(find.text('Mô tả quá dài'), findsOneWidget);
     expect(find.text('Yên tĩnh'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mô tả và tiện ích: người khác vừa sửa thì tải lại và báo', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.post = () async {
+      server.types[0] = {..._standardType, 'description': 'Của người khác'};
+      return _json({
+        'message': 'Vừa được sửa từ nơi khác',
+        'errorCode': 'room_type_info_changed',
+      }, 409);
+    };
+    await _open(tester, server);
+
+    await _tap(tester, 'info-t1');
+    await _type(tester, 'typeDescription', 'Của tôi');
+    await _tap(tester, 'setupSubmit');
+
+    expect(find.byKey(const ValueKey('typeDescription')), findsNothing);
+    expect(find.text('Chưa lưu'), findsOneWidget);
+    expect(find.text('Vừa được sửa từ nơi khác'), findsOneWidget);
+    expect(find.text('Của người khác'), findsOneWidget);
+  });
+
+  testWidgets('tiện ích đang gõ khi đã đủ 20 mục: báo, không lưu', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..types[0] = {
+        ..._standardType,
+        'amenities': [for (var i = 0; i < 19; i++) 'muc $i'],
+      };
+    await _open(tester, server);
+    await _tap(tester, 'info-t1');
+    await _type(tester, 'typeAmenity', 'Ghế dài');
+    // Bấm gợi ý làm đủ 20 khi còn chữ đang gõ.
+    await tester.ensureVisible(find.widgetWithText(ActionChip, 'Wi-Fi'));
+    await tester.tap(find.widgetWithText(ActionChip, 'Wi-Fi'));
+    await tester.pump();
+
+    expect(find.textContaining('mục đang gõ chưa được thêm'), findsOneWidget);
+    expect(_canSubmit(tester), isFalse);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('typeAmenity')));
+    await _type(tester, 'typeAmenity', '');
+    expect(find.textContaining('mục đang gõ chưa được thêm'), findsNothing);
+    expect(_canSubmit(tester), isTrue);
+    expect(server.posts, isEmpty);
   });
 }

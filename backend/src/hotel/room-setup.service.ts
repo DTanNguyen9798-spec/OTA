@@ -124,7 +124,8 @@ export class RoomSetupService {
 
   /**
    * Sửa tên hiển thị, mô tả, tiện ích của hạng; trường không gửi giữ nguyên. Không đụng phòng,
-   * giá, tồn phòng hay đơn đã có. Không đổi gì thì không ghi, không có nhật ký.
+   * giá, tồn phòng hay đơn đã có. Không đổi gì thì không ghi, không có nhật ký. Có
+   * `expected` mà mô tả, tiện ích đã khác thì 409 `room_type_info_changed`.
    */
   updateRoomType(
     actor: StaffUser,
@@ -162,7 +163,20 @@ export class RoomSetupService {
         details.amenitiesFrom = before.amenities.join(', ');
         details.amenitiesTo = after.amenities.join(', ');
       }
+      // Đã giống nội dung muốn lưu thì coi như xong, để gửi lại sau lỗi mạng không bị 409.
       if (Object.keys(details).length === 0) return before;
+      const { expected } = input;
+      if (
+        expected !== undefined &&
+        (expected.description !== before.description ||
+          JSON.stringify(expected.amenities) !==
+            JSON.stringify(before.amenities))
+      ) {
+        throw conflict(
+          'Mô tả hoặc tiện ích vừa được sửa từ nơi khác. Xem nội dung mới rồi nhập lại',
+          'room_type_info_changed',
+        );
+      }
       await tx.query(
         `UPDATE room_types SET name = $3, description = $4, amenities = $5
          WHERE id = $1 AND hotel_id = $2`,

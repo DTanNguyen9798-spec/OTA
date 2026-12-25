@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -17,6 +18,8 @@ import type {
   ClosedShiftDetail,
   CurrentShift,
   RecordExpense,
+  ShiftPayment,
+  ShiftPaymentsQuery,
   ShiftsQuery,
 } from './cash-shift.js';
 
@@ -70,7 +73,7 @@ const SHIFT_SELECT = `
     s.cash_out_vnd::float8 AS "cashOutVnd", s.expenses_vnd::float8 AS "expensesVnd",
     s.expected_cash_vnd::float8 AS "expectedCashVnd",
     s.counted_cash_vnd::float8 AS "countedCashVnd",
-    s.difference_vnd::float8 AS "differenceVnd",
+    s.difference_vnd::float8 AS "differenceVnd", s.close_note AS note,
     (SELECT count(*) FROM cash_expenses e
       WHERE e.shift_id = s.id AND e.voided_at IS NULL)::int AS "expenseCount"
   FROM cash_shifts s JOIN staff k ON k.id = s.closed_by`;
@@ -83,7 +86,7 @@ const SHIFT_SELECT = `
  *
  * Thứ tự khoá: nhân viên (`lockActor`), khoá tư vấn kết ca của khách sạn, dòng két. Ghi tiền
  * giữ dòng két FOR SHARE (trigger) sau khoá booking; kết ca không khoá booking nên không vòng.
- * Lý do khoản chi không đưa vào nhật ký, log hay thông báo lỗi.
+ * Lý do khoản chi và ghi chú kết ca không đưa vào nhật ký, log hay thông báo lỗi.
  */
 @Injectable()
 export class CashShiftService {
@@ -204,9 +207,10 @@ export class CashShiftService {
         id: string;
         openingCashVnd: number;
         countedCashVnd: number;
+        note: string | null;
       }>(
         `SELECT id, opening_cash_vnd::float8 AS "openingCashVnd",
-           counted_cash_vnd::float8 AS "countedCashVnd"
+           counted_cash_vnd::float8 AS "countedCashVnd", close_note AS note
          FROM cash_shifts WHERE hotel_id = $1 AND close_request_id = $2`,
         [actor.hotelId, input.requestId],
       );
@@ -215,6 +219,7 @@ export class CashShiftService {
         const same =
           done[0].openingCashVnd === input.openingCashVnd &&
           done[0].countedCashVnd === input.countedCashVnd &&
+          done[0].note === (input.note ?? null) &&
           (input.expected.shiftId === null ||
             input.expected.shiftId === done[0].id);
         if (!same) throw requestReused();
@@ -245,7 +250,8 @@ export class CashShiftService {
       // Trigger cộng lại số dưới khoá này và chặn sửa phiếu sau khi kết.
       await tx.query(
         `UPDATE cash_shifts SET closed_at = clock_timestamp(), closed_by = $3,
-           close_request_id = $4, opening_cash_vnd = $5, counted_cash_vnd = $6
+           close_request_id = $4, opening_cash_vnd = $5, counted_cash_vnd = $6,
+           close_note = $7
          WHERE id = $1 AND hotel_id = $2`,
         [
           shiftId,
@@ -254,6 +260,7 @@ export class CashShiftService {
           input.requestId,
           input.openingCashVnd,
           input.countedCashVnd,
+          input.note ?? null,
         ],
       );
       const slip = await this.closedShift(tx, actor, shiftId);
@@ -298,6 +305,44 @@ export class CashShiftService {
         [shiftId, actor.hotelId],
       );
       return { ...slip, expenses };
+    });
+  }
+
+  /**
+   * Từng khoản tiền mặt của phiếu, cũ nhất trước: cộng lại đúng `cashInVnd`, `cashOutVnd`. Két
+   * đã đóng không nhận thêm khoản nên các trang không lệch nhau.
+   */
+  payments(
+    actor: StaffUser,
+    shiftId: string,
+    query: ShiftPaymentsQuery,
+  ): Promise<ShiftPayment[]> {
+    return this.db.transaction(async (tx) => {
+      await tx.query(SNAPSHOT);
+      await this.closedShift(tx, actor, shiftId);
+      if (query.after) {
+        const { rows } = await tx.query(
+          `SELECT 1 FROM payments
+           WHERE id = $1 AND cash_shift_id = $2 AND hotel_id = $3`,
+          [query.after, shiftId, actor.hotelId],
+        );
+        if (!rows[0]) {
+          throw new BadRequestException('Khoản đánh dấu trang không thuộc ca');
+        }
+      }
+      // So mốc trong database: created_at có phần micro giây, qua JS sẽ mất.
+      const { rows } = await tx.query<ShiftPayment>(
+        `SELECT p.id, b.code AS "bookingCode", p.kind,
+           p.amount_vnd::float8 AS "amountVnd", p.created_at AS "createdAt"
+         FROM payments p
+         JOIN bookings b ON b.id = p.booking_id AND b.hotel_id = p.hotel_id
+         WHERE p.cash_shift_id = $1 AND p.hotel_id = $2
+           AND ($3::uuid IS NULL OR (p.created_at, p.id) >
+             (SELECT a.created_at, a.id FROM payments a WHERE a.id = $3))
+         ORDER BY p.created_at, p.id LIMIT $4`,
+        [shiftId, actor.hotelId, query.after ?? null, query.limit],
+      );
+      return rows;
     });
   }
 

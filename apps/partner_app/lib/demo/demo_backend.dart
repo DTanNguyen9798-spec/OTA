@@ -1002,15 +1002,16 @@ class DemoBackend {
 
   Json _pay(Json booking, Json body) {
     if (_requests.add(body['requestId'] as String)) {
-      (booking['payments'] as List<Object?>).add(<String, Object?>{
+      final payment = <String, Object?>{
         'id': _newId('pay'),
         'kind': body['kind'],
         'method': body['method'],
         'amountVnd': body['amountVnd'],
         'correctsId': null,
         'createdAt': _now,
-      });
-      _cashMoved(body['method'], body['amountVnd'] as int);
+      };
+      (booking['payments'] as List<Object?>).add(payment);
+      _cashMoved(booking, payment);
       _log('payment.recorded', null, booking['bookingId'] as String);
     }
     return _payments(booking);
@@ -1022,15 +1023,16 @@ class DemoBackend {
         (p) => p['id'] == body['correctsId'],
         orElse: () => throw const _Fail(404, 'Không tìm thấy khoản thu.'),
       );
-      (booking['payments'] as List<Object?>).add(<String, Object?>{
+      final payment = <String, Object?>{
         'id': _newId('pay'),
         'kind': original['kind'],
         'method': body['method'],
         'amountVnd': -(body['amountVnd'] as int),
         'correctsId': original['id'],
         'createdAt': _now,
-      });
-      _cashMoved(body['method'], -(body['amountVnd'] as int));
+      };
+      (booking['payments'] as List<Object?>).add(payment);
+      _cashMoved(booking, payment);
       _log('payment.corrected', null, booking['bookingId'] as String);
     }
     return _payments(booking);
@@ -1041,7 +1043,7 @@ class DemoBackend {
   // vào két nào, như máy chủ thật.
 
   Json? _openShift;
-  final _shiftCash = <String, List<int>>{};
+  final _shiftCash = <String, List<Json>>{};
   final _shiftExpenses = <Json>[];
   final _closedShifts = <Json>[];
   int _shiftSeq = 0;
@@ -1056,16 +1058,23 @@ class DemoBackend {
           })['id']
           as String;
 
-  void _cashMoved(Object? method, int amountVnd) {
-    if (method == 'cash') {
-      _shiftCash.putIfAbsent(_shiftOpen(), () => []).add(amountVnd);
+  void _cashMoved(Json booking, Json payment) {
+    if (payment['method'] == 'cash') {
+      _shiftCash.putIfAbsent(_shiftOpen(), () => []).add({
+        'id': payment['id'],
+        'bookingCode': booking['code'],
+        'kind': payment['kind'],
+        'amountVnd': payment['amountVnd'],
+        'createdAt': payment['createdAt'],
+      });
     }
   }
 
   ({int cashIn, int cashOut, int expenses}) _shiftSums(String? id) {
     var cashIn = 0;
     var cashOut = 0;
-    for (final a in _shiftCash[id] ?? const <int>[]) {
+    for (final p in _shiftCash[id] ?? const <Json>[]) {
+      final a = p['amountVnd'] as int;
       a > 0 ? cashIn += a : cashOut -= a;
     }
     final expenses = _shiftExpenses
@@ -1138,6 +1147,7 @@ class DemoBackend {
       'expenseCount': _shiftExpenses
           .where((e) => e['shiftId'] == id && e['voidedAt'] == null)
           .length,
+      'note': (body['note'] as String?)?.trim(),
       'requestId': requestId,
     };
     _closedShifts.insert(0, slip);
@@ -1207,6 +1217,18 @@ class DemoBackend {
           orElse: () => throw const _Fail(404, 'Không tìm thấy phiếu kết ca'),
         );
         return {...slip, 'expenses': _expensesOf(id)}..remove('requestId');
+      case ('GET', [final id, 'payments']):
+        if (!_closedShifts.any((s) => s['id'] == id)) {
+          throw const _Fail(404, 'Không tìm thấy phiếu kết ca');
+        }
+        final all = _shiftCash[id] ?? const <Json>[];
+        final after = query['after'];
+        return all
+            .skip(
+              after == null ? 0 : all.indexWhere((p) => p['id'] == after) + 1,
+            )
+            .take(int.parse(query['limit'] ?? '50'))
+            .toList();
     }
     unhandled.add('$method cash-shifts/${path.join('/')}');
     throw const _Fail(404, 'Demo chưa có đường dẫn này.');

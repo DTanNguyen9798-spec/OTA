@@ -115,6 +115,20 @@ export class StaffPolicy {
     return has(user, 'owner');
   }
 
+  /**
+   * Kết ca tiền mặt (câu 102: A): xem két đang mở, ghi và huỷ khoản chi lấy từ két, kết ca.
+   * Tự chọn theo người ghi tiền tại quầy (`recordPayments`: Chủ, Quản lý, Lễ tân); Kế toán
+   * không cầm két. Nơi gọi đọc lại quyền trong transaction (`lockActor`) và ghi nhật ký.
+   */
+  closeCashShifts(user: StaffUser | null) {
+    return has(user, 'owner', 'manager', 'receptionist');
+  }
+
+  /** Xem lại các phiếu kết ca đã chốt: Chủ, Quản lý (câu 102: A). Chỉ đọc. */
+  viewCashShifts(user: StaffUser | null) {
+    return has(user, 'owner', 'manager');
+  }
+
   /** Xem giá thật và các khoản đã thu của booking. Không có trong bảng chốt: thêm Kế toán. */
   viewPayments(user: StaffUser | null) {
     return has(user, 'owner', 'manager', 'receptionist', 'accountant');

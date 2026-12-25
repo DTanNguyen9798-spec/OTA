@@ -57,6 +57,9 @@ const TABLE = {
   // Nút ẩn danh của khách sạn (chốt 15/12/2026), theo mẫu quy tắc nhận khách.
   viewGuestPrivacy: ['owner', 'manager', 'receptionist', 'accountant'],
   manageGuestPrivacy: ['owner', 'manager'],
+  // Kết ca (câu 102: A): người ghi tiền tại quầy kết ca; Chủ, Quản lý xem lại phiếu.
+  closeCashShifts: ['owner', 'manager', 'receptionist'],
+  viewCashShifts: ['owner', 'manager'],
   // Không có trong bảng chốt: ghi thu theo quyền vận hành booking, Kế toán chỉ xem.
   recordPayments: ['owner', 'manager', 'receptionist'],
   viewPayments: ['owner', 'manager', 'receptionist', 'accountant'],

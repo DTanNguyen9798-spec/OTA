@@ -126,16 +126,18 @@ class _HotelsScreenState extends State<HotelsScreen> {
           for (final hotel in shown)
             Card(
               key: ValueKey('hotelCard-${hotel.code}'),
+              // Cắt hiệu ứng nhấn theo góc bo của thẻ.
+              clipBehavior: Clip.antiAlias,
               child: ListTile(
                 key: ValueKey('hotel-${hotel.code}'),
                 title: Text(hotel.name),
                 subtitle: Text(_subtitle(hotel)),
-                trailing: IconButton(
-                  key: ValueKey('editHotel-${hotel.code}'),
-                  tooltip: 'Sửa địa chỉ, toạ độ, số điện thoại',
-                  icon: const Icon(Icons.edit_location_alt_outlined),
-                  onPressed: () => _edit(hotel),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  size: 20,
+                  semanticLabel: 'Sửa địa chỉ, toạ độ, số điện thoại',
                 ),
+                onTap: () => _edit(hotel),
               ),
             ),
       ],

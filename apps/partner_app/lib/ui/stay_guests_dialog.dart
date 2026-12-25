@@ -207,6 +207,47 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
     await _load();
   }
 
+  /// Chỉ còn mỗi việc xem thì chạm cả dòng; còn thao tác khác thì giữ nút.
+  Widget _guestTile(int index, StayGuestSummary guest, bool canEdit) {
+    final viewOnly = guest.declared && !_deletable(guest);
+    final open = _busy || !canEdit ? null : () => _open(guest);
+    final tile = ListTile(
+      key: ValueKey('stay-guest-${guest.id}'),
+      contentPadding: EdgeInsets.zero,
+      title: Text('Khách ${index + 1}'),
+      subtitle: Text(
+        '${stayDeclarationLabels[guest.declarationStatus]} · '
+        '${missingText(guest.missingFields)}',
+        key: ValueKey('stay-guest-status-${guest.id}'),
+      ),
+      onTap: viewOnly ? open : null,
+      trailing: viewOnly
+          ? const Icon(Icons.chevron_right)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!guest.declared)
+                  TextButton(
+                    key: ValueKey('stay-guest-declare-${guest.id}'),
+                    onPressed: _busy || !canEdit ? null : () => _declare(guest),
+                    child: const Text('Đánh dấu đã khai'),
+                  ),
+                TextButton(onPressed: open, child: const Text('Xem')),
+              ],
+            ),
+    );
+    return viewOnly
+        ? MergeSemantics(
+            child: Semantics(
+              button: true,
+              enabled: open != null,
+              hint: 'Xem hồ sơ',
+              child: tile,
+            ),
+          )
+        : tile;
+  }
+
   @override
   Widget build(BuildContext context) =>
       PopScope(canPop: !_sending, child: _panel(context));
@@ -256,33 +297,7 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
             const Text('Chưa nhập khách nào.'),
           if (list != null)
             for (final (index, guest) in list.guests.indexed) ...[
-              ListTile(
-                key: ValueKey('stay-guest-${guest.id}'),
-                contentPadding: EdgeInsets.zero,
-                title: Text('Khách ${index + 1}'),
-                subtitle: Text(
-                  '${stayDeclarationLabels[guest.declarationStatus]} · '
-                  '${missingText(guest.missingFields)}',
-                  key: ValueKey('stay-guest-status-${guest.id}'),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!guest.declared)
-                      TextButton(
-                        key: ValueKey('stay-guest-declare-${guest.id}'),
-                        onPressed: _busy || !canEdit
-                            ? null
-                            : () => _declare(guest),
-                        child: const Text('Đánh dấu đã khai'),
-                      ),
-                    TextButton(
-                      onPressed: _busy || !canEdit ? null : () => _open(guest),
-                      child: const Text('Xem'),
-                    ),
-                  ],
-                ),
-              ),
+              _guestTile(index, guest, canEdit),
               // Dòng riêng: trên điện thoại hàng nút của ListTile đã hết chỗ.
               if (_deletable(guest))
                 Align(

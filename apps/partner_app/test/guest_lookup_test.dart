@@ -175,8 +175,18 @@ void main() {
     }
 
     testWidgets('bấm mở hồ sơ thì tải đúng id, hiện chỉ đọc', (tester) async {
+      final semantics = tester.ensureSemantics();
       final stay = await openWith(tester, ['g1']);
-      await tester.tap(key('guest-lookup-open-g1'));
+      expect(
+        tester.getSemantics(find.text('Bin')),
+        isSemantics(
+          isButton: true,
+          hasTapAction: true,
+          hint: 'Mở hồ sơ lưu trú',
+        ),
+      );
+      semantics.dispose();
+      await tester.tap(key('guest-lookup-hit-1'));
       await tester.pumpAndSettle();
       expect(stay.calls, ['view g1']);
       expect(key('guest-lookup-profile-g1'), findsOneWidget);
@@ -188,14 +198,26 @@ void main() {
     testWidgets('lỗi tải hồ sơ thì báo, giữ kết quả tra', (tester) async {
       final stay = await openWith(tester, ['g1']);
       stay.viewError = const ApiException('Không có quyền', statusCode: 403);
-      await tester.tap(key('guest-lookup-open-g1'));
+      await tester.tap(key('guest-lookup-hit-1'));
       await tester.pumpAndSettle();
       expect(find.text('Không có quyền'), findsOneWidget);
       expect(find.text('Bin'), findsOneWidget);
     });
 
+    testWidgets('nhiều hồ sơ thì giữ nút từng hồ sơ, dòng không bấm được', (
+      tester,
+    ) async {
+      final stay = await openWith(tester, ['g1', 'g2']);
+      expect(tester.widget<ListTile>(key('guest-lookup-hit-1')).onTap, isNull);
+      expect(key('guest-lookup-open-g2'), findsOneWidget);
+      await tester.tap(key('guest-lookup-open-g1'));
+      await tester.pumpAndSettle();
+      expect(stay.calls, ['view g1']);
+    });
+
     testWidgets('không có id thì không có nút', (tester) async {
       await openWith(tester, const []);
+      expect(tester.widget<ListTile>(key('guest-lookup-hit-1')).onTap, isNull);
       expect(find.textContaining('Mở hồ sơ'), findsNothing);
     });
 
@@ -204,7 +226,8 @@ void main() {
     ) async {
       final stay = await openWith(tester, ['g1'], anonymous: true);
       expect(find.text('Bin'), findsOneWidget);
-      expect(key('guest-lookup-open-g1'), findsNothing);
+      expect(tester.widget<ListTile>(key('guest-lookup-hit-1')).onTap, isNull);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
       expect(find.textContaining('Mở hồ sơ'), findsNothing);
       expect(stay.calls, isEmpty);
     });

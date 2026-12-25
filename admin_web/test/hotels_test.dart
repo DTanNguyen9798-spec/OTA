@@ -45,11 +45,26 @@ void main() {
     expect(find.text('KSB · chưa gán khu vực · 10.5, 106.5'), findsOneWidget);
   });
 
+  testWidgets('chạm cả dòng là mở hộp sửa, không còn nút riêng', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    expect(find.byType(IconButton), findsOneWidget); // chỉ còn nút tải lại
+    final row = tester.getSemantics(key('hotel-KSA'));
+    expect(row, isSemantics(isButton: true, hasTapAction: true));
+    expect(row.label, contains('Sửa địa chỉ, toạ độ, số điện thoại'));
+    await tester.tap(find.text('Sao Mai'));
+    await tester.pumpAndSettle();
+    expect(key('hotelLocation'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('đặt toạ độ: sai dạng thì chặn, đúng thì gửi và tải lại', (
     tester,
   ) async {
     final api = await pump(tester);
-    await tester.tap(key('editHotel-KSA'));
+    await tester.tap(key('hotel-KSA'));
     await tester.pumpAndSettle();
     await save(tester, '10.7725');
     expect(key('hotelLocationError'), findsOneWidget);
@@ -64,11 +79,11 @@ void main() {
 
   testWidgets('để trống là xoá; không đổi thì không gửi', (tester) async {
     final api = await pump(tester);
-    await tester.tap(key('editHotel-KSB'));
+    await tester.tap(key('hotel-KSB'));
     await tester.pumpAndSettle();
     await save(tester, '10.5, 106.5');
     expect(api.calls, ['list hotels']);
-    await tester.tap(key('editHotel-KSB'));
+    await tester.tap(key('hotel-KSB'));
     await tester.pumpAndSettle();
     await save(tester, '');
     expect(api.calls[1], 'locate KSB null,null');
@@ -77,7 +92,7 @@ void main() {
   testWidgets('nhập, giữ nguyên rồi xoá địa chỉ', (tester) async {
     final api = await pump(tester);
     Future<void> submit(String address) async {
-      await tester.tap(key('editHotel-KSB'));
+      await tester.tap(key('hotel-KSB'));
       await tester.pumpAndSettle();
       await tester.enterText(key('hotelAddress'), address);
       await tester.tap(key('saveHotelLocation'));
@@ -97,7 +112,7 @@ void main() {
   testWidgets('nhập, giữ nguyên rồi xoá số điện thoại', (tester) async {
     final api = await pump(tester);
     Future<void> submit(String phone) async {
-      await tester.tap(key('editHotel-KSB'));
+      await tester.tap(key('hotel-KSB'));
       await tester.pumpAndSettle();
       await tester.enterText(key('hotelPhone'), phone);
       await tester.tap(key('saveHotelLocation'));
@@ -118,7 +133,7 @@ void main() {
     tester,
   ) async {
     final api = await pump(tester);
-    await tester.tap(key('editHotel-KSB'));
+    await tester.tap(key('hotel-KSB'));
     await tester.pumpAndSettle();
     await tester.enterText(key('hotelAddress'), '1 Đường Mẫu');
     api.failNext = const ApiException('Mất mạng.');
@@ -134,7 +149,7 @@ void main() {
 
   testWidgets('máy chủ từ chối rõ: chỉ gửi lại phần còn đổi', (tester) async {
     final api = await pump(tester);
-    await tester.tap(key('editHotel-KSB'));
+    await tester.tap(key('hotel-KSB'));
     await tester.pumpAndSettle();
     await tester.enterText(key('hotelAddress'), '1 Đường Mẫu');
     api.failNext = const ApiException('Không hợp lệ', statusCode: 400);
@@ -173,7 +188,7 @@ void main() {
 
   testWidgets('lỗi: báo trong hộp, lưu lại được', (tester) async {
     final api = await pump(tester);
-    await tester.tap(key('editHotel-KSA'));
+    await tester.tap(key('hotel-KSA'));
     await tester.pumpAndSettle();
     api.failNext = const ApiException('Mất mạng.');
     await save(tester, '10, 106');

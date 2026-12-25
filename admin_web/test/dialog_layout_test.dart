@@ -114,7 +114,7 @@ void main() {
   });
 
   testWidgets('vị trí khách sạn', (tester) async {
-    await _checkDialog(tester, HotelsScreen(api: _api()), ['editHotel-KSA']);
+    await _checkDialog(tester, HotelsScreen(api: _api()), ['hotel-KSA']);
   });
 
   testWidgets('điều khoản kênh', (tester) async {

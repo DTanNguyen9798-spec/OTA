@@ -279,6 +279,19 @@ class _RoomTimelineState extends State<RoomTimeline> {
     return Column(
       children: [
         _dayPicker(day),
+        // Tải lại hỏng: sơ đồ đang hiện là số cũ, phải nói ra.
+        if (_past && _pastError != null)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(_pastError!),
+              TextButton(
+                onPressed: () => setState(() => _loadPast(day, keep: true)),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
         Row(
           children: [
             const SizedBox(width: _labelWidth),

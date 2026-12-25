@@ -318,6 +318,21 @@ void main() {
     await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(bar('a1'), findsOneWidget);
+
+    // Đóng đơn đúng lúc rớt mạng: sơ đồ cũ còn đó nhưng phải báo lỗi.
+    api.oldBookings['a'] = api.bookingList.first;
+    await tester.tap(bar('a1'));
+    await tester.pumpAndSettle();
+    api.loadFailure = const ApiException('Máy chủ lỗi');
+    await tester.tap(find.byTooltip('Đóng'));
+    await tester.pumpAndSettle();
+    expect(bar('a1'), findsOneWidget);
+    expect(find.text('Máy chủ lỗi'), findsOneWidget);
+
+    api.loadFailure = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ lỗi'), findsNothing);
   });
 
   Finder cleaning(String stayId) =>

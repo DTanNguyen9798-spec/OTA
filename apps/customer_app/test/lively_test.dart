@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:customer_app/app.dart';
 import 'package:customer_app/data/api/device_key.dart';
 import 'package:customer_app/ui/info_banner.dart';
@@ -94,6 +96,35 @@ void main() {
     await tester.pump();
     expect(shows(second), isTrue);
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('trình đọc màn hình cuộn ngang thì sang thẻ kế rồi về lại', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, reduce: true);
+    final banner = find.semantics.byAction(SemanticsAction.scrollLeft);
+    expect(banner, findsOne);
+    tester.semantics.scrollLeft(scrollable: banner);
+    await tester.pump();
+    expect(shows(second), isTrue);
+    tester.semantics.scrollRight(
+      scrollable: find.semantics.byAction(SemanticsAction.scrollRight),
+    );
+    await tester.pump();
+    expect(shows(first), isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('băng bị gỡ khi còn giữ tay: nhấc tay không báo lỗi', (
+    tester,
+  ) async {
+    await pump(tester);
+    final g = await tester.startGesture(tester.getCenter(find.text(first)));
+    await tester.pumpWidget(const SizedBox());
+    await g.up();
+    await tester.pump(InfoBanner.interval * 2);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('411x914: thấy thẻ khách sạn đầu, tối đa 2 chấm nhịp', (

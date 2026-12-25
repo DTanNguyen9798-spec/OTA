@@ -49,6 +49,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Bấm **Trả phòng** khi khách trả phòng. **Không bấm sớm hay quên bấm**: khách quá giờ mà chưa bấm thì phòng bị coi là còn bận và app báo hết phòng sớm hơn thực tế.
 - Trả phòng, huỷ và chốt không đến luôn bấm được, không bị chặn.
 - Danh sách "chưa chốt" là đơn đã hết giờ mà chưa nhận hoặc chưa trả phòng. Dọn danh sách này mỗi ca.
+- Khách đã ở xong mà quầy **quên bấm nhận phòng**, nay đã qua giờ ra: báo Chủ hoặc Quản lý mở đơn, bấm **Khách đã ở xong**, chọn phòng khách đã ở và ghi lý do. **Đừng chốt không đến**: chốt rồi thì không dùng được nút này.
 - Khách chuyển phòng giữa chừng: dùng **Chuyển phòng**, không trả rồi nhận lại.
 
 ## 6. Ghi thu
@@ -87,8 +88,9 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Chủ đổi vai trò hoặc cấp quyền duyệt có thể phải đặt lại mật khẩu. Nhận mật khẩu tạm trực tiếp từ Chủ rồi đổi ngay.
 
 ## 10. Khoá phòng, số mở bán, sơ đồ, Đánh dấu đã khai
-- **Bán trên app** (nút trên thanh đầu, chỉ hiện với người có quyền): khoá tạm từng phòng, và nhập số phòng mở bán cho từng hạng. Chỉ ảnh hưởng đơn mới từ app Khách. Quầy và kênh vẫn xếp khách được.
+- **Bán trên app** (chỉ hiện với người có quyền; màn hẹp là nút trên thanh đầu, màn rộng là mục "Khoá phòng, số mở bán" ở thanh bên): khoá tạm từng phòng, và nhập số phòng mở bán cho từng hạng. Chỉ ảnh hưởng đơn mới từ app Khách. Quầy và kênh vẫn xếp khách được.
 - Chưa nhập số mở bán hôm nay thì app nhắc trên màn chính tới khi nhập xong.
+- **Sơ đồ phòng**: chạm ô trống để nhận khách vãng lai, chạm ô có khách để mở đơn đang ở; ô có đơn mới thì mở đơn mới.
 - **Sơ đồ phòng theo giờ**: không kéo thả và không đổi giờ (muốn đổi giờ thì dùng đơn đó). Chạm ô trống ở giờ hiện tại để nhận khách vãng lai, ở giờ sau để nhập đơn kênh; **đơn kênh chỉ điền sẵn giờ và hạng, không giữ đúng phòng vừa chạm**.
 - Khai lưu trú: khai ở nơi khác (quầy, cổng khai), rồi bấm **Đánh dấu đã khai** trong hồ sơ lưu trú của lượt. App không gửi gì đi, nên chỉ bấm **Đánh dấu đã khai** khi đã khai xong thật.
 - **Ngừng phòng** (hỏng, sửa dài ngày; chỉ Chủ, Quản lý): "Hạng phòng và phòng" → chạm vào phòng → tắt "Đang hoạt động" → **Lưu**; bật lại công tắc rồi Lưu để dùng tiếp. Khác khoá tạm: phòng ngừng không xếp khách được. Phòng đang có khách, đã xếp cho đơn, hoặc còn đơn cần đến thì app không cho ngừng.

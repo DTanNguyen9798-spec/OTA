@@ -80,12 +80,16 @@ void main() {
         .expand((b) => b.stays)
         .firstWhere(store.canCompleteMissedStay);
     final stayedIn = store.roomsForStayed(missed).first;
+    // Danh sách quầy chỉ giữ 24 giờ: sau 11:00 thì đơn đã chốt rời danh sách, nên mở riêng.
+    final opened = store.openBooking(store.bookingOf(missed).id);
+    await store.reloadOpened(opened);
     await store.completeMissedStay(missed, stayedIn, reason: 'Quên nhận');
     final done = store.bookingOf(missed).stays.single;
     expect(done.status, StayStatus.checkedOut);
     expect(done.roomCode, stayedIn.code);
     expect(done.checkedInAt, missed.startsAt);
     expect(done.checkedOutAt, missed.endsAt);
+    store.closeBooking(opened);
 
     await store.walkIn(room('204'), stayType: StayType.hour);
     expect(store.stateOf(room('204')), RoomState.occupied);

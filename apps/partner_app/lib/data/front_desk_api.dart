@@ -102,6 +102,16 @@ abstract interface class FrontDeskApi {
     DateTime? endsAt,
     bool confirmEndedPeriod = false,
   });
+
+  /// "Khách đã ở xong" (`POST /booking-rooms/:id/stayed`): lượt quá giờ ra mà quầy quên
+  /// nhận phòng. Giờ vào/ra máy chủ lấy theo đơn. Gửi lại cùng phòng sau lỗi mạng thì máy
+  /// chủ coi là xong, không ghi thêm.
+  Future<void> completeStay(
+    String stayId, {
+    required String roomId,
+    required String reason,
+    bool confirmEndedPeriod = false,
+  });
 }
 
 class HttpFrontDeskApi implements FrontDeskApi {
@@ -326,6 +336,18 @@ class HttpFrontDeskApi implements FrontDeskApi {
     'reason': reason,
     'startsAt': ?_optionalInstant(startsAt),
     'endsAt': ?_optionalInstant(endsAt),
+    if (confirmEndedPeriod) 'confirmEndedPeriod': true,
+  });
+
+  @override
+  Future<void> completeStay(
+    String stayId, {
+    required String roomId,
+    required String reason,
+    bool confirmEndedPeriod = false,
+  }) => client.post('booking-rooms/$stayId/stayed', {
+    'roomId': roomId,
+    'reason': reason,
     if (confirmEndedPeriod) 'confirmEndedPeriod': true,
   });
 }

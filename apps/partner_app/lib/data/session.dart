@@ -105,6 +105,10 @@ class Staff {
   bool get receivesBookings =>
       role == 'owner' || role == 'manager' || role == 'receptionist';
 
+  /// "Khách đã ở xong" cho lượt quá giờ ra mà quầy quên nhận phòng: chủ và quản lý
+  /// (`StaffPolicy.completeMissedStays`, câu 98).
+  bool get canCompleteMissedStays => role == 'owner' || role == 'manager';
+
   /// Kế toán không được xem phòng và đơn: màn chính chỉ có các mục của kế toán.
   bool get isAccountant => role == 'accountant';
 

@@ -570,8 +570,89 @@ class FrontDeskStore extends ChangeNotifier {
         });
   }
 
+  /// Phòng chọn được cho "Khách đã ở xong" ([canCompleteMissedStay]), cùng hạng đứng
+  /// trước. Như ràng buộc chống trùng: [vào, ra + phút dọn) của đơn không chồng lượt khác;
+  /// thêm như máy chủ: không chồng lúc khách khác thật sự ở trong phòng (ra muộn hơn giờ
+  /// hẹn, hoặc còn đang ở). Chỉ xét đơn đã tải; máy chủ kiểm lại.
+  List<Room> roomsForStayed(Stay stay) {
+    final held = stay.occupiedUntil;
+    final until = held != null && held.isAfter(stay.endsAt)
+        ? held
+        : stay.endsAt;
+    bool free(Room room) =>
+        room.active &&
+        _staysIn(room)
+            .where((s) => s.id != stay.id)
+            .where(
+              (s) =>
+                  s.status == StayStatus.reserved ||
+                  s.status == StayStatus.checkedIn ||
+                  s.status == StayStatus.checkedOut,
+            )
+            .every((s) {
+              final start = s.checkedInAt ?? s.startsAt;
+              final left = s.checkedOutAt;
+              final end =
+                  s.occupiedUntil ??
+                  (left != null && left.isBefore(s.endsAt) ? left : s.endsAt);
+              final planned =
+                  !stay.startsAt.isBefore(end) || !start.isBefore(until);
+              final arrived = s.checkedInAt;
+              final stayedUntil = left ?? now;
+              final actual =
+                  arrived == null ||
+                  !arrived.isBefore(stay.endsAt) ||
+                  !stayedUntil.isAfter(stay.startsAt);
+              return planned && actual;
+            });
+    final rooms = _rooms.where(free).toList();
+    return [
+      ...rooms.where((r) => r.type == stay.type),
+      ...rooms.where((r) => r.type != stay.type),
+    ];
+  }
+
   bool _confirmed(Stay stay) =>
       bookingOf(stay).status == BookingStatus.confirmed;
+
+  /// "Khách đã ở xong" (câu 98: A): lượt chưa chốt của đơn đã xác nhận, giờ ra đã qua mà quầy
+  /// quên nhận phòng. Chỉ chủ, quản lý (như `Staff.canCompleteMissedStays`,
+  /// `StaffPolicy.completeMissedStays`). Lượt đã chốt không đến hay đơn đã huỷ thì không.
+  bool canCompleteMissedStay(Stay stay) {
+    final role = this.role?.call();
+    return (role == 'owner' || role == 'manager') &&
+        stay.status == StayStatus.reserved &&
+        !stay.endsAt.isAfter(now) &&
+        _confirmed(stay);
+  }
+
+  /// Gửi "Khách đã ở xong" cho [stay] ở phòng [room]. [reason] bắt buộc, ghi vào nhật ký.
+  /// Giờ vào/ra máy chủ lấy theo đơn; kỳ đã qua thì máy chủ báo
+  /// [settlementPeriodEnded], gửi lại kèm [confirmEndedPeriod].
+  Future<void> completeMissedStay(
+    Stay stay,
+    Room room, {
+    required String reason,
+    bool confirmEndedPeriod = false,
+  }) async {
+    final text = reason.trim();
+    if (text.isEmpty) {
+      throw const FrontDeskException('Phải ghi lý do.');
+    }
+    if (text.length > amendReasonMaxLength) {
+      throw const FrontDeskException(
+        'Lý do dài quá $amendReasonMaxLength ký tự.',
+      );
+    }
+    await _act(
+      () => api.completeStay(
+        stay.id,
+        roomId: room.id,
+        reason: text,
+        confirmEndedPeriod: confirmEndedPeriod,
+      ),
+    );
+  }
 
   bool canAssign(Stay stay) =>
       stay.status == StayStatus.reserved && _confirmed(stay);

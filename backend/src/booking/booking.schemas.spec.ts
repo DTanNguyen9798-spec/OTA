@@ -3,6 +3,7 @@ import {
   availabilityQuerySchema,
   bookingListSchema,
   checkInSchema,
+  completeStaySchema,
   confirmSchema,
   extendSchema,
   guestNickname,
@@ -268,6 +269,49 @@ describe('bookingListSchema', () => {
     { guestNickname: 'Ba', from, to },
   ])('tu choi tham so sai %j', (input) => {
     expect(bookingListSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('completeStaySchema', () => {
+  it('bắt buộc phòng và lý do có chữ, cắt khoảng trắng', () => {
+    expect(completeStaySchema.safeParse({ reason: 'x' }).success).toBe(false);
+    expect(completeStaySchema.safeParse({ roomId: UUID }).success).toBe(false);
+    expect(
+      completeStaySchema.safeParse({ roomId: UUID, reason: '   ' }).success,
+    ).toBe(false);
+    expect(
+      completeStaySchema.safeParse({ roomId: 'abc', reason: 'x' }).success,
+    ).toBe(false);
+    expect(
+      completeStaySchema.safeParse({ roomId: UUID, reason: 'a\nb' }).success,
+    ).toBe(false);
+    expect(
+      completeStaySchema.safeParse({ roomId: UUID, reason: 'x'.repeat(501) })
+        .success,
+    ).toBe(false);
+    expect(
+      completeStaySchema.parse({ roomId: UUID, reason: '  Quen nhan phong ' }),
+    ).toEqual({ roomId: UUID, reason: 'Quen nhan phong' });
+  });
+
+  it('không nhận giờ vào/ra từ app: giờ lấy theo đơn', () => {
+    for (const extra of [
+      { startsAt: '2026-12-16T10:00:00+07:00' },
+      { endsAt: '2026-12-16T12:00:00+07:00' },
+      { status: 'checked_out' },
+    ]) {
+      expect(
+        completeStaySchema.safeParse({ roomId: UUID, reason: 'x', ...extra })
+          .success,
+      ).toBe(false);
+    }
+    expect(
+      completeStaySchema.parse({
+        roomId: UUID,
+        reason: 'x',
+        confirmEndedPeriod: true,
+      }).confirmEndedPeriod,
+    ).toBe(true);
   });
 });
 

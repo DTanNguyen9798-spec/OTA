@@ -41,7 +41,8 @@
     {"code": "MS4C7J", "channel": "ez", "externalCode": "EZ-55301", "nickname": "Lá Phong", "stays": [{"type": "DELUXE", "stayType": "day", "start": "D+2 14:00", "end": "D+3 12:00", "status": "reserved"}]},
     {"code": "MT6P2V", "channel": "g2j", "externalCode": "G2J-10388", "nickname": "Sao Băng", "stays": [{"room": "303", "stayType": "night", "start": "D-1 22:00", "end": "D+0 08:00", "status": "checked_out"}], "payments": [{"method": "banking", "amountVnd": 420000}]},
     {"code": "MU1A9F", "channel": "facebook", "nickname": "Mưa Rào", "stays": [{"room": "103", "start": "D-1 14:00", "end": "D-1 17:00", "status": "checked_out"}], "payments": [{"method": "cash", "amountVnd": 400000}]},
-    {"code": "MV7L4R", "channel": "g2j", "externalCode": "G2J-10340", "nickname": "Cỏ May", "status": "cancelled", "cancelledBy": "guest", "stays": [{"type": "STANDARD", "start": "D-2 15:00", "end": "D-2 17:00", "status": "cancelled"}]}
+    {"code": "MV7L4R", "channel": "g2j", "externalCode": "G2J-10340", "nickname": "Cỏ May", "status": "cancelled", "cancelledBy": "guest", "stays": [{"type": "STANDARD", "start": "D-2 15:00", "end": "D-2 17:00", "status": "cancelled"}]},
+    {"code": "MW2S8B", "channel": "g2j", "externalCode": "G2J-10411", "nickname": "Sóc Nâu", "listPriceVnd": 300000, "stays": [{"type": "STANDARD", "start": "D-1 09:00", "end": "D-1 11:00"}]}
   ],
   "staff": [
     {"id": "st-owner", "code": "CHU", "role": "owner", "displayName": "Khách sạn mẫu"},

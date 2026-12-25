@@ -897,6 +897,18 @@ class DemoBackend {
         if (body['startsAt'] case final String start) stay['startsAt'] = start;
         if (body['endsAt'] case final String end) setEnd(end);
         _log('booking.amended', null, bookingId);
+      case 'stayed':
+        // Như máy chủ: chỉ lượt chưa chốt, giờ ra đã qua; giờ vào/ra lấy theo đơn.
+        if (stay['status'] != 'reserved' ||
+            DateTime.parse(stay['endsAt'] as String).isAfter(DateTime.now())) {
+          throw const _Fail(409, 'Lượt này không dùng "Khách đã ở xong" được.');
+        }
+        place(stay, body['roomId']);
+        stay
+          ..['status'] = 'checked_out'
+          ..['checkedInAt'] = stay['startsAt']
+          ..['checkedOutAt'] = stay['endsAt'];
+        _log('booking.stay_completed', null, bookingId);
       default:
         unhandled.add('$method booking-rooms/$id/$action');
         throw const _Fail(404, 'Bản xem thử chưa hỗ trợ thao tác này.');

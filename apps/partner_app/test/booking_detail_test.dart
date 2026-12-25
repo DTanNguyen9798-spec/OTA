@@ -845,4 +845,130 @@ void main() {
       expect(find.textContaining('15:30 13/12'), findsOneWidget);
     });
   });
+  group('khách đã ở xong (câu 98)', () {
+    FilledButton saveButton(WidgetTester tester) =>
+        tester.widget<FilledButton>(key('stayed-save'));
+
+    Booking missed({StayStatus status = StayStatus.reserved, Room? room}) =>
+        booking('a', [
+          stay('a1', at(-180), at(-60), status: status, room: room),
+        ], channelCode: 'g2j');
+
+    testWidgets('chỉ chủ, quản lý thấy, và chỉ khi giờ ra đã qua', (
+      tester,
+    ) async {
+      for (final (role, b, shown) in [
+        ('owner', missed(), true),
+        ('manager', missed(), true),
+        ('receptionist', missed(), false),
+        (null, missed(), false),
+        ('owner', missed(status: StayStatus.noShow), false),
+        (
+          'owner',
+          booking('a', [stay('a1', at(-30), at(60))], channelCode: 'g2j'),
+          false,
+        ),
+        (
+          'owner',
+          booking('a', [
+            stay('a1', at(-180), at(-60)),
+          ], status: BookingStatus.cancelled),
+          false,
+        ),
+      ]) {
+        await open(tester, [b], role: role);
+        expect(key('stayed-a1'), shown ? findsOneWidget : findsNothing);
+        await tap(tester, find.byTooltip('Đóng'));
+      }
+    });
+
+    testWidgets('chọn phòng và ghi lý do mới gửi; giờ theo đơn', (
+      tester,
+    ) async {
+      await open(tester, [missed()], role: 'manager');
+      await tap(tester, key('stayed-a1'));
+      expect(find.text('Khách đã ở xong?'), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNull);
+      await tap(tester, key('stayed-room-102'));
+      expect(saveButton(tester).onPressed, isNull);
+      await tester.enterText(key('stayed-reason'), '  Quầy quên nhận phòng ');
+      await tester.pump();
+      expect(find.text('Ghi đã ở phòng 102'), findsOneWidget);
+      await tap(tester, key('stayed-save'));
+      expect(api.calls, ['stayed a1 r102 Quầy quên nhận phòng']);
+      expect(key('stayed-save'), findsNothing);
+      // Tải lại: lượt đã trả phòng, nút không còn.
+      expect(key('stayed-a1'), findsNothing);
+    });
+
+    testWidgets('kỳ đối soát đã qua: hỏi lại rồi gửi kèm xác nhận', (
+      tester,
+    ) async {
+      await open(tester, [missed(room: r102)], role: 'owner');
+      api.endedPeriodMessage = 'Đơn thuộc kỳ đối soát đã qua';
+      await tap(tester, key('stayed-a1'));
+      // Phòng đã xếp được chọn sẵn.
+      expect(find.text('Ghi đã ở phòng 102'), findsOneWidget);
+      await tester.enterText(key('stayed-reason'), 'Nhập bù');
+      await tester.pump();
+      await tap(tester, key('stayed-save'));
+      expect(find.text('Kỳ đối soát đã qua'), findsOneWidget);
+      await tap(tester, key('confirm'));
+      expect(api.calls, [
+        'stayed a1 r102 Nhập bù',
+        'stayed a1 r102 Nhập bù ended',
+      ]);
+    });
+
+    testWidgets('lỗi máy chủ hiện trong hộp, giữ lý do đã gõ', (tester) async {
+      await open(tester, [missed()], role: 'owner');
+      api.actionFailure = const ApiException(
+        'Phòng này có khách khác ở trong giờ của đơn, hãy chọn phòng khác',
+        statusCode: 409,
+      );
+      await tap(tester, key('stayed-a1'));
+      await tap(tester, key('stayed-room-202'));
+      await tester.enterText(key('stayed-reason'), 'Quên nhận');
+      await tester.pump();
+      await tap(tester, key('stayed-save'));
+      expect(key('stayed-error'), findsOneWidget);
+      expect(find.text('Quên nhận'), findsOneWidget);
+    });
+
+    testWidgets('không gợi ý phòng có khách khác ở trùng giờ, kể cả ra muộn', (
+      tester,
+    ) async {
+      // Khách ở 202 hẹn ra trước giờ vào của đơn nhưng trả phòng muộn hơn.
+      final late = Stay(
+        id: 'b1',
+        type: standard,
+        stayType: StayType.hour,
+        startsAt: at(-300),
+        endsAt: at(-200),
+        roomId: r202.id,
+        roomCode: r202.code,
+        status: StayStatus.checkedOut,
+        checkedInAt: at(-300),
+        checkedOutAt: at(-150),
+      );
+      await open(tester, [
+        missed(),
+        booking('b', [late]),
+        booking('c', [
+          stay(
+            'c1',
+            at(-100),
+            at(-80),
+            room: r102,
+            status: StayStatus.checkedOut,
+          ),
+        ]),
+      ], role: 'owner');
+      await tap(tester, key('stayed-a1'));
+      expect(key('stayed-room-102'), findsNothing);
+      expect(key('stayed-room-202'), findsNothing);
+      expect(key('stayed-room-101'), findsOneWidget);
+      expect(find.text('Khác hạng đã đặt'), findsOneWidget);
+    });
+  });
 }

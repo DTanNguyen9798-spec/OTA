@@ -504,6 +504,28 @@ class FakeApi implements FrontDeskApi {
   @override
   Future<void> markNoShow(String stayId) => _record('noShow $stayId');
 
+  /// Như máy chủ: kỳ đã qua thì báo [endedPeriodMessage] tới khi gửi kèm xác nhận.
+  @override
+  Future<void> completeStay(
+    String stayId, {
+    required String roomId,
+    required String reason,
+    bool confirmEndedPeriod = false,
+  }) async {
+    if (endedPeriodMessage case final message? when !confirmEndedPeriod) {
+      calls.add('stayed $stayId $roomId $reason');
+      throw ApiException(
+        message,
+        statusCode: 409,
+        errorCode: 'settlement_period_ended',
+      );
+    }
+    await _record(
+      'stayed $stayId $roomId $reason${confirmEndedPeriod ? ' ended' : ''}',
+      () => _setStay(stayId, StayStatus.checkedOut, roomId),
+    );
+  }
+
   /// Ghi giờ mới như máy chủ. [failAfterWrite] thì ghi rồi mới báo lỗi.
   @override
   Future<void> amend(

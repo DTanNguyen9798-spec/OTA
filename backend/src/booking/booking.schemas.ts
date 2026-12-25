@@ -123,14 +123,27 @@ export type Extend = z.infer<typeof extendSchema>;
  * lượt đã nhận không đổi được (database chặn, chuyển phòng là mở lượt mới), tiền thì
  * chưa làm. Lý do ghi vào nhật ký: không ghi tên, số điện thoại hay giấy tờ khách.
  */
+const reasonSchema = z
+  .string()
+  .trim()
+  .min(1, 'Phải ghi lý do')
+  .max(500)
+  .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ');
+
+/**
+ * "Khách đã ở xong" (câu 98: A): chọn phòng khách đã ở, bắt buộc lý do. Không nhận giờ: giờ
+ * vào/ra lấy theo đơn. Lý do ghi vào nhật ký: không ghi tên, số điện thoại khách.
+ */
+export const completeStaySchema = z.strictObject({
+  roomId: idSchema,
+  reason: reasonSchema,
+  confirmEndedPeriod: confirmEndedPeriodSchema,
+});
+export type CompleteStay = z.infer<typeof completeStaySchema>;
+
 export const amendStaySchema = z
   .strictObject({
-    reason: z
-      .string()
-      .trim()
-      .min(1, 'Phải ghi lý do')
-      .max(500)
-      .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ'),
+    reason: reasonSchema,
     startsAt: instant.optional(),
     endsAt: instant.optional(),
     confirmEndedPeriod: confirmEndedPeriodSchema,

@@ -75,6 +75,18 @@ void main() {
     await store.checkOut(store.currentStay(room('201'))!);
     expect(store.stateOf(room('201')), RoomState.cleaning);
 
+    // Đơn G2J hôm qua quầy quên nhận phòng: Chủ bấm "Khách đã ở xong".
+    final missed = store.bookings
+        .expand((b) => b.stays)
+        .firstWhere(store.canCompleteMissedStay);
+    final stayedIn = store.roomsForStayed(missed).first;
+    await store.completeMissedStay(missed, stayedIn, reason: 'Quên nhận');
+    final done = store.bookingOf(missed).stays.single;
+    expect(done.status, StayStatus.checkedOut);
+    expect(done.roomCode, stayedIn.code);
+    expect(done.checkedInAt, missed.startsAt);
+    expect(done.checkedOutAt, missed.endsAt);
+
     await store.walkIn(room('204'), stayType: StayType.hour);
     expect(store.stateOf(room('204')), RoomState.occupied);
     await store.moveRoom(store.currentStay(room('204'))!, room('402'));

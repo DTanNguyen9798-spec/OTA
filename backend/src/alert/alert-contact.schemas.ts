@@ -27,7 +27,7 @@ const label = z
   .normalize('NFC')
   .min(1)
   .max(50)
-  .regex(/^\P{Cc}+$/u, 'Nhãn chứa ký tự không hợp lệ')
+  .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Nhãn chứa ký tự không hợp lệ')
   // Nhãn hiện trong nhật ký và trên app: không để số điện thoại lọt vào (khớp trigger database).
   // Kiểm trên bản NFKC để bắt cả chữ số toàn khổ (０９０...); giá trị lưu vẫn là NFC.
   .refine(

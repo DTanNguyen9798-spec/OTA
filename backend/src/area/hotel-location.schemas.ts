@@ -18,7 +18,7 @@ const address = z
   .normalize('NFC')
   .trim()
   .max(HOTEL_ADDRESS_MAX, addressText)
-  .regex(/^[^\p{Cc}\u2028\u2029]*$/u, addressText)
+  .regex(/^[^\p{Cc}\p{Cs}\u2028\u2029]*$/u, addressText)
   .transform((value) => value || null)
   .nullable()
   .optional();

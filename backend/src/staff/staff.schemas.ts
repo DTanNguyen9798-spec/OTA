@@ -16,7 +16,7 @@ export const displayNameSchema = z
   .trim()
   .min(1)
   .max(100)
-  .regex(/^\P{Cc}+$/u, 'Tên chứa ký tự không hợp lệ');
+  .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Tên chứa ký tự không hợp lệ');
 const code = codeSchema;
 const displayName = displayNameSchema;
 const role = z.enum(STAFF_ROLES);

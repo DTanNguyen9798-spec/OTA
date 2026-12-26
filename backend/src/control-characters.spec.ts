@@ -1,10 +1,13 @@
 import { createAlertContactSchema } from './alert/alert-contact.schemas.js';
 import { createAreaSchema } from './area/area.schemas.js';
+import { guestNickname } from './booking/booking.schemas.js';
+import { createRoomTypeSchema } from './hotel/room-setup.js';
 import { approvePaymentsSchema } from './payment/payment-review.js';
 import { lockPeriodSchema } from './settlement/settlement-lock.js';
 import { displayNameSchema } from './staff/staff.schemas.js';
 
-// PostgreSQL không lưu được ký tự NUL: không chặn ở cửa thì máy chủ trả 500 thay vì 400.
+// PostgreSQL không lưu được ký tự NUL, và `jsonb` (nhật ký) không nhận nửa ký tự emoji:
+// không chặn ở cửa thì máy chủ trả 500 thay vì 400.
 describe('ký tự điều khiển trong chữ gửi lên', () => {
   const review = (note: string) =>
     approvePaymentsSchema.safeParse({
@@ -27,6 +30,11 @@ describe('ký tự điều khiển trong chữ gửi lên', () => {
         createAlertContactSchema.safeParse({ label, phone: '0901234567' })
           .success,
     ],
+    ['biệt danh', (name) => guestNickname.safeParse(name).success],
+    [
+      'tên hạng phòng',
+      (name) => createRoomTypeSchema.safeParse({ code: 'T1', name }).success,
+    ],
     [
       'mã kênh khi khoá kỳ',
       (channelCode) =>
@@ -35,10 +43,16 @@ describe('ký tự điều khiển trong chữ gửi lên', () => {
     ['ghi chú duyệt tiền', review],
   ];
 
-  it.each(checks)('%s: chữ thường được, NUL bị từ chối', (_, accepts) => {
-    expect(accepts('Quầy một')).toBe(true);
-    expect(accepts('Quầy\u0000một')).toBe(false);
-  });
+  it.each(checks)(
+    '%s: chữ và emoji được, NUL và nửa emoji bị từ chối',
+    (_, accepts) => {
+      expect(accepts('Quầy một')).toBe(true);
+      expect(accepts('Quầy 👨‍👩‍👧')).toBe(true);
+      expect(accepts('Quầy\u0000một')).toBe(false);
+      expect(accepts('Quầy\ud83d')).toBe(false);
+      expect(accepts('Quầy\udc68một')).toBe(false);
+    },
+  );
 
   it('ghi chú duyệt tiền xuống dòng được', () => {
     expect(review('Dòng một\nDòng hai')).toBe(true);

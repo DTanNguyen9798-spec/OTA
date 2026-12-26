@@ -24,6 +24,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - TL: A: chỉ chặn khi mở hồ sơ khách cũ, lễ tân vẫn xem được khách đang ở (21/12, chủ dự án cho phép tự chọn): TL: Đồng ý (22/12, bạn trả lời trong app)
 
 ### 65. GitHub không chạy CI: lỗi thanh toán tài khoản (ghi 21/12 14:50)
+- Cập nhật 26/12: CI chạy lại được, 4 job xanh ở PR 406. Không cần làm gì thêm; vẫn kiểm trên máy trước khi gộp.
 - TL: chạy trên máy, không chờ CI GitHub (21/12, chủ dự án chấp nhận)
 - Hiện giờ: job `backend` của PR #173 và #174 thất bại trong vài giây, log báo GitHub không khởi động job vì thanh toán gần đây thất bại hoặc hết hạn mức chi tiêu. Không phải lỗi code. Không merge được PR nào cần CI xanh.
 - Việc bạn làm: GitHub > Settings > Billing & plans, xử lý khoản lỗi hoặc tăng hạn mức. Sau đó chạy `gh run rerun 50746880553` (hoặc đẩy lại nhánh).

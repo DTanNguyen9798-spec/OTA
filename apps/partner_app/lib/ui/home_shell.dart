@@ -377,7 +377,9 @@ class _HomeShellState extends State<HomeShell> {
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // Chuông kêu lại mỗi 3 giây tới khi mọi đơn được nhận.
-      if (_lastPending.isNotEmpty && ++_pendingSeconds % 3 == 0) widget.ring();
+      // Đọc thẳng store: vừa bấm nhận xong thì không kêu thêm tiếng nào.
+      final waiting = widget.store.newBookings.isNotEmpty;
+      if (waiting && ++_pendingSeconds % 3 == 0) widget.ring();
       _onDesk();
       if (++_ticks % refreshEvery.inSeconds == 0) {
         _refreshAll();

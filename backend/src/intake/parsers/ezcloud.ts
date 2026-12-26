@@ -19,7 +19,8 @@ const WEEKDAY = String.raw`(?:Thứ [^\s,]+|Chủ [^\s,]+), `;
 const PERIOD = new RegExp(`^${WEEKDAY}${DATE} - ${WEEKDAY}${DATE}$`);
 const COUNTS = /^\d+ khách \. (\d{1,3}) phòng \. (\d{1,3}) đêm$/;
 const GUESTS = /^Người lớn \d+ Trẻ em \d+ Em bé \d+$/;
-const NIGHT = new RegExp(`^${DATE}\\t(.+)$`);
+// Bản HTML ghép hai ô bằng tab, bản chữ thuần bằng dấu cách.
+const NIGHT = new RegExp(`^${DATE}[\\t ](.+)$`);
 const ROOMS_START = 'Chi tiết';
 const ROOMS_END = 'Tổng tạm tính:';
 

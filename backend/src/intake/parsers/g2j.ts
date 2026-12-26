@@ -48,7 +48,8 @@ export function parseG2jEmail(text: string): ParseResult<G2jBooking> {
     }
     return {
       externalCode: code,
-      guestName: fields.get('Tên khách') ?? null,
+      // Phần chữ thuần bọc chữ in đậm bằng dấu sao.
+      guestName: fields.get('Tên khách')?.replace(/^\*(.+)\*$/, '$1') ?? null,
       paymentStatus: readPaymentStatus(fields.get(LAST_LABEL)),
       roomTypeName,
       stayType: 'hour',
@@ -75,6 +76,8 @@ function readFields(lines: string[]): Map<string, string> {
   const fields = new Map<string, string>();
   const waiting: string[] = [];
   for (const line of lines.slice(start + 1)) {
+    // Phần chữ thuần ngăn các khối bằng một dòng toàn gạch ngang.
+    if (/^-{5,}$/.test(line)) continue;
     if (LABELS.has(line)) {
       waiting.push(line);
       continue;

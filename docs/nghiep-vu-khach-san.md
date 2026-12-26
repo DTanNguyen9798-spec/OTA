@@ -437,7 +437,7 @@ Lý do: chủ khách sạn coi phần quản trị (nhập một lần, dùng ch
 3. Khai lưu trú và hoá đơn.
 4. Đối soát kênh, chi phí, báo cáo.
 5. Kéo booking từ kênh về qua email (mục 2), rồi mới tới kết nối trực tiếp với EZCloud, G2J. **Thiết kế: `docs/thiet-ke-nhan-don-email.md`** (chủ dự án chốt 19/12/2026: hộp Gmail riêng, giữ phòng ngay rồi admin duyệt, G2J trước). Chia 5 PR:
-   - [ ] 5.1 Migration và bộ tách email G2J kèm test mẫu (Sonnet). Đã có mẫu đơn mới ở `backend/test/fixtures/email/` (26/12).
+   - [x] 5.1 Bộ tách email đơn mới G2J và ezCloud kèm test mẫu (26/12, `backend/src/intake/parsers/`), chưa nối vào luồng đọc thư. Cột `inbound_emails` cho đơn thêm ở 5.3. Thư huỷ, đổi giờ: chờ mẫu.
    - [ ] 5.2 Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus). Đã có đọc thư và API "Cần xem tay"; còn chống email giả (chờ mẫu `.eml`, câu 18).
    - [ ] 5.3 Tạo đơn từ email, báo khẩn khi hết phòng (Opus, `booking-core`).
    - [ ] 5.4 App Lễ tân: màn "Đơn kênh chờ duyệt" và "Cần xem tay", quyền `approveChannelBookings` (Sonnet, review Opus). Đã có "Cần xem tay" (`apps/partner_app/lib/ui/inbound_emails_screen.dart`); còn "Đơn kênh chờ duyệt".

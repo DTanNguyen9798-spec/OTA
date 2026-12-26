@@ -61,7 +61,11 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 
 ## 6. Tách nội dung email G2J
 
-- Mỗi kênh một bộ tách (`parsers/g2j.ts`), nhận văn bản thư và trả về `{ kind, externalCode, roomTypeName, stayType, startsAt, endsAt, amounts, paymentStatus, guestName }` hoặc lỗi kèm lý do.
+- **Đã làm (26/12/2026), chưa nối vào luồng đọc thư:** `backend/src/intake/parsers/`, `parseG2jEmail` và `parseEzcloudEmail` nhận chữ của `readableEmail`, trả đơn hoặc mã lý do (`not_new_booking`, `unexpected_format`, `inconsistent`; không kèm nội dung thư). **Không kiểm thư giả** (mục 3): phải kiểm trước rồi mới dùng kết quả.
+  - Chỉ nhận đúng tiêu đề đơn mới. Thư G2J qua đêm, theo ngày chưa có mẫu nên để xem tay.
+  - Thiếu dòng tiền hoặc cộng không khớp thì vẫn ra đơn nhưng `amounts` là `null`. G2J chỉ ghi một dòng giảm giá gộp, không tách bên nào chịu.
+  - ezCloud: thư chỉ có ngày, không có giờ nhận, trả; một thư có thể có nhiều phòng. Tên kênh bán (`Agoda`, `cTrip`) để nguyên, chưa đổi sang mã kênh.
+  - **Khi nối:** `readableEmail` ưu tiên phần `text/plain`, mà mẫu hiện có chỉ có HTML. Phải thử với phần `text/plain` của thư thật; khác bố cục thì đọc phần HTML.
 - Theo mẫu đã thấy (14/12/2026), email G2J song ngữ, có: mã đặt phòng, loại phòng, loại đặt (Giờ), giờ nhận ~ trả, tiền phòng, phụ thu, tiền sản phẩm, phí dịch vụ, giảm giá, số tiền thanh toán, tình trạng thanh toán, tên khách.
 - Test dùng **mẫu đã xoá tên và số điện thoại thật** (`backend/test/fixtures/email/g2j-*.eml`). Không chép tên khách vào code, test hay log.
 - Thiếu trường bắt buộc (mã đơn, hạng phòng, giờ vào/ra) thì `needs_manual`, không tạo đơn.

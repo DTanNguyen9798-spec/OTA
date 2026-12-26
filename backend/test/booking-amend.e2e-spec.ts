@@ -357,6 +357,22 @@ describe('sửa giờ lượt đã chốt', () => {
     await act(a, next.stayId, 'assign', { roomId: a.rooms['102'] }).expect(409);
   });
 
+  it('đang ở từ lâu: giờ ra sau lúc nhận phòng nhưng đã qua thì 400, phòng không bị nhả', async () => {
+    const stay = await checkedIn(a, '102', -60, 90);
+    await pool.query(
+      `UPDATE booking_rooms SET checked_in_at = now() - interval '50 minutes'
+       WHERE id = $1`,
+      [stay.stayId],
+    );
+    const before = await stayRow(stay.stayId);
+    await amend(a.tokens.LT, stay.stayId, {
+      reason: 'x',
+      endsAt: inMinutes(-5),
+    }).expect(400);
+    expect(await stayRow(stay.stayId)).toEqual(before);
+    expect(await amendRows()).toEqual([]);
+  });
+
   it('đang ở quá giờ: chỉ sửa giờ vào thì vẫn được, giờ ra giữ nguyên', async () => {
     const stay = await checkedIn(a, '102', -60, 90);
     await pool.query(

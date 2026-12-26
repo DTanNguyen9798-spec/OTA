@@ -1131,6 +1131,41 @@ describe('bên huỷ đơn (câu 70)', () => {
     await setBy(a.tokens.CHU, held, 'hotel').expect(409);
   });
 
+  it('huỷ trong lúc máy khác đang huỷ dở: chờ xong, giữ bên huỷ của máy trước, không ghi nhật ký', async () => {
+    const { bookingId } = await booked(a, 60, 120, { channel: 'g2j' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE bookings SET status = 'cancelled', cancelled_by = 'hotel' WHERE id = $1`,
+        [bookingId],
+      );
+      const { rows: me } = await client.query<{ pid: number }>(
+        'SELECT pg_backend_pid() AS pid',
+      );
+      const second = post(a.tokens.LT, `/bookings/${bookingId}/cancel`, {
+        cancelledBy: 'guest',
+      }).then((r) => r);
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool.query(
+            'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+            [me[0].pid],
+          );
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 3_000, interval: 20 },
+      );
+      await client.query('COMMIT');
+      expect((await second).status).toBe(200);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    expect(await cancelledBy(bookingId)).toBe('hotel');
+    expect(await log()).toEqual([]);
+  });
+
   it('đơn app Khách và khách tại quầy thì không sửa được bên huỷ', async () => {
     for (const channel of ['direct', 'walk_in']) {
       const { bookingId } = await booked(a, 60, 120);

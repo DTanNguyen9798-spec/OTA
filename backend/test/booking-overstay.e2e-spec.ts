@@ -134,6 +134,14 @@ describe('tra phòng trống', () => {
     expect(await standardLeft(block(3), block(4))).toBe(2);
   });
 
+  it('block đang chạy vẫn tính là bận', async () => {
+    for (const code of ['102', '202']) {
+      await checkedIn(code, new Date(Date.now() - 60 * MINUTE), block(1));
+    }
+    // Lỡ qua mốc block giữa chừng thì khoảng này nằm trọn trong quá khứ: vẫn xét mọi block.
+    expect(await standardLeft(block(0), block(1))).toBe(0);
+  });
+
   it('quầy bấm trả phòng thì phòng trống lại ngay', async () => {
     const id = await overstay('102');
     expect(await standardLeft(block(1), block(2))).toBe(1);

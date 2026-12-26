@@ -304,6 +304,18 @@ describe('Duyệt', () => {
     expect(await logOf(p)).toHaveLength(1);
   });
 
+  it('người khác gửi lại đúng mã và nội dung: 409, không nhận kết quả của người đã duyệt', async () => {
+    const p = await banking(await booking(), 100_000);
+    const body = {
+      requestId: randomUUID(),
+      items: [{ paymentId: p, receivedVnd: 100_000, outcome: 'matched' }],
+    };
+    await approve('CHU', body).expect(201);
+    const other = await approve('QL', body).expect(409);
+    expect(other.body).toMatchObject({ errorCode: 'request_id_reused' });
+    expect(await logOf(p)).toHaveLength(1);
+  });
+
   it('kết quả phải khớp thực nhận; một khoản sai thì cả lượt không ghi', async () => {
     const id = await booking();
     const ok = await banking(id, 100_000);

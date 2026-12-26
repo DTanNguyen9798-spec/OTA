@@ -354,6 +354,19 @@ describe('khoản chi', () => {
     expect((await current()).expensesVnd).toBe(30_000);
   });
 
+  it('khách sạn khác dùng trùng mã yêu cầu vẫn ghi khoản của mình, không thấy khoản kia', async () => {
+    const requestId = randomUUID();
+    const body = { requestId, amountVnd: 25_000, reason: 'Mua nước' };
+    const mine = (await addExpense('LT', body).expect(201)).body as CashExpense;
+    const other = (await addExpense('LTB', body).expect(201))
+      .body as CashExpense;
+    expect(other.id).not.toBe(mine.id);
+    expect(other.createdBy).toMatchObject({ code: 'LTB' });
+    expect((await current('LTB')).expenses.map((e) => e.id)).toContain(
+      other.id,
+    );
+  });
+
   it('chặn số tiền, lý do sai', async () => {
     for (const bad of [
       { amountVnd: 0, reason: 'a' },
@@ -527,6 +540,16 @@ describe('kết ca', () => {
       expected: { shiftId: null, cashInVnd: 0, cashOutVnd: 0, expensesVnd: 0 },
     }).expect(409);
     expect(stale.body).toMatchObject({ errorCode: 'cash_shift_changed' });
+    expect(await openShiftId()).toBe(c.shift!.id);
+  });
+
+  it('có khoản hoàn tiền mặt từ lúc xem thì 409, không chốt', async () => {
+    const id = await booking();
+    const paid = await pay(id, 'cash', 50_000);
+    const c = await current();
+    await pay(id, 'cash', -20_000, { corrects: paid.id });
+    const changed = await close('LT', closeBody(c, 0, 50_000)).expect(409);
+    expect(changed.body).toMatchObject({ errorCode: 'cash_shift_changed' });
     expect(await openShiftId()).toBe(c.shift!.id);
   });
 
@@ -762,6 +785,19 @@ describe('Chủ, Quản lý xem lại phiếu', () => {
       .get(`/cash-shifts/${(await openShiftId())!}`)
       .set(auth('CHU'))
       .expect(404);
+  });
+});
+
+describe('quyền xem chi tiết phiếu', () => {
+  it('Lễ tân, Kế toán không mở được chi tiết phiếu đã kết', async () => {
+    await closeAll();
+    const slip = (
+      await close('LT', closeBody(await current(), 0, 0)).expect(201)
+    ).body as ClosedShift;
+    for (const who of ['LT', 'KT'] as const) {
+      await http().get(`/cash-shifts/${slip.id}`).set(auth(who)).expect(403);
+    }
+    await http().get(`/cash-shifts/${slip.id}`).set(auth('QL')).expect(200);
   });
 });
 

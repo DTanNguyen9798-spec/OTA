@@ -346,6 +346,31 @@ describe('Khoản thu', () => {
   });
 });
 
+describe('Mã yêu cầu của lần hoàn/sửa bớt', () => {
+  it('dùng lại mã với số tiền khác thì 409, không trả nhầm dòng cũ', async () => {
+    const id = await booking(hotelA);
+    const { body: original } = await pay('LT', id, {
+      requestId: randomUUID(),
+      kind: 'booking',
+      method: 'cash',
+      amountVnd: 100_000,
+    }).expect(201);
+    const fix = {
+      requestId: randomUUID(),
+      correctsId: (original as { id: string }).id,
+      method: 'cash',
+      amountVnd: 40_000,
+    };
+    await correct('LT', id, fix).expect(201);
+    const reused = await correct('LT', id, {
+      ...fix,
+      amountVnd: 50_000,
+    }).expect(409);
+    expect(reused.body).toMatchObject({ errorCode: 'request_id_reused' });
+    expect((await list('LT', id)).body.collected.bookingVnd).toBe(60_000);
+  });
+});
+
 describe('Quyền và khách sạn', () => {
   it('Kế toán chỉ xem; khách sạn khác 404; chưa đăng nhập 401', async () => {
     const id = await booking(hotelA);

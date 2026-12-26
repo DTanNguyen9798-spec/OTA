@@ -7,6 +7,7 @@ import {
   type ChannelReportQuery,
   toChannelReport,
 } from './channel-report.js';
+import { leftBetween, settlementOf } from './settlement-candidates.js';
 import { UNCONFIRMED_REVIEW } from './unconfirmed-banking.js';
 
 /**
@@ -21,7 +22,11 @@ WITH dated AS (
     (b.confirmed_at AT TIME ZONE h.timezone)::date
       BETWEEN $2::date AND $3::date AS in_rec,
     COALESCE(s.settle_on BETWEEN $2::date AND $3::date, false) AS in_set
-  FROM booking_settlement s
+  -- UNION bỏ trùng: đơn vừa xác nhận vừa ra trong kỳ chỉ lấy một lần.
+  FROM ${settlementOf(`${leftBetween('$2::date', '$3::date')}
+    UNION SELECT cb.id FROM bookings cb WHERE cb.hotel_id = $1
+      AND cb.confirmed_at >= $2::date::timestamptz - interval '2 days'
+      AND cb.confirmed_at < $3::date::timestamptz + interval '3 days'`)}
   JOIN bookings b ON b.id = s.booking_id AND b.hotel_id = s.hotel_id
   JOIN hotels h ON h.id = s.hotel_id
   WHERE s.hotel_id = $1 AND b.confirmed_at IS NOT NULL

@@ -142,22 +142,20 @@ describe('BookingListService.bookings: loc va phan trang theo khach san', () => 
     const { sql, params } = listCall(query);
     expect(sql).toMatch(/WHERE b\.hotel_id = \$1/);
     // Trang kế chỉ dựa vào đơn của chính khách sạn này.
-    expect(sql).toMatch(/br\.booking_id = \$6 AND br\.hotel_id = \$1/);
-    expect(sql).toMatch(/ORDER BY f\.first_start, b\.id\s+LIMIT \$7/);
+    expect(sql).toMatch(/br\.booking_id = \$5::uuid AND br\.hotel_id = \$1/);
+    expect(sql).toMatch(/ORDER BY f\.first_start, b\.id\s+LIMIT \$6/);
     expect(sql).toContain("k.status = 'waiting'");
     expect(params).toEqual([
       HOTEL,
       filter.from,
       filter.to,
       'confirmed',
-      true,
       B2,
       20,
-      true,
     ]);
   });
 
-  it('bo loc trong thi truyen null de SQL bo qua dieu kien', async () => {
+  it('bo loc trong thi khong ghep dieu kien vao SQL', async () => {
     const { svc, query } = service({
       privacy: VISIBLE,
       bookings: [],
@@ -168,8 +166,11 @@ describe('BookingListService.bookings: loc va phan trang theo khach san', () => 
       awaitingAck: true,
       limit: 50,
     } as BookingList);
-    const { params } = listCall(query);
-    expect(params).toEqual([HOTEL, null, null, null, false, null, 50, true]);
+    const { sql, params } = listCall(query);
+    expect(sql).not.toContain('b.id IN');
+    expect(sql).not.toContain('b.status =');
+    expect(sql).toContain("k.status = 'waiting'");
+    expect(params).toEqual([HOTEL, 50]);
   });
 
   it('nha giu cho het han cua dung khach san truoc khi doc danh sach', async () => {

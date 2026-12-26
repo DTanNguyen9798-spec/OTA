@@ -53,7 +53,10 @@ class FakeStaffApi implements StaffApi {
     final now = staff;
     if (listGate != null) {
       await listGate!.future;
-      if (staleList) return now;
+      if (staleList) {
+        staleList = false;
+        return now;
+      }
     }
     if (failList != null) throw failList!;
     return staff;
@@ -725,9 +728,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cấp quyền'));
     await tester.pumpAndSettle();
+    final lists = api.calls.where((c) => c == 'list').length;
     api.listGate!.complete();
     await reload;
     await tester.pumpAndSettle();
+    // Đọc lại, không bỏ luôn: có thể có nhân viên mới trong danh sách.
+    expect(api.calls.where((c) => c == 'list'), hasLength(lists + 1));
     expect(
       tester.widget<SwitchListTile>(key('perm-r1-approve_payments')).value,
       isTrue,

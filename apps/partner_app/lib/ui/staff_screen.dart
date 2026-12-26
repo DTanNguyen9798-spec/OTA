@@ -32,8 +32,10 @@ class _StaffScreenState extends State<StaffScreen> {
   /// Lần `_run` gần nhất lỗi mà chưa biết máy chủ đã làm chưa.
   bool _outcomeUnknown = false;
 
-  /// Lần tải mới nhất: tải bắt đầu trước khi một tài khoản vừa đổi thì bỏ kết quả.
+  /// Lần tải mới nhất, và số lần [_replace]: danh sách đọc trước khi một tài khoản
+  /// vừa đổi thì đọc lại, không đè bản cũ lên.
   int _loadSeq = 0;
+  int _edits = 0;
 
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
   static const _unknownReloaded =
@@ -56,7 +58,12 @@ class _StaffScreenState extends State<StaffScreen> {
     setState(() => _error = null);
     String? error;
     try {
-      final list = await widget.api.list();
+      List<StaffAccount> list;
+      int edits;
+      do {
+        edits = _edits;
+        list = await widget.api.list();
+      } while (mounted && seq == _loadSeq && edits != _edits);
       if (mounted && seq == _loadSeq) setState(() => _list = list);
     } on ApiException catch (e) {
       error = e.message;
@@ -114,7 +121,7 @@ class _StaffScreenState extends State<StaffScreen> {
   void _replace(StaffAccount updated) {
     final list = _list;
     if (!mounted || list == null) return;
-    _loadSeq++;
+    _edits++;
     setState(() {
       _list = [for (final s in list) s.id == updated.id ? updated : s];
     });

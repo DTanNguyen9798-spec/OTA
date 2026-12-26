@@ -176,7 +176,10 @@ class _RoomTimelineState extends State<RoomTimeline> {
     await showFetchedBookingDetail(context, widget.store, bookingId);
     // Đóng hộp khi đang gửi: chờ ghi xong mới tải lại sơ đồ.
     await widget.store.whenIdle();
-    if (mounted && _past) setState(() => _loadPast(_pastDay!, keep: true));
+    final day = _pastDay;
+    if (mounted && _past && day != null) {
+      setState(() => _loadPast(day, keep: true));
+    }
   }
 
   @override

@@ -10,6 +10,7 @@ import { DatabaseService } from '../database/database.service.js';
 import { lockActor } from '../staff/lock-actor.js';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import type { StaffUser } from '../staff/staff.types.js';
+import { leftBetween, settlementOf } from './settlement-candidates.js';
 import type {
   LockPeriod,
   SettlementPeriodRow,
@@ -33,8 +34,9 @@ WITH bounds AS (
       AND NOT EXISTS (SELECT 1 FROM channel_terms t
         WHERE t.hotel_id = s.hotel_id AND t.channel_code = s.channel_code
         AND t.effective_from <= s.settle_on)) AS missing_terms
-  FROM booking_settlement s JOIN bookings b ON b.id = s.booking_id
-    JOIN channels ch ON ch.code = s.channel_code, bounds
+  FROM bounds, ${settlementOf(`SELECT DISTINCT booking_id FROM (${leftBetween('$2::date', "$2::date + interval '1 month'")}) l`)}
+    JOIN bookings b ON b.id = s.booking_id
+    JOIN channels ch ON ch.code = s.channel_code
   WHERE s.hotel_id = $1 AND b.confirmed_at IS NOT NULL
     AND s.settle_on BETWEEN first_day AND last_day
 ), locks AS (

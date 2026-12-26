@@ -10,6 +10,7 @@ import {
   reportNotes,
   summarize,
 } from './g2j-settlement.js';
+import { leftBetween, settlementOf } from './settlement-candidates.js';
 import { UNCONFIRMED_REVIEW } from './unconfirmed-banking.js';
 
 /**
@@ -30,7 +31,7 @@ SELECT s.booking_id AS "bookingId", b.code AS "bookingCode",
   (SELECT count(*) FROM payment_reviews r
    WHERE r.booking_id = s.booking_id AND r.hotel_id = s.hotel_id
      AND ${UNCONFIRMED_REVIEW})::int AS "bankingUnconfirmed"
-FROM booking_settlement s
+FROM ${settlementOf(`SELECT DISTINCT booking_id FROM (${leftBetween('$3::date', '$4::date')}) l`)}
 JOIN bookings b ON b.id = s.booking_id AND b.hotel_id = s.hotel_id
 WHERE s.hotel_id = $1 AND s.channel_code = $2
   AND s.settle_on BETWEEN $3::date AND $4::date

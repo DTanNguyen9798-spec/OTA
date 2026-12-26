@@ -254,41 +254,44 @@ export class BookingListService {
     // Không để đơn đã hết 10 phút vẫn hiện là đang giữ chỗ.
     await this.bookingService.releaseExpiredHolds(hotelId);
     const privacy = await readGuestPrivacy(this.db, hotelId);
-    const rows = await this.db.query<BookingRow>(
+    const params: unknown[] = [hotelId];
+    const param = (value: unknown) => `$${params.push(value)}`;
+    // Chỉ ghép điều kiện đang lọc, và lọc lượt ở bằng `IN` không phụ thuộc đơn: PostgreSQL đi
+    // từ chỉ mục của lượt ở, không phải xét từng đơn cũ của khách sạn.
+    const where = ['b.hotel_id = $1'];
+    if (filter.from && filter.to) {
+      const from = `${param(filter.from)}::timestamptz`;
+      const to = `${param(filter.to)}::timestamptz`;
       // Khách quá giờ vẫn đang ở, nên vẫn thuộc khoảng giờ hiện tại.
+      where.push(`b.id IN (
+           SELECT br.booking_id FROM booking_rooms br WHERE br.hotel_id = $1
+             AND LEAST(br.starts_at, br.checked_in_at) < ${to}
+             AND (COALESCE(br.checked_out_at, br.ends_at) > ${from}
+               OR (br.status = 'checked_in' AND now() > ${from})))`);
+    }
+    if (filter.status) where.push(`b.status = ${param(filter.status)}`);
+    if (filter.unsettled) {
+      where.push(`b.id IN (
+           SELECT br.booking_id FROM booking_rooms br WHERE br.hotel_id = $1
+             AND br.status IN ('reserved', 'checked_in') AND br.ends_at <= now())`);
+    }
+    if (filter.after) {
+      const after = `${param(filter.after)}::uuid`;
+      where.push(`(f.first_start, b.id) > (
+           SELECT min(br.starts_at), ${after} FROM booking_rooms br
+           WHERE br.booking_id = ${after} AND br.hotel_id = $1)`);
+    }
+    if (filter.awaitingAck) where.push(`k.status = 'waiting'`);
+    const rows = await this.db.query<BookingRow>(
       `SELECT ${BOOKING_COLUMNS}
        FROM ${BOOKING_TABLES}
        CROSS JOIN LATERAL (
          SELECT min(br.starts_at) AS first_start FROM booking_rooms br WHERE br.booking_id = b.id
        ) f
-       WHERE b.hotel_id = $1
-         AND ($2::timestamptz IS NULL OR EXISTS (
-           SELECT 1 FROM booking_rooms br WHERE br.booking_id = b.id
-             AND LEAST(br.starts_at, br.checked_in_at) < $3::timestamptz
-             AND CASE br.status
-               WHEN 'checked_in' THEN GREATEST(br.ends_at, now())
-               ELSE COALESCE(br.checked_out_at, br.ends_at)
-             END > $2))
-         AND ($4::text IS NULL OR b.status = $4)
-         AND (NOT $5::boolean OR EXISTS (
-           SELECT 1 FROM booking_rooms br WHERE br.booking_id = b.id
-             AND br.status IN ('reserved', 'checked_in') AND br.ends_at <= now()))
-         AND ($6::uuid IS NULL OR (f.first_start, b.id) > (
-           SELECT min(br.starts_at), $6::uuid FROM booking_rooms br
-           WHERE br.booking_id = $6 AND br.hotel_id = $1))
-         AND (NOT $8::boolean OR k.status = 'waiting')
+       WHERE ${where.join('\n         AND ')}
        ORDER BY f.first_start, b.id
-       LIMIT $7`,
-      [
-        hotelId,
-        filter.from ?? null,
-        filter.to ?? null,
-        filter.status ?? null,
-        filter.unsettled,
-        filter.after ?? null,
-        filter.limit,
-        filter.awaitingAck,
-      ],
+       LIMIT ${param(filter.limit)}`,
+      params,
     );
     return this.withStays(privacy, rows);
   }

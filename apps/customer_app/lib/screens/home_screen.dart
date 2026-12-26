@@ -472,8 +472,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                     subtitle: type.hint,
                     selected: _window.type == type,
-                    onTap: () =>
-                        _setWindow(defaultWindowFor(type, now, rules: _rules)),
+                    onTap: () {
+                      // Chạm lại loại đang chọn: giữ khung giờ khách đã chọn.
+                      if (_window.type == type) return;
+                      _setWindow(defaultWindowFor(type, now, rules: _rules));
+                    },
                   ),
               ],
             ),

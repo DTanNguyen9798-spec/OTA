@@ -3,7 +3,7 @@ import { ForbiddenException } from '@nestjs/common';
 /**
  * Chặn đặt ảo kiểu Go2Joy, nhưng chưa có trả trước nên chỉ khoá giữ chỗ mới: mã máy bị
  * quầy chốt không đến từ `count` đơn trở lên trong `days` ngày (theo giờ hẹn) thì không
- * giữ chỗ mới được. Số mặc định là số tự chọn, chủ dự án chưa chốt. `count` = 0 là tắt.
+ * giữ chỗ mới được. Số mặc định đã chốt 24/12/2026. `count` = 0 là tắt.
  */
 export interface NoShowLimit {
   count: number;

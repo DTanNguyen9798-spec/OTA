@@ -53,6 +53,20 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('chạm lại loại đang chọn thì giữ khung giờ đã chọn', (
+    tester,
+  ) async {
+    await pumpNarrow(tester);
+    await tapText(tester, 'Khung giờ');
+    await tapText(tester, 'Ngày mai');
+    await tapText(tester, '00:00');
+    await tapText(tester, '3 giờ');
+    await tapText(tester, 'Áp dụng');
+    expect(find.textContaining('Ngày mai · 00:00 – 03:00'), findsOneWidget);
+    await tapText(tester, 'Theo giờ');
+    expect(find.textContaining('Ngày mai · 00:00 – 03:00'), findsOneWidget);
+  });
+
   Finder windowCard() => find.text('Khung giờ');
 
   testWidgets('rộng 320, chữ 1,3: trang chủ và các bảng chọn không tràn', (

@@ -39,6 +39,9 @@ class FakeStaffApi implements StaffApi {
   ];
   List<AuditRecord> audit = [];
   Object? failList;
+
+  /// Danh sách đọc trước khi chờ [listGate], như phản hồi về muộn.
+  bool staleList = false;
   Object? failCreate;
   Object? failReset;
   Completer<void>? listGate;
@@ -47,7 +50,14 @@ class FakeStaffApi implements StaffApi {
   @override
   Future<List<StaffAccount>> list() async {
     calls.add('list');
-    if (listGate != null) await listGate!.future;
+    final now = staff;
+    if (listGate != null) {
+      await listGate!.future;
+      if (staleList) {
+        staleList = false;
+        return now;
+      }
+    }
     if (failList != null) throw failList!;
     return staff;
   }
@@ -701,6 +711,33 @@ void main() {
     await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(find.text('LT1 · Tên LT1'), findsOneWidget);
+  });
+
+  testWidgets('đổi quyền lúc đang tải lại: danh sách cũ về muộn không đè', (
+    tester,
+  ) async {
+    final api = await open(tester);
+    api
+      ..staleList = true
+      ..listGate = Completer();
+    final reload = tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pump();
+    await tester.tap(key('perm-r1-approve_payments'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cấp quyền'));
+    await tester.pumpAndSettle();
+    final lists = api.calls.where((c) => c == 'list').length;
+    api.listGate!.complete();
+    await reload;
+    await tester.pumpAndSettle();
+    // Đọc lại, không bỏ luôn: có thể có nhân viên mới trong danh sách.
+    expect(api.calls.where((c) => c == 'list'), hasLength(lists + 1));
+    expect(
+      tester.widget<SwitchListTile>(key('perm-r1-approve_payments')).value,
+      isTrue,
+    );
   });
 
   testWidgets('màn bị gỡ lúc đang tải thì không vỡ', (tester) async {

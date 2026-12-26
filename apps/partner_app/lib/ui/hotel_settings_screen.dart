@@ -1431,8 +1431,30 @@ class _AddContactDialogState extends State<_AddContactDialog> {
     super.dispose();
   }
 
+  /// Cùng quy tắc với máy chủ (`alert-contact.schemas.ts`): báo ngay trong hộp, không
+  /// để gửi rồi mất chữ đã nhập.
+  static final _separators = RegExp(r'[\s.\-()]');
+  static final _mobile = RegExp(r'^(?:0|\+?84)[35789][0-9]{8}$');
+
+  /// Đã bấm Thêm với số sai dạng: từ đó báo theo từng lần gõ.
+  bool _checked = false;
+
   bool get _ready =>
       _label.text.trim().isNotEmpty && _phone.text.trim().isNotEmpty;
+
+  bool get _phoneOk =>
+      _mobile.hasMatch(_phone.text.replaceAll(_separators, ''));
+
+  void _submit() {
+    if (!_phoneOk) {
+      setState(() => _checked = true);
+      return;
+    }
+    Navigator.pop(context, (
+      label: _label.text.trim(),
+      phone: _phone.text.trim(),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -1457,7 +1479,12 @@ class _AddContactDialogState extends State<_AddContactDialog> {
           inputFormatters: [LengthLimitingTextInputFormatter(32)],
           keyboardType: TextInputType.phone,
           autofillHints: const [],
-          decoration: const InputDecoration(labelText: 'Số di động'),
+          decoration: InputDecoration(
+            labelText: 'Số di động',
+            errorText: _checked && !_phoneOk
+                ? 'Số di động Việt Nam không hợp lệ'
+                : null,
+          ),
           onChanged: (_) => setState(() {}),
         ),
       ],
@@ -1469,12 +1496,7 @@ class _AddContactDialogState extends State<_AddContactDialog> {
       ),
       FilledButton(
         key: const ValueKey('contactSubmit'),
-        onPressed: _ready
-            ? () => Navigator.pop(context, (
-                label: _label.text.trim(),
-                phone: _phone.text.trim(),
-              ))
-            : null,
+        onPressed: _ready ? _submit : null,
         child: const Text('Thêm'),
       ),
     ],

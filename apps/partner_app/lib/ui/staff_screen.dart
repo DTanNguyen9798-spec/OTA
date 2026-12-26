@@ -32,6 +32,11 @@ class _StaffScreenState extends State<StaffScreen> {
   /// Lần `_run` gần nhất lỗi mà chưa biết máy chủ đã làm chưa.
   bool _outcomeUnknown = false;
 
+  /// Lần tải mới nhất, và số lần [_replace]: danh sách đọc trước khi một tài khoản
+  /// vừa đổi thì đọc lại, không đè bản cũ lên.
+  int _loadSeq = 0;
+  int _edits = 0;
+
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
   static const _unknownReloaded =
       '\n\nChưa rõ máy chủ đã làm chưa. Danh sách đã được tải lại, '
@@ -49,11 +54,17 @@ class _StaffScreenState extends State<StaffScreen> {
   /// true khi tải được. Lỗi lúc đã có danh sách thì hiện dòng báo phía trên,
   /// danh sách cũ vẫn giữ.
   Future<bool> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _error = null);
     String? error;
     try {
-      final list = await widget.api.list();
-      if (mounted) setState(() => _list = list);
+      List<StaffAccount> list;
+      int edits;
+      do {
+        edits = _edits;
+        list = await widget.api.list();
+      } while (mounted && seq == _loadSeq && edits != _edits);
+      if (mounted && seq == _loadSeq) setState(() => _list = list);
     } on ApiException catch (e) {
       error = e.message;
     } on TypeError {
@@ -62,8 +73,10 @@ class _StaffScreenState extends State<StaffScreen> {
       error = _badData;
     }
     final message = error; // né lỗi dart2js, xem apps/README.md
-    if (message != null && mounted) setState(() => _error = message);
-    return message == null;
+    if (message != null && mounted && seq == _loadSeq) {
+      setState(() => _error = message);
+    }
+    return message == null && seq == _loadSeq;
   }
 
   /// Chạy thao tác, báo lỗi bằng hộp thoại. Lỗi chưa rõ kết quả thì tải lại
@@ -108,6 +121,7 @@ class _StaffScreenState extends State<StaffScreen> {
   void _replace(StaffAccount updated) {
     final list = _list;
     if (!mounted || list == null) return;
+    _edits++;
     setState(() {
       _list = [for (final s in list) s.id == updated.id ? updated : s];
     });

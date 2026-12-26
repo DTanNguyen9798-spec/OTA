@@ -24,14 +24,17 @@ const atMost = (max: number) => (value: string) =>
 const descriptionSchema = z
   .string()
   .transform((v) => v.replace(/\r\n?/g, '\n').normalize('NFC').trim())
-  .refine((v) => /^(\P{Cc}|\n)*$/u.test(v), 'Mô tả chứa ký tự không hợp lệ')
+  .refine(
+    (v) => /^([^\p{Cc}\p{Cs}]|\n)*$/u.test(v),
+    'Mô tả chứa ký tự không hợp lệ',
+  )
   .refine(atMost(DESCRIPTION_MAX), `Mô tả tối đa ${DESCRIPTION_MAX} ký tự`);
 
 const amenitySchema = z
   .string()
   .transform((v) => v.normalize('NFC').trim())
   .refine(
-    (v) => /^\P{Cc}+$/u.test(v),
+    (v) => /^[^\p{Cc}\p{Cs}]+$/u.test(v),
     'Tiện ích trống hoặc có ký tự không hợp lệ',
   )
   .refine(

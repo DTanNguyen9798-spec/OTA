@@ -26,7 +26,7 @@ export const recordExpenseSchema = z.strictObject({
     .trim()
     .min(1, 'Phải ghi lý do')
     .max(EXPENSE_REASON_MAX, `Lý do tối đa ${EXPENSE_REASON_MAX} ký tự`)
-    .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ'),
+    .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Lý do chứa ký tự không hợp lệ'),
 });
 export type RecordExpense = z.infer<typeof recordExpenseSchema>;
 
@@ -49,7 +49,7 @@ export const closeShiftSchema = z.strictObject({
     .min(1, 'Ghi chú không được để trống')
     .max(CLOSE_NOTE_MAX, `Ghi chú tối đa ${CLOSE_NOTE_MAX} ký tự`)
     .regex(
-      /^[^\p{Cc}\p{Zl}\p{Zp}]+$/u,
+      /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}]+$/u,
       'Ghi chú chỉ một dòng, không có ký tự đặc biệt',
     )
     .optional(),

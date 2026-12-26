@@ -32,7 +32,7 @@ export const guestNickname = z
   .trim()
   .min(1)
   .max(50)
-  .regex(/^\P{Cc}+$/u, 'Biệt danh chứa ký tự không hợp lệ');
+  .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Biệt danh chứa ký tự không hợp lệ');
 
 export const holdSchema = z.strictObject({
   channelCode: z
@@ -132,7 +132,7 @@ const reasonSchema = z
   .trim()
   .min(1, 'Phải ghi lý do')
   .max(500)
-  .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ');
+  .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Lý do chứa ký tự không hợp lệ');
 
 /**
  * "Khách đã ở xong" (câu 98: A): chọn phòng khách đã ở, bắt buộc lý do. Không nhận giờ: giờ

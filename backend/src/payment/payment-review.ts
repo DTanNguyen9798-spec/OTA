@@ -125,7 +125,10 @@ const reviewItem = z
       .string()
       .trim()
       .max(500)
-      .regex(/^[\P{Cc}\n\r\t]*$/u, 'Ghi chú chứa ký tự không hợp lệ')
+      .regex(
+        /^(?:[^\p{Cc}\p{Cs}]|[\n\r\t])*$/u,
+        'Ghi chú chứa ký tự không hợp lệ',
+      )
       .optional(),
     /**
      * Lần duyệt trước và số phải nhận mà người duyệt đang thấy (`null` = chưa duyệt lần

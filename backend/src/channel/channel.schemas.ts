@@ -28,7 +28,7 @@ const name = z
       .string()
       .min(1, 'Tên kênh không được trống')
       .max(CHANNEL_NAME_MAX, 'Tên kênh tối đa 100 ký tự')
-      .regex(/^\P{Cc}+$/u, 'Tên kênh chứa ký tự không hợp lệ'),
+      .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Tên kênh chứa ký tự không hợp lệ'),
   );
 
 export const createChannelSchema = z.strictObject({

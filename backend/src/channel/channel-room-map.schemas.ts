@@ -22,7 +22,10 @@ const externalName = z
         EXTERNAL_ROOM_NAME_MAX,
         `Tên hạng phòng của kênh tối đa ${EXTERNAL_ROOM_NAME_MAX} ký tự`,
       )
-      .regex(/^\P{Cc}+$/u, 'Tên hạng phòng của kênh chứa ký tự không hợp lệ'),
+      .regex(
+        /^[^\p{Cc}\p{Cs}]+$/u,
+        'Tên hạng phòng của kênh chứa ký tự không hợp lệ',
+      ),
   );
 
 // Khớp CHECK của `room_types.code`.

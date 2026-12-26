@@ -16,7 +16,7 @@ export const lockPeriodSchema = z.strictObject({
     .string()
     .min(1)
     .max(64)
-    .regex(/^\P{Cc}+$/u, 'Mã kênh chứa ký tự không hợp lệ'),
+    .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Mã kênh chứa ký tự không hợp lệ'),
   from: z.iso.date(fromMessage).regex(/^20/, fromMessage),
 });
 export type LockPeriod = z.infer<typeof lockPeriodSchema>;
@@ -27,7 +27,7 @@ export const unlockPeriodSchema = lockPeriodSchema.extend({
     .trim()
     .min(1, 'Phải ghi lý do')
     .max(500)
-    .regex(/^\P{Cc}+$/u, 'Lý do chứa ký tự không hợp lệ'),
+    .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Lý do chứa ký tự không hợp lệ'),
 });
 export type UnlockPeriod = z.infer<typeof unlockPeriodSchema>;
 

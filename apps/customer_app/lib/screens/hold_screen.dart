@@ -282,13 +282,16 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
               if (_unsure && !_expired)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị đặt '
-                    'trùng.',
-                    key: const Key('confirm-unsure'),
-                    style: TextStyle(
-                      color: c.error,
-                      fontWeight: FontWeight.w600,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Chưa rõ đơn đã thành hay chưa. Bấm xác nhận lại, không bị '
+                      'đặt trùng.',
+                      key: const Key('confirm-unsure'),
+                      style: TextStyle(
+                        color: c.error,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -338,6 +341,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                         validator: validateNickname,
                         onFieldSubmitted: (_) => _confirm(),
                         decoration: const InputDecoration(
+                          labelText: 'Biệt danh',
                           hintText: 'Ví dụ: Mây Trắng',
                         ),
                       ),
@@ -443,9 +447,14 @@ class _CountdownCard extends StatelessWidget {
                 Icon(Icons.hourglass_bottom, size: 18, color: fg),
                 const SizedBox(width: Space.s),
                 Flexible(
-                  child: Text(
-                    'Sắp hết giờ, hãy xác nhận ngay.',
-                    style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+                  child: Semantics(
+                    // Vùng riêng: đồng hồ đổi mỗi giây không làm đọc lại.
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      'Sắp hết giờ, hãy xác nhận ngay.',
+                      style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ],
@@ -475,13 +484,17 @@ class _ExpiredCard extends StatelessWidget {
           children: [
             Icon(Icons.timer_off_outlined, size: 36, color: c.onErrorContainer),
             const SizedBox(height: 8),
-            Text(
-              'Đã hết thời gian giữ chỗ',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: c.onErrorContainer,
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(
+                'Đã hết thời gian giữ chỗ',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: c.onErrorContainer,
+                ),
               ),
             ),
             const SizedBox(height: 6),

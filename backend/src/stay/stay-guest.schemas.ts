@@ -47,7 +47,7 @@ const text = (max: number) =>
       .trim()
       .normalize('NFC')
       .max(max, `Tối đa ${max} ký tự`)
-      .regex(/^\P{Cc}*$/u, 'Có ký tự không hợp lệ'),
+      .regex(/^[^\p{Cc}\p{Cs}]*$/u, 'Có ký tự không hợp lệ'),
   );
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;

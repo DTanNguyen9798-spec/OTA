@@ -48,7 +48,10 @@ const fields = rateSchema.extend({
     .trim()
     .min(1, NAME)
     .max(60, NAME)
-    .regex(/^\P{Cc}*$/u, 'Tên giá riêng không được có ký tự điều khiển'),
+    .regex(
+      /^[^\p{Cc}\p{Cs}]*$/u,
+      'Tên giá riêng không được có ký tự điều khiển',
+    ),
   dateFrom: date,
   dateTo: date,
   weekdays: z

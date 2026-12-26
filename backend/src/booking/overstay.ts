@@ -1,8 +1,8 @@
 import pg from 'pg';
 
 /**
- * Khách ở quá giờ chưa trả phòng (docs/nghiep-vu-khach-san.md mục 8). Quy tắc **tự chọn,
- * chưa chốt**: phòng còn bận cho tới khi quầy bấm trả phòng, giữ trước từng khối
+ * Khách ở quá giờ chưa trả phòng (docs/nghiep-vu-khach-san.md mục 8). Quy tắc đã
+ * chốt 24/12/2026 (câu 29): phòng còn bận cho tới khi quầy bấm trả phòng, giữ trước từng khối
  * `minutes` phút (mặc định 30) cộng phút dọn của lượt đó, tính từ bây giờ.
  *
  * Không sửa `occupied` hay `room_availability` (không cần migration): phần bận thêm chỉ

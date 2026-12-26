@@ -291,6 +291,16 @@ void main() {
     await tester.tap(find.byTooltip('Đóng'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(bar('a1')).dy, greaterThan(before));
+
+    // Về hôm nay rồi mở lại: tải mới, không dùng bản đã xem.
+    await tester.tap(find.byKey(const ValueKey('timelineNow')));
+    await tester.pumpAndSettle();
+    api.bookingList[0] = old(r101);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const ValueKey('timelinePrevious')));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.getTopLeft(bar('a1')).dy, before);
     expect(store.booking('a'), isNull);
   });
 

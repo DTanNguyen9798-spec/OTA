@@ -220,6 +220,12 @@ void main() {
       clock.advance(const Duration(minutes: 9, seconds: 20));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Sắp hết giờ, hãy xác nhận ngay.'), findsOneWidget);
+      // Trình đọc màn hình tự báo, và ô biệt danh có tên.
+      expect(
+        tester.getSemantics(find.text('Sắp hết giờ, hãy xác nhận ngay.')),
+        isSemantics(isLiveRegion: true),
+      );
+      expect(find.text('Biệt danh'), findsOneWidget);
       expectNoOverflow(tester);
 
       await tester.scrollUntilVisible(

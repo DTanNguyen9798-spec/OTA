@@ -143,6 +143,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
       final confirmed = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Xoá ánh xạ này?'),
           content: Text(
             '"${map.externalName}" (${map.channelName}) › '

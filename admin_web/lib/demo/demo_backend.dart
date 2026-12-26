@@ -115,8 +115,15 @@ class DemoBackend {
       });
     }
 
-    void term(String hotel, String channel, int days, int? bps, int? fee,
-        String? cycle, int? cancel) {
+    void term(
+      String hotel,
+      String channel,
+      int days,
+      int? bps,
+      int? fee,
+      String? cycle,
+      int? cancel,
+    ) {
       _terms[hotel]!.add({
         'channelCode': channel,
         'effectiveFrom': _day(days),
@@ -292,7 +299,7 @@ class DemoBackend {
           throw _Fail(
             409,
             'Khu vực đang có $used khách sạn gắn, hãy gỡ khu vực khỏi các '
-            'khách sạn đó trước khi xoá',
+                'khách sạn đó trước khi xoá',
             'area_in_use',
           );
         }
@@ -301,9 +308,9 @@ class DemoBackend {
         return null;
 
       case ('GET', ['platform', 'hotels']):
-        return [..._hotels]..sort(
-          (a, b) => (a['name'] as String).compareTo(b['name'] as String),
-        );
+        return [
+          ..._hotels,
+        ]..sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
       case ('PUT', ['platform', 'hotels', final code, 'location']):
         final hotel = _find(_hotels, 'code', code);
         if (body.containsKey('lat')) {
@@ -345,14 +352,15 @@ class DemoBackend {
       case ('GET', ['platform', 'hotels', final code, 'channel-terms']):
         final hotel = _find(_hotels, 'code', code);
         final rows = _terms[code]!;
-        final sorted = [...rows]..sort((a, b) {
-          final byName = _channelName(a).compareTo(_channelName(b));
-          return byName != 0
-              ? byName
-              : (b['effectiveFrom'] as String).compareTo(
-                  a['effectiveFrom'] as String,
-                );
-        });
+        final sorted = [...rows]
+          ..sort((a, b) {
+            final byName = _channelName(a).compareTo(_channelName(b));
+            return byName != 0
+                ? byName
+                : (b['effectiveFrom'] as String).compareTo(
+                    a['effectiveFrom'] as String,
+                  );
+          });
         return {
           'hotelCode': code,
           'hotelName': hotel['name'],
@@ -405,14 +413,15 @@ class DemoBackend {
 
       case ('GET', ['platform', 'hotels', final code, 'channel-room-map']):
         final hotel = _find(_hotels, 'code', code);
-        final maps = [..._maps[code]!]..sort((a, b) {
-          final byName = _channelName(a).compareTo(_channelName(b));
-          return byName != 0
-              ? byName
-              : (a['externalName'] as String).compareTo(
-                  b['externalName'] as String,
-                );
-        });
+        final maps = [..._maps[code]!]
+          ..sort((a, b) {
+            final byName = _channelName(a).compareTo(_channelName(b));
+            return byName != 0
+                ? byName
+                : (a['externalName'] as String).compareTo(
+                    b['externalName'] as String,
+                  );
+          });
         return {
           'hotelCode': code,
           'hotelName': hotel['name'],
@@ -476,7 +485,11 @@ class DemoBackend {
         }
         final sender = {'id': _id('sender'), ...body, 'isActive': true};
         _senders.add(sender);
-        _log('channel_sender.created', 'channel', body['channelCode'] as String);
+        _log(
+          'channel_sender.created',
+          'channel',
+          body['channelCode'] as String,
+        );
         return _senderJson(sender);
       case ('PATCH', ['platform', 'channel-senders', final id]):
         final sender = _find(_senders, 'id', id)..addAll(body);
@@ -505,7 +518,11 @@ class DemoBackend {
       );
     }
     _guestBookings[key] = 0;
-    _log('guest_device.no_show_reset', 'booking', body['bookingCode'] as String);
+    _log(
+      'guest_device.no_show_reset',
+      'booking',
+      body['bookingCode'] as String,
+    );
     return {'noShows': noShows};
   }
 

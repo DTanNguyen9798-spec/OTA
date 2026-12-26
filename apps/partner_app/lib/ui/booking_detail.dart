@@ -634,6 +634,7 @@ Future<CancelledBy?> _askCancelledBy(
 }) => showDialog<CancelledBy>(
   context: context,
   builder: (context) => AlertDialog(
+    scrollable: true,
     title: Text(title),
     content: Text(body),
     actions: [
@@ -1429,6 +1430,7 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
                 labelText: 'Lý do sửa (bắt buộc)',
                 helperText:
                     'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
+                helperMaxLines: 4,
               ),
             ),
             if (_error case final error?)

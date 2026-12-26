@@ -26,6 +26,7 @@ Future<void> showDeskError(NavigatorState navigator, String message) async {
   await showDialog<void>(
     context: navigator.context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: const Text('Chưa thực hiện được'),
       content: Text(message),
       actions: [
@@ -47,6 +48,7 @@ Future<bool> confirmAction(
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: Text(body),
       actions: [
@@ -105,6 +107,7 @@ Future<void> showRushCleaning(
   await showDialog<void>(
     context: navigator.context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       key: const ValueKey('rush-cleaning'),
       title: Text('$room cần dọn gấp'),
       content: const Text(

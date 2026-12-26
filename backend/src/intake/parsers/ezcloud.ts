@@ -108,7 +108,9 @@ function readRooms(lines: string[]): Room[] {
       const [, day, month, year, plan] = night;
       dates.push(isoDate(year, month, day) ?? fail('unexpected_format'));
       prices.push(parseVnd(lines[at + 1]));
-      ratePlanName ||= plan;
+      // Mỗi đêm một gói giá: chưa có mẫu, để xem tay.
+      if (ratePlanName && plan !== ratePlanName) fail('unexpected_format');
+      ratePlanName = plan;
       at += 2;
     }
     // Khớp gói giá thì chắc `head` là tên hạng, không phải ghi chú nhiều dòng của phòng trước.

@@ -69,9 +69,29 @@ describe('parseG2jEmail', () => {
     ['ngày không có thật', '18:30, 14/12/2026', '18:30, 31/02/2027'],
     ['giờ không có thật', '16:30, 14/12/2026', '24:30, 14/12/2026'],
     ['nhãn lặp', 'Phụ thu\n', 'Tiền phòng\n'],
+    ['hạng phòng bị ngắt dòng', 'DELUXE HOTEL', 'DELUXE\nHOTEL'],
+    ['tên khách hai dòng', 'Khách Mẫu', 'Khách\nMẫu'],
     ['mất phần chi tiết', 'Chi tiết đặt phòng\n', ''],
   ])('%s: xem tay', (_, from, to) => {
     expect(failure(edited(from, to))).toBe('unexpected_format');
+  });
+
+  it('tên khách chứa nguyên khối nhãn giả: xem tay', () => {
+    const from = EMAIL.indexOf('Mã đặt phòng\n');
+    const block = EMAIL.slice(from, EMAIL.indexOf('Cảm ơn sự hợp tác'));
+    const fake = block.replace('DELUXE HOTEL', 'VIP');
+    expect(failure(edited('Khách Mẫu\n', `Khách Mẫu\n${fake}`))).toBe(
+      'unexpected_format',
+    );
+    // Cả khối "Chi tiết đặt phòng" lặp lại sau khối thật cũng vậy.
+    expect(failure(`${EMAIL}\nChi tiết đặt phòng\n${fake}`)).toBe(
+      'unexpected_format',
+    );
+  });
+
+  it('ô trạng thái thanh toán trống: không lấy câu khác của thư', () => {
+    const text = edited('Đã thanh toán (Credit Card)\n', '');
+    expect(booking(text).paymentStatus).toBeNull();
   });
 
   it.each([

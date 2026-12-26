@@ -111,6 +111,22 @@ describe('parseEzcloudEmail', () => {
     expect(failure(text)).toBe('unexpected_format');
   });
 
+  it('gói giá đổi giữa các đêm: xem tay', () => {
+    const text = edited(
+      CTRIP,
+      '12 tháng 11, 2026\tSTD - CTRIP',
+      '12 tháng 11, 2026\tPROMO - CTRIP',
+    );
+    expect(failure(text)).toBe('unexpected_format');
+  });
+
+  it('tiêu đề dài bất thường: bỏ ngay, không chạy lâu', () => {
+    const subject = `New Booking - x${' cho'.repeat(60_000)}!`;
+    const started = performance.now();
+    expect(failure(`Subject: ${subject}\n\nx`)).toBe('not_new_booking');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it.each([
     ['mã khác tiêu đề', 'phòng: 5000002_ZZ0000', 'phòng: 5000003_ZZ0000'],
     ['lệch số phòng', '. 2 phòng .', '. 3 phòng .'],

@@ -49,7 +49,7 @@ export function parseG2jEmail(text: string): ParseResult<G2jBooking> {
     return {
       externalCode: code,
       guestName: fields.get('Tên khách') ?? null,
-      paymentStatus: fields.get(LAST_LABEL) ?? null,
+      paymentStatus: readPaymentStatus(fields.get(LAST_LABEL)),
       roomTypeName,
       stayType: 'hour',
       startsAt,
@@ -64,24 +64,32 @@ export function parseG2jEmail(text: string): ParseResult<G2jBooking> {
  * nhãn chờ lâu nhất. Ô trống làm các giá trị sau lệch nhãn, bước kiểm dạng sẽ loại.
  */
 function readFields(lines: string[]): Map<string, string> {
+  // Xét cả thư: tên khách nhiều dòng có thể chứa nguyên một khối nhãn giả đứng trước khối thật.
+  const labels = lines.filter(
+    (line) => line === SECTION_START || LABELS.has(line),
+  );
   const start = lines.indexOf(SECTION_START);
-  if (start < 0) fail('unexpected_format');
+  if (start < 0 || new Set(labels).size !== labels.length) {
+    fail('unexpected_format');
+  }
   const fields = new Map<string, string>();
-  const seen = new Set<string>();
   const waiting: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (LABELS.has(line)) {
-      if (seen.has(line)) fail('unexpected_format');
-      seen.add(line);
       waiting.push(line);
       continue;
     }
-    const label = waiting.shift();
-    if (!label) continue;
+    // Dòng thừa: giá trị bị ngắt làm hai dòng, đọc tiếp thì cụt tên hạng phòng.
+    const label = waiting.shift() ?? fail('unexpected_format');
     fields.set(label, line);
     if (label === LAST_LABEL) return fields;
   }
   return fail('unexpected_format');
+}
+
+/** Ô trống thì dòng đọc được là câu khác của thư: bỏ. */
+function readPaymentStatus(text: string | undefined): string | null {
+  return text && /^(?:Đã|Chưa) thanh toán/.test(text) ? text : null;
 }
 
 function readPeriod(text: string): [Date, Date] {

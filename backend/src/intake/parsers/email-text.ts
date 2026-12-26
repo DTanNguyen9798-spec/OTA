@@ -1,5 +1,9 @@
 import type { ParseFailure, ParseResult } from './parsed-booking.js';
 
+// `readableEmail` cắt header ở 2000 ký tự, trừ khi nó trả nguyên thư gốc. Dài hơn thì coi như
+// không có tiêu đề: biểu thức tìm tiêu đề chạy rất lâu trên dòng dài.
+const SUBJECT_MAX = 2100;
+
 /** Dừng tách thư. Chỉ mang mã lý do, không mang nội dung thư. */
 class ParseError extends Error {
   constructor(readonly reason: ParseFailure) {
@@ -25,6 +29,7 @@ export function splitEmail(text: string): { subject: string; lines: string[] } {
   const gap = text.indexOf('\n\n');
   const head = gap < 0 ? text : text.slice(0, gap);
   const subject = /^Subject: (.*)$/m.exec(head)?.[1] ?? '';
+  if (subject.length > SUBJECT_MAX) return { subject: '', lines: [] };
   return {
     // Chuyển tiếp tay thì Gmail, Outlook thêm `Fwd:`, `Fw:`.
     subject: subject.replace(/^(?:fwd?:\s*)+/i, '').trim(),

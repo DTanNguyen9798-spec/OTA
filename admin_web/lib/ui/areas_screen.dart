@@ -320,7 +320,8 @@ class _AreaDialogState extends State<AreaDialog> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
-                labelText: 'Thứ tự (số nhỏ đứng trước)',
+                labelText: 'Thứ tự',
+                helperText: 'Số nhỏ đứng trước.',
               ),
             ),
             const SizedBox(height: 12),
@@ -329,8 +330,9 @@ class _AreaDialogState extends State<AreaDialog> {
               controller: _center,
               enabled: !_busy,
               decoration: const InputDecoration(
-                labelText: 'Toạ độ tâm (vĩ độ, kinh độ)',
-                helperText: 'Không bắt buộc. Để trống là chưa có.',
+                labelText: 'Toạ độ tâm',
+                helperText:
+                    'Vĩ độ, kinh độ. Không bắt buộc, để trống là chưa có.',
               ),
             ),
             if (_error != null) ...[

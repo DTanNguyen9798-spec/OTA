@@ -51,6 +51,8 @@ void main() {
     final cases = <(int, Object?, String)>[
       (429, {'message': 'x'}, 'Thử quá nhiều lần, đợi một lúc rồi thử lại.'),
       (503, {'message': 'x'}, 'Máy chủ đang lỗi, thử lại sau ít phút.'),
+      // Đúng chuỗi máy chủ trả khi `@Can` chặn.
+      (403, {'message': 'Forbidden'}, 'Tài khoản không có quyền làm việc này.'),
       (
         403,
         {'message': 'Forbidden resource'},
@@ -66,7 +68,7 @@ void main() {
       (404, null, 'Máy chủ từ chối yêu cầu (mã 404).'),
     ];
     for (final (status, body, message) in cases) {
-      test('mã $status', () async {
+      test('mã $status: ${body ?? 'không có nội dung'}', () async {
         final api = client((_) async => jsonResponse(body, status));
         await expectLater(
           api.get('x'),

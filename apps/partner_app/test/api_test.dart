@@ -563,6 +563,22 @@ void main() {
     expect(unknown(200, ApiException.invalidResponseCode), isTrue);
   });
 
+  test('403 thiếu quyền báo bằng tiếng Việt', () async {
+    final (client, _) = clientWith(
+      (_) => http.Response('{"statusCode":403,"message":"Forbidden"}', 403),
+    );
+    await expectLater(
+      client.get('x'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          'Tài khoản không có quyền làm việc này.',
+        ),
+      ),
+    );
+  });
+
   test('2xx mà body hỏng là lỗi dữ liệu, không phải lỗi mạng', () async {
     final bodies = <http.Response>[
       http.Response('<html>', 200),

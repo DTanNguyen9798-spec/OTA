@@ -577,8 +577,9 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 enabled: !_busy,
                 keyboardType: TextInputType.datetime,
                 decoration: const InputDecoration(
-                  labelText: 'Hiệu lực từ ngày (YYYY-MM-DD)',
-                  helperText: 'Mặc định ngày mai theo giờ khách sạn.',
+                  labelText: 'Hiệu lực từ ngày',
+                  helperText:
+                      'Dạng YYYY-MM-DD. Mặc định ngày mai theo giờ khách sạn.',
                 ),
               ),
               const SizedBox(height: 12),
@@ -606,9 +607,9 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Phí dịch vụ mỗi booking (VND)',
+                  labelText: 'Phí mỗi booking (đ)',
                   helperText:
-                      'Chỉ tính khi khách trả tại khách sạn. '
+                      'Phí dịch vụ, chỉ tính khi khách trả tại khách sạn. '
                       'Để trống = chưa biết.',
                 ),
               ),
@@ -640,8 +641,8 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Huỷ miễn phí trước giờ vào (phút)',
-                  helperText: '0 = tới đúng giờ vào. Để trống = chưa biết.',
+                  labelText: 'Huỷ miễn phí (phút)',
+                  helperText: 'Số phút trước giờ vào. 0 = tới đúng giờ vào. Để trống = chưa biết.',
                 ),
               ),
               if (_error != null) ...[

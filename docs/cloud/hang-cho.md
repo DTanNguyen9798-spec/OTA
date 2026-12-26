@@ -65,7 +65,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - Đặt khoá Firebase và thử máy thật: docs/huong-dan-firebase.md. Thử app Khách trên điện thoại thật.
   TL: Không có điện thoại thật, nên chỉ có thể dùng giả lập thôi, m tự chạy xem giải lập nào là tốt nhất rồi tự chạy luôn đi. (22/12, bạn trả lời trong app)
 - Thử chuông bản web app Lễ tân trên Chrome thật: để tab ẩn hơn 5 phút rồi đặt một đơn, xem chuông có kêu ngay không (chưa kiểm được trên cloud; Chrome có thể làm chậm bộ đếm giờ của tab ẩn tới khoảng 1 phút).
-- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`; 25/12: `1798040000000`, `1798050000000`, `1798060000000`, `1798070000000`, `1798080000000`; 26/12: `1798090000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
+- Trước khi dùng bản mới: chạy các migration chưa chạy (`npm run db:migrate`) (mới nhất 24/12 tối: `1798020000000`, `1798030000000`; 25/12: `1798040000000`, `1798050000000`, `1798060000000`, `1798070000000`, `1798080000000`; 26/12: `1798090000000`, `1798100000000`), rồi mở máy chủ mới, rồi mới cập nhật app Đối tác và web quản trị; nhập số điện thoại khách sạn ở web quản trị thì app Khách mới có nút Gọi; đặt máy chủ sau reverse proxy thì khai TRUST_PROXY (backend/.env.example).
   TL: Tự đề xuất rồi làm việc đi. (22/12, bạn trả lời trong app)
 
 ## Đã tự chọn (không cần trả lời, muốn đổi thì ghi "TL:" ngay sau dòng)
@@ -144,10 +144,11 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 ## Sẵn sàng
 - Bộ tách thư đơn mới G2J, ezCloud đã có (26/12), chưa nối. Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
 - Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
-Trống (26/12, 14h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
+Trống (26/12, 18h30): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 - Đã xét 26/12, không làm: nhập đơn nhiều phòng lệch giờ có thể đụng khoá với đơn khác cùng lúc (`BookingService.hold`): PostgreSQL huỷ một bên và máy chủ tự chạy lại, chỉ chậm. Khai điều khoản cho kênh `direct`, `walk_in` làm các kỳ cũ cũng bị coi là có đối soát (`settlement-period.ts`): chưa ai khai, hai kênh này không có công nợ. Đăng xuất lúc mất mạng thì máy vẫn nhận "Có đơn mới" tới khi phiên hết hạn (tối đa 12 giờ, không có tên khách): sửa cần gọi mạng nên cũng không chắc gỡ được.
+- Đã xét 26/12 chiều, không làm: xoá thư gốc quá hạn chưa chia lô (`intake.service.ts`), chỉ quá 4 giây khi máy chủ tắt rất lâu và dồn rất nhiều thư, có log lỗi. Một thư luôn làm đứt kết nối hộp thư thì các thư sau chờ (`imap-mailbox.reader.ts`): cố ý, để không bỏ sót đơn; quản trị thấy cảnh báo sau 10 phút.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 
 ## Bị chặn (không làm)

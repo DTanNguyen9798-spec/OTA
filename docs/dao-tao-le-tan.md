@@ -35,7 +35,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 ## 3. Check-in bằng mã
 - Đơn từ app Khách có **mã check-in 6 chữ số** (khác mã đơn 6 ký tự). Khách đọc mã, lễ tân tìm đơn theo mã.
 - Đơn đã huỷ vẫn hiện mã cũ, nên **bỏ qua đơn đã huỷ** khi tìm.
-- Các bước: xếp phòng (app gợi ý phòng, lễ tân tự chọn) → **Nhận phòng** → nhập hồ sơ khai lưu trú từng người ở (xem mục 8).
+- Các bước: xếp phòng (app gợi ý phòng, lễ tân tự chọn) → **Check-in** → nhập hồ sơ khai lưu trú từng người ở (xem mục 8).
 - Khách chưa tới: được chốt **Không đến** từ giờ hẹn, phòng nhả ngay. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt. Hết giờ đặt mới đến thì chốt không đến rồi tạo lượt mới.
 - Khách tới không đặt trước: dùng **khách tại quầy** (tạo đơn và nhận phòng một lần).
 
@@ -49,7 +49,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Bấm **Trả phòng** khi khách trả phòng. **Không bấm sớm hay quên bấm**: khách quá giờ mà chưa bấm thì phòng bị coi là còn bận và app báo hết phòng sớm hơn thực tế.
 - Trả phòng, huỷ và chốt không đến luôn bấm được, không bị chặn.
 - Danh sách "chưa chốt" là đơn đã hết giờ mà chưa nhận hoặc chưa trả phòng. Dọn danh sách này mỗi ca.
-- Khách đã ở xong mà quầy **quên bấm nhận phòng**, nay đã qua giờ ra: báo Chủ hoặc Quản lý mở đơn, bấm **Khách đã ở xong**, chọn phòng khách đã ở và ghi lý do. **Đừng chốt không đến**: chốt rồi thì không dùng được nút này.
+- Khách đã ở xong mà quầy **quên bấm Check-in**, nay đã qua giờ ra: báo Chủ hoặc Quản lý mở đơn, bấm **Khách đã ở xong**, chọn phòng khách đã ở và ghi lý do. **Đừng chốt không đến**: chốt rồi thì không dùng được nút này.
 - Khách chuyển phòng giữa chừng: dùng **Chuyển phòng**, không trả rồi nhận lại.
 
 ## 5a. Dọn phòng

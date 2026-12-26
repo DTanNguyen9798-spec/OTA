@@ -74,7 +74,9 @@ const TYPE_BLOCKS = `
     AND NOT EXISTS (
       SELECT 1 FROM booking_rooms o
       WHERE o.room_id = br.room_id AND o.id <> ALL ($1::uuid[])
-        AND o.counted_as IS NOT NULL
+        -- Đã gán phòng thì ba trạng thái này đúng bằng counted_as IS NOT NULL; viết như
+        -- booking_rooms_no_overlap để dùng chỉ mục của ràng buộc đó.
+        AND o.status IN ('reserved', 'checked_in', 'checked_out')
         AND o.occupied && tstzrange(blk, blk + interval '30 minutes'))`;
 
 /** Chụp lại trước khi sửa các lượt ở đã có (đã khoá dòng). Lượt mới thì bỏ qua bước này. */

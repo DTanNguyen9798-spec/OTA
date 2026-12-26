@@ -162,7 +162,8 @@ class _RateRulesScreenState extends State<RateRulesScreen> {
     );
     if (ok != true) return;
     await _write(
-      () => widget.api.deleteRateRule(rule.id),
+      () =>
+          widget.api.deleteRateRule(rule.id, expectedUpdatedAt: rule.updatedAt),
       done: 'Đã xoá giá riêng ${rule.name}',
       verb: 'xoá',
     );
@@ -571,7 +572,7 @@ class _RuleDialogState extends State<_RuleDialog> {
           TextField(
             key: const ValueKey('ruleName'),
             controller: _name,
-              maxLength: 60,
+            maxLength: 60,
             decoration: InputDecoration(
               labelText: 'Tên (ví dụ: Tết, Cuối tuần)',
               errorText: _errors['name'],

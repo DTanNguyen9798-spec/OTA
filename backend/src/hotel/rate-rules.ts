@@ -102,3 +102,9 @@ export const updateRateRuleSchema = fields
   .extend({ expectedUpdatedAt: z.iso.datetime({ offset: true }).optional() })
   .superRefine(checkCondition);
 export type UpdateRateRule = z.infer<typeof updateRateRuleSchema>;
+
+/** Query của lệnh xoá: `expectedUpdatedAt` như lúc sửa, không gửi thì không so. */
+export const removeRateRuleSchema = z.strictObject({
+  expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type RemoveRateRule = z.infer<typeof removeRateRuleSchema>;

@@ -238,7 +238,7 @@ void main() {
       rule,
       expectedUpdatedAt: rule.updatedAt,
     );
-    await rates.deleteRateRule(rule.id);
+    await rates.deleteRateRule(rule.id, expectedUpdatedAt: rule.updatedAt);
     await rates.deleteRoomRate(type.roomTypeId, expected: type.rate!);
 
     final closing = HttpChannelClosingApi(client);

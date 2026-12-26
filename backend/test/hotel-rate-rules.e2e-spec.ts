@@ -374,6 +374,22 @@ describe('thêm, sửa, xoá', () => {
     expect((await list())[0].nightVnd).toBe(1);
   });
 
+  it('xoá luật đã bị người khác sửa: 409, giữ bản mới; mốc sai dạng thì 400', async () => {
+    const before = await create();
+    const path = `${PATH}/${before.id}`;
+    const seen = (at: string) =>
+      `${path}?expectedUpdatedAt=${encodeURIComponent(at)}`;
+    await call('CHU', 'put', path, rule({ nightVnd: 1 })).expect(200);
+    expect(
+      code(await call('QL', 'delete', seen(before.updatedAt)).expect(409)),
+    ).toBe('rate_rule_changed');
+    await call('QL', 'delete', seen('hom qua')).expect(400);
+    const [now] = await list();
+    expect(now.nightVnd).toBe(1);
+    await call('QL', 'delete', seen(now.updatedAt)).expect(204);
+    expect(await list()).toEqual([]);
+  });
+
   it('xoá: 204, có nhật ký giá cũ; xoá lại thì 404', async () => {
     const { id } = await create();
     await call('QL', 'delete', `${PATH}/${id}`).expect(204);

@@ -24,7 +24,7 @@ G2J gửi email → hộp thư khách sạn → (bộ lọc Gmail tự chuyển 
 - Máy chủ đọc bằng **IMAP** (thư viện `imapflow`). Chọn IMAP thay vì Gmail API vì không cần tạo dự án Google Cloud và màn đồng ý OAuth. Sau này đổi sang Gmail API vẫn giữ nguyên phần sau bước đọc thư.
 - **Nhận diện khách sạn** bằng địa chỉ có dấu cộng: `he.thong+MAU@gmail.com` → khách sạn mã `MAU`. Đọc từ header `Delivered-To`/`To`. Mã không khớp khách sạn nào thì cho vào danh sách "cần xem tay".
 - Gmail yêu cầu xác nhận địa chỉ nhận chuyển tiếp: thư xác nhận rơi vào chính hộp hệ thống. Đợt 1 thì chủ dự án mở Gmail lấy mã. Chưa làm màn hiện mã.
-- Đọc theo UID IMAP, lưu UID cuối đã đọc. Chạy bằng `@nestjs/schedule`, có khoá `@nestjs/locks` để chỉ một máy chủ đọc. Đọc xong thì gắn nhãn `da-xu-ly` (chưa làm: lát 2 mở hộp thư chỉ đọc), không xoá thư.
+- Đọc theo UID IMAP, lưu UID cuối đã đọc. Chạy bằng vòng lặp riêng (`intake.worker.ts`), mốc UID cập nhật có điều kiện (xem lát 2 ở dưới). Đọc xong thì gắn nhãn `da-xu-ly` (chưa làm: lát 2 mở hộp thư chỉ đọc), không xoá thư.
 - **Bắt buộc khi tạo hộp:** tạo bộ lọc trong hộp hệ thống cho thư gửi tới `he.thong+...` với "Không bao giờ gửi vào thư rác". Máy chủ chỉ đọc hộp thư đến, thư vào Spam là mất im lặng.
 - **Chưa dựa vào hộp này để nhận đơn** cho tới khi xong lát tự giữ phòng và báo lễ tân: hiện thư chỉ nằm trong màn "Cần xem tay", không có chuông.
 

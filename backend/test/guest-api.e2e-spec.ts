@@ -474,6 +474,8 @@ describe('nhả, xác nhận, huỷ, danh sách', () => {
     for (let i = 0; i < 2; i += 1) {
       expect((await cancel(device, id).expect(200)).body).toEqual(cancelled);
     }
+    // Phản hồi xác nhận bị mất, đơn bị huỷ rồi khách bấm lại: thấy đơn đã huỷ.
+    expect((await confirm(device, id).expect(200)).body).toEqual(cancelled);
     expect(await orders(device)).toEqual([cancelled]);
     expect(await taken()).toBe(0);
     expect(

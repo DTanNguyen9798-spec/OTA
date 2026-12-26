@@ -290,10 +290,27 @@ void main() {
       booking('b', [stay('b1', at(30), at(90))], waitingSince: now),
     );
     links.single.order('booking.confirmed', '1', bookingId: 'b');
-    await tester.pump();
+    // Không cho đồng hồ chạy: tab ẩn thì nhịp đếm 1 giây có thể trễ cả phút.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(rings, 1);
     await tester.pump(const Duration(seconds: 2));
     expect(find.textContaining('Đơn mới MA-b'), findsOneWidget);
-    expect(rings, greaterThan(0));
+    expect(rings, 1);
+    // Vẫn kêu lại mỗi 3 giây.
+    await tester.pump(const Duration(seconds: 1));
+    expect(rings, 2);
+
+    // Máy khác nhận đơn b đúng lúc đơn c tới: số chờ không tăng vẫn kêu ngay.
+    api.bookingList
+      ..clear()
+      ..add(booking('c', [stay('c1', at(30), at(90))], waitingSince: now));
+    links.single.order('booking.confirmed', '2', bookingId: 'c');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(rings, 3);
 
     await auth.logout();
     await tester.pumpAndSettle();

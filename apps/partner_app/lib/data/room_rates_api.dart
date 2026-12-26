@@ -182,7 +182,8 @@ abstract interface class RoomRatesApi {
     required String expectedUpdatedAt,
   });
 
-  Future<void> deleteRateRule(String id);
+  /// [expectedUpdatedAt] như [updateRateRule].
+  Future<void> deleteRateRule(String id, {required String expectedUpdatedAt});
 }
 
 class HttpRoomRatesApi implements RoomRatesApi {
@@ -254,7 +255,13 @@ class HttpRoomRatesApi implements RoomRatesApi {
   }
 
   @override
-  Future<void> deleteRateRule(String id) async {
-    await client.delete('hotel/rate-rules/${Uri.encodeComponent(id)}');
+  Future<void> deleteRateRule(
+    String id, {
+    required String expectedUpdatedAt,
+  }) async {
+    final seen = Uri.encodeQueryComponent(expectedUpdatedAt);
+    await client.delete(
+      'hotel/rate-rules/${Uri.encodeComponent(id)}?expectedUpdatedAt=$seen',
+    );
   }
 }

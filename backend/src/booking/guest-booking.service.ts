@@ -371,7 +371,7 @@ export class GuestBookingService {
     );
   }
 
-  /** Gọi lại được: đã xác nhận thì trả về đơn đang có, giữ biệt danh lần đầu. */
+  /** Gọi lại được: đã xác nhận thì trả về đơn đang có (kể cả đã huỷ), giữ biệt danh lần đầu. */
   async confirm(
     device: Buffer,
     bookingId: string,
@@ -380,7 +380,9 @@ export class GuestBookingService {
     await guestErrors(() =>
       this.db.transaction(async (tx) => {
         const booking = await this.lockOwn(tx, device, bookingId);
-        if (booking.status === 'confirmed') return;
+        // Từng xác nhận rồi bị huỷ (phản hồi lần đầu bị mất): trả đơn đã huỷ, không phải
+        // "hết giờ giữ" làm khách tưởng chưa đặt được.
+        if (booking.wasConfirmed) return;
         if (booking.status !== 'held' || booking.overdue) throw holdExpired();
         await this.bookings.lockRoomTypes(tx, [bookingId]);
         await tx.query(

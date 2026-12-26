@@ -81,21 +81,7 @@ export class PushNotifier implements BeforeApplicationShutdown {
     const sender = this.sender;
     if (!sender || event.type !== 'booking.confirmed') return 0;
     if (Date.now() - event.createdAt.getTime() > PUSH_MAX_AGE_MS) return 0;
-    // Chỉ đơn khách đặt còn chờ nhận (cùng điều kiện app dùng để reo): đơn quầy tự nhập,
-    // đơn đã có người nhận hay đã huỷ thì không làm phiền.
-    const rows = await this.db.query<Device>(
-      `SELECT d.token, d.staff_id AS "staffId", d.hotel_id AS "hotelId", s.role,
-         d.session_id AS "sessionId"
-       FROM device_tokens d
-       JOIN staff_sessions ss ON ss.id = d.session_id
-       JOIN staff s ON s.id = d.staff_id
-       WHERE d.hotel_id = $1 AND ss.revoked_at IS NULL AND ss.expires_at > now()
-         AND s.is_active AND NOT s.must_change_password
-         AND EXISTS (SELECT 1 FROM booking_acks a
-           WHERE a.booking_id = $2 AND a.hotel_id = $1 AND a.status = 'waiting')
-       ORDER BY d.updated_at DESC LIMIT $3`,
-      [event.hotelId, event.bookingId, MAX_DEVICES],
-    );
+    const rows = await this.selectDevices(event);
     const devices: Device[] = [];
     for (const device of rows) {
       // Cùng quyền với kênh WebSocket: kế toán không nhận đơn.
@@ -157,6 +143,37 @@ export class PushNotifier implements BeforeApplicationShutdown {
     }
     await this.removeDeadTokens(event.hotelId);
     return sent;
+  }
+
+  /** Đọc lỗi (đứt kết nối) thì thử lại: outbox đã xoá sự kiện, chưa gửi gì nên không báo đôi. */
+  private async selectDevices(event: OutboxEvent): Promise<Device[]> {
+    for (const wait of this.retryDelaysMs) {
+      try {
+        return await this.queryDevices(event);
+      } catch (error) {
+        this.logger.warn(`Doc may nhan bao don loi: ${errorName(error)}`);
+        await sleep(wait);
+      }
+    }
+    return this.queryDevices(event);
+  }
+
+  private queryDevices(event: OutboxEvent): Promise<Device[]> {
+    // Chỉ đơn khách đặt còn chờ nhận (cùng điều kiện app dùng để reo): đơn quầy tự nhập,
+    // đơn đã có người nhận hay đã huỷ thì không làm phiền.
+    return this.db.query<Device>(
+      `SELECT d.token, d.staff_id AS "staffId", d.hotel_id AS "hotelId", s.role,
+         d.session_id AS "sessionId"
+       FROM device_tokens d
+       JOIN staff_sessions ss ON ss.id = d.session_id
+       JOIN staff s ON s.id = d.staff_id
+       WHERE d.hotel_id = $1 AND ss.revoked_at IS NULL AND ss.expires_at > now()
+         AND s.is_active AND NOT s.must_change_password
+         AND EXISTS (SELECT 1 FROM booking_acks a
+           WHERE a.booking_id = $2 AND a.hotel_id = $1 AND a.status = 'waiting')
+       ORDER BY d.updated_at DESC LIMIT $3`,
+      [event.hotelId, event.bookingId, MAX_DEVICES],
+    );
   }
 
   /**

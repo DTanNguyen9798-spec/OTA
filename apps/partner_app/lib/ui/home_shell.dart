@@ -143,7 +143,7 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   late final Timer _ticker;
   int _pendingSeconds = 0;
-  int _lastPending = 0;
+  Set<String> _lastPending = const {};
   final _notices = ScrollController();
   int _ticks = 0;
   late final AppLifecycleListener _lifecycle;
@@ -337,10 +337,27 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  /// Có thêm đơn thì kêu ngay khi dữ liệu về, không chờ nhịp đếm: trình duyệt
+  /// có thể giãn bộ đếm giờ của tab ẩn tới khoảng 1 phút.
+  void _onDesk() {
+    // So mã đơn, không so số lượng: đơn cũ được nhận đúng lúc đơn mới tới.
+    final pending = {for (final b in widget.store.newBookings) b.id};
+    final more = !_lastPending.containsAll(pending);
+    _lastPending = pending;
+    if (!more) return;
+    // Đang cuộn xem thông báo mà có đơn mới: về đầu để thấy nút "Nhận đơn".
+    if (_notices.hasClients) _notices.jumpTo(0);
+    // Ngăn kéo đang mở thì che đơn mới.
+    _scaffoldKey.currentState?.closeDrawer();
+    _pendingSeconds = 0;
+    widget.ring();
+  }
+
   @override
   void initState() {
     super.initState();
     widget.auth.addListener(_onAuth);
+    widget.store.addListener(_onDesk);
     _refreshPermissions();
     _loadSales();
     unawaited(_countEmails());
@@ -360,15 +377,10 @@ class _HomeShellState extends State<HomeShell> {
     // Đếm giây chờ của đơn mới và giờ còn lại của từng phòng.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // Chuông kêu lại mỗi 3 giây tới khi mọi đơn được nhận.
-      // Có thêm đơn thì kêu ngay, không chờ hết nhịp.
-      final pending = widget.store.newBookings.length;
-      if (pending == 0 || pending > _lastPending) _pendingSeconds = 0;
-      // Đang cuộn xem thông báo mà có đơn mới: về đầu để thấy nút "Nhận đơn".
-      if (pending > _lastPending && _notices.hasClients) _notices.jumpTo(0);
-      // Ngăn kéo đang mở thì che đơn mới.
-      if (pending > _lastPending) _scaffoldKey.currentState?.closeDrawer();
-      _lastPending = pending;
-      if (pending > 0 && _pendingSeconds++ % 3 == 0) widget.ring();
+      // Đọc thẳng store: vừa bấm nhận xong thì không kêu thêm tiếng nào.
+      final waiting = widget.store.newBookings.isNotEmpty;
+      if (waiting && ++_pendingSeconds % 3 == 0) widget.ring();
+      _onDesk();
       if (++_ticks % refreshEvery.inSeconds == 0) {
         _refreshAll();
         _retryPush();
@@ -383,6 +395,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     widget.auth.removeListener(_onAuth);
+    widget.store.removeListener(_onDesk);
     widget.push?.removeListener(_onPush);
     _hideOpenButton();
     _ticker.cancel();

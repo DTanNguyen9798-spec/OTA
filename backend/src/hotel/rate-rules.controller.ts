@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
@@ -16,6 +17,8 @@ import type { StaffUser } from '../staff/staff.types.js';
 import {
   createRateRuleSchema,
   type RateRuleInput,
+  type RemoveRateRule,
+  removeRateRuleSchema,
   type UpdateRateRule,
   updateRateRuleSchema,
 } from './rate-rules.js';
@@ -58,7 +61,8 @@ export class RateRulesController {
   remove(
     @CurrentUser() user: StaffUser,
     @Param('id', { schema: idSchema }) id: string,
+    @Query({ schema: removeRateRuleSchema }) query: RemoveRateRule,
   ): Promise<void> {
-    return this.rules.remove(user, id);
+    return this.rules.remove(user, id, query.expectedUpdatedAt);
   }
 }

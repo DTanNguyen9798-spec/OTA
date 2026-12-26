@@ -27,7 +27,7 @@ API: mục "API cho khách" trong `docs/nghiep-vu-khach-san.md`.
 - Đếm ngược giữ chỗ tính theo `expiresAt - serverTime` từ lúc nhận phản hồi, nên giờ máy lệch không sai.
 - `errorCode` của backend đổi sang lỗi của app (`sold_out`, `invalid_window`, `hold_expired`, `invalid_nickname`,
   `not_cancellable`, `hotel_not_found`, `booking_restricted`, `verification_required`, `verification_unavailable`).
-  Ba mã cuối chỉ đến từ giữ chỗ: chặn đặt mới thì mời khách liên hệ khách sạn; cần OTP/cọc thì báo rõ cần gì và app
+  Mã khác (vd. `too_many_bookings`) thì hiện nguyên câu của máy chủ. Ba mã cuối chỉ đến từ giữ chỗ: chặn đặt mới thì mời khách liên hệ khách sạn; cần OTP/cọc thì báo rõ cần gì và app
   chưa hỗ trợ bước này (chưa có luồng OTP/cọc, app chưa gửi `x-guest-verification`); 503 thì mời thử lại.
 - Xác nhận gọi lại được (backend trả đơn đã có). Đã gửi xác nhận mà không có phản hồi rõ (mất mạng, 5xx, hoặc 2xx mà
   đọc không được; `outcomeUnknown`) thì app **không bao giờ nhả chỗ đó**, báo "Đơn của tôi" tải lại, và nếu giữ chỗ hết giờ thì nhắc khách xem "Đơn của tôi" trước khi đặt lại.

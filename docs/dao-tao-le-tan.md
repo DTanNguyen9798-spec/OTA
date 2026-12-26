@@ -37,7 +37,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Đơn đã huỷ không hiện mã và không tìm được bằng mã check-in.
 - Các bước: xếp phòng (app gợi ý phòng, lễ tân tự chọn) → **Check-in** → nhập hồ sơ khai lưu trú từng người ở (xem mục 8).
 - Khách chưa tới: được chốt **Không đến** từ giờ hẹn, phòng nhả ngay. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt. Hết giờ đặt mới đến thì chốt không đến rồi tạo lượt mới.
-- Khách tới không đặt trước: chạm ô phòng trống → **Khách vãng lai** → **Nhận phòng** (tạo đơn và nhận phòng một lần).
+- Khách tới không đặt trước: chạm ô phòng trống trên sơ đồ, mở hộp **Khách vãng lai**, điền rồi bấm **Nhận phòng** (tạo đơn và nhận phòng một lần). Ô phòng đang báo đơn mới thì bấm **Vãng lai** trong ô.
 
 ## 4. Gia hạn
 - Khách **theo giờ** đang ở: bấm **Thêm giờ**, mỗi lần thêm 1 giờ (đã quá giờ thì thêm đủ số giờ để vượt giờ hiện tại).

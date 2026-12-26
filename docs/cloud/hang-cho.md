@@ -142,6 +142,10 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 - 107. Kết ca (câu 102: A): mỗi khách sạn một két đang mở, không gắn với người; mọi khoản tiền mặt ghi mới (thu, hoàn, sửa bớt chọn tiền mặt, kể cả Chủ, Quản lý ghi) và khoản chi vào két đang mở lúc ghi; hai người cùng ca dùng chung két; quên kết ca thì két chạy tiếp, người sau kết gộp; nhân viên bị khoá thì két vẫn mở, người khác kết; tiền đầu ca nhập lúc kết, app không gợi ý; két mở ở khoản tiền mặt hoặc khoản chi đầu tiên sau lần kết trước (chưa ghi gì vẫn kết được, phiếu 0 đồng); khoản chi chỉ huỷ khi két còn mở, ai kết ca được thì huỷ được mọi khoản; phiếu đã kết không sửa; kết ca, khoản chi: Chủ, Quản lý, Lễ tân (Kế toán không); xem lại phiếu: Chủ, Quản lý; tiền ghi trước migration không thuộc két nào. Cần chạy migration `1798060000000`, đưa backend lên trước app Đối tác. Đổi ở `backend/src/cash-shift/`, `staff.policy.ts` (`closeCashShifts`, `viewCashShifts`).
 
 ## Sẵn sàng
+- E1 (26/12, chủ dự án đã đưa mẫu). Bộ tách email đơn mới G2J và test (phần 5.1 của `docs/nghiep-vu-khach-san.md` mục 9, thiết kế `docs/thiet-ke-nhan-don-email.md` mục 6). Mẫu ở `backend/test/fixtures/email/`, đọc README ở đó. Người gửi G2J: `info.mail@go2joy.vn` | Sonnet
+- E2 (sau E1). Bộ tách email đơn mới ezCloud (Agoda, cTrip), người gửi `no-reply@ezcloud.vn`; chỉ tách và test, chưa tạo đơn | Sonnet
+- Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
+- Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
 Trống (26/12, 8h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
@@ -151,7 +155,7 @@ Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã ch�
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
-- Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Booking từ kênh qua email: câu 18 (mẫu `.eml`); KYNP là nguồn gì: câu 5.
+- Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Email kênh: còn thiếu mẫu huỷ, đổi giờ và thư chưa chuyển tiếp tay (câu 18); KYNP là nguồn gì: câu 5.
 - Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: số điện thoại trong `providerMessageId` đã được che (PR 375), còn lọt vài số cuối khi giờ viết liền đứng ngay trước số viết tách nhóm (`escalation.worker.ts`). Khi biết dạng mã tin thật thì đối chiếu thêm các dấu ngăn chưa che (`*`, `#`, `;`, `=`, `~`, `·`, ký tự rộng bằng 0, `%20`, hơn 3 dấu liền).
 - Trước khi đặt `OBSERVE_APP_KEY`: kiểm NestJS Observe có gửi ra ngoài header `x-device-key`, body hay tham số SQL không, và che đi.
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).

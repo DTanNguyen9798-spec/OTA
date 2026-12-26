@@ -388,6 +388,14 @@ describe('GET /reports/daily', () => {
     });
   });
 
+  it('không đến: phòng khác của đơn hẹn từ hôm trước mà chưa chốt thì không kéo số về hôm trước', async () => {
+    const id = await booking();
+    await stay(id, '2026-11-18T09:00:00', '2026-11-18T10:00:00', 'reserved');
+    await stay(id, '2026-11-19T09:00:00', '2026-11-19T10:00:00', 'no_show');
+    expect((await report('2026-11-18')).bookings.noShow).toBe(0);
+    expect((await report('2026-11-19')).bookings.noShow).toBe(1);
+  });
+
   it('chỉ thấy khách sạn mình, không trả thông tin khách hay mã đơn', async () => {
     const id = await booking(true, hotelB);
     const day = '2026-11-25';

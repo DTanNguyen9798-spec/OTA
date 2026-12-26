@@ -707,6 +707,16 @@ describe('gợi ý phòng', () => {
     expect((await suggestions(a, next.stayId).expect(200)).body).toEqual([]);
   });
 
+  it('chỉ gợi ý phòng khách trả trong vòng 24 giờ trước giờ vào mới', async () => {
+    await checkedIn(a, '102', -30, 90);
+    const within = await booked(a, 90 + 23 * 60, 90 + 24 * 60);
+    const beyond = await booked(a, 90 + 25 * 60, 90 + 26 * 60);
+    expect((await suggestions(a, within.stayId).expect(200)).body).toEqual([
+      { roomId: a.rooms['102'], roomCode: '102' },
+    ]);
+    expect((await suggestions(a, beyond.stayId).expect(200)).body).toEqual([]);
+  });
+
   describe('ẩn danh', () => {
     const setPrivacy = async (
       hotelAnonymous: boolean,

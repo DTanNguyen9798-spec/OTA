@@ -527,6 +527,27 @@ describe('kết ca', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('khách sạn khác dùng trùng mã yêu cầu vẫn kết được két của mình', async () => {
+    const requestId = randomUUID();
+    const mine = (
+      await close('LT', {
+        ...closeBody(await current(), 0, 0),
+        requestId,
+      }).expect(201)
+    ).body as ClosedShift;
+    await pay(await booking(hotelB), 'cash', 30_000, { hotelId: hotelB });
+    const c = await current('LTB');
+    const other = (
+      await close('LTB', {
+        ...closeBody(c, 0, c.cashInVnd),
+        requestId,
+      }).expect(201)
+    ).body as ClosedShift;
+    expect(other.id).toBe(c.shift!.id);
+    expect(other.id).not.toBe(mine.id);
+    expect(other.closedBy).toMatchObject({ code: 'LTB' });
+  });
+
   it('két đã đổi từ lúc xem thì 409, không chốt', async () => {
     const id = await booking();
     await pay(id, 'cash', 50_000);

@@ -776,6 +776,24 @@ describe('khoá kỳ', () => {
     expect(await note('KTB')).toContain('đã khoá');
   });
 
+  it('kênh chỉ khách sạn khác khai điều khoản thì không hiện trong danh sách kỳ', async () => {
+    await pool.query(
+      `INSERT INTO channels (code, name) VALUES ('kenh_rieng_b', 'Kênh riêng B')`,
+    );
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+       VALUES ($1, 'kenh_rieng_b', '2026-01-01', 'semi_monthly')`,
+      [hotelB],
+    );
+    const codes = async (who: string) =>
+      (
+        (await get(who, '/settlements/locks', { month: '2026-06' }).expect(200))
+          .body as SettlementPeriodRow[]
+      ).map((p) => p.channelCode);
+    expect(await codes('KTB')).toContain('kenh_rieng_b');
+    expect(await codes('KT')).not.toContain('kenh_rieng_b');
+  });
+
   it('ngày cuối kỳ vẫn là kỳ đang chạy: chưa khoá được, sửa giá và nhập đơn không hỏi', async () => {
     // Kỳ chỉ kết thúc ngày 15 hoặc cuối tháng: cho mọi kỳ kết thúc đúng hôm nay để không phụ
     // thuộc ngày chạy test, xong thì trả hàm cũ.

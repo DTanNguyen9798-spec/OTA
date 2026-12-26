@@ -336,6 +336,13 @@ void main() {
       ),
     );
     expect(add.onPressed, isNull);
+
+    // Có mạng lại: tải lại ngay tại chỗ, không phải đóng mở hộp thoại.
+    fake.listError = null;
+    await tap(tester, key('stay-guests-retry'));
+    expect(find.text('Khách 1'), findsOneWidget);
+    expect(key('stay-guests-error'), findsNothing);
+    expect(key('stay-guests-retry'), findsNothing);
   });
 
   testWidgets('không có quyền xem thì báo lỗi máy chủ trả', (tester) async {

@@ -284,6 +284,15 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
               key: const ValueKey('stay-guests-error'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+          if (list == null && _error != null && !_busy)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const ValueKey('stay-guests-retry'),
+                onPressed: _load,
+                child: const Text('Thử lại'),
+              ),
+            ),
           // Danh sách trống, hoặc khách nào cũng đã xem lại, thì khỏi nhắc.
           if (list == null
               ? _unknownStays.containsKey(widget.bookingRoomId)
@@ -414,6 +423,16 @@ class _StayGuestFormState extends State<StayGuestForm> {
     // Dán quá dài thì bộ đếm báo đỏ, không cắt im lặng.
     maxLength: const {'fullName': 100, 'address': 255}[f],
     maxLengthEnforcement: MaxLengthEnforcement.none,
+    keyboardType: const {
+      'phone': TextInputType.phone,
+      'birthDate': TextInputType.datetime,
+    }[f],
+    textCapitalization:
+        const {
+          'fullName': TextCapitalization.words,
+          'nationality': TextCapitalization.characters,
+        }[f] ??
+        TextCapitalization.none,
     autocorrect: false,
     enableSuggestions: false,
     decoration: InputDecoration(

@@ -330,14 +330,17 @@ class _RoomTimelineState extends State<RoomTimeline> {
                   width: _labelWidth,
                   child: Column(
                     children: [
-                      for (final (label, _, _) in rows)
+                      for (final (label, room, _) in rows)
                         Container(
                           height: rowHeight,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             border: Border(bottom: line),
                           ),
-                          child: FittedBox(fit: BoxFit.scaleDown, child: label),
+                          child: _cleanTap(
+                            room,
+                            FittedBox(fit: BoxFit.scaleDown, child: label),
+                          ),
                         ),
                     ],
                   ),
@@ -428,7 +431,6 @@ class _RoomTimelineState extends State<RoomTimeline> {
 
   Widget _roomLabel(Room room) {
     final store = widget.store;
-    // "Chưa dọn" (câu 101: A): chạm để báo đã dọn xong.
     final uncleaned = store.uncleaned(room) != null;
     final rush = store.needsRushCleaning(room);
     return Column(
@@ -440,24 +442,30 @@ class _RoomTimelineState extends State<RoomTimeline> {
         else if (widget.lockedRoomCodes.contains(room.code))
           const Icon(Icons.lock, size: 14, semanticLabel: 'Đang khoá trên app'),
         if (uncleaned)
-          Tooltip(
-            message: 'Bấm khi đã dọn xong',
-            child: InkWell(
-              key: ValueKey('timelineCleaned-${room.code}'),
-              onTap: store.busy
-                  ? null
-                  : () => markRoomCleaned(context, store, room),
-              child: Text(
-                rush ? 'Dọn gấp' : 'Chưa dọn',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: rush ? FontWeight.w700 : null,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
+          Text(
+            rush ? 'Dọn gấp' : 'Chưa dọn',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: rush ? FontWeight.w700 : null,
+              decoration: TextDecoration.underline,
             ),
           ),
       ],
+    );
+  }
+
+  /// Phòng "Chưa dọn" (câu 101: A): chạm vào đâu trong ô tên phòng cũng báo đã dọn
+  /// xong. Riêng dòng chữ nhỏ thì khó bấm trúng.
+  Widget _cleanTap(Room? room, Widget label) {
+    final store = widget.store;
+    if (room == null || store.uncleaned(room) == null) return label;
+    return Tooltip(
+      message: 'Bấm khi đã dọn xong',
+      child: InkWell(
+        key: ValueKey('timelineCleaned-${room.code}'),
+        onTap: store.busy ? null : () => markRoomCleaned(context, store, room),
+        child: SizedBox.expand(child: Center(child: label)),
+      ),
     );
   }
 

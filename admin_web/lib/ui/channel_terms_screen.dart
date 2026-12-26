@@ -575,6 +575,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 key: const ValueKey('termsEffectiveFrom'),
                 controller: _date,
                 enabled: !_busy,
+                keyboardType: TextInputType.datetime,
                 decoration: const InputDecoration(
                   labelText: 'Hiệu lực từ ngày (YYYY-MM-DD)',
                   helperText: 'Mặc định ngày mai theo giờ khách sạn.',
@@ -590,6 +591,9 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 key: const ValueKey('termsCommission'),
                 controller: _commission,
                 enabled: !_busy,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'Hoa hồng (%)',
                   helperText: 'Vd. 16,2. Để trống = chưa biết.',
@@ -600,6 +604,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 key: const ValueKey('termsServiceFee'),
                 controller: _fee,
                 enabled: !_busy,
+                keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: 'Phí dịch vụ mỗi booking (VND)',
                   helperText:
@@ -633,6 +638,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 key: const ValueKey('termsFreeCancel'),
                 controller: _minutes,
                 enabled: !_busy,
+                keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: 'Huỷ miễn phí trước giờ vào (phút)',
                   helperText: '0 = tới đúng giờ vào. Để trống = chưa biết.',

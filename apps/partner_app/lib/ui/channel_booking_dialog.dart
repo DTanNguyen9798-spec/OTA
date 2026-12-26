@@ -18,7 +18,7 @@ import 'pop_block.dart';
 /// (`POST /bookings/:id/confirm`). Đã giữ chỗ thì bấm lại chỉ xác nhận lại đúng đơn đó,
 /// không giữ chỗ mới; xác nhận gửi lại nhiều lần vẫn là một đơn.
 ///
-/// Chủ, quản lý đánh dấu được "không hoàn tiền" ngay lúc nhập: xác nhận xong app gửi
+/// Chủ, quản lý, lễ tân đánh dấu được "không hoàn tiền" lúc nhập: xác nhận xong app gửi
 /// thêm `PUT /bookings/:id/non-refundable` (máy chủ kiểm quyền, kênh, trạng thái).
 /// Bước này hỏng thì đơn vẫn đã lưu: đóng màn (không giữ chỗ lại, không tạo đơn trùng)
 /// và báo để đánh dấu trong chi tiết đơn.

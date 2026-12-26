@@ -242,7 +242,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('timelineCleaned-102')));
+    // Bấm vào số phòng cũng được: cả ô nhận chạm, không chỉ dòng chữ nhỏ.
+    final cell = find.byKey(const ValueKey('timelineCleaned-102'));
+    expect(tester.getSize(cell).height, greaterThanOrEqualTo(40));
+    await tester.tapAt(tester.getTopLeft(cell) + const Offset(4, 4));
     await tester.pumpAndSettle();
     expect(api.calls, ['cleaned r102 a1']);
     expect(find.byKey(const ValueKey('timelineCleaned-102')), findsNothing);

@@ -225,6 +225,8 @@ class _RoomTimelineState extends State<RoomTimeline> {
       }
       source = loaded;
     } else {
+      // Rời ngày đã qua: lần sau mở lại thì tải mới, đơn có thể đã đổi.
+      _pastDay = null;
       source = store.bookings;
     }
 

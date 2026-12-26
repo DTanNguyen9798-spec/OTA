@@ -32,6 +32,9 @@ class _StaffScreenState extends State<StaffScreen> {
   /// Lần `_run` gần nhất lỗi mà chưa biết máy chủ đã làm chưa.
   bool _outcomeUnknown = false;
 
+  /// Lần tải mới nhất: tải bắt đầu trước khi một tài khoản vừa đổi thì bỏ kết quả.
+  int _loadSeq = 0;
+
   static const _badData = 'Dữ liệu từ máy chủ không đúng. Thử lại sau.';
   static const _unknownReloaded =
       '\n\nChưa rõ máy chủ đã làm chưa. Danh sách đã được tải lại, '
@@ -49,11 +52,12 @@ class _StaffScreenState extends State<StaffScreen> {
   /// true khi tải được. Lỗi lúc đã có danh sách thì hiện dòng báo phía trên,
   /// danh sách cũ vẫn giữ.
   Future<bool> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _error = null);
     String? error;
     try {
       final list = await widget.api.list();
-      if (mounted) setState(() => _list = list);
+      if (mounted && seq == _loadSeq) setState(() => _list = list);
     } on ApiException catch (e) {
       error = e.message;
     } on TypeError {
@@ -62,7 +66,9 @@ class _StaffScreenState extends State<StaffScreen> {
       error = _badData;
     }
     final message = error; // né lỗi dart2js, xem apps/README.md
-    if (message != null && mounted) setState(() => _error = message);
+    if (message != null && mounted && seq == _loadSeq) {
+      setState(() => _error = message);
+    }
     return message == null;
   }
 
@@ -108,6 +114,7 @@ class _StaffScreenState extends State<StaffScreen> {
   void _replace(StaffAccount updated) {
     final list = _list;
     if (!mounted || list == null) return;
+    _loadSeq++;
     setState(() {
       _list = [for (final s in list) s.id == updated.id ? updated : s];
     });

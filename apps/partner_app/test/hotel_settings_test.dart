@@ -1125,6 +1125,14 @@ void main() {
     await tester.tap(key('addContact'));
     await tester.pumpAndSettle();
     await tester.enterText(key('contactLabel'), 'Quản lý');
+    // Sai dạng: báo ngay trong hộp, không gửi, không mất tên đã nhập.
+    await tester.enterText(key('contactPhone'), '028 3822 1234');
+    await tester.pump();
+    await tester.tap(key('contactSubmit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Số di động Việt Nam không hợp lệ'), findsOneWidget);
+    expect(api.calls, isNot(contains('add')));
+    expect(find.text('Quản lý'), findsOneWidget);
     await tester.enterText(key('contactPhone'), '0909888321');
     await tester.pump();
     await tester.tap(key('contactSubmit'));

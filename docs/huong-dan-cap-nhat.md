@@ -25,7 +25,7 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
    `db:migrate` chỉ chạy những migration chưa chạy. Báo lỗi thì dừng, chưa mở lại máy chủ, giữ nguyên thông báo lỗi để sửa.
 4. Chỉ khi máy chủ đứng sau reverse proxy: thêm vào `backend/.env` dòng `TRUST_PROXY=1` (một proxy) hoặc IP của proxy. Không có proxy thì không khai. Có proxy mà quên khai thì mọi máy bị coi là chung một địa chỉ: người ngoài gõ sai mật khẩu 5 lần là tài khoản đó bị khoá 15 phút ở cả quầy, và giới hạn tần suất đếm chung cho mọi người. Chi tiết: `backend/.env.example`.
    Tuỳ chọn: `GUEST_MAX_UPCOMING_BOOKINGS` là số đơn chưa nhận phòng tối đa của một máy khách (không khai là 3).
-5. Mở lại máy chủ (`npm.cmd run start:dev` khi thử, chạy thật dùng lệnh đang dùng) rồi mở `/health` để kiểm.
+5. Mở lại máy chủ (`npm.cmd run start:dev` khi thử, chạy thật dùng lệnh đang dùng) rồi mở `/health` (máy chủ đang chạy) và `/ready` (nối được database) để kiểm. Công cụ giám sát bên ngoài thì theo dõi `/ready`: mất database nó trả 503, còn `/health` vẫn 200.
 6. Cài lại app Lễ tân, app Khách và web quản trị cùng đợt, để khớp với máy chủ.
 
 ## Riêng bản 23/12/2026: việc làm một lần sau khi cập nhật

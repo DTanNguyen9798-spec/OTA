@@ -210,6 +210,8 @@ class _SearchFieldState extends State<SearchField> {
       key: const ValueKey('search'),
       controller: _controller,
       onChanged: widget.onChanged,
+      // Khi bàn phím mở, chừa chỗ cho nút nổi "Thêm …" ở góc dưới.
+      scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
       decoration: InputDecoration(
         labelText: widget.label,
         prefixIcon: const Icon(Icons.search),

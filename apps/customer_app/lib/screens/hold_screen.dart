@@ -344,6 +344,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                         decoration: const InputDecoration(
                           labelText: 'Biệt danh',
                           hintText: 'Ví dụ: Mây Trắng',
+                          errorMaxLines: 3,
                         ),
                       ),
                     ],

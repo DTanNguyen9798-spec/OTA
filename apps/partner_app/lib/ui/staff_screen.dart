@@ -76,7 +76,7 @@ class _StaffScreenState extends State<StaffScreen> {
     if (message != null && mounted && seq == _loadSeq) {
       setState(() => _error = message);
     }
-    return message == null;
+    return message == null && seq == _loadSeq;
   }
 
   /// Chạy thao tác, báo lỗi bằng hộp thoại. Lỗi chưa rõ kết quả thì tải lại

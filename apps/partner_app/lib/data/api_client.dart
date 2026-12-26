@@ -145,7 +145,8 @@ class ApiClient {
     // 502/503/504 của backend (NestJS) luôn có body JSON mang `statusCode`
     // trùng mã HTTP, và gần như luôn là chưa ghi (trừ mất kết nối database lúc
     // COMMIT, xem [ApiException.moneyOutcomeUnknown]).
-    // Không có body đó thì là proxy: lệnh ghi có thể đã chạy xong.
+    // Không có body đó thì là proxy (lệnh ghi có thể đã chạy xong), hoặc máy chủ
+    // đang tắt (chưa chạy): không phân biệt được nên coi là chưa rõ.
     final gatewayAfterWrite =
         method != 'GET' &&
         (status == 502 || status == 503 || status == 504) &&

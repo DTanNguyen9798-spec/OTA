@@ -144,7 +144,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 ## Sẵn sàng
 - Bộ tách thư đơn mới G2J, ezCloud đã có (26/12), chưa nối. Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
 - Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
-Trống (26/12, 8h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
+Trống (26/12, 8h30): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 - Đã xét 26/12, không làm: nhập đơn nhiều phòng lệch giờ có thể đụng khoá với đơn khác cùng lúc (`BookingService.hold`): PostgreSQL huỷ một bên và máy chủ tự chạy lại, chỉ chậm. Khai điều khoản cho kênh `direct`, `walk_in` làm các kỳ cũ cũng bị coi là có đối soát (`settlement-period.ts`): chưa ai khai, hai kênh này không có công nợ. Đăng xuất lúc mất mạng thì máy vẫn nhận "Có đơn mới" tới khi phiên hết hạn (tối đa 12 giờ, không có tên khách): sửa cần gọi mạng nên cũng không chắc gỡ được.

@@ -18,7 +18,7 @@ export type ParseResult<T> =
 export interface ParsedBooking {
   externalCode: string;
   guestName: string | null;
-  /** Nguyên chữ trong thư. */
+  /** Nguyên chữ trong thư. null = không rõ, không phải chưa trả. */
   paymentStatus: string | null;
 }
 

@@ -3,7 +3,7 @@
 Trạng thái: **đang làm**. Lát 2 (đọc hộp thư, API "Cần xem tay") đã có trong `backend/src/intake/`; màn web khai người gửi và map hạng phòng (mục 9, phần 5) đã có; các phần khác theo mục 9 còn chờ. Chủ dự án chốt ngày 19/12/2026:
 - Email về một **hộp Gmail riêng** của hệ thống, khách sạn tự chuyển tiếp email của kênh vào đó.
 - Email đơn mới về thì hệ thống **giữ phòng ngay**, đơn vào bảng kê ở trạng thái **chờ admin duyệt**.
-- Làm **G2J trước**. ezCloud (Agoda, Trip…) làm ở đợt sau.
+- Làm **G2J trước**. ezCloud (Agoda, Trip…) làm ở đợt sau (riêng bộ tách thư đã có, mục 6).
 
 Liên quan: `docs/nghiep-vu-khach-san.md` mục 2 ("Luồng booking từ kênh về"), mục 10 (câu 9, 11, 12, 15), mục 12 (quy tắc G2J).
 
@@ -54,14 +54,19 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 ## 5. Tạo đơn (phần Opus, `booking-core`)
 
 - Dùng lại `hold` + `confirm` nhưng gộp trong **một transaction** với tác nhân hệ thống (`actorId = null`, nhật ký `booking.held`/`booking.confirmed` kèm `source: 'email'`). Không để đơn ở trạng thái `held` 10 phút: kênh đã bán thì không có chuyện khách bỏ ngang.
-- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hour`. Email ghi qua đêm/theo ngày thì làm theo loại trong email.
+- Giờ vào/ra lấy đúng từ email (giờ Việt Nam). G2J là phòng giờ nên `stay_type = hour`. Thư G2J ghi qua đêm, theo ngày: chưa có mẫu nên để xem tay (mục 6).
 - Giá: ghi `listPriceVnd` và các khoản giảm **chỉ khi email tách rõ** (câu 12 mục 10 còn mở). Gộp chung thì để `null` cho view `booking_settlement` ra `needs_review`. **Không đoán.**
 - **Hết phòng** (kênh bán vượt): không giữ được thì vẫn ghi thư là `needs_manual` lý do `no_capacity`, và báo **khẩn** cho lễ tân và chủ (cùng đường báo như đơn mới, kèm SMS/Zalo ngay, không chờ 60 giây). Lễ tân tự xử lý: đổi hạng, gọi kênh.
 - Email huỷ, đổi giờ: **chưa có mẫu**, nên đợt 1 nhận ra loại thư theo tiêu đề rồi cho vào "cần xem tay", không tự huỷ hay sửa đơn.
 
 ## 6. Tách nội dung email G2J
 
-- Mỗi kênh một bộ tách (`parsers/g2j.ts`), nhận văn bản thư và trả về `{ kind, externalCode, roomTypeName, stayType, startsAt, endsAt, amounts, paymentStatus, guestName }` hoặc lỗi kèm lý do.
+- **Đã làm (26/12/2026), chưa nối vào luồng đọc thư:** `backend/src/intake/parsers/`, `parseG2jEmail` và `parseEzcloudEmail` nhận chữ của `readableEmail`, trả đơn hoặc mã lý do (`not_new_booking`, `unexpected_format`, `inconsistent`; không kèm nội dung thư). **Không kiểm thư giả** (mục 3): phải kiểm trước rồi mới dùng kết quả.
+  - Chỉ nhận đúng tiêu đề đơn mới (được có `Fwd:`, `Fw:` ở đầu). Thư G2J qua đêm, theo ngày chưa có mẫu nên để xem tay.
+  - Thiếu dòng tiền hoặc cộng không khớp thì vẫn ra đơn nhưng `amounts` là `null`. G2J chỉ ghi một dòng giảm giá gộp, không tách bên nào chịu.
+  - ezCloud: thư chỉ có ngày, không có giờ nhận, trả; một thư có thể có nhiều phòng. Tên kênh bán (`Agoda`, `cTrip`) để nguyên, chưa đổi sang mã kênh.
+  - Nhãn lặp, giá trị ngắt dòng, gói giá đổi giữa các đêm đều để xem tay. Kênh có mã hoá ký tự HTML trong tên, ghi chú của khách hay không thì chưa biết: kiểm trên thư gốc trước khi nối.
+  - **Khi nối:** `readableEmail` ưu tiên phần `text/plain`, mà mẫu hiện có chỉ có HTML. Phải thử với phần `text/plain` của thư thật; khác bố cục thì đọc phần HTML.
 - Theo mẫu đã thấy (14/12/2026), email G2J song ngữ, có: mã đặt phòng, loại phòng, loại đặt (Giờ), giờ nhận ~ trả, tiền phòng, phụ thu, tiền sản phẩm, phí dịch vụ, giảm giá, số tiền thanh toán, tình trạng thanh toán, tên khách.
 - Test dùng **mẫu đã xoá tên và số điện thoại thật** (`backend/test/fixtures/email/g2j-*.eml`). Không chép tên khách vào code, test hay log.
 - Thiếu trường bắt buộc (mã đơn, hạng phòng, giờ vào/ra) thì `needs_manual`, không tạo đơn.

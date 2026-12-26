@@ -109,6 +109,7 @@ class _RateRulesScreenState extends State<RateRulesScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: Text(message),
         actions: [
@@ -145,6 +146,7 @@ class _RateRulesScreenState extends State<RateRulesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text('Xoá giá riêng ${rule.name}?'),
         content: const Text('Đơn đã có và chỗ đang giữ không đổi.'),
         actions: [

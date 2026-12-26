@@ -634,6 +634,7 @@ Future<CancelledBy?> _askCancelledBy(
 }) => showDialog<CancelledBy>(
   context: context,
   builder: (context) => AlertDialog(
+    scrollable: true,
     title: Text(title),
     content: Text(body),
     actions: [
@@ -1401,7 +1402,8 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
           children: [
             Text(
               'Đang ghi: ${formatRange(stay.startsAt, stay.endsAt, now)}. '
-              'Chỉ sửa giờ vào/ra dự kiến; phòng, trạng thái và tiền không đổi.',
+              'Chỉ sửa giờ vào/ra dự kiến; phòng, trạng thái và tiền không đổi. '
+              'Lý do được ghi vào nhật ký.',
             ),
             if (stay.status == StayStatus.checkedIn)
               const Text('Khách đang ở: giờ ra mới phải sau bây giờ.'),
@@ -1427,8 +1429,8 @@ class _AmendStayDialogState extends State<_AmendStayDialog> {
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'Lý do sửa (bắt buộc)',
-                helperText:
-                    'Ghi vào nhật ký. Không ghi tên, số điện thoại khách.',
+                helperText: 'Không ghi tên, số điện thoại khách.',
+                helperMaxLines: 4,
               ),
             ),
             if (_error case final error?)

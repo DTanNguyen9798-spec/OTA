@@ -314,7 +314,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
                         SizedBox(
                           width: _hourWidth,
                           child: Text(
-                            '$hour giờ',
+                            scaler.scale(1) > 1.5 ? '${hour}h' : '$hour giờ',
                             maxLines: 1,
                             softWrap: false,
                           ),

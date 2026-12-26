@@ -1458,6 +1458,7 @@ class _AddContactDialogState extends State<_AddContactDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: const Text('Thêm số nhận tin'),
     content: Column(
       mainAxisSize: MainAxisSize.min,

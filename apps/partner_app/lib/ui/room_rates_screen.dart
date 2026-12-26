@@ -88,6 +88,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: Text(message),
         actions: [
@@ -118,6 +119,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text('Xoá giá ${type.name}?'),
         content: const Text(
           'Hạng này sẽ về "Chưa có giá". Đơn đã có và chỗ đang giữ không đổi.',

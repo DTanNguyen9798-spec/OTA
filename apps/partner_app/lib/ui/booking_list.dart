@@ -93,74 +93,89 @@ class _BookingListState extends State<BookingList> {
       ...bookings,
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-          child: TextField(
-            onChanged: (value) => setState(() => _query = value),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Mã đơn, mã check-in hoặc biệt danh',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-        ),
-        if (query.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final filter in BookingFilter.values)
-                  ChoiceChip(
-                    showCheckmark: false,
-                    label: Text('${filter.label} (${count(filter)})'),
-                    selected: _filter == filter,
-                    onSelected: (_) => setState(() => _filter = filter),
-                  ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: FadeOnChange(
-            value: (_filter, query.isEmpty),
-            child: rows.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        query.isEmpty
-                            ? _filter.emptyText
-                            : 'Không tìm thấy đơn "${_query.trim()}"',
-                        textAlign: TextAlign.center,
+    // Cỡ chữ lớn hoặc màn thấp: ô tìm và nhóm tự cuộn trong tối đa nửa khung,
+    // luôn chừa chỗ cho danh sách.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                    child: TextField(
+                      onChanged: (value) => setState(() => _query = value),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Mã đơn, mã check-in hoặc biệt danh',
+                        border: OutlineInputBorder(),
+                        isDense: true,
                       ),
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) => switch (rows[index]) {
-                      final Booking booking => _BookingRow(
-                        store: widget.store,
-                        booking: booking,
+                  ),
+                  if (query.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final filter in BookingFilter.values)
+                            ChoiceChip(
+                              showCheckmark: false,
+                              label: Text('${filter.label} (${count(filter)})'),
+                              selected: _filter == filter,
+                              onSelected: (_) =>
+                                  setState(() => _filter = filter),
+                            ),
+                        ],
                       ),
-                      final text => Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: FadeOnChange(
+              value: (_filter, query.isEmpty),
+              child: rows.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
                         child: Text(
-                          text as String,
-                          style: Theme.of(context).textTheme.titleSmall,
+                          query.isEmpty
+                              ? _filter.emptyText
+                              : 'Không tìm thấy đơn "${_query.trim()}"',
+                          textAlign: TextAlign.center,
                         ),
                       ),
-                    },
-                  ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      itemCount: rows.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) => switch (rows[index]) {
+                        final Booking booking => _BookingRow(
+                          store: widget.store,
+                          booking: booking,
+                        ),
+                        final text => Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                          child: Text(
+                            text as String,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      },
+                    ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

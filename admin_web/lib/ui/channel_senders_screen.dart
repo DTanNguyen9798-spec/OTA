@@ -371,6 +371,7 @@ class _SenderDialogState extends State<_SenderDialog> {
                   Text('${current.address} (${current.channelName})')
                 else ...[
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     key: const ValueKey('senderChannel'),
                     initialValue: _channel,
                     decoration: const InputDecoration(labelText: 'Kênh'),
@@ -397,7 +398,7 @@ class _SenderDialogState extends State<_SenderDialog> {
                     maxLength: senderAddressMax,
                     keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(
-                      labelText: 'Địa chỉ email người gửi',
+                      labelText: 'Email người gửi',
                       helperText:
                           'Không đổi được sau khi khai. Khai sai thì tắt và '
                           'khai dòng mới.',

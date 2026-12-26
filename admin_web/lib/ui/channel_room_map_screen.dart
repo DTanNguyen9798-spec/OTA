@@ -143,6 +143,7 @@ class _ChannelRoomMapScreenState extends State<ChannelRoomMapScreen> {
       final confirmed = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Xoá ánh xạ này?'),
           content: Text(
             '"${map.externalName}" (${map.channelName}) › '
@@ -447,7 +448,7 @@ class _MapDialogState extends State<_MapDialog> {
                     enabled: !_busy,
                     maxLength: externalRoomNameMax,
                     decoration: const InputDecoration(
-                      labelText: 'Tên hạng phòng trong email',
+                      labelText: 'Tên trong email',
                     ),
                   ),
                 ],
@@ -456,9 +457,7 @@ class _MapDialogState extends State<_MapDialog> {
                   isExpanded: true,
                   key: const ValueKey('mapRoomType'),
                   initialValue: _roomType,
-                  decoration: const InputDecoration(
-                    labelText: 'Hạng phòng của khách sạn',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Hạng phòng'),
                   items: [
                     for (final type in widget.hotel.roomTypes)
                       DropdownMenuItem(

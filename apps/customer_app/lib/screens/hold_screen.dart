@@ -124,6 +124,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     final open = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Đơn có thể đã thành'),
         content: const Text(_unsureText),
         actions: [
@@ -343,6 +344,7 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
                         decoration: const InputDecoration(
                           labelText: 'Biệt danh',
                           hintText: 'Ví dụ: Mây Trắng',
+                          errorMaxLines: 3,
                         ),
                       ),
                     ],

@@ -338,6 +338,7 @@ class _StaffScreenState extends State<StaffScreen> {
 
   Widget _passwordDialog(BuildContext context, String code, String password) =>
       AlertDialog(
+        scrollable: true,
         title: Text('Mật khẩu tạm của $code'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

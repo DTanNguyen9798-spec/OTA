@@ -87,6 +87,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       final ok = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text('Tắt kênh ${channel.name}?'),
           content: const Text(
             'Lễ tân sẽ không tạo được booking mới cho kênh này. '

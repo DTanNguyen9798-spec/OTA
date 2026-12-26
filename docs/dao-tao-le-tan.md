@@ -34,10 +34,10 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 
 ## 3. Check-in bằng mã
 - Đơn từ app Khách có **mã check-in 6 chữ số** (khác mã đơn 6 ký tự). Khách đọc mã, lễ tân tìm đơn theo mã.
-- Đơn đã huỷ vẫn hiện mã cũ, nên **bỏ qua đơn đã huỷ** khi tìm.
+- Đơn đã huỷ không hiện mã và không tìm được bằng mã check-in.
 - Các bước: xếp phòng (app gợi ý phòng, lễ tân tự chọn) → **Check-in** → nhập hồ sơ khai lưu trú từng người ở (xem mục 8).
 - Khách chưa tới: được chốt **Không đến** từ giờ hẹn, phòng nhả ngay. Khách đến muộn vẫn nhận được nếu phòng còn trống và chưa hết giờ đặt. Hết giờ đặt mới đến thì chốt không đến rồi tạo lượt mới.
-- Khách tới không đặt trước: dùng **khách tại quầy** (tạo đơn và nhận phòng một lần).
+- Khách tới không đặt trước: chạm ô phòng trống trên sơ đồ, mở hộp **Khách vãng lai**, điền rồi bấm **Nhận phòng** (tạo đơn và nhận phòng một lần). Ô phòng đang báo đơn mới thì bấm **Vãng lai** trong ô.
 
 ## 4. Gia hạn
 - Khách **theo giờ** đang ở: bấm **Thêm giờ**, mỗi lần thêm 1 giờ (đã quá giờ thì thêm đủ số giờ để vượt giờ hiện tại).
@@ -59,8 +59,8 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - **Giữ giờ dọn**: còn trong phút dọn khách sạn đã cài, app Khách chưa bán lại. Bấm **Đã dọn xong** sớm cũng không nhả số phút còn lại.
 
 ## 6. Ghi thu
-- Mở chi tiết đơn → **Giá và khoản thu**. Chọn loại: **tiền phòng** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
-- Bấm nhầm thì dùng **sửa/hoàn bớt**, không xoá. Không hoàn quá số đã thu.
+- Mở chi tiết đơn → **Giá và khoản thu** → **Ghi khoản thu**. Chọn loại: **tiền phòng** hoặc **thu thêm**; hình thức: **tiền mặt** hoặc **chuyển khoản**; số tiền (đồng).
+- Bấm nhầm thì dùng **Hoàn/sửa**, không xoá. Không hoàn quá số đã thu.
 - Lễ tân ghi được khoản thu. Sửa **giá đơn** sau khi đã có tiền hoặc đã huỷ thì phải nhờ Quản lý hoặc Chủ.
 - Đơn đang giữ chỗ (chưa xác nhận) chưa ghi thu được.
 - App báo **kỳ đối soát đã qua** khi sửa giá, tiền hoặc giờ của đơn cũ: đọc lại cho đúng đơn, đúng số rồi mới xác nhận.
@@ -68,7 +68,7 @@ Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được 
 - Khoản chuyển khoản vào hàng chờ duyệt (mục 7), trừ khi khách đã check-in trước khi thanh toán.
 
 ## 6a. Đơn không hoàn tiền
-- Khách huỷ nhưng vẫn phải trả tiền: mở đơn, bật **Không hoàn tiền**. Bỏ đánh dấu khi đánh nhầm.
+- Khách huỷ nhưng vẫn phải trả tiền: mở đơn, bấm **Đánh dấu không hoàn tiền**. Đánh nhầm thì bấm **Bỏ đánh dấu không hoàn tiền**.
 - Lễ tân, Quản lý và Chủ đều làm được. Mọi lần bật hoặc tắt đều được ghi lịch sử, ai làm và lúc nào.
 - Chỉ áp cho kênh Chủ đã bật ở app Đối tác, mục Cài đặt khách sạn. Đơn app Khách và khách vãng lai không có ô này.
 - Sửa đơn thuộc **kỳ đối soát đã qua**: app cảnh báo, đọc lại rồi xác nhận; việc vẫn được ghi lịch sử. Nếu kỳ đã khoá thì không sửa được, báo Chủ.
@@ -84,7 +84,7 @@ Mục **Kết ca** trong nhóm Tiền (Chủ, Quản lý, Lễ tân). Khách s�
 
 ## 7. Duyệt chuyển khoản
 - **Chỉ Chủ duyệt**, hoặc người Chủ cấp quyền riêng. Lễ tân không có quyền thì chỉ ghi thu, không duyệt.
-- Người duyệt nhập **số thực nhận** rồi chọn: Đã khớp / Lệch tiền / Chưa thấy tiền / Không nhận tiền – Đã huỷ booking. Duyệt hàng loạt được.
+- Người duyệt nhập **số thực nhận** (hoặc bấm **Đủ tiền**), app tự ra kết quả: Đã khớp / Lệch tiền / Chưa thấy tiền. Không nhận tiền thì tích ô **Không nhận tiền – Đã hủy booking**. Tích các khoản cần duyệt (nhiều khoản một lần được) rồi bấm **Duyệt**.
 - Hoàn/sửa bớt chọn chuyển khoản trên khoản đã duyệt thì về Chờ duyệt lại; chọn tiền mặt, hoặc sửa giá, thì không.
 - Việc của lễ tân: ghi đúng số tiền khách chuyển để Chủ đối chiếu với tài khoản.
 
@@ -98,7 +98,7 @@ Mục **Kết ca** trong nhóm Tiền (Chủ, Quản lý, Lễ tân). Khách s�
 
 ## 9. Đăng nhập
 - Mỗi lần đăng nhập dùng được 12 giờ. App nhắc từ 30 phút cuối: lúc rảnh thì bấm **Đăng nhập lại**. Để hết phiên thì app reo ở màn đăng nhập tới khi có người chạm; **chưa đăng nhập thì đơn mới không kêu**, nên đăng nhập ngay.
-- Sai mật khẩu 5 lần thì máy đó phải chờ 15 phút. Đừng gõ thử liên tục; quên mật khẩu thì nhờ Chủ hoặc Quản lý đặt lại.
+- Sai mật khẩu 5 lần thì tài khoản đó phải chờ 15 phút trên mọi máy chung mạng. Đừng gõ thử liên tục; quên mật khẩu thì nhờ Chủ hoặc Quản lý đặt lại.
 - Không dùng chung tài khoản: nhật ký và thống kê nhận đơn ghi theo mã nhân viên.
 - Chủ đổi vai trò hoặc cấp quyền duyệt có thể phải đặt lại mật khẩu. Nhận mật khẩu tạm trực tiếp từ Chủ rồi đổi ngay.
 

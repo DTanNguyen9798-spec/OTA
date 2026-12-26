@@ -279,8 +279,9 @@ class _HotelLocationDialogState extends State<HotelLocationDialog> {
               controller: _location,
               enabled: !_busy,
               decoration: const InputDecoration(
-                labelText: 'Toạ độ (vĩ độ, kinh độ)',
-                helperText: 'Chép từ Google Maps. Để trống là xoá.',
+                labelText: 'Toạ độ',
+                helperText:
+                    'Vĩ độ, kinh độ, chép từ Google Maps. Để trống là xoá.',
               ),
             ),
             const SizedBox(height: 12),

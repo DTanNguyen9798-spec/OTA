@@ -201,7 +201,8 @@ class ApiClient {
   static String _messageOf(int status, Object? message) {
     if (status == 429) return 'Thử quá nhiều lần, đợi một lúc rồi thử lại.';
     if (status >= 500) return 'Máy chủ đang lỗi, thử lại sau ít phút.';
-    if (status == 403 && message == 'Forbidden resource') {
+    if (status == 403 &&
+        (message == 'Forbidden' || message == 'Forbidden resource')) {
       return 'Tài khoản không có quyền làm việc này.';
     }
     return switch (message) {

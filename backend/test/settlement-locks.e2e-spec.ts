@@ -307,6 +307,37 @@ describe('cảnh báo kỳ đã qua', () => {
     });
   });
 
+  it('sửa giờ: chỉ một trong hai kỳ (trước hoặc sau khi sửa) đã qua cũng hỏi', async () => {
+    // Hôm nay theo giờ khách sạn luôn nằm trong kỳ đang chạy.
+    const today = new Date(Date.now() + 7 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const hours = (day: string) => ({
+      reason: 'Nhập nhầm ngày',
+      startsAt: at(`${day}T09:00:00`),
+      endsAt: at(`${day}T10:00:00`),
+    });
+    for (const [from, to] of [
+      ['2026-01-13', today],
+      [today, '2026-01-13'],
+    ]) {
+      const id = await stayed(from, 'g2j', { end: 'no_show' });
+      const path = `/booking-rooms/${await stayOf(id)}/amend`;
+      expect(
+        (await send('post', 'LT', path, hours(to)).expect(409)).body,
+      ).toMatchObject(ended);
+      const { rows } = await pool.query(
+        'SELECT ends_at AS "endsAt" FROM booking_rooms WHERE booking_id = $1',
+        [id],
+      );
+      expect(rows).toEqual([{ endsAt: at(`${from}T10:00:00`) }]);
+      await send('post', 'LT', path, {
+        ...hours(to),
+        confirmEndedPeriod: true,
+      }).expect(200);
+    }
+  });
+
   it('huỷ đơn đã chốt không đến kèm bên huỷ: hỏi, xác nhận thì nhật ký có kỳ', async () => {
     const id = await stayed('2026-01-14', 'g2j', { end: 'no_show' });
     const path = `/bookings/${id}/cancel`;
@@ -723,6 +754,83 @@ describe('khoá kỳ', () => {
     expect(future.body).toMatchObject({
       errorCode: 'settlement_period_not_ended',
     });
+  });
+
+  it('mở kỳ chỉ mở của khách sạn mình; báo cáo G2J không lấy khoá của khách sạn khác', async () => {
+    await stayed('2026-06-20');
+    await stayed('2026-06-20', 'g2j', { hotelId: hotelB });
+    const note = async (who: string) =>
+      (
+        (
+          await get(who, '/settlements/g2j', {
+            month: '2026-06',
+            half: 2,
+          }).expect(200)
+        ).body as { notes: string[] }
+      ).notes[0];
+    await lock('KTB', '2026-06-16').expect(200);
+    expect(await note('KT')).toContain('chưa khoá');
+    await lock('KT', '2026-06-16').expect(200);
+    await unlock('CHU', '2026-06-16').expect(200);
+    expect(await note('KT')).toContain('chưa khoá');
+    expect(await note('KTB')).toContain('đã khoá');
+  });
+
+  it('kênh chỉ khách sạn khác khai điều khoản thì không hiện trong danh sách kỳ', async () => {
+    await pool.query(
+      `INSERT INTO channels (code, name) VALUES ('kenh_rieng_b', 'Kênh riêng B')`,
+    );
+    await pool.query(
+      `INSERT INTO channel_terms (hotel_id, channel_code, effective_from, settlement_cycle)
+       VALUES ($1, 'kenh_rieng_b', '2026-01-01', 'semi_monthly')`,
+      [hotelB],
+    );
+    const codes = async (who: string) =>
+      (
+        (await get(who, '/settlements/locks', { month: '2026-06' }).expect(200))
+          .body as SettlementPeriodRow[]
+      ).map((p) => p.channelCode);
+    expect(await codes('KTB')).toContain('kenh_rieng_b');
+    expect(await codes('KT')).not.toContain('kenh_rieng_b');
+  });
+
+  it('ngày cuối kỳ vẫn là kỳ đang chạy: chưa khoá được, sửa giá và nhập đơn không hỏi', async () => {
+    // Kỳ chỉ kết thúc ngày 15 hoặc cuối tháng: cho mọi kỳ kết thúc đúng hôm nay để không phụ
+    // thuộc ngày chạy test, xong thì trả hàm cũ.
+    const { rows } = await pool.query<{ def: string; today: string }>(
+      `SELECT pg_get_functiondef('settlement_period'::regproc) AS def,
+         (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today`,
+    );
+    const { def, today } = rows[0];
+    await pool.query(
+      `CREATE OR REPLACE FUNCTION settlement_period(
+         p_hotel uuid, p_channel text, p_day date, OUT period_from date, OUT period_to date
+       ) LANGUAGE sql STABLE AS $$
+         SELECT date_trunc('month', d)::date, d::date
+         FROM (SELECT now() AT TIME ZONE 'Asia/Ho_Chi_Minh' AS d) t $$`,
+    );
+    try {
+      const from = `${today.slice(0, 7)}-01`;
+      const id = await stayed(today);
+      expect((await periods(today.slice(0, 7)))[0]).toMatchObject({
+        from,
+        to: today,
+        ended: false,
+      });
+      expect((await lock('KT', from).expect(409)).body).toMatchObject({
+        errorCode: 'settlement_period_not_ended',
+      });
+      await send('put', 'QL', `/bookings/${id}/price`, PRICE).expect(200);
+      await addRoom();
+      await send(
+        'post',
+        'LT',
+        '/bookings',
+        holdBody([[`${today}T09:00:00`, `${today}T10:00:00`]]),
+      ).expect(201);
+    } finally {
+      await pool.query(def);
+    }
   });
 
   it('khoá kỳ chờ lượt sửa đang ghi dở, không để lọt', async () => {

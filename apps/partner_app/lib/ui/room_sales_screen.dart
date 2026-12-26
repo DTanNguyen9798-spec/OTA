@@ -46,6 +46,7 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: Text(message),
         actions: [
@@ -413,6 +414,31 @@ class _CapRowState extends State<_CapRow> {
   Widget build(BuildContext context) {
     final type = widget.type;
     final latest = type.latest;
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final input = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        SizedBox(
+          width: 64 * scale,
+          child: TextField(
+            key: ValueKey('capRooms-${type.roomTypeId}'),
+            controller: _rooms,
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(errorText: _invalid, errorMaxLines: 3),
+          ),
+        ),
+        FilledButton(
+          key: ValueKey('capSubmit-${type.roomTypeId}'),
+          onPressed: widget.onSubmit == null ? null : _submit,
+          child: const Text('Xác nhận'),
+        ),
+      ],
+    );
+    // Cỡ chữ lớn: ô nhập xuống dưới, không ép tên hạng bẻ giữa chữ.
+    final below = scale > 1.15;
     return ListTile(
       title: Text('${type.name} (${type.code})'),
       subtitle: Column(
@@ -429,33 +455,10 @@ class _CapRowState extends State<_CapRow> {
               'Lần gần nhất: ${latest.rooms} phòng, '
               '${formatRange(latest.startsAt, latest.endsAt, widget.now)}',
             ),
+          if (below) input,
         ],
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          SizedBox(
-            width: 64,
-            child: TextField(
-              key: ValueKey('capRooms-${type.roomTypeId}'),
-              controller: _rooms,
-              textAlign: TextAlign.center,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                errorText: _invalid,
-                errorMaxLines: 3,
-              ),
-            ),
-          ),
-          FilledButton(
-            key: ValueKey('capSubmit-${type.roomTypeId}'),
-            onPressed: widget.onSubmit == null ? null : _submit,
-            child: const Text('Xác nhận'),
-          ),
-        ],
-      ),
+      trailing: below ? null : input,
     );
   }
 }

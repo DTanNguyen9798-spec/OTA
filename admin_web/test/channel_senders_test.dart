@@ -17,17 +17,17 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
-Future<FakeAdminApi> pump(WidgetTester tester) async {
+Future<FakeAdminApi> pump(WidgetTester tester, {String g2jName = 'G2J'}) async {
   final api = FakeAdminApi()
-    ..channelList.addAll(const [
+    ..channelList.addAll([
       Channel(
         code: 'g2j',
-        name: 'G2J',
+        name: g2jName,
         hasExternalCode: true,
         isActive: true,
         system: false,
       ),
-      Channel(
+      const Channel(
         code: 'walk_in',
         name: 'Tại quầy',
         hasExternalCode: false,
@@ -75,6 +75,21 @@ void main() {
       find.text('G2J · DKIM mail.kenh.example · đang tắt'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('điện thoại dọc, tên kênh dài: ô chọn kênh không tràn', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pump(
+      tester,
+      g2jName: 'Kênh có tên rất dài để thử ô chọn trên điện thoại dọc',
+    );
+    await tap(tester, key('addSender'));
+    expect(key('senderChannel'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('thiếu kênh, địa chỉ, tên miền: báo lỗi, không gửi', (

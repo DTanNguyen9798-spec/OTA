@@ -431,7 +431,7 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
         decoration: const InputDecoration(
           labelText: 'Ghi chú thừa/thiếu (không bắt buộc)',
           helperText: 'Không ghi tên, số điện thoại khách.',
-          helperMaxLines: 2,
+          helperMaxLines: 4,
         ),
       ),
       const SizedBox(height: 12),
@@ -483,17 +483,29 @@ class _CashShiftScreenState extends State<CashShiftScreen> {
   Widget _screen(BuildContext context) {
     final shift = _shift;
     final error = _error;
+    final roomy =
+        MediaQuery.sizeOf(context).width >=
+        MediaQuery.textScalerOf(context).scale(320);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kết ca'),
         actions: [
           if (widget.onOpenHistory case final open?)
-            TextButton.icon(
-              key: const ValueKey('cashShiftHistory'),
-              onPressed: open,
-              icon: const Icon(Icons.history),
-              label: const Text('Phiếu đã kết'),
-            ),
+            // Chữ lớn trên điện thoại: chỉ để biểu tượng, chừa chỗ cho tiêu đề.
+            if (roomy)
+              TextButton.icon(
+                key: const ValueKey('cashShiftHistory'),
+                onPressed: open,
+                icon: const Icon(Icons.history),
+                label: const Text('Phiếu đã kết'),
+              )
+            else
+              IconButton(
+                key: const ValueKey('cashShiftHistory'),
+                tooltip: 'Phiếu đã kết',
+                onPressed: open,
+                icon: const Icon(Icons.history),
+              ),
           IconButton(
             key: const ValueKey('reload'),
             tooltip: 'Tải lại',

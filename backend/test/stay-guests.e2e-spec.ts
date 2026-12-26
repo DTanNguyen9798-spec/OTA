@@ -244,6 +244,20 @@ describe('nhap ho so', () => {
     expect(entries[0].details).toEqual({ bookingRoomId: stayId });
   });
 
+  it('khach khong den: khong nhap ho so duoc, ke ca Chu', async () => {
+    const { stayId } = await booked(a);
+    await call(a.tokens.LT, 'post', `/booking-rooms/${stayId}/no-show`).expect(
+      200,
+    );
+    const response = await addGuest(a.tokens.CHU, stayId).expect(409);
+    expect(response.body).toMatchObject({ errorCode: 'stay_not_open' });
+    const { rows } = await pool.query(
+      'SELECT 1 FROM stay_guests WHERE booking_room_id = $1',
+      [stayId],
+    );
+    expect(rows).toEqual([]);
+  });
+
   it('nhap thieu truong thi van luu, bao truong con thieu', async () => {
     const { stayId } = await booked(a);
     const created = await addGuest(a.tokens.LT, stayId, {

@@ -79,7 +79,7 @@ Trigger chặn đi lùi: tin đã kết thúc (`accepted`, `failed`, `unknown`, 
 - `bookings` sang `cancelled` hoặc `expired`: dòng đang `waiting` thành `closed`.
 - `booking_acks` sang `acknowledged`: ghi `booking.acknowledged` vào `outbox_events`.
 
-**Thứ tự khoá:** `bookings` → `booking_acks` → `booking_rooms` → `room_types` → tồn phòng. Worker báo lại: `bookings` → `booking_acks` → `alert_messages` → `hotel_alert_settings`. Nhận đơn và worker **phải khoá `bookings` trước**, không được chỉ khoá `booking_acks`: ghi outbox cần khoá dòng `bookings` (khoá ngoại), nên làm ngược sẽ deadlock với huỷ đơn. Khoá trước cũng giữ đúng thứ tự sự kiện của outbox.
+**Thứ tự khoá:** `bookings` → `booking_rooms` → `room_types` → tồn phòng → `booking_acks`. Worker báo lại: `bookings` → `booking_acks` → `alert_messages` → `hotel_alert_settings`. Nhận đơn và worker **phải khoá `bookings` trước**, không được chỉ khoá `booking_acks`: ghi outbox cần khoá dòng `bookings` (khoá ngoại), nên làm ngược sẽ deadlock với huỷ đơn. Khoá trước cũng giữ đúng thứ tự sự kiện của outbox.
 
 ## 3. API và sự kiện
 

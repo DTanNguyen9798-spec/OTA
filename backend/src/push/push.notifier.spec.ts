@@ -47,6 +47,7 @@ let results: Map<string, PushResult | Error>;
 let send: ReturnType<typeof vi.fn>;
 let can: ReturnType<typeof vi.fn>;
 let cleanupFails: boolean;
+let selectFailures: number;
 
 function build(withSender = true) {
   const db = {
@@ -54,7 +55,10 @@ function build(withSender = true) {
       calls.push({ sql, params });
       if (cleanupFails && sql.includes('USING staff_sessions'))
         throw new Error('canceling statement due to lock timeout');
-      if (sql.includes('SELECT d.token')) return devices;
+      if (sql.includes('SELECT d.token')) {
+        if (selectFailures-- > 0) throw new Error(`mat ket noi ${TOKEN_OK}`);
+        return devices;
+      }
       return [];
     }),
   } as unknown as DatabaseService;
@@ -76,6 +80,7 @@ beforeEach(() => {
   calls = [];
   logs = [];
   cleanupFails = false;
+  selectFailures = 0;
   devices = [device(TOKEN_OK), device(TOKEN_DEAD)];
   results = new Map<string, PushResult | Error>([
     [TOKEN_OK, { outcome: 'sent' }],
@@ -158,6 +163,20 @@ describe('PushNotifier.notify', () => {
     cleanupFails = true;
     expect(await build().notify(event())).toBe(1);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('đọc danh sách máy lỗi thoáng qua thì đọc lại, mỗi máy một thông báo', async () => {
+    selectFailures = 2;
+    results.set(TOKEN_DEAD, { outcome: 'sent' });
+    expect(await build().notify(event())).toBe(2);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(logs.join()).not.toContain('SECRET');
+  });
+
+  it('đọc danh sách máy lỗi cả 3 lần thì thôi, không gửi', async () => {
+    selectFailures = 3;
+    await expect(build().notify(event())).rejects.toThrow('mat ket noi');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('không có máy nào thì vẫn dọn token của phiên cũ', async () => {

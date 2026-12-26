@@ -109,6 +109,16 @@ async function lockRule(
   return rows[0];
 }
 
+/** App cũ không gửi mốc thì không so. */
+function assertSeen(rule: RateRuleView, expectedUpdatedAt?: string): void {
+  if (
+    expectedUpdatedAt !== undefined &&
+    new Date(expectedUpdatedAt).getTime() !== rule.updatedAt.getTime()
+  ) {
+    throw ruleChanged();
+  }
+}
+
 /**
  * Giá riêng của khách sạn người đăng nhập. Không nhận `hotelId` từ client; luật hay hạng của
  * khách sạn khác trả 404. Chỉ đổi giá app Khách tính từ nay về sau: đơn đã giữ có giá chụp
@@ -178,12 +188,7 @@ export class RateRulesService {
       const details = changes(before, input);
       // Giống bản muốn lưu thì coi như xong, để gửi lại sau lỗi mạng không bị 409.
       if (Object.keys(details).length === 0) return before;
-      if (
-        expectedUpdatedAt !== undefined &&
-        new Date(expectedUpdatedAt).getTime() !== before.updatedAt.getTime()
-      ) {
-        throw ruleChanged();
-      }
+      assertSeen(before, expectedUpdatedAt);
       if (input.roomTypeId !== before.roomTypeId) {
         await lockTypeWithRoom(tx, actor.hotelId, input.roomTypeId);
       }
@@ -200,10 +205,15 @@ export class RateRulesService {
     });
   }
 
-  remove(actor: StaffUser, id: string): Promise<void> {
+  remove(
+    actor: StaffUser,
+    id: string,
+    expectedUpdatedAt?: string,
+  ): Promise<void> {
     return this.db.transaction(async (tx) => {
       await this.authorize(tx, actor);
       const before = await lockRule(tx, actor.hotelId, id);
+      assertSeen(before, expectedUpdatedAt);
       await tx.query(
         `DELETE FROM room_rate_rules WHERE id = $1 AND hotel_id = $2`,
         [id, actor.hotelId],

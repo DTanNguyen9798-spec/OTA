@@ -96,8 +96,12 @@ class FakeRoomRatesApi implements RoomRatesApi {
   }
 
   @override
-  Future<void> deleteRateRule(String id) async {
+  Future<void> deleteRateRule(
+    String id, {
+    required String expectedUpdatedAt,
+  }) async {
     calls.add('delete rule $id');
+    sentUpdatedAt = expectedUpdatedAt;
     if (failRuleWrite != null) throw failRuleWrite!;
     rules = [
       for (final r in rules)
@@ -585,11 +589,13 @@ void main() {
   test('HTTP: đọc, thêm, sửa, xoá giá riêng', () async {
     final seen = <String>[];
     final bodies = <Object?>[];
+    Map<String, String>? query;
     final json = {'id': 'r1', 'updatedAt': 'u1', ...overnight.toJson()};
     final client = ApiClient(
       Uri.parse('https://api.example/'),
       client: MockClient((request) async {
         seen.add('${request.method} ${request.url.path}');
+        if (request.method == 'DELETE') query = request.url.queryParameters;
         if (request.body.isNotEmpty) bodies.add(jsonDecode(request.body));
         if (request.method == 'DELETE') return http.Response('', 204);
         return http.Response(
@@ -606,13 +612,17 @@ void main() {
     expect(rule.rate.nightVnd, 350000);
     await api.createRateRule(rule);
     await api.updateRateRule('r1', rule, expectedUpdatedAt: rule.updatedAt);
-    await api.deleteRateRule('r1');
+    await api.deleteRateRule(
+      'r1',
+      expectedUpdatedAt: '2026-12-24T01:02:03.456Z',
+    );
     expect(seen, [
       'GET /hotel/rate-rules',
       'POST /hotel/rate-rules',
       'PUT /hotel/rate-rules/r1',
       'DELETE /hotel/rate-rules/r1',
     ]);
+    expect(query, {'expectedUpdatedAt': '2026-12-24T01:02:03.456Z'});
     expect(bodies, [
       overnight.toJson(),
       {...overnight.toJson(), 'expectedUpdatedAt': 'u1'},
@@ -722,6 +732,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapOn(tester, key('ruleDeleteConfirm'));
     expect(api.calls, ['list', 'rules', 'delete rule r1', 'rules']);
+    expect(api.sentUpdatedAt, overnight.updatedAt);
     expect(find.text('Chưa có giá riêng.'), findsOneWidget);
   });
 
@@ -757,7 +768,8 @@ class _BrokenListApi implements RoomRatesApi {
   }) => throw UnimplementedError();
 
   @override
-  Future<void> deleteRateRule(String id) => throw UnimplementedError();
+  Future<void> deleteRateRule(String id, {required String expectedUpdatedAt}) =>
+      throw UnimplementedError();
 
   @override
   Future<List<RoomTypeRate>> roomRates() async {

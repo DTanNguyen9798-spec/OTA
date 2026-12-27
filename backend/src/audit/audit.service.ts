@@ -95,7 +95,39 @@ export interface AuditRecord {
   targetType: string | null;
   targetId: string | null;
   details: Record<string, unknown>;
+  /** Tên dễ đọc của các id có trong dòng này (đích và chi tiết). Không có thì thiếu khoá đó. */
+  labels: Record<string, string>;
 }
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Tên của một id trong khách sạn $1: mã đơn, mã phòng, tên hạng, mã nhân viên, tên khu vực.
+ * Lượt ở và hồ sơ lưu trú trả mã đơn. Không bao giờ trả tên hay giấy tờ khách.
+ */
+const LABELS = `
+  SELECT id, code AS label FROM bookings WHERE hotel_id = $1 AND id = ANY ($2::uuid[])
+  UNION ALL
+  SELECT br.id, b.code FROM booking_rooms br JOIN bookings b ON b.id = br.booking_id
+  WHERE br.hotel_id = $1 AND br.id = ANY ($2::uuid[])
+  UNION ALL
+  SELECT g.id, b.code FROM stay_guests g
+    JOIN booking_rooms br ON br.id = g.booking_room_id
+    JOIN bookings b ON b.id = br.booking_id
+  WHERE br.hotel_id = $1 AND g.id = ANY ($2::uuid[])
+  UNION ALL
+  SELECT id, code FROM rooms WHERE hotel_id = $1 AND id = ANY ($2::uuid[])
+  UNION ALL
+  SELECT id, name FROM room_types WHERE hotel_id = $1 AND id = ANY ($2::uuid[])
+  UNION ALL
+  SELECT id, code FROM staff WHERE hotel_id = $1 AND id = ANY ($2::uuid[])
+  UNION ALL
+  SELECT id, name FROM areas WHERE id = ANY ($2::uuid[])`;
+
+const idsOf = (row: Omit<AuditRecord, 'labels'>): string[] =>
+  [row.targetId, ...Object.values(row.details)].filter(
+    (value): value is string => typeof value === 'string' && UUID.test(value),
+  );
 
 @Injectable()
 export class AuditService {
@@ -123,7 +155,7 @@ export class AuditService {
     limit: number,
     before?: string,
   ): Promise<AuditRecord[]> {
-    return this.db.query<AuditRecord>(
+    const rows = await this.db.query<Omit<AuditRecord, 'labels'>>(
       `SELECT a.id, a.created_at AS at, a.action, a.actor_id AS "actorId",
          s.code AS "actorCode", a.target_type AS "targetType",
          a.target_id AS "targetId", a.details
@@ -132,5 +164,22 @@ export class AuditService {
        ORDER BY a.id DESC LIMIT $3`,
       [hotelId, before ?? null, limit],
     );
+    const ids = [...new Set(rows.flatMap(idsOf))];
+    const found = ids.length
+      ? await this.db.query<{ id: string; label: string }>(LABELS, [
+          hotelId,
+          ids,
+        ])
+      : [];
+    const labels = new Map(found.map(({ id, label }) => [id, label]));
+    return rows.map((row) => ({
+      ...row,
+      labels: Object.fromEntries(
+        idsOf(row).flatMap((id) => {
+          const label = labels.get(id);
+          return label === undefined ? [] : [[id, label]];
+        }),
+      ),
+    }));
   }
 }

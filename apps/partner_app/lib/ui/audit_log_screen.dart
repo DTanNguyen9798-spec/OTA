@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
 import '../data/staff_api.dart';
+import 'audit_details.dart';
 
 /// Nhật ký thao tác của khách sạn, mới nhất trước. Chỉ chủ mở được
 /// (máy chủ cũng chặn). Chỉ đọc: nhật ký chỉ thêm, không sửa xoá.
@@ -166,13 +167,8 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     }
   }
 
-  static String _details(AuditRecord r) => [
-    if (r.targetType != null) '${r.targetType} ${r.targetId ?? ''}'.trim(),
-    for (final e in r.details.entries) '${e.key}: ${e.value}',
-  ].join(' · ');
-
   Widget _tile(AuditRecord r) {
-    final details = _details(r);
+    final details = auditDetails(r);
     return ListTile(
       key: ValueKey('audit-${r.id}'),
       dense: true,

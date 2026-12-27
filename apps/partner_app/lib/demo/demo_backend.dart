@@ -361,6 +361,10 @@ class DemoBackend {
     'targetType': target == null ? null : 'booking',
     'targetId': target,
     'details': <String, Object?>{},
+    'labels': {
+      for (final b in _bookings)
+        if (b['bookingId'] == target) target!: b['code'],
+    },
   });
 
   Future<http.Response> handle(http.Request request) async {

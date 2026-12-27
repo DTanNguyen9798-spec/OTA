@@ -71,6 +71,7 @@ class AuditRecord {
     this.targetType,
     this.targetId,
     this.details = const {},
+    this.labels = const {},
   });
 
   factory AuditRecord.fromJson(Map<String, Object?> json) => AuditRecord(
@@ -82,6 +83,10 @@ class AuditRecord {
     targetType: json['targetType'] as String?,
     targetId: json['targetId'] as String?,
     details: (json['details'] as Map<String, Object?>?) ?? const {},
+    // Máy chủ cũ chưa trả trường này.
+    labels:
+        (json['labels'] as Map<String, Object?>?)?.cast<String, String>() ??
+        const {},
   );
 
   final String id;
@@ -93,6 +98,9 @@ class AuditRecord {
   final String? targetType;
   final String? targetId;
   final Map<String, Object?> details;
+
+  /// Tên dễ đọc (mã đơn, mã phòng, tên hạng...) của các id trong dòng này.
+  final Map<String, String> labels;
 }
 
 /// Số dòng mỗi trang nhật ký (backend cho 1–200).

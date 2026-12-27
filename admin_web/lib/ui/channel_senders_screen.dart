@@ -332,7 +332,8 @@ class _SenderDialogState extends State<_SenderDialog> {
           address: address,
           dkimDomain: domain,
         );
-      } else {
+      } else if (domain != current.dkimDomain) {
+        // Không đổi gì thì không gửi: người khác có thể vừa sửa, gửi lại là đè mất.
         await widget.api.updateChannelSender(current.id, dkimDomain: domain);
       }
       if (mounted) Navigator.pop(context, _DialogResult.saved);

@@ -64,6 +64,12 @@ void main() {
     expect(find.text('booking@kenh.example'), findsOneWidget);
     expect(find.text('G2J · DKIM kenh.example'), findsOneWidget);
 
+    // Lưu mà không đổi gì: không gửi, khỏi đè phần người khác vừa sửa.
+    await tap(tester, key('editSender-s1'));
+    await tap(tester, key('saveSender'));
+    expect(key('saveSender'), findsNothing);
+    expect(api.calls.where((c) => c.startsWith('update sender')), isEmpty);
+
     await tap(tester, key('editSender-s1'));
     await tester.enterText(key('senderDomain'), 'mail.kenh.example');
     await tap(tester, key('saveSender'));

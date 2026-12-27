@@ -379,7 +379,8 @@ class _MapDialogState extends State<_MapDialog> {
           externalName: name,
           roomTypeCode: roomType,
         );
-      } else {
+      } else if (roomType != current.roomTypeCode) {
+        // Không đổi gì thì không gửi: người khác có thể vừa sửa, gửi lại là đè mất.
         await widget.api.updateChannelRoomMap(
           widget.hotel.hotelCode,
           current.id,

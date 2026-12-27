@@ -1,5 +1,6 @@
 name: ota
 
+# Cổng chỉ mở cho chính máy này: máy khác trong mạng (kể cả wifi khách) không nối thẳng vào database được.
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -10,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
       TZ: Asia/Ho_Chi_Minh
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d:ro
@@ -23,7 +24,7 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
 
@@ -37,7 +38,7 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ota
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-${POSTGRES_PASSWORD}}
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
 

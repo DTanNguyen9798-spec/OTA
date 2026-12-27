@@ -72,6 +72,18 @@ void main() {
     expect(find.textContaining('Khách vãng lai · 101'), findsOneWidget);
   });
 
+  testWidgets('trình đọc màn hình: hàng phòng có tên, không phải nút', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, const []);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Phòng 101, hàng giờ')),
+      isSemantics(label: 'Phòng 101, hàng giờ', hasTapAction: false),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('vẽ lượt ở theo giờ, kể cả đơn chưa xếp phòng', (tester) async {
     await open(tester, [
       booking('a', [

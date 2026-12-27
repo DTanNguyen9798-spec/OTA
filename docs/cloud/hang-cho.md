@@ -148,7 +148,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 ## Sẵn sàng
 - Bộ tách thư đơn mới G2J, ezCloud đã có (26/12), chưa nối. Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
 - Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
-Trống (27/12, 15h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
+Trống (27/12, 22h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 - Đã xét 26/12, không làm: nhập đơn nhiều phòng lệch giờ có thể đụng khoá với đơn khác cùng lúc (`BookingService.hold`): PostgreSQL huỷ một bên và máy chủ tự chạy lại, chỉ chậm. Khai điều khoản cho kênh `direct`, `walk_in` làm các kỳ cũ cũng bị coi là có đối soát (`settlement-period.ts`): chưa ai khai, hai kênh này không có công nợ. Đăng xuất lúc mất mạng thì máy vẫn nhận "Có đơn mới" tới khi phiên hết hạn (tối đa 12 giờ, không có tên khách): sửa cần gọi mạng nên cũng không chắc gỡ được.
@@ -157,6 +157,7 @@ Trống (27/12, 15h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét 27/12 sáng, không làm: điện thoại xoay ngang mà bàn phím đang mở thì chỉ còn khoảng 180 px, ô đang gõ trong vài hộp thoại (thu tiền, khoản chi, hồ sơ lưu trú, các hộp ở web quản trị) bị che; xoay dọc thì gõ bình thường. Muốn kín phải đổi các hộp đó thành trang riêng. Nhãn dài ở vài ô bị "…" khi cỡ chữ lớn, ý chính vẫn còn.
 - Đã xét 27/12 chiều, không làm: màn tra khách cũ và hộp thư gốc đang mở sẵn vẫn hiện tên tới khi đóng nếu khách sạn bật ẩn danh đúng lúc đó (chỉ Chủ, Quản lý vừa tự mở; tra lại thì máy chủ đã chặn, tự tra lại thì ghi thừa nhật ký). App Khách cũ bỏ qua đơn có trạng thái lạ: hiện máy chủ không có trạng thái nào như vậy; thêm trạng thái mới thì phải sửa app Khách trước (`_stayStatus`).
 - Lưu ý trước 31/12 (đã rà sang năm mới, tính tiền và kỳ đối soát đúng): giá lễ khai "31/12–31/12" không kèm khung giờ thì khách nhận phòng sau 0 giờ ngày 01/01 tính giá thường (đúng quy tắc đã chốt). Muốn phủ cả đêm thì khai khung qua nửa đêm, vd. 18:00–06:00, hoặc khai tới 01/01.
+- Đã xét 27/12 tối, không làm: thanh đơn trên sơ đồ giờ cao 35 px, ô "Chưa dọn" 43 px (dưới mức 48 px nên có cho ngón tay); tăng thì sơ đồ thấy ít phòng hơn. `npm run db:migrate` lỗi thì in hàng dữ liệu ra màn hình: đã nhắc trong hướng dẫn cập nhật, chưa viết lệnh bọc.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 
 ## Bị chặn (không làm)
@@ -164,7 +165,7 @@ Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã ch�
 - Đối soát EZCloud: chờ tài liệu câu 1 (8% và 800.000đ là phí gì). Đối soát G2J: thứ tự bước chưa chốt.
 - Hoá đơn: chờ tài liệu câu 7; chi phí và VAT đầu vào: câu 6. Email kênh: còn thiếu mẫu huỷ, đổi giờ và thư chưa chuyển tiếp tay (câu 18); KYNP là nguồn gì: câu 5.
 - Cắm nhà cung cấp cọc/OTP thật, hoàn cọc thật: chờ câu 6. Trước khi cắm: không ghi `error.message` của nhà cung cấp vào log (`guest-verification.ts`, có thể chứa số điện thoại), tách bước kiểm và tiêu bằng chứng, xét giới hạn 3 đơn một máy trước khi kiểm bằng chứng (đang xét sau, cọc hợp lệ mà bị từ chối thì không ghi cần hoàn), không gọi mạng khi đang khoá, giới hạn lần thử theo máy. Cắm nhà cung cấp tin nhắn thật: số điện thoại trong `providerMessageId` đã được che (PR 375), còn lọt vài số cuối khi giờ viết liền đứng ngay trước số viết tách nhóm (`escalation.worker.ts`). Khi biết dạng mã tin thật thì đối chiếu thêm các dấu ngăn chưa che (`*`, `#`, `;`, `=`, `~`, `·`, ký tự rộng bằng 0, `%20`, hơn 3 dấu liền).
-- Trước khi đặt `OBSERVE_APP_KEY`: kiểm NestJS Observe có gửi ra ngoài header `x-device-key`, body hay tham số SQL không, và che đi.
+- Trước khi đặt `OBSERVE_APP_KEY`: kiểm NestJS Observe có gửi ra ngoài header `x-device-key`, body hay tham số SQL không, và che đi. Đã thử một phần 27/12 (chuyển đầu nhận về máy mình): không thấy tên, số điện thoại, giấy tờ, mật khẩu, `x-device-key`; có gửi câu lỗi kèm stack và **chuỗi truy vấn trên URL**. Chưa thử hết các đường API.
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường

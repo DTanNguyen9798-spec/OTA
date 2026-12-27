@@ -30,6 +30,7 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
    ```
    flutter build apk --dart-define=API_BASE_URL=https://<địa chỉ máy chủ>
    ```
+   Proxy đặt API dưới `/api/` thì dùng `https://<địa chỉ>/api/`, và phải bỏ tiền tố `/api` khi chuyển vào máy chủ. Proxy phải cho WebSocket đi qua ở `/front-desk` (bên ngoài là `/api/front-desk`), thiếu thì đơn mới tới app Lễ tân chậm.
    Web quản trị: lệnh ở `admin_web/README.md`.
    File khoá ký `%USERPROFILE%\.android\debug.keystore` trên máy build: chép một bản cất riêng cùng các file khoá. Hiện app ký bằng khoá này; mất nó (đổi máy, cài lại Windows) thì bản mới không cài đè được, phải gỡ app, và khách gỡ app là mất danh sách đơn trên máy.
 

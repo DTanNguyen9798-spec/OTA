@@ -108,6 +108,7 @@ class _StayDeclarationScreenState extends State<StayDeclarationScreen> {
       stay.bookingRoomId,
       'Phòng ${stay.roomCode}',
       canDelete: widget.canDelete,
+      checkedOut: stay.checkedOutAt != null,
     );
     if (mounted) await _load();
   }

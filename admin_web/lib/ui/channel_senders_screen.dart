@@ -13,7 +13,7 @@ const _unknownOutcomeNotReloaded =
     'Không rõ thay đổi vừa gửi đã lưu chưa và chưa tải lại được danh sách. '
     'Bấm Tải lại, xem lại rồi mới làm lại.';
 
-/// Địa chỉ email mà kênh dùng để gửi booking. Thêm, đổi tên miền DKIM, bật/tắt;
+/// Địa chỉ email mà kênh dùng để gửi đơn. Thêm, đổi tên miền DKIM, bật/tắt;
 /// không xoá. Máy chủ chưa dùng danh sách này để lọc thư.
 class ChannelSendersScreen extends StatefulWidget {
   const ChannelSendersScreen({super.key, required this.api});

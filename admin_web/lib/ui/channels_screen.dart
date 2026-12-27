@@ -6,7 +6,7 @@ import '../data/api_client.dart';
 import 'common.dart';
 
 /// Kênh bán (G2J, EZ, Zalo...). Thêm, đổi tên, bật/tắt; không xoá, không đổi
-/// mã. Tắt kênh chỉ chặn booking mới, booking đã có vẫn chạy.
+/// mã. Tắt kênh chỉ chặn đơn mới, đơn đã có vẫn chạy.
 class ChannelsScreen extends StatefulWidget {
   const ChannelsScreen({super.key, required this.api});
 

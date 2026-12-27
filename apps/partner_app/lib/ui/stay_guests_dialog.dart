@@ -113,8 +113,8 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
           // Máy chủ trả 404 cho khách cũ khi đang ẩn danh; câu "Không tìm thấy
           // lượt ở" làm quầy tưởng mất dữ liệu.
           _error = widget.checkedOut && error.statusCode == 404
-              ? 'Khách đã trả phòng và khách sạn đang bật ẩn danh, nên không '
-                    'xem được hồ sơ.'
+              ? 'Khách đã trả phòng và đơn đang ẩn danh, nên không xem được '
+                    'hồ sơ.'
               : error.message;
         });
       }

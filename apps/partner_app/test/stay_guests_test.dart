@@ -371,7 +371,7 @@ void main() {
       await open(tester, status, guests: fake);
       await tap(tester, key('stay-guests-a1'));
       expect(
-        find.textContaining('đang bật ẩn danh'),
+        find.textContaining('đơn đang ẩn danh'),
         hidden ? findsOneWidget : findsNothing,
       );
       expect(

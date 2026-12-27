@@ -582,11 +582,13 @@ class _RoomTimelineState extends State<RoomTimeline> {
     return GestureDetector(
       key: ValueKey('timelineRow-${room.code}'),
       behavior: HitTestBehavior.opaque,
+      // Trình đọc màn hình bấm thì không có toạ độ, sẽ mở nhầm khối 00:00.
+      excludeFromSemantics: true,
       onTapUp: (tap) => _tapEmpty(room, bars, day, tap.localPosition.dx),
       child: Semantics(
         container: true,
         explicitChildNodes: true,
-        label: 'Phòng ${room.code}, chạm ô trống để tạo đơn',
+        label: 'Phòng ${room.code}, hàng giờ',
         child: content,
       ),
     );

@@ -73,6 +73,10 @@ class _RemindersState extends State<Reminders> {
         ListTile(
           key: const ValueKey('reminders'),
           dense: true,
+          // Khung chật thì dòng thấp hơn, khỏi bị cắt nửa chừng.
+          visualDensity: widget.compact
+              ? const VisualDensity(vertical: -2)
+              : null,
           minVerticalPadding: 4,
           horizontalTitleGap: 8,
           tileColor: Theme.of(context).colorScheme.surfaceContainerHigh,

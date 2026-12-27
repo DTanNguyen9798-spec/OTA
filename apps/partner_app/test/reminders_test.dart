@@ -11,6 +11,7 @@ import 'package:partner_app/data/inbound_emails_api.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/data/session.dart';
 import 'package:partner_app/ui/home_shell.dart';
+import 'package:partner_app/ui/reminders.dart';
 import 'package:partner_app/ui/room_board.dart';
 
 import 'fake_api.dart';
@@ -281,6 +282,34 @@ void main() {
       expect(button.top, greaterThanOrEqualTo(frame.top));
       expect(button.bottom, lessThanOrEqualTo(frame.bottom));
       expect(key('acknowledge').hitTestable(), findsOneWidget);
+    });
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('chữ $scale: nút trong dòng nhắc đủ cao để chạm', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: WarningRow(
+                icon: Icons.schedule,
+                title: 'Sắp hết phiên',
+                trailing: TextButton(
+                  onPressed: () {},
+                  child: const Text('Đăng nhập lại'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getSize(find.byType(TextButton)).height,
+        greaterThanOrEqualTo(48),
+      );
     });
   }
 }

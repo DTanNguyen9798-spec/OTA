@@ -251,7 +251,11 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       Padding(
         padding: const EdgeInsets.all(16),
         child: rooms.isEmpty
-            ? const Text('Chưa tải được danh sách phòng.')
+            ? Text(
+                widget.desk.loadedAt == null
+                    ? 'Chưa tải được danh sách phòng.'
+                    : 'Chưa có phòng nào.',
+              )
             : Wrap(
                 spacing: 8,
                 runSpacing: 8,

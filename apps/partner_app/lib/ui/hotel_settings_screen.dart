@@ -1149,7 +1149,9 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
         title,
         Text(
           currentId == null
-              ? 'Chưa gán khu vực: khách sạn không hiện trên app Khách.'
+              ? 'Chưa gán khu vực: khách sạn không hiện trên app Khách. '
+                    'Nhập giá các hạng ở "Bảng giá phòng" trước khi gán: hạng '
+                    'chưa có giá vẫn nhận đơn và khách thấy "Chưa có giá".'
               : 'Đang gán: ${names[currentId]}.',
           key: const ValueKey('currentArea'),
         ),

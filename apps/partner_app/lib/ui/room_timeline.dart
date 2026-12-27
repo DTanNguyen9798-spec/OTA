@@ -9,6 +9,7 @@ import 'booking_detail.dart';
 import 'desk_action.dart';
 import 'format.dart';
 import 'motion.dart';
+import 'room_board.dart';
 import 'theme.dart';
 import 'walk_in_dialog.dart';
 
@@ -82,6 +83,7 @@ class RoomTimeline extends StatefulWidget {
     required this.store,
     this.lockedRoomCodes = const {},
     this.onNewChannelBooking,
+    this.onAddRooms,
   });
 
   final FrontDeskStore store;
@@ -91,6 +93,9 @@ class RoomTimeline extends StatefulWidget {
 
   /// Mở màn nhập đơn kênh với giờ vào và mã hạng; `null` là không có quyền.
   final void Function(DateTime start, String typeCode)? onNewChannelBooking;
+
+  /// Như [RoomBoard.onAddRooms].
+  final VoidCallback? onAddRooms;
 
   @override
   State<RoomTimeline> createState() => _RoomTimelineState();
@@ -204,7 +209,7 @@ class _RoomTimelineState extends State<RoomTimeline> {
   Widget build(BuildContext context) {
     final store = widget.store;
     if (store.rooms.isEmpty) {
-      return const Center(child: Text('Khách sạn chưa có phòng nào'));
+      return NoRooms(onAdd: widget.onAddRooms);
     }
     final now = store.now;
     final day = DateTime.utc(now.year, now.month, now.day + _ahead);

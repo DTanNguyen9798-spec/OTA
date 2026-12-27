@@ -132,6 +132,9 @@ const _status = {
   'no_show': 'Không đến',
 };
 
+/// Hai kênh có sẵn mà mã không tự đọc được; kênh khác thì mã đã gần giống tên.
+const _channels = {'direct': 'App Khách', 'walk_in': 'Tại quầy'};
+
 const _party = {'guest': 'Khách', 'hotel': 'Khách sạn'};
 
 /// Nghĩa của mã trong từng trường. Mã lạ hiện nguyên.
@@ -139,6 +142,8 @@ final Map<String, Map<String, String>> _values = {
   'by': _party,
   'source': const {'server_command': 'Lệnh trên máy chủ'},
   'cancelledBy': _party,
+  'channel': _channels,
+  'channelCode': _channels,
   'status': _status,
   'kind': paymentKindLabels,
   'method': paymentMethodLabels,

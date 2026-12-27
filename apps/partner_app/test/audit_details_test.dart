@@ -111,6 +111,17 @@ void main() {
     );
   });
 
+  test('đơn app Khách, khách tại quầy hiện tên kênh thay cho mã', () {
+    String held(String channel) => details(
+      'booking.held',
+      type: 'booking',
+      id: a,
+      details: {'channel': channel},
+    );
+    expect(held('direct'), contains('Kênh: App Khách'));
+    expect(held('walk_in'), contains('Kênh: Tại quầy'));
+  });
+
   test('thêm và xoá giá riêng chỉ hiện một phía', () {
     const values = {'timeFrom': '22:00', 'timeTo': '06:00', 'weekdays': '6,7'};
     const text = 'Từ giờ: 22:00 · Đến giờ: 06:00 · Thứ: T7, CN';

@@ -982,6 +982,7 @@ class _HomeShellState extends State<HomeShell> {
     final store = widget.store;
     final wide = MediaQuery.sizeOf(context).width >= _wideFrom;
     final me = widget.auth.staff;
+    final addRooms = me != null && me.canManageRooms ? _openRoomSetup : null;
     if (_isAccountant) return _accountantHome(store, me);
 
     final items = _menuItems(store, me);
@@ -1097,6 +1098,7 @@ class _HomeShellState extends State<HomeShell> {
                           RoomBoard(
                             store: store,
                             lockedRoomCodes: _lockedRoomCodes,
+                            onAddRooms: addRooms,
                           ),
                           BookingList(store: store),
                           // Chỉ dựng khi đang xem: mở tab là cuộn tới giờ hiện tại.
@@ -1114,6 +1116,7 @@ class _HomeShellState extends State<HomeShell> {
                                             )
                                       : null,
                                   lockedRoomCodes: _lockedRoomCodes,
+                                  onAddRooms: addRooms,
                                 )
                               : const SizedBox.shrink(),
                         ],

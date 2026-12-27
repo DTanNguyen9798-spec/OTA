@@ -7,9 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/room_sales_api.dart';
+import 'package:partner_app/data/room_sales_store.dart';
 import 'package:partner_app/data/session.dart';
 import 'package:partner_app/ui/audit_log_screen.dart';
 import 'package:partner_app/ui/home_shell.dart';
+import 'package:partner_app/ui/room_sales_screen.dart';
+import 'package:partner_app/ui/room_setup_screen.dart';
 
 import 'fake_api.dart';
 
@@ -87,12 +90,13 @@ void main() {
     FakeSales sales, {
     String role = 'receptionist',
     Size size = const Size(600, 1000),
+    FakeApi? desk,
   }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final store = FrontDeskStore(FakeApi(), clock: () => now);
+    final store = FrontDeskStore(desk ?? FakeApi(), clock: () => now);
     await store.refresh();
     final staff = {
       'displayName': 'Hà',
@@ -219,6 +223,44 @@ void main() {
     await tap(tester, reminder);
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('khách sạn mới chưa có phòng: Quản lý được chỉ chỗ thêm phòng', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      FakeSales(),
+      role: 'manager',
+      desk: FakeApi(rooms: []),
+    );
+    expect(find.text('Khách sạn chưa có phòng nào'), findsOneWidget);
+    await tap(tester, const ValueKey('addFirstRooms'));
+    expect(find.byType(RoomSetupScreen), findsOneWidget);
+  });
+
+  testWidgets('khách sạn mới chưa có phòng: lễ tân chỉ thấy lời nhắn', (
+    tester,
+  ) async {
+    await open(tester, FakeSales(), desk: FakeApi(rooms: []));
+    expect(find.byKey(const ValueKey('addFirstRooms')), findsNothing);
+    expect(find.textContaining('Chủ hoặc Quản lý thêm phòng'), findsOneWidget);
+  });
+
+  testWidgets('chưa có phòng thì màn khoá phòng không báo là lỗi tải', (
+    tester,
+  ) async {
+    final desk = FrontDeskStore(FakeApi(rooms: []), clock: () => now);
+    await desk.refresh();
+    final sales = RoomSalesStore(FakeSales());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoomSalesScreen(sales: sales, desk: desk),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có phòng nào.'), findsOneWidget);
+    expect(find.text('Chưa tải được danh sách phòng.'), findsNothing);
   });
 
   testWidgets('kế toán không thấy', (tester) async {

@@ -12,7 +12,7 @@ Web cho **quản trị toàn hệ thống** (chủ dự án, nhân viên nền t
 - **Mở chặn:** mở chặn máy khách bị chặn giữ chỗ vì không đến (`POST /platform/guest-devices/unblock`, câu 62). Nhập mã khách sạn và mã một đơn khách đã đặt qua app, xác nhận; web hiện số lượt không đến đã xoá. Không đổi trạng thái đơn, không đổi tiền, không hiện mã máy hay thông tin khách.
 - **Khách sạn:** danh sách khách sạn; sửa địa chỉ, toạ độ (chép từ Google Maps) và số điện thoại công khai (`address`, `lat`, `lng`, `phone`; chỉ gửi phần đã sửa, để trống là xoá) (`GET /platform/hotels`, `PUT /platform/hotels/:hotelCode/location`). App Khách chỉ hiện khoảng cách khi khu vực có toạ độ tâm và khách sạn có toạ độ; hiện địa chỉ, nút Chỉ đường và nút Gọi khi đã nhập.
 - **Thư đến:** thư của kênh cần xem tay mà máy chủ không nhận ra khách sạn (`GET /platform/inbound-emails`): lý do, giờ nhận, người gửi, mã thư để tìm thư gốc. Lọc "Cần xem" / "Thư đã xử lý" (`?status=`); nút "Đã xử lý" có hỏi lại (`POST /platform/inbound-emails/:id/handled`), không hoàn tác được. Có cảnh báo khi máy chủ không đọc được hộp thư quá 10 phút (`GET /platform/inbound-emails/mailbox`).
-- **Người gửi kênh:** địa chỉ email mà kênh dùng để gửi booking và tên miền DKIM, khai theo kênh, chung cho mọi khách sạn (`GET/POST /platform/channel-senders`, `PATCH /platform/channel-senders/:id`). Không xoá, không đổi địa chỉ: khai sai thì tắt và khai dòng mới. Máy chủ **chưa dùng** danh sách này để lọc thư.
+- **Người gửi kênh:** địa chỉ email mà kênh dùng để gửi đơn và tên miền DKIM, khai theo kênh, chung cho mọi khách sạn (`GET/POST /platform/channel-senders`, `PATCH /platform/channel-senders/:id`). Không xoá, không đổi địa chỉ: khai sai thì tắt và khai dòng mới. Máy chủ **chưa dùng** danh sách này để lọc thư.
 - **Nhật ký:** thao tác của quản trị hệ thống, mới nhất trước, 50 dòng mỗi trang (`GET /platform/audit-log?limit=&before=`): hành động, giờ, mã quản trị viên, loại và id đối tượng (UUID rút còn 8 ký tự, có nút chép bản đầy đủ). API không trả `details`.
 
 Quyền thật do backend kiểm (`PlatformPolicy`); token nhân viên khách sạn, kể cả chủ, bị từ chối.
@@ -30,8 +30,10 @@ flutter run -d chrome --dart-define=API_BASE_URL=/api/
 Không có `API_BASE_URL` thì web chỉ hiện thông báo thiếu cấu hình. Bản phát hành bắt buộc `https` và phải được phục vụ **cùng địa chỉ với API** (reverse proxy, vd. `/admin/` và `/api/`) cho tới khi backend bật CORS:
 
 ```powershell
-flutter build web --dart-define=API_BASE_URL=/api/
+flutter build web --base-href /admin/ --dart-define=API_BASE_URL=/api/
 ```
+
+`--base-href` phải khớp đường dẫn đặt web, thiếu thì ra trang trắng. Proxy phải bỏ tiền tố `/api` khi chuyển vào backend (backend không có tiền tố chung).
 
 Bản xem thử không cần máy chủ (dữ liệu bịa trong bộ nhớ), ghi ra thư mục riêng để không đăng nhầm:
 

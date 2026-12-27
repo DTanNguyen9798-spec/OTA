@@ -23,7 +23,10 @@ class WarningRow extends StatelessWidget {
     final text = subtitle == null ? null : Text(subtitle!);
     return ListTile(
       dense: true,
-      visualDensity: const VisualDensity(vertical: -4),
+      // Có nút bên cạnh thì giữ dòng cao 48 cho dễ chạm.
+      visualDensity: trailing == null || below
+          ? const VisualDensity(vertical: -4)
+          : null,
       minVerticalPadding: 4,
       horizontalTitleGap: 8,
       leading: Icon(icon, size: 20),
@@ -70,7 +73,10 @@ class _RemindersState extends State<Reminders> {
         ListTile(
           key: const ValueKey('reminders'),
           dense: true,
-          visualDensity: const VisualDensity(vertical: -2),
+          // Khung chật thì dòng thấp hơn, khỏi bị cắt nửa chừng.
+          visualDensity: widget.compact
+              ? const VisualDensity(vertical: -2)
+              : null,
           minVerticalPadding: 4,
           horizontalTitleGap: 8,
           tileColor: Theme.of(context).colorScheme.surfaceContainerHigh,

@@ -19,6 +19,7 @@ Future<void> showStayGuests(
   String bookingRoomId,
   String title, {
   bool canDelete = false,
+  bool checkedOut = false,
 }) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
@@ -29,6 +30,7 @@ Future<void> showStayGuests(
         bookingRoomId: bookingRoomId,
         title: title,
         canDelete: canDelete,
+        checkedOut: checkedOut,
       ),
     ),
   ),
@@ -41,12 +43,16 @@ class StayGuestsPanel extends StatefulWidget {
     required this.bookingRoomId,
     required this.title,
     this.canDelete = false,
+    this.checkedOut = false,
   });
 
   final StayGuestApi api;
   final String bookingRoomId;
   final String title;
   final bool canDelete;
+
+  /// Khách của lượt này đã trả phòng.
+  final bool checkedOut;
 
   @override
   State<StayGuestsPanel> createState() => _StayGuestsPanelState();
@@ -104,7 +110,12 @@ class _StayGuestsPanelState extends State<StayGuestsPanel> {
       if (mounted) {
         setState(() {
           _list = null;
-          _error = error.message;
+          // Máy chủ trả 404 cho khách cũ khi đang ẩn danh; câu "Không tìm thấy
+          // lượt ở" làm quầy tưởng mất dữ liệu.
+          _error = widget.checkedOut && error.statusCode == 404
+              ? 'Khách đã trả phòng và đơn đang ẩn danh, nên không xem được '
+                    'hồ sơ.'
+              : error.message;
         });
       }
     } finally {

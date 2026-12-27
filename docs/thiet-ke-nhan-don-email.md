@@ -1,6 +1,6 @@
 # Thiết kế: nhận booking từ kênh qua email (đợt 1: G2J)
 
-Trạng thái: **đang làm**. Lát 2 (đọc hộp thư, API "Cần xem tay") đã có trong `backend/src/intake/`; màn web khai người gửi và map hạng phòng (mục 9, phần 5) đã có; các phần khác theo mục 9 còn chờ. Chủ dự án chốt ngày 19/12/2026:
+Trạng thái: **đang làm**. Lát 2 (đọc hộp thư, API "Cần xem tay") đã có trong `backend/src/intake/`; màn web khai người gửi và map hạng phòng (mục 9, phần 5) đã có; bộ tách thư đơn mới G2J, ezCloud đã có nhưng chưa nối (mục 6); các phần khác theo mục 9 còn chờ. Chủ dự án chốt ngày 19/12/2026:
 - Email về một **hộp Gmail riêng** của hệ thống, khách sạn tự chuyển tiếp email của kênh vào đó.
 - Email đơn mới về thì hệ thống **giữ phòng ngay**, đơn vào bảng kê ở trạng thái **chờ admin duyệt**.
 - Làm **G2J trước**. ezCloud (Agoda, Trip…) làm ở đợt sau (riêng bộ tách thư đã có, mục 6).
@@ -89,9 +89,9 @@ Thiếu một điều kiện thì thư **không giữ phòng**, chỉ vào "cầ
 
 ## 9. Chia PR
 
-1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Cần mẫu email trước.**
+1. Migration và bộ tách G2J kèm test mẫu (Sonnet). **Bộ tách thư đơn mới đã có (26/12), chưa nối:** `backend/src/intake/parsers/`. Còn thiếu mẫu huỷ, đổi giờ và thư chưa chuyển tiếp tay.
 2. Đọc hộp thư IMAP, nhận diện khách sạn, chống email giả (Opus: bảo mật).
-   - Lát 2 (23/12/2026), code ở `backend/src/intake/`: mọi thư vào "cần xem tay", chưa chống thư giả, chưa tách nội dung (chờ mẫu `.eml`). Khác mục 2 và 4: hộp thư mở **chỉ đọc** nên không gắn nhãn `da-xu-ly`; `inbound_emails` không lưu tiêu đề và nội dung (thư gốc ở bảng riêng, mục 8); chống trùng theo **(`message_id`, khách sạn)** để một thư gửi hai khách sạn không mất ở khách sạn thứ hai; `status` mới có `needs_manual`/`handled`, các cột còn lại thêm ở lát sau. Chạy bằng vòng lặp riêng (`intake.worker.ts`) và cập nhật mốc UID có điều kiện, không dùng `@nestjs/schedule`/`@nestjs/locks`.
+   - Lát 2 (23/12/2026), code ở `backend/src/intake/`: mọi thư vào "cần xem tay", chưa chống thư giả, chưa nối bộ tách nội dung. Khác mục 2 và 4: hộp thư mở **chỉ đọc** nên không gắn nhãn `da-xu-ly`; `inbound_emails` không lưu tiêu đề và nội dung (thư gốc ở bảng riêng, mục 8); chống trùng theo **(`message_id`, khách sạn)** để một thư gửi hai khách sạn không mất ở khách sạn thứ hai; `status` mới có `needs_manual`/`handled`, các cột còn lại thêm ở lát sau. Chạy bằng vòng lặp riêng (`intake.worker.ts`) và cập nhật mốc UID có điều kiện, không dùng `@nestjs/schedule`/`@nestjs/locks`.
    - **Thư không đọc được:** FETCH 15 giây không có thêm thư, hoặc trả thiếu một thư vẫn còn trong hộp, thì ghi các thư đứng trước thư đó rồi lượt sau đọc riêng nó. Đọc riêng 3 lần vẫn không được thì ghi một dòng "cần xem tay" lý do `unreadable` (không có người gửi, mã thư là băm của UID, giờ là lúc bỏ qua) cho quản trị hệ thống, rồi đọc tiếp. Lỗi kết nối, đăng nhập, SEARCH không tính. Đang FETCH mà đứt kết nối thì vẫn ghi các thư liền mạch đã nhận, lượt sau đọc riêng thư kế tiếp; thư lần nào cũng làm đứt kết nối thì **không tự bỏ qua**: hàng đợi dừng ở đó, log ghi UID mỗi lượt để người vận hành xử lý. Số lần đếm giữ trong bộ nhớ, khởi động lại thì đếm lại.
    - **Báo hộp thư kẹt:** `GET /platform/inbound-emails/mailbox` trả `stuck` khi hộp đang dùng không có lượt đọc nào thành công quá 10 phút (`inbound_mailboxes.updated_at`, đổi cả khi hộp trống), kèm giờ đọc được gần nhất, không trả địa chỉ hộp. Màn "Thư đến" của web quản trị hiện cảnh báo; chưa cấu hình hộp thư (để trống cả hai `INTAKE_IMAP_*`) thì không hiện gì. Điền dở hoặc sai thì trả `misconfigured: true` (chỉ là cờ, không kèm giá trị hay lý do; lý do nằm trong log máy chủ) và màn này hiện cảnh báo riêng.
    - API: `GET /inbound-emails`, `POST /inbound-emails/:id/handled` (quyền `approveChannelBookings`); thư không nhận ra khách sạn ở `/platform/inbound-emails` (quản trị hệ thống).

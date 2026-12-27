@@ -21,7 +21,7 @@ const ownerPasswordResetRequired = 'owner_password_reset_required';
 
 String permissionLabel(String permission) => switch (permission) {
   'approve_payments' => 'Duyệt chuyển khoản',
-  'approve_channel_bookings' => 'Duyệt booking từ kênh',
+  'approve_channel_bookings' => 'Duyệt đơn từ kênh',
   _ => permission,
 };
 

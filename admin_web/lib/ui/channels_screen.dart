@@ -6,7 +6,7 @@ import '../data/api_client.dart';
 import 'common.dart';
 
 /// Kênh bán (G2J, EZ, Zalo...). Thêm, đổi tên, bật/tắt; không xoá, không đổi
-/// mã. Tắt kênh chỉ chặn booking mới, booking đã có vẫn chạy.
+/// mã. Tắt kênh chỉ chặn đơn mới, đơn đã có vẫn chạy.
 class ChannelsScreen extends StatefulWidget {
   const ChannelsScreen({super.key, required this.api});
 
@@ -90,8 +90,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
           scrollable: true,
           title: Text('Tắt kênh ${channel.name}?'),
           content: const Text(
-            'Lễ tân sẽ không tạo được booking mới cho kênh này. '
-            'Booking đã có vẫn xác nhận, nhận phòng, huỷ và đối soát bình thường. '
+            'Lễ tân sẽ không tạo được đơn mới cho kênh này. '
+            'Đơn đã có vẫn xác nhận, nhận phòng, huỷ và đối soát bình thường. '
             'Bật lại lúc nào cũng được.',
           ),
           actions: [

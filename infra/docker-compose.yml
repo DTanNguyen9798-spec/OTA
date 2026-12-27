@@ -5,6 +5,14 @@ services:
   postgres:
     image: postgis/postgis:16-3.4
     restart: unless-stopped
+    # Mặc định PostgreSQL chép cả hàng bị từ chối và câu lệnh lỗi vào log, tức có tên, giấy tờ
+    # của khách. Log chỉ giữ dòng báo lỗi; người gõ psql vẫn thấy đủ chi tiết trên màn hình.
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
     environment:
       POSTGRES_DB: ota
       POSTGRES_USER: ota

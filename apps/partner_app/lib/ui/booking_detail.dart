@@ -803,6 +803,7 @@ class _StaySection extends StatelessWidget {
           stay.id,
           stay.roomCode == null ? stay.type.label : 'Phòng ${stay.roomCode}',
           canDelete: store.canDeleteStayGuests,
+          checkedOut: stay.status == StayStatus.checkedOut,
         ),
       ),
     if (store.canAssign(stay))

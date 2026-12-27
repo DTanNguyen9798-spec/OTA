@@ -59,7 +59,6 @@ class ChannelCloseNotice extends StatelessWidget {
     return ListTile(
       key: const ValueKey('channelCloseAlerts'),
       dense: true,
-      visualDensity: const VisualDensity(vertical: -4),
       minVerticalPadding: 4,
       horizontalTitleGap: 8,
       leading: const Badge(child: Icon(Icons.event_busy_outlined, size: 20)),

@@ -22,7 +22,7 @@ Cần 2 file, **cả hai đều không được commit lên git** (đã chặn t
 3. Bấm **Register app**, rồi **Download google-services.json**.
 4. Chép file vào `apps/partner_app/android/app/google-services.json`.
 5. Các bước "Add Firebase SDK" còn lại trên trang: **bỏ qua**, code đã làm sẵn.
-6. Build lại app: `flutter build apk --dart-define=API_BASE_URL=<địa chỉ máy chủ>` (hoặc `flutter run` với cùng tham số; thiếu thì app báo chưa cấu hình máy chủ). Lần đầu mở app sẽ hỏi quyền thông báo: chọn **Cho phép**.
+6. Build lại app: `flutter build apk --dart-define=API_BASE_URL=https://<địa chỉ máy chủ>` (API nằm dưới `/api/` thì thêm `/api/`) (hoặc `flutter run` với cùng tham số). Bản `build apk` chỉ nhận địa chỉ **https**: thiếu hoặc điền `http://` thì app dừng ở câu chưa cấu hình máy chủ. Lần đầu mở app sẽ hỏi quyền thông báo: chọn **Cho phép**.
 
 iPhone: cần thêm app iOS, tải `GoogleService-Info.plist` vào `apps/partner_app/ios/Runner/`, và tải khoá APNs của Apple lên Firebase. Chỉ làm được trên máy Mac hoặc Codemagic, để sau.
 

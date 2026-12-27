@@ -22,11 +22,17 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
    npm.cmd run db:migrate
    npm.cmd run build
    ```
-   `db:migrate` chỉ chạy những migration chưa chạy. Báo lỗi thì dừng, chưa mở lại máy chủ, giữ nguyên thông báo lỗi để sửa.
+   `db:migrate` chỉ chạy những migration chưa chạy. Báo lỗi thì dừng, chưa mở lại máy chủ, giữ nguyên thông báo lỗi để sửa. Thông báo có dòng `detail: 'Failing row contains ...'` là có dữ liệu khách: xoá dòng đó trước khi gửi cho ai.
 4. Chỉ khi máy chủ đứng sau reverse proxy: thêm vào `backend/.env` dòng `TRUST_PROXY=1` (một proxy) hoặc IP của proxy. Không có proxy thì không khai. Có proxy mà quên khai thì mọi máy bị coi là chung một địa chỉ: người ngoài gõ sai mật khẩu 5 lần là tài khoản đó bị khoá 15 phút ở cả quầy, và giới hạn tần suất đếm chung cho mọi người. Chi tiết: `backend/.env.example`.
    Tuỳ chọn: `GUEST_MAX_UPCOMING_BOOKINGS` là số đơn chưa nhận phòng tối đa của một máy khách (không khai là 3).
 5. Mở lại máy chủ (`npm.cmd run start:dev` khi thử, chạy thật dùng lệnh đang dùng) rồi mở `/health` (máy chủ đang chạy) và `/ready` (nối được database) để kiểm. Công cụ giám sát bên ngoài thì theo dõi `/ready`: mất database nó trả 503, còn `/health` vẫn 200.
-6. Cài lại app Lễ tân, app Khách và web quản trị cùng đợt, để khớp với máy chủ.
+6. Cài lại app Lễ tân, app Khách và web quản trị cùng đợt, để khớp với máy chủ. Bản phát hành của app Android chỉ chạy với địa chỉ **https**, mà máy chủ tự nó chỉ có http, nên chạy thật phải có reverse proxy có https (khai `TRUST_PROXY` ở bước 4). Trong `apps/partner_app` và `apps/customer_app`:
+   ```
+   flutter build apk --dart-define=API_BASE_URL=https://<địa chỉ máy chủ>
+   ```
+   Proxy đặt API dưới `/api/` thì dùng `https://<địa chỉ>/api/`, và phải bỏ tiền tố `/api` khi chuyển vào máy chủ. Proxy phải cho WebSocket đi qua ở `/front-desk` (bên ngoài là `/api/front-desk`), thiếu thì đơn mới tới app Lễ tân chậm.
+   Web quản trị: lệnh ở `admin_web/README.md`.
+   File khoá ký `%USERPROFILE%\.android\debug.keystore` trên máy build: chép một bản cất riêng cùng các file khoá. Hiện app ký bằng khoá này; mất nó (đổi máy, cài lại Windows) thì bản mới không cài đè được, phải gỡ app, và khách gỡ app là mất danh sách đơn trên máy.
 
 ## Riêng bản 23/12/2026: việc làm một lần sau khi cập nhật
 

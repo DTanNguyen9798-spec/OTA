@@ -525,6 +525,7 @@ class _PaymentReviewScreenState extends State<PaymentReviewScreen> {
               children: [
                 Checkbox(
                   key: ValueKey('select-${item.paymentId}'),
+                  semanticLabel: 'Chọn khoản của đơn ${item.bookingCode}',
                   value: d.selected,
                   onChanged: _pending != null
                       ? null

@@ -14,7 +14,17 @@ void main() {
     expect(formatMoment(DateTime.utc(2026, 12, 13, 12), now), '12:00 13/12');
     expect(formatMoment(DateTime.utc(2026, 12, 3, 8), now), '08:00 03/12');
     // Cùng ngày/tháng nhưng khác năm vẫn phải kèm ngày.
-    expect(formatMoment(DateTime.utc(2027, 12, 12, 8), now), '08:00 12/12');
+    expect(formatMoment(DateTime.utc(2027, 12, 12, 8), now), '08:00 12/12/27');
+  });
+
+  test('formatMoment: xa quá 180 ngày kèm năm, đơn sát năm mới thì không', () {
+    expect(formatMoment(DateTime.utc(2027, 11, 10, 14), now), '14:00 10/11/27');
+    expect(formatMoment(DateTime.utc(2026, 1, 5, 14), now), '14:00 05/01/26');
+    expect(formatMoment(DateTime.utc(2027, 1, 1, 12), now), '12:00 01/01');
+    expect(
+      formatMoment(now.add(const Duration(days: 180)), now),
+      '15:00 10/06',
+    );
   });
 
   test('formatRange qua đêm ghi ngày ở đầu ra', () {

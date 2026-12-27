@@ -2,13 +2,16 @@ String _two(int n) => n.toString().padLeft(2, '0');
 
 String formatTime(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
 
-/// Kèm ngày khi khác ngày hôm nay, để không nhầm khách qua đêm.
+/// Kèm ngày khi khác ngày hôm nay, để không nhầm khách qua đêm. Cách quá 180 ngày thì kèm
+/// năm: đơn đặt trước gần một năm không bị đọc thành đơn đã qua.
 String formatMoment(DateTime t, DateTime now) {
   final sameDay =
       t.year == now.year && t.month == now.month && t.day == now.day;
-  return sameDay
-      ? formatTime(t)
-      : '${formatTime(t)} ${_two(t.day)}/${_two(t.month)}';
+  if (sameDay) return formatTime(t);
+  final year = t.difference(now).inDays.abs() > 180
+      ? '/${_two(t.year % 100)}'
+      : '';
+  return '${formatTime(t)} ${_two(t.day)}/${_two(t.month)}$year';
 }
 
 String formatRange(DateTime from, DateTime to, DateTime now) =>

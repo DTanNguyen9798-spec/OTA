@@ -145,11 +145,12 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 
 - 109. Tên app Lễ tân trên Android là "OmegaV Lễ tân" (trước trùng tên và biểu tượng với app Khách, máy cài cả hai không phân biệt được). App Khách giữ "OmegaV"; trong app và trên iOS vẫn hiện "Ngơi", tên nào là tên chính thức thì bạn ghi "TL:". Đổi ở `AndroidManifest.xml`.
 - 110. Nhật ký thao tác (app Đối tác, chỉ Chủ): hiện mã đơn, mã phòng, tên hạng, mã nhân viên và tên trường tiếng Việt thay cho mã nội bộ; mã không tra được tên thì ẩn, trường chưa dịch thì hiện nguyên. Là tên hiện tại, không phải tên lúc ghi. Đưa backend lên trước app Đối tác. Đổi ở `audit.service.ts` (`LABELS`), `audit_details.dart`.
+- 111. Nhận khách tại quầy bị báo hết phòng dù ô phòng còn "Trống": app nói thêm bao nhiêu lượt đang giữ chỗ (tối đa 10 phút) và bao nhiêu lượt đã đặt chưa xếp phòng cùng hạng trùng giờ. Chỉ thêm chữ, không đổi luật bán. Đổi ở `front_desk_store.dart` (`_waitingForRoom`).
 
 ## Sẵn sàng
 - Bộ tách thư đơn mới G2J, ezCloud đã có (26/12), chưa nối. Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
 - Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
-Trống (28/12, 2h30): đã đi hết bước 1-5, xem dòng cuối sổ việc.
+Trống (28/12, 4h30): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 - Đã xét 26/12, không làm: nhập đơn nhiều phòng lệch giờ có thể đụng khoá với đơn khác cùng lúc (`BookingService.hold`): PostgreSQL huỷ một bên và máy chủ tự chạy lại, chỉ chậm. Khai điều khoản cho kênh `direct`, `walk_in` làm các kỳ cũ cũng bị coi là có đối soát (`settlement-period.ts`): chưa ai khai, hai kênh này không có công nợ. Đăng xuất lúc mất mạng thì máy vẫn nhận "Có đơn mới" tới khi phiên hết hạn (tối đa 12 giờ, không có tên khách): sửa cần gọi mạng nên cũng không chắc gỡ được.

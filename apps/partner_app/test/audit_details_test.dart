@@ -118,7 +118,7 @@ void main() {
       id: a,
       details: {'channel': channel},
     );
-    expect(held('direct'), contains('Kênh: App Khách'));
+    expect(held('direct'), contains('Kênh: Đặt trực tiếp trên app/web'));
     expect(held('walk_in'), contains('Kênh: Tại quầy'));
   });
 

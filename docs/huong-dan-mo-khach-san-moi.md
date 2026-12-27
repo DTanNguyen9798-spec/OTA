@@ -10,9 +10,9 @@ Làm đúng thứ tự: gán khu vực là bước **cuối**, vì gán xong là
    npm.cmd run staff:owner <mã khách sạn> <mã nhân viên> "<tên Chủ>"
    ```
    Lệnh thứ hai in mật khẩu tạm **một lần**. Đưa tận tay Chủ, không gửi vào nhóm chat.
-2. Vào web quản trị (`npm.cmd run platform:admin grant <mã> "<tên>"` để lấy token 12 giờ):
-   - **Khu vực:** thêm khu vực của khách sạn nếu chưa có, đặt toạ độ tâm (để app Khách hiện khoảng cách).
-   - **Khách sạn:** nhập địa chỉ, toạ độ và số điện thoại công khai. Thiếu cả địa chỉ lẫn toạ độ thì app Khách không có chỉ đường; thiếu số điện thoại thì không có nút Gọi.
+2. Vào web quản trị (`npm.cmd run platform:admin grant <mã> "<tên>"` để lấy token 12 giờ, không đưa token cho ai):
+   - **Khu vực:** thêm khu vực của khách sạn nếu chưa có, đặt toạ độ tâm. App Khách chỉ hiện khoảng cách khi cả khu vực và khách sạn đều có toạ độ.
+   - **Khách sạn:** nhập địa chỉ, toạ độ và số điện thoại công khai. Thiếu cả địa chỉ lẫn toạ độ thì app Khách không có chỉ đường; thiếu số điện thoại thì không có nút "Gọi khách sạn".
 
 ## 2. Chủ khai phòng và giá (app Đối tác)
 
@@ -22,16 +22,16 @@ Làm đúng thứ tự: gán khu vực là bước **cuối**, vì gán xong là
 4. **Cài đặt khách sạn:** số giờ tối đa, đặt trước mấy ngày, phút dọn phòng, và nút ẩn danh (mặc định bật).
 5. **Nhân viên:** tạo tài khoản riêng cho từng lễ tân, không dùng chung.
 
-## 3. Thử ở quầy trước khi mở bán
+## 3. Chuẩn bị quầy
 
-1. Lễ tân đăng nhập trên máy quầy, chạm vào màn hình một lần để bật chuông. Chuông chỉ kêu khi máy bật tiếng.
-2. Nhận thử một khách tại quầy, thu tiền, trả phòng, bấm dọn xong, rồi kết ca. Đọc `docs/dao-tao-le-tan.md` nếu chưa rõ bước nào.
+1. Lễ tân đăng nhập trên máy quầy, chạm vào màn hình một lần để bật chuông. Kiểm loa máy đang bật.
+2. Lễ tân đọc `docs/dao-tao-le-tan.md`. **Không** tập thu tiền, nhận khách hay kết ca giả trên tài khoản thật: khoản tiền và phiếu kết ca đã ghi thì không xoá được, và lượt giả nằm lại trong báo cáo và mục khai lưu trú.
+3. Quầy nhập **số phòng mở bán** hôm nay (menu "Khoá phòng, số mở bán"). Chưa nhập thì app Khách bán mọi phòng còn trống, kể cả phòng quầy định bán qua kênh khác. Làm trước khi gán khu vực.
 
 ## 4. Mở bán
 
 1. Chủ vào **Cài đặt khách sạn**, phần khu vực: chọn khu vực rồi **Lưu khu vực**. Khách sạn hiện trên app Khách ngay.
-2. Quầy nhập **số phòng mở bán** hôm nay (menu "Khoá phòng, số mở bán"). Chưa nhập thì app Khách bán mọi phòng còn trống, kể cả phòng quầy định bán qua kênh khác.
-3. Dùng một điện thoại khác đặt thử một đơn trên app Khách. Máy quầy phải reo trong vài giây; bấm **Nhận đơn**, rồi huỷ đơn thử.
+2. Dùng một điện thoại khác đặt thử một đơn trên app Khách. Máy quầy phải reo trong vài giây; bấm **Nhận đơn**, rồi huỷ đơn thử ngay trên điện thoại đó. Đơn này còn trong báo cáo ngày là một đơn khách huỷ.
 
 Muốn tạm rút khỏi app Khách: **Gỡ khu vực**. Đơn đã đặt vẫn giữ nguyên.
 

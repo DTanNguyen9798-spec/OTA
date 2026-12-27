@@ -16,6 +16,7 @@ Cần PostgreSQL đang chạy (xem `README.md` ở thư mục gốc) và file `.
 $ npm run db:migrate
 $ npm run db:seed
 # tạo khách sạn mới (chưa có tài khoản, phòng, giá); mã đã có thì báo lỗi
+# các bước tiếp theo tới lúc mở bán: docs/huong-dan-mo-khach-san-moi.md
 $ npm run hotel:create <mã khách sạn> "<tên>"
 # tạo chủ khách sạn đầu tiên, hoặc đặt lại khi quên mật khẩu
 $ npm run staff:owner <mã khách sạn> <mã nhân viên> "<tên>"

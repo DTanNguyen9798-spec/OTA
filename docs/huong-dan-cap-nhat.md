@@ -39,6 +39,7 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
 ## Sao lưu định kỳ
 
 - Chạy lại các lệnh ở bước 2 **mỗi ngày một lần**, không chỉ khi cập nhật. Máy chủ vẫn chạy bình thường trong lúc sao lưu.
+- Ghi mã bản đang chạy (`git rev-parse HEAD`) cạnh tên file mỗi lần sao lưu: khôi phục phải dùng đúng bản code đó.
 - Chép file ra **ngoài máy chủ** (ổ cứng rời hoặc máy khác): máy chủ hỏng ổ cứng thì file nằm trên đó cũng mất.
 - File chứa dữ liệu khách: chỉ người cần mới mở được, và xoá bản cũ khi không còn cần.
 - File `.dump` **không chứa khoá**. Cất riêng, khác chỗ với file `.dump`: `backend/.env`, `infra/.env` và file khoá Firebase. Mất `FIELD_ENCRYPTION_KEYS` thì số nhận tin của quầy không đọc lại được, phải nhập lại.
@@ -47,7 +48,7 @@ Làm lúc vắng khách. Máy chủ đang chạy thì dừng trước, và chờ
 
 Dùng khi migration hỏng hoặc mất dữ liệu. Mọi đơn, khoản tiền ghi **sau lúc sao lưu** sẽ không có trong bản khôi phục, nên nhờ người sửa lỗi xem trước. Cách dưới đây giữ lại database cũ với tên khác, không xoá.
 
-1. Dừng máy chủ, chưa mở lại. Giữ nguyên file `.dump` và thông báo lỗi.
+1. Dừng máy chủ, chưa mở lại. Giữ nguyên file `.dump` và thông báo lỗi. Dựng lại trên máy mới thì đặt `infra/.env`, `backend/.env` và file khoá Firebase đã cất riêng vào chỗ cũ trước.
 2. Nạp file sao lưu vào một database mới. Lệnh nào báo lỗi thì dừng, database cũ vẫn còn nguyên. Database `ota_moi` còn từ lần làm dở trước thì `createdb` báo đã có: đổi `ota_moi` thành tên khác ở mọi lệnh.
    ```
    cd infra
@@ -58,13 +59,16 @@ Dùng khi migration hỏng hoặc mất dữ liệu. Mọi đơn, khoản tiền
    docker compose exec postgres pg_restore -U ota -d ota_moi --exit-on-error /tmp/ota.dump
    docker compose exec postgres rm -f /tmp/ota.dump
    ```
-3. Đổi tên để máy chủ dùng bản vừa nạp. Báo "being accessed by other users" thì còn chương trình đang nối database: tắt nó rồi chạy lại.
+3. Đổi tên để máy chủ dùng bản vừa nạp. Báo "being accessed by other users" thì còn chương trình đang nối database: tắt nó rồi chạy lại. Báo `ota_cu` đã có (từ lần khôi phục trước) thì dùng tên khác, vd. `ota_cu2`.
    ```
    docker compose exec postgres psql -U ota -d postgres -c "ALTER DATABASE ota RENAME TO ota_cu"
    docker compose exec postgres psql -U ota -d postgres -c "ALTER DATABASE ota_moi RENAME TO ota"
    ```
-4. Đưa code về đúng bản lúc sao lưu: `git switch --detach <mã đã ghi ở bước 1 phần cập nhật>`, rồi trong `backend` chạy `npm.cmd ci` và `npm.cmd run build`. **Không** chạy `db:migrate`. Máy chủ mất hẳn, dựng lại từ đầu, thì đặt lại các file khoá đã cất riêng.
+4. Đưa code về đúng bản lúc sao lưu: `git switch --detach <mã đã ghi khi tạo file .dump đó>`, rồi trong `backend` chạy `npm.cmd ci` và `npm.cmd run build`. **Không** chạy `db:migrate`.
 5. Mở máy chủ, xem `/ready`, đăng nhập và đối chiếu vài đơn gần nhất. App nào đã cài bản mới thì cài lại bản khớp với máy chủ.
 6. `ota_cu` chứa dữ liệu khách: khi chắc chắn không cần nữa thì nhờ người sửa lỗi xoá.
 
-Nên thử khôi phục một lần lúc rảnh (chỉ bước 2, không đổi tên) để biết file sao lưu dùng được.
+Nên thử khôi phục một lần lúc rảnh để biết file sao lưu dùng được: chỉ làm bước 2, máy chủ không cần dừng, **không** đổi tên. Thử xong thì xoá bản thử, vì nó cũng chứa dữ liệu khách:
+```
+docker compose exec postgres dropdb -U ota ota_moi
+```

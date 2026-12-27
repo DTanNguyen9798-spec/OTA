@@ -356,6 +356,31 @@ void main() {
     expect(find.text('Hồ sơ khách'), findsNothing);
   });
 
+  for (final (status, hidden) in [
+    (StayStatus.checkedOut, true),
+    (StayStatus.checkedIn, false),
+  ]) {
+    testWidgets('máy chủ trả 404, lượt ${status.name}: báo đúng lý do', (
+      tester,
+    ) async {
+      final fake = FakeStayGuestApi()
+        ..listError = const ApiException(
+          'Không tìm thấy lượt ở',
+          statusCode: 404,
+        );
+      await open(tester, status, guests: fake);
+      await tap(tester, key('stay-guests-a1'));
+      expect(
+        find.textContaining('đang bật ẩn danh'),
+        hidden ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Không tìm thấy lượt ở'),
+        hidden ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
   group('máy chủ trả dữ liệu sai dạng', () {
     http.Response reply(Object? body) => http.Response.bytes(
       utf8.encode(jsonEncode(body)),

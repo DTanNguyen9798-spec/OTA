@@ -207,7 +207,7 @@ Chống đặt trùng có hai lớp: tồn theo **hạng** (`room_availability`)
   - Tồn theo hạng tính theo block 30 phút, nên phút dọn lẻ (vd 10) vẫn làm hạng bận tới hết block; ràng buộc theo phòng thì tính đúng phút.
 - Chuyển phòng giữa chừng = đóng lượt cũ, mở lượt mới trỏ về lượt cũ (`moved_from_id`). Báo cáo số lượt khách phải bỏ qua các lượt có `moved_from_id`.
 - Biệt danh và họ tên không được chứa số điện thoại.
-- Nhận phòng sau giờ ra thì phải dời `ends_at` trước. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
+- Nhận phòng sau giờ ra bị từ chối (ràng buộc ở database); cách làm ở quầy xem "Hết giờ đặt mới đến" và "Khách đã ở xong" bên dưới. Giờ nhận phòng sớm hơn giờ đặt quá 1 ngày bị từ chối (trần kỹ thuật chống gõ nhầm).
 - Trả phòng muộn luôn ghi nhận được, kể cả khi phút dọn sau lúc trả vướng khách kế tiếp (khi đó báo dọn gấp, xem "Dọn phòng sau khi khách trả"). Muốn ở thêm thì dời `ends_at`, database sẽ kiểm tra trùng lại.
 - Sửa lượt đã chốt: xem "Sửa lượt ở đã chốt" ở mục 8 (chỉ sửa giờ; trạng thái, phòng chưa sửa được. API sửa lượt (amend) không đổi tiền, sửa tiền làm ở "Ghi giá và khoản thu tại quầy").
 

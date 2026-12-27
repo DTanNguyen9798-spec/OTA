@@ -106,6 +106,11 @@ class _RoomTimelineState extends State<RoomTimeline> {
   List<Booking>? _pastBookings;
   String? _pastError;
   int _pastSequence = 0;
+  bool _pastLoading = false;
+
+  /// [FrontDeskStore.loadedAt] lúc tải ngày đang xem: quầy tải lại thì ngày này cũng
+  /// tải lại, để tên khách ẩn đi khi khách sạn vừa bật ẩn danh.
+  DateTime? _pastStamp;
 
   bool get _past => _ahead < 0;
   late final ScrollController _body;
@@ -152,21 +157,27 @@ class _RoomTimelineState extends State<RoomTimeline> {
     _pastDay = day;
     if (!keep) _pastBookings = null;
     _pastError = null;
+    _pastLoading = true;
+    _pastStamp = widget.store.loadedAt;
     final end = DateTime.utc(day.year, day.month, day.day + 1);
     widget.store
         .bookingsBetween(day, end)
         .then(
           (bookings) {
             if (!mounted || sequence != _pastSequence) return;
-            setState(() => _pastBookings = bookings);
+            setState(() {
+              _pastLoading = false;
+              _pastBookings = bookings;
+            });
           },
           onError: (Object error) {
             if (!mounted || sequence != _pastSequence) return;
-            setState(
-              () => _pastError = error is FrontDeskException
+            setState(() {
+              _pastLoading = false;
+              _pastError = error is FrontDeskException
                   ? error.message
-                  : 'Không tải được sơ đồ ngày này',
-            );
+                  : 'Không tải được sơ đồ ngày này';
+            });
           },
         );
   }
@@ -201,7 +212,13 @@ class _RoomTimelineState extends State<RoomTimeline> {
 
     final List<Booking> source;
     if (_past) {
-      if (_pastDay != day) _loadPast(day);
+      if (_pastDay != day) {
+        _loadPast(day);
+      } else if (_pastBookings != null &&
+          !_pastLoading &&
+          _pastStamp != store.loadedAt) {
+        _loadPast(day, keep: true);
+      }
       final loaded = _pastBookings;
       if (loaded == null) {
         return Column(

@@ -10,6 +10,9 @@ const _phone = Size(411, 914);
 const _small = Size(320, 568);
 const _bars = FakeViewPadding(top: 24, bottom: 24);
 
+/// Cuộn tới đúng mép thì toạ độ có thể lệch phần làm tròn (544.0000000000002).
+const _rounding = 0.01;
+
 void main() {
   setUpAll(loadRoboto);
   late FakeClock clock;
@@ -56,7 +59,10 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final last = find.textContaining('Huỷ đơn được trước');
     expect(last, findsOneWidget);
-    expect(tester.getRect(last).bottom, lessThanOrEqualTo(size.height - 24));
+    expect(
+      tester.getRect(last).bottom,
+      lessThanOrEqualTo(size.height - 24 + _rounding),
+    );
   }
 
   for (final (size, scale) in [(_phone, 1.0), (_small, 2.0)]) {
@@ -80,7 +86,7 @@ void main() {
         await tester.pump();
         expect(
           tester.getRect(price.last).bottom,
-          lessThanOrEqualTo(size.height - 24),
+          lessThanOrEqualTo(size.height - 24 + _rounding),
         );
         await expectEndAboveGestureBar(tester, size);
         expectNoOverflow(tester);
@@ -124,14 +130,14 @@ void main() {
       final button = find.widgetWithText(FilledButton, 'Xác nhận đặt phòng');
       expect(
         tester.getRect(button).bottom,
-        lessThanOrEqualTo(size.height - kb),
+        lessThanOrEqualTo(size.height - kb + _rounding),
       );
       expect(find.byKey(const Key('nickname')).hitTestable(), findsOneWidget);
 
       await keyboard(tester, 0);
       expect(
         tester.getRect(button).bottom,
-        lessThanOrEqualTo(size.height - 24),
+        lessThanOrEqualTo(size.height - 24 + _rounding),
       );
       expectNoOverflow(tester);
     });

@@ -406,6 +406,48 @@ describe('khoản chi', () => {
     await voidExpense('LT', randomUUID()).expect(404);
   });
 
+  it('hai người huỷ cùng lúc: chỉ một lần huỷ, một dòng nhật ký, giữ người huỷ trước', async () => {
+    const expense = (
+      await addExpense('LT', {
+        requestId: randomUUID(),
+        amountVnd: 25_000,
+        reason: 'Ghi nhầm',
+      }).expect(201)
+    ).body as CashExpense;
+    const holder = await pool.connect();
+    let calls: Promise<request.Response>[];
+    try {
+      await holder.query('BEGIN');
+      await holder.query(
+        'SELECT 1 FROM cash_expenses WHERE id = $1 FOR UPDATE',
+        [expense.id],
+      );
+      calls = [voidExpense('LT', expense.id).then((r) => r)];
+      await waitBlocked(1);
+      calls.push(voidExpense('LT2', expense.id).then((r) => r));
+      await waitBlocked(2);
+      await holder.query('COMMIT');
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+    }
+    const [first, second] = await Promise.all(calls);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    const voided = first.body as CashExpense;
+    // LT gửi trước nên xếp hàng chờ khoá trước.
+    expect(voided.voidedBy?.code).toBe('LT');
+    expect(second.body).toMatchObject({
+      voidedAt: voided.voidedAt,
+      voidedBy: { code: 'LT' },
+    });
+    const { rows } = await pool.query<{ actorId: string }>(
+      `SELECT actor_id AS "actorId" FROM audit_log
+       WHERE action = 'cash_shift.expense_voided' AND details->>'expenseId' = $1`,
+      [expense.id],
+    );
+    expect(rows).toEqual([{ actorId: IDS.LT }]);
+  });
+
   it('nhật ký không chứa lý do', async () => {
     const expense = (
       await addExpense('LT', {

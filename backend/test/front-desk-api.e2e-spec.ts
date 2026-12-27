@@ -1176,6 +1176,47 @@ describe('bên huỷ đơn (câu 70)', () => {
     expect(await log()).toEqual([]);
   });
 
+  it('nhận phòng trong lúc máy khác đang huỷ dở: chờ xong rồi báo đơn đã huỷ, không ghi gì', async () => {
+    const { bookingId, stayId } = await booked(a, -5, 60, { channel: 'g2j' });
+    const client = await pool.connect();
+    let checkIn: Promise<request.Response>;
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE bookings SET status = 'cancelled', cancelled_by = 'hotel' WHERE id = $1`,
+        [bookingId],
+      );
+      const { rows: me } = await client.query<{ pid: number }>(
+        'SELECT pg_backend_pid() AS pid',
+      );
+      checkIn = act(a, stayId, 'check-in', { roomId: a.rooms['102'] }).then(
+        (r) => r,
+      );
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool.query(
+            'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+            [me[0].pid],
+          );
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 3_000, interval: 20 },
+      );
+      await client.query('COMMIT');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    const response = await checkIn;
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({
+      message: 'Booking đã huỷ hoặc hết hạn giữ chỗ',
+    });
+    expect(await statusOf(stayId)).toBe('cancelled');
+    expect(await actions()).not.toContain('booking.checked_in');
+    await expectInventoryExact();
+  });
+
   it('đơn app Khách và khách tại quầy thì không sửa được bên huỷ', async () => {
     for (const channel of ['direct', 'walk_in']) {
       const { bookingId } = await booked(a, 60, 120);

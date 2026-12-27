@@ -145,13 +145,14 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 ## Sẵn sàng
 - Bộ tách thư đơn mới G2J, ezCloud đã có (26/12), chưa nối. Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
 - Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
-Trống (27/12, 5h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
+Trống (27/12, 11h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 - Đã xét 26/12, không làm: nhập đơn nhiều phòng lệch giờ có thể đụng khoá với đơn khác cùng lúc (`BookingService.hold`): PostgreSQL huỷ một bên và máy chủ tự chạy lại, chỉ chậm. Khai điều khoản cho kênh `direct`, `walk_in` làm các kỳ cũ cũng bị coi là có đối soát (`settlement-period.ts`): chưa ai khai, hai kênh này không có công nợ. Đăng xuất lúc mất mạng thì máy vẫn nhận "Có đơn mới" tới khi phiên hết hạn (tối đa 12 giờ, không có tên khách): sửa cần gọi mạng nên cũng không chắc gỡ được.
 - Đã xét 26/12 chiều, không làm: xoá thư gốc quá hạn chưa chia lô (`intake.service.ts`), chỉ quá 4 giây khi máy chủ tắt rất lâu và dồn rất nhiều thư, có log lỗi. Một thư luôn làm đứt kết nối hộp thư thì các thư sau chờ (`imap-mailbox.reader.ts`): cố ý, để không bỏ sót đơn; quản trị thấy cảnh báo sau 10 phút.
 - Đã xét 27/12, không làm: máy chủ bị tắt cứng (mất điện) đúng lúc đang gửi thông báo đẩy thì vài đơn không có thông báo đẩy, app đang mở vẫn nhận đủ (thử: 10 trên 85 đơn khi thông báo đẩy chậm 1,5 giây). Muốn kín thì ghi dấu "đã gửi" theo đơn vào database, đổi lại có thể kêu hai lần. Không chạy hai bản máy chủ chồng nhau: quầy nối bản này không nhận tin từ bản kia, chờ tải lại 20 giây. API quầy nhận đơn ở năm quá xa (app không cho chọn nên chỉ gặp khi gọi thẳng API).
 - Đã xét 27/12 sáng, không làm: điện thoại xoay ngang mà bàn phím đang mở thì chỉ còn khoảng 180 px, ô đang gõ trong vài hộp thoại (thu tiền, khoản chi, hồ sơ lưu trú, các hộp ở web quản trị) bị che; xoay dọc thì gõ bình thường. Muốn kín phải đổi các hộp đó thành trang riêng. Nhãn dài ở vài ô bị "…" khi cỡ chữ lớn, ý chính vẫn còn.
+- Lưu ý trước 31/12 (đã rà sang năm mới, tính tiền và kỳ đối soát đúng): giá lễ khai "31/12–31/12" không kèm khung giờ thì khách nhận phòng sau 0 giờ ngày 01/01 tính giá thường (đúng quy tắc đã chốt). Muốn phủ cả đêm thì khai khung qua nửa đêm, vd. 18:00–06:00, hoặc khai tới 01/01.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
 
 ## Bị chặn (không làm)

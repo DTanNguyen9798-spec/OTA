@@ -106,6 +106,17 @@ void main() {
     expect(button(tester).onPressed, isNotNull);
   });
 
+  testWidgets('Enter ở ô cuối là gửi', (tester) async {
+    server.meMustChange = false;
+    await open(tester);
+    for (final key in ['current-password', 'new-password', 'repeat-password']) {
+      await tester.enterText(find.byKey(ValueKey(key)), 'matkhaumoi');
+    }
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(server.bodies, hasLength(1));
+  });
+
   testWidgets('nhập lại không khớp: báo lỗi, không gửi', (tester) async {
     await open(tester);
     await submit(tester, next: 'matkhaumoi', repeat: 'matkhaumoj');

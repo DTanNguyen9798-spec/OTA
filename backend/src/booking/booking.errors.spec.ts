@@ -68,10 +68,7 @@ describe('translateErrors', () => {
     ['room_availability_capacity', 'Hạng phòng đã hết trong khung giờ này'],
     ['booking_rooms_no_overlap', 'Phòng đã có khách trong khung giờ này'],
     ['bookings_status_transition', 'Booking không còn ở trạng thái cho phép'],
-    [
-      'bookings_external_code_key',
-      'Mã đơn của kênh đã có ở một booking khác',
-    ],
+    ['bookings_external_code_key', 'Mã đơn của kênh đã có ở một booking khác'],
   ])('ràng buộc %s thành Conflict 409', async (constraint, message) => {
     const original = dbError(constraint);
     const error = await caught(() => Promise.reject(original));
@@ -82,13 +79,21 @@ describe('translateErrors', () => {
     expect(http.cause).toBe(original);
   });
 
+  it('hết phòng kèm errorCode sold_out để app Đối tác nói rõ vì sao', async () => {
+    const error = await caught(() =>
+      Promise.reject(dbError('room_availability_capacity')),
+    );
+    expect((error as ConflictException).getResponse()).toEqual({
+      statusCode: 409,
+      message: 'Hạng phòng đã hết trong khung giờ này',
+      errorCode: 'sold_out',
+    });
+  });
+
   it.each([
     ['bookings_nickname_no_phone', 'Biệt danh không được chứa số điện thoại'],
     ['bookings_channel_active', 'Kênh này đã tắt, không nhận booking mới'],
-    [
-      'booking_rooms_max_length',
-      'Thời gian ở quá dài, hãy kiểm tra lại ngày',
-    ],
+    ['booking_rooms_max_length', 'Thời gian ở quá dài, hãy kiểm tra lại ngày'],
   ])('ràng buộc %s thành BadRequest 400', async (constraint, message) => {
     const original = dbError(constraint);
     const error = await caught(() => Promise.reject(original));

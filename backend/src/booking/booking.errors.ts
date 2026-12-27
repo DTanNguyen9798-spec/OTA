@@ -31,6 +31,10 @@ const BAD_REQUESTS: Record<string, string> = {
   booking_rooms_check_in_not_too_early:
     'Giờ nhận phòng quá sớm so với giờ đặt, hãy kiểm tra lại ngày',
 };
+/** Ràng buộc mà app cần nhận ra, không chỉ hiện chữ. `errorCode` không đổi. */
+const ERROR_CODES: Record<string, string> = {
+  room_availability_capacity: 'sold_out',
+};
 export const NO_CHECKIN_CODE = 'bookings_checkin_code_available';
 const FOREIGN_KEY_VIOLATION = '23503';
 
@@ -65,7 +69,13 @@ export async function translateErrors<T>(work: () => Promise<T>): Promise<T> {
     if (isPeriodLockedError(error)) throw periodLocked(undefined, error);
     const constraint = error.constraint ?? '';
     if (CONFLICTS[constraint]) {
-      throw new ConflictException(CONFLICTS[constraint], { cause: error });
+      const errorCode = ERROR_CODES[constraint];
+      throw new ConflictException(
+        errorCode
+          ? { statusCode: 409, message: CONFLICTS[constraint], errorCode }
+          : CONFLICTS[constraint],
+        { cause: error },
+      );
     }
     if (BAD_REQUESTS[constraint]) {
       throw new BadRequestException(BAD_REQUESTS[constraint], { cause: error });

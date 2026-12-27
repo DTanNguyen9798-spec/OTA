@@ -11,6 +11,38 @@ import 'motion.dart';
 import 'theme.dart';
 import 'walk_in_dialog.dart';
 
+/// Khách sạn mới mở chưa có phòng: chỉ chỗ thêm, vì mọi việc khác đều cần có phòng.
+class NoRooms extends StatelessWidget {
+  const NoRooms({super.key, this.onAdd});
+
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          const Text('Khách sạn chưa có phòng nào'),
+          if (onAdd == null)
+            const Text(
+              'Chủ hoặc Quản lý thêm phòng ở mục "Hạng phòng và phòng".',
+              textAlign: TextAlign.center,
+            )
+          else
+            FilledButton(
+              key: const ValueKey('addFirstRooms'),
+              onPressed: onAdd,
+              child: const Text('Thêm hạng phòng và phòng'),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Sơ đồ phòng theo tầng, lọc được theo tầng, hạng, trạng thái. Lọc và cỡ ô chỉ
 /// đổi cách xem, không đổi trạng thái phòng hay đơn.
 class RoomBoard extends StatefulWidget {
@@ -18,12 +50,16 @@ class RoomBoard extends StatefulWidget {
     super.key,
     required this.store,
     this.lockedRoomCodes = const {},
+    this.onAddRooms,
   });
 
   final FrontDeskStore store;
 
   /// Phòng đang khoá bán trên app.
   final Set<String> lockedRoomCodes;
+
+  /// Mở màn thêm phòng khi khách sạn chưa có phòng; null: người này không có quyền.
+  final VoidCallback? onAddRooms;
 
   @override
   State<RoomBoard> createState() => _RoomBoardState();
@@ -42,7 +78,7 @@ class _RoomBoardState extends State<RoomBoard> {
   Widget build(BuildContext context) {
     final store = widget.store;
     if (store.rooms.isEmpty) {
-      return const Center(child: Text('Khách sạn chưa có phòng nào'));
+      return NoRooms(onAdd: widget.onAddRooms);
     }
     final floors = store.rooms.map((r) => r.floor).toSet().toList()
       ..sort((a, b) => b.compareTo(a));

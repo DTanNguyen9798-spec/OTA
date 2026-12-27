@@ -889,16 +889,52 @@ class FrontDeskStore extends ChangeNotifier {
     required StayType stayType,
     int hours = 2,
     String nickname = '',
-  }) {
+  }) async {
     final name = nickname.trim();
-    return _act(
-      () => api.walkIn(
-        roomId: room.id,
-        stayType: stayType,
-        endsAt: walkInEnd(stayType, hours: hours),
-        nickname: name.isEmpty ? null : name,
-      ),
-    );
+    final endsAt = walkInEnd(stayType, hours: hours);
+    try {
+      await _act(
+        () => api.walkIn(
+          roomId: room.id,
+          stayType: stayType,
+          endsAt: endsAt,
+          nickname: name.isEmpty ? null : name,
+        ),
+      );
+    } on FrontDeskException catch (error) {
+      if (error.errorCode != 'sold_out') rethrow;
+      throw FrontDeskException(
+        '${error.message}${_waitingForRoom(room.type, endsAt)}',
+        errorCode: error.errorCode,
+      );
+    }
+  }
+
+  /// Ô phòng còn "Trống" mà máy chủ báo hết: thường do đơn cùng hạng chưa xếp phòng, sơ đồ
+  /// không vẽ các đơn đó.
+  String _waitingForRoom(RoomType type, DateTime until) {
+    var held = 0;
+    var confirmed = 0;
+    for (final booking in _bookings) {
+      for (final stay in booking.stays) {
+        if (stay.type != type ||
+            stay.roomId != null ||
+            stay.status != StayStatus.reserved ||
+            !stay.startsAt.isBefore(until) ||
+            !stay.endsAt.isAfter(now)) {
+          continue;
+        }
+        if (booking.status == BookingStatus.held) held++;
+        if (booking.status == BookingStatus.confirmed) confirmed++;
+      }
+    }
+    return [
+      if (confirmed > 0)
+        '\nCó thể do $confirmed lượt đã đặt hạng này trùng giờ, chưa xếp phòng.',
+      if (held > 0)
+        '\nCó thể do $held lượt đang giữ chỗ hạng này (tối đa 10 phút). Không '
+            'ai xác nhận thì phòng tự mở lại.',
+    ].join();
   }
 
   Future<void> confirm(Booking booking, {String externalCode = ''}) {

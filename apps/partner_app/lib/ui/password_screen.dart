@@ -67,21 +67,27 @@ class _PasswordScreenState extends State<PasswordScreen> {
     }
   }
 
-  Widget _field(String key, String label, TextEditingController controller) =>
-      TextField(
-        key: ValueKey(key),
-        controller: controller,
-        obscureText: true,
-        decoration: InputDecoration(labelText: label),
-      );
+  Widget _field(
+    String key,
+    String label,
+    TextEditingController controller, {
+    bool last = false,
+  }) => TextField(
+    key: ValueKey(key),
+    controller: controller,
+    obscureText: true,
+    textInputAction: last ? TextInputAction.done : TextInputAction.next,
+    onSubmitted: last ? (_) => _submit() : null,
+    decoration: InputDecoration(labelText: label),
+  );
 
   @override
   Widget build(BuildContext context) => FormPage(
     title: 'Đổi mật khẩu tạm',
     children: [
       _field('current-password', 'Mật khẩu đang dùng', _current),
-      _field('new-password', 'Mật khẩu mới', _next),
-      _field('repeat-password', 'Nhập lại mật khẩu mới', _repeat),
+      _field('new-password', 'Mật khẩu mới (ít nhất 8 ký tự)', _next),
+      _field('repeat-password', 'Nhập lại mật khẩu mới', _repeat, last: true),
       if (_error != null) ErrorText(_error!),
       FilledButton(
         key: const ValueKey('change-password'),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/front_desk_store.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/walk_in_dialog.dart';
@@ -53,6 +54,30 @@ void main() {
     expect(find.text('Khách vãng lai · 102 Standard'), findsOneWidget);
     expect(find.text('Trả phòng lúc 17:00'), findsOneWidget);
     expect(find.textContaining('Phòng có khách lúc'), findsNothing);
+  });
+
+  testWidgets('hết phòng: nói rõ đơn giữ chỗ và đơn chưa xếp phòng trùng giờ', (
+    tester,
+  ) async {
+    DateTime at(int hour) => DateTime.utc(2026, 12, 12, hour);
+    await open(
+      tester,
+      bookings: [
+        booking('a', [stay('a1', at(15), at(17))], status: BookingStatus.held),
+        booking('b', [stay('b1', at(16), at(18))]),
+        // Không trùng giờ, đã xếp phòng: không kể.
+        booking('c', [stay('c1', at(20), at(22))]),
+        booking('d', [stay('d1', at(16), at(18), room: r101)]),
+      ],
+    );
+    api.actionFailure = const ApiException(
+      'Hạng phòng đã hết trong khung giờ này',
+      statusCode: 409,
+      errorCode: 'sold_out',
+    );
+    await tap(tester, key('walk-in'));
+    expect(find.textContaining('1 lượt đang giữ chỗ hạng này'), findsOneWidget);
+    expect(find.textContaining('1 lượt đã đặt hạng này'), findsOneWidget);
   });
 
   testWidgets('đổi số giờ thì giờ ra đổi theo', (tester) async {

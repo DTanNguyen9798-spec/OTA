@@ -583,7 +583,12 @@ class _RoomTimelineState extends State<RoomTimeline> {
       key: ValueKey('timelineRow-${room.code}'),
       behavior: HitTestBehavior.opaque,
       onTapUp: (tap) => _tapEmpty(room, bars, day, tap.localPosition.dx),
-      child: content,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Phòng ${room.code}, chạm ô trống để tạo đơn',
+        child: content,
+      ),
     );
   }
 

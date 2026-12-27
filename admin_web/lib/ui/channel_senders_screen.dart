@@ -185,7 +185,7 @@ class _ChannelSendersScreenState extends State<ChannelSendersScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Địa chỉ email mà kênh dùng để gửi booking, chung cho mọi khách '
+            'Địa chỉ email mà kênh dùng để gửi đơn, chung cho mọi khách '
             'sạn. Hiện mới lưu danh sách, chưa dùng để lọc thư: mọi thư vẫn '
             'vào "cần xem tay".',
           ),

@@ -30,8 +30,10 @@ flutter run -d chrome --dart-define=API_BASE_URL=/api/
 Không có `API_BASE_URL` thì web chỉ hiện thông báo thiếu cấu hình. Bản phát hành bắt buộc `https` và phải được phục vụ **cùng địa chỉ với API** (reverse proxy, vd. `/admin/` và `/api/`) cho tới khi backend bật CORS:
 
 ```powershell
-flutter build web --dart-define=API_BASE_URL=/api/
+flutter build web --base-href /admin/ --dart-define=API_BASE_URL=/api/
 ```
+
+`--base-href` phải khớp đường dẫn đặt web, thiếu thì ra trang trắng. Proxy phải bỏ tiền tố `/api` khi chuyển vào backend (backend không có tiền tố chung).
 
 Bản xem thử không cần máy chủ (dữ liệu bịa trong bộ nhớ), ghi ra thư mục riêng để không đăng nhầm:
 

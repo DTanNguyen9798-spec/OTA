@@ -607,7 +607,7 @@ class _ChannelTermsDialogState extends State<ChannelTermsDialog> {
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Phí mỗi booking (đ)',
+                  labelText: 'Phí mỗi đơn (đ)',
                   helperText:
                       'Phí dịch vụ, chỉ tính khi khách trả tại khách sạn. '
                       'Để trống = chưa biết.',

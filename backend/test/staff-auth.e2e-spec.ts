@@ -668,6 +668,56 @@ describe('cách ly khách sạn', () => {
 });
 
 describe('nhật ký', () => {
+  it('kèm tên của id trong đích và chi tiết, không lấy của khách sạn khác', async () => {
+    const make = async (hotelId: string, code: string) => {
+      const { rows: type } = await pool.query<{ id: string }>(
+        `INSERT INTO room_types (hotel_id, code, name) VALUES ($1, $2, $3) RETURNING id`,
+        [hotelId, code, `Hang ${code}`],
+      );
+      const { rows: room } = await pool.query<{ id: string }>(
+        `INSERT INTO rooms (hotel_id, room_type_id, code) VALUES ($1, $2, $3) RETURNING id`,
+        [hotelId, type[0].id, code],
+      );
+      const { rows: booking } = await pool.query<{ id: string }>(
+        `INSERT INTO bookings (hotel_id, code, channel_code, hold_expires_at)
+         VALUES ($1, $2, 'walk_in', now() + interval '10 minutes') RETURNING id`,
+        [hotelId, `NKNK${code.slice(-1)}M`],
+      );
+      return { type: type[0].id, room: room[0].id, booking: booking[0].id };
+    };
+    const mine = await make(hotelA, 'NK2');
+    const other = await make(hotelB, 'NK3');
+    const unknown = '00000000-0000-4000-8000-000000000000';
+    await pool.query(
+      `INSERT INTO audit_log (hotel_id, action, target_type, target_id, details)
+       VALUES ($1, 'booking.checked_in', 'booking', $2, $3)`,
+      [
+        hotelA,
+        mine.booking,
+        JSON.stringify({
+          roomId: mine.room,
+          roomTypeId: mine.type,
+          toRoomId: other.room,
+          paymentId: unknown,
+          fromStatus: 'reserved',
+        }),
+      ],
+    );
+    const page = await call(
+      await tokenOf('CHU'),
+      'get',
+      '/audit-log?limit=5',
+    ).expect(200);
+    const row = (
+      page.body as { action: string; labels: Record<string, string> }[]
+    ).find((r) => r.action === 'booking.checked_in')!;
+    expect(row.labels).toEqual({
+      [mine.booking]: 'NKNK2M',
+      [mine.room]: 'NK2',
+      [mine.type]: 'Hang NK2',
+    });
+  });
+
   it('không sửa, xoá được và không chứa mật khẩu', async () => {
     for (const sql of [
       `UPDATE audit_log SET action = 'a.b'`,

@@ -31,7 +31,12 @@ describe('AuditService', () => {
         'room.locked',
         'room',
         'r-1',
-        JSON.stringify({ reason: 'sua chua', count: 2, flag: true, none: null }),
+        JSON.stringify({
+          reason: 'sua chua',
+          count: 2,
+          flag: true,
+          none: null,
+        }),
       ]);
     });
 
@@ -68,9 +73,18 @@ describe('AuditService', () => {
   describe('list', () => {
     it('tra ve dong tu db, khong co before thi truyen null', async () => {
       const { service, dbQuery } = setup();
-      const rows = [{ id: '5', action: 'auth.login' }];
-      dbQuery.mockResolvedValueOnce(rows);
-      await expect(service.list('h-1', 20)).resolves.toBe(rows);
+      const row = {
+        id: '5',
+        action: 'auth.login',
+        targetId: null,
+        details: {},
+      };
+      dbQuery.mockResolvedValueOnce([row]);
+      await expect(service.list('h-1', 20)).resolves.toEqual([
+        { ...row, labels: {} },
+      ]);
+      // Không có id nào thì không tra thêm.
+      expect(dbQuery).toHaveBeenCalledTimes(1);
       const [sql, params] = dbQuery.mock.calls[0];
       expect(sql).toContain('FROM audit_log');
       expect(sql).toContain('ORDER BY a.id DESC');

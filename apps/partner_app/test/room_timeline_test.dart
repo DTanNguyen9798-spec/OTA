@@ -304,6 +304,39 @@ void main() {
     expect(store.booking('a'), isNull);
   });
 
+  testWidgets('ngày đã qua: khách sạn bật ẩn danh thì tên khách ẩn theo', (
+    tester,
+  ) async {
+    Booking old(String? name) => booking('a', [
+      stay('a1', at(-24), at(-22), room: r101, status: StayStatus.checkedOut),
+    ], nickname: name);
+    final api = FakeApi(bookings: [old('Mây')]);
+    var clock = now;
+    final store = FrontDeskStore(api, clock: () => clock);
+    addTearDown(store.dispose);
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: store,
+            builder: (_, _) => RoomTimeline(store: store),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('timelinePrevious')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Mây'), findsOneWidget);
+
+    api.bookingList[0] = old(null);
+    clock = clock.add(const Duration(seconds: 20));
+    await store.refresh();
+    await tester.pumpAndSettle();
+    expect(bar('a1'), findsOneWidget);
+    expect(find.textContaining('Mây'), findsNothing);
+  });
+
   testWidgets('ngày đã qua tải hỏng thì báo và cho thử lại', (tester) async {
     final api = FakeApi(
       bookings: [

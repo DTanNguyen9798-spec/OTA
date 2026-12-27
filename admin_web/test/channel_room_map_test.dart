@@ -44,9 +44,7 @@ Future<FakeAdminApi> pump(WidgetTester tester) async {
       ],
       maps: [],
     );
-  await tester.pumpWidget(
-    MaterialApp(home: ChannelRoomMapScreen(api: api)),
-  );
+  await tester.pumpWidget(MaterialApp(home: ChannelRoomMapScreen(api: api)));
   await tester.enterText(key('mapHotelCode'), 'ksa');
   await tap(tester, key('loadMap'));
   return api;
@@ -71,6 +69,12 @@ void main() {
     await add(tester, ' Deluxe ', 'Thường (STD)');
     expect(api.calls, contains('create map KSA g2j Deluxe STD'));
     expect(find.text('Deluxe › Thường (STD)'), findsOneWidget);
+
+    // Lưu mà không đổi gì: không gửi, khỏi đè phần người khác vừa sửa.
+    await tap(tester, key('editMap-m1'));
+    await tap(tester, key('saveMap'));
+    expect(key('saveMap'), findsNothing);
+    expect(api.calls.where((c) => c.startsWith('update map')), isEmpty);
 
     await tap(tester, key('editMap-m1'));
     await tap(tester, key('mapRoomType'));

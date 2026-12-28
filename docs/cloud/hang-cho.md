@@ -150,7 +150,7 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
 ## Sẵn sàng
 - Bộ tách thư đơn mới G2J, ezCloud đã có (26/12), chưa nối. Chưa làm: tạo đơn và giữ phòng từ email (5.3) khi chưa có chống thư giả (5.2). Chống thư giả cần thư tự động chuyển tiếp hoặc thư gốc (mẫu hiện có là chuyển tiếp tay, mất dấu xác thực). Thư huỷ, đổi giờ: chưa có mẫu, vào "cần xem tay".
 - Đề xuất cho đợt ezCloud (chủ dự án chưa trả lời, chốt trước khi tạo đơn): một đơn về cả thư ezCloud và thư kênh thì ezCloud tạo đơn, thư kênh chỉ đối chiếu.
-Trống (28/12, 4h30): đã đi hết bước 1-5, xem dòng cuối sổ việc.
+Trống (28/12, 10h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét, không làm: xoá phiên đăng nhập cũ (`staff_sessions`): mỗi ca thêm vài dòng, không làm chậm. App Khách báo hết giờ sớm nếu khách sửa giờ máy đúng lúc đang giữ phòng: rất hiếm, giữ lại được.
 - Đã xét, không làm: đọc lại quyền trong transaction ở thao tác đơn, giữ chỗ (nhận, trả, chuyển phòng). Lợi ít (quyền cũ chỉ sót tối đa vài giây, nhật ký vẫn ghi đúng người) mà thêm khoá ở đường quầy dùng nhiều nhất. Làm thì phải khoá nhân viên trước `bookings`.
 - Đã xét 26/12, không làm: nhập đơn nhiều phòng lệch giờ có thể đụng khoá với đơn khác cùng lúc (`BookingService.hold`): PostgreSQL huỷ một bên và máy chủ tự chạy lại, chỉ chậm. Khai điều khoản cho kênh `direct`, `walk_in` làm các kỳ cũ cũng bị coi là có đối soát (`settlement-period.ts`): chưa ai khai, hai kênh này không có công nợ. Đăng xuất lúc mất mạng thì máy vẫn nhận "Có đơn mới" tới khi phiên hết hạn (tối đa 12 giờ, không có tên khách): sửa cần gọi mạng nên cũng không chắc gỡ được.
@@ -159,6 +159,7 @@ Trống (28/12, 4h30): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Đã xét 27/12 sáng, không làm: điện thoại xoay ngang mà bàn phím đang mở thì chỉ còn khoảng 180 px, ô đang gõ trong vài hộp thoại (thu tiền, khoản chi, hồ sơ lưu trú, các hộp ở web quản trị) bị che; xoay dọc thì gõ bình thường. Muốn kín phải đổi các hộp đó thành trang riêng. Nhãn dài ở vài ô bị "…" khi cỡ chữ lớn, ý chính vẫn còn.
 - Đã xét 27/12 chiều, không làm: màn tra khách cũ và hộp thư gốc đang mở sẵn vẫn hiện tên tới khi đóng nếu khách sạn bật ẩn danh đúng lúc đó (chỉ Chủ, Quản lý vừa tự mở; tra lại thì máy chủ đã chặn, tự tra lại thì ghi thừa nhật ký). App Khách cũ bỏ qua đơn có trạng thái lạ: hiện máy chủ không có trạng thái nào như vậy; thêm trạng thái mới thì phải sửa app Khách trước (`_stayStatus`).
 - Đã xét 28/12, không làm: khách app vừa chuyển phòng thì đơn đó trừ 2 vào số mở bán tới khi phòng cũ dọn xong. Đúng thực tế: lúc đó đơn chiếm hai phòng, trừ 1 thì app bán lấn phòng quầy chừa lại. Lưu hồ sơ lưu trú đúng lúc database đứt có thể ra hai hồ sơ: rất hiếm, Chủ xoá được.
+- Đã xét 28/12 sáng, không làm: bổ sung mã đơn kênh đã lưu mà mất phản hồi, bấm lại thì báo "đã có mã": dữ liệu đúng, test hiện có cố ý từ chối cả khi gửi lại đúng mã (`booking.service.ts`, `addExternalCode`).
 - Lưu ý trước 31/12 (đã rà sang năm mới, tính tiền và kỳ đối soát đúng): giá lễ khai "31/12–31/12" không kèm khung giờ thì khách nhận phòng sau 0 giờ ngày 01/01 tính giá thường (đúng quy tắc đã chốt). Muốn phủ cả đêm thì khai khung qua nửa đêm, vd. 18:00–06:00, hoặc khai tới 01/01.
 - Đã xét 27/12 tối, không làm: thanh đơn trên sơ đồ giờ cao 35 px, ô "Chưa dọn" 43 px (dưới mức 48 px nên có cho ngón tay); tăng thì sơ đồ thấy ít phòng hơn. `npm run db:migrate` lỗi thì in hàng dữ liệu ra màn hình: đã nhắc trong hướng dẫn cập nhật, chưa viết lệnh bọc.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
@@ -172,6 +173,7 @@ Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã ch�
 - Thời hạn giữ hồ sơ lưu trú: chờ hỏi quy định (nút xoá đã có, câu 39).
 
 ## Ghi chú môi trường
+- Nhánh `ban-giao/20261228-0651-OTA`: chỉ có `docs/scan-giao-dien/.gitignore`, đã đưa vào `main` sáng 28/12. Không làm lại.
 - Nhánh `ban-giao/20261223-1700-*`: đã đối chiếu hết ngày 23/12, phần còn thiếu đã vào PR 283. Không làm lại.
 - Cloud (23/12): lint, test backend, e2e (Docker hoặc PostgreSQL cài sẵn), lint/test 3 app Flutter, build web `partner_app` và `admin_web` đều chạy được. Build APK chưa được (thiếu Android SDK, `dl.google.com` bị chặn), không có KVM để giả lập: bỏ qua. `customer_app` chưa cấu hình nền web.
 - Sau ngày 23/12: cập nhật backend trước app Đối tác (PR 247, app mới gửi trường backend cũ từ chối); chạy `npm run db:migrate` (PR 250).

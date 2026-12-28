@@ -4,10 +4,16 @@ Tài liệu cho lễ tân dùng app Lễ tân. Quy tắc gốc nằm ở `docs/n
 
 Nguyên tắc chung: không đọc to hay gửi tên, số điện thoại, giấy tờ khách qua tin nhắn nhóm. Mọi thao tác nhạy cảm đều có nhật ký ai làm.
 
+**Tìm nút ở đâu:** trong chi tiết đơn, chỉ các việc chính hiện thẳng (Nhận đơn, Xác nhận đơn, Check-in, Trả phòng, Khách đã ở xong, Bổ sung mã, Huỷ đơn). Việc khác nằm trong nút **⋯**:
+- **⋯ ở đầu đơn:** Giá và khoản thu, Đánh dấu không hoàn tiền, Ghi / Sửa bên huỷ.
+- **⋯ ở từng phòng:** Hồ sơ lưu trú, Xếp phòng / Đổi phòng, Thêm giờ, Sửa giờ, Chuyển phòng, Không đến.
+Việc nào chưa làm được lúc đó thì không hiện hoặc bị mờ.
+
 ## 1. Nhận đơn trong 60 giây
 - Đơn mới từ app Khách làm app **reo**. Bấm **Nhận đơn** để báo "đã có người thấy đơn".
 - Nhận đơn **không** đổi gì với đơn: phòng vẫn giữ, đơn không tự huỷ. Nó chỉ báo cho hệ thống là đã có người xem.
 - Quá **60 giây** chưa ai nhận thì hệ thống gửi tin nhắn dự phòng (SMS/Zalo; hiện chưa bật). Vậy nên thấy reo thì nhận ngay.
+- Màn chính báo **Chuông đang tắt** thì chạm vào màn hình một lần để bật, không thì đơn mới không kêu.
 - Hai người cùng bấm thì không sao: người bấm sau vẫn được, hệ thống tính người bấm trước.
 - Xếp phòng, nhận phòng hoặc chốt không đến cũng tự tính là đã nhận.
 - Đơn do lễ tân nhập tay và khách tại quầy thì không cần nhận.
@@ -21,6 +27,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 4. Bấm **Lưu đơn**. Không bấm hai lần; nút tự khoá khi đang gửi.
 - Nhập muộn: giờ vào đã qua mà giờ ra chưa tới thì app **cảnh báo**, vẫn lưu được. Khách qua đêm vào từ tối hôm qua thì chọn lại ngày hôm qua. Giờ ra đã qua thì không lưu được. Qua đêm hoặc theo ngày mà giờ ra cách giờ vào dưới 6 giờ thì app **cảnh báo** (không chặn), kiểm lại cho chắc.
 - Mất mạng giữa chừng: **mở danh sách đơn xem đã có chưa** trước khi nhập lại, vì quầy khác có thể vừa nhập. Chỗ giữ thừa tự hết hạn sau 10 phút.
+- Đơn kênh còn đang giữ chỗ (nhập dở, bị ngắt): mở đơn trong danh sách, bấm **Xác nhận đơn** trong 10 phút, không thì đơn tự hết hạn.
 - "Bỏ đơn" chỉ dùng được khi đơn còn đang giữ chỗ. Đơn đã xác nhận muốn bỏ thì huỷ trong danh sách.
 - Huỷ đơn kênh đã xác nhận: app hỏi **Khách huỷ** hay **Khách sạn huỷ**. Chọn đúng, vì khách sạn huỷ thì kênh không còn nợ tiền đơn đó. Chọn nhầm thì bấm **Sửa bên huỷ** ở chi tiết đơn.
 - Ô **Không hoàn tiền** (đơn khách huỷ nhưng vẫn tính tiền): Chủ, Quản lý và Lễ tân đánh dấu được, nhưng chỉ với kênh Chủ đang bật.
@@ -29,7 +36,7 @@ Dùng khi có đơn từ Zalo, G2J, EZCloud (Agoda, Booking, Trip...) mà hệ t
 Màn **Cần xem tay** trên app Đối tác. Chỉ Chủ và người được cấp quyền duyệt đơn kênh thấy và dùng được.
 - Danh sách thư kênh chưa tạo được đơn, kèm lý do và giờ nhận. Lọc **Cần xem** / **Đã xử lý**. Nếu báo "còn thư khác chưa hiện" thì xử lý bớt rồi tải lại.
 - Tìm thư gốc: mỗi thư có dòng "Tìm trong Gmail của khách sạn: rfc822msgid:...". Chỉ chép phần từ `rfc822msgid:` trở đi, dán vào ô tìm của Gmail **của khách sạn** (hộp nhận thư kênh). Không dùng và không cấp mật khẩu hộp thư hệ thống: hộp đó có thư của mọi khách sạn. Đối chiếu với tên người gửi trên thư. Chủ có thêm nút **Đọc thư gốc** ngay trong app (mỗi lần mở có ghi nhật ký; đang bật ẩn danh thì không đọc được).
-- Nhập đơn: bấm **Nhập đơn kênh** (màn hẹp: nút trên thanh đầu; màn rộng: mục ở thanh bên trái), form mở trống. Điền tay theo mục 2 ở trên.
+- Nhập đơn: bấm biểu tượng **Nhập đơn kênh** trên thanh đầu của màn này, form mở trống. Điền tay theo mục 2 ở trên.
 - Bấm **Đã xử lý** rồi xác nhận: thư rời khỏi hàng. Việc này không tạo hay sửa đơn, nên nhập đơn trước nếu cần.
 
 ## 3. Check-in bằng mã
@@ -99,6 +106,7 @@ Mục **Kết ca** trong nhóm Tiền (Chủ, Quản lý, Lễ tân). Khách s�
 ## 9. Đăng nhập
 - Mỗi lần đăng nhập dùng được 12 giờ. App nhắc từ 30 phút cuối: lúc rảnh thì bấm **Đăng nhập lại**. Để hết phiên thì app reo ở màn đăng nhập tới khi có người chạm; **chưa đăng nhập thì đơn mới không kêu**, nên đăng nhập ngay.
 - Sai mật khẩu 5 lần thì tài khoản đó phải chờ 15 phút trên mọi máy chung mạng. Đừng gõ thử liên tục; quên mật khẩu thì nhờ Chủ hoặc Quản lý đặt lại.
+- Hết ca bấm **Đăng xuất** để ca sau vào bằng mã của mình.
 - Không dùng chung tài khoản: nhật ký và thống kê nhận đơn ghi theo mã nhân viên.
 - Chủ đổi vai trò hoặc cấp quyền duyệt có thể phải đặt lại mật khẩu. Nhận mật khẩu tạm trực tiếp từ Chủ rồi đổi ngay.
 
@@ -107,11 +115,14 @@ Mục **Kết ca** trong nhóm Tiền (Chủ, Quản lý, Lễ tân). Khách s�
 - Chưa nhập số mở bán hôm nay thì app nhắc trên màn chính tới khi nhập xong.
 - **Sơ đồ phòng**: chạm ô trống để nhận khách vãng lai, chạm ô có khách để mở đơn đang ở; ô có đơn mới thì mở đơn mới.
 - **Sơ đồ phòng theo giờ**: không kéo thả và không đổi giờ (muốn đổi giờ thì dùng đơn đó). Chạm ô trống ở giờ hiện tại để nhận khách vãng lai, ở giờ sau để nhập đơn kênh; **đơn kênh chỉ điền sẵn giờ và hạng, không giữ đúng phòng vừa chạm**.
+- **Khai lưu trú** (mục trong menu): danh sách khách chưa đánh dấu đã khai. Lễ tân chỉ thấy khách đang ở, nên khai xong **trước khi trả phòng**; khách đã trả mà sót thì nhờ Chủ hoặc Quản lý.
+- **Bảng giá phòng** (mục trong menu): xem giá để báo khách. Lễ tân chỉ xem, Chủ và Quản lý sửa.
 - Khai lưu trú: khai ở nơi khác (quầy, cổng khai), rồi bấm **Đánh dấu đã khai** trong hồ sơ lưu trú của lượt. App không gửi gì đi, nên chỉ bấm **Đánh dấu đã khai** khi đã khai xong thật.
 - **Ngừng phòng** (hỏng, sửa dài ngày; chỉ Chủ, Quản lý): "Hạng phòng và phòng" → chạm vào phòng → tắt "Đang hoạt động" → **Lưu**; bật lại công tắc rồi Lưu để dùng tiếp. Khác khoá tạm: phòng ngừng không xếp khách được. Phòng đang có khách, đã xếp cho đơn, hoặc còn đơn cần đến thì app không cho ngừng.
 - **Sửa mã phòng, đổi hạng** (nhập sai; chỉ Chủ, Quản lý): cũng trong hộp thoại đó. Mã không được trùng phòng khác (kể cả phòng đang ngừng). Hạng chỉ đổi được khi phòng chưa từng có lượt ở, không đang khoá bán và hạng cũ còn đủ phòng cho đơn; phòng đã dùng thì ngừng phòng đó và thêm phòng mới ở hạng kia.
 
 ## 11. Lời nhắc trên màn chính
+- **Sắp hết giờ:** phòng còn từ 15 phút trở xuống. Chạm vào để mở đơn, hỏi khách trả phòng hay ở thêm. App không gửi tin cho khách.
 - **Cần đóng kênh:** một hạng còn ít phòng tới ngưỡng Chủ, Quản lý đã đặt (xét 24 giờ tới). App **không tự đóng**: bấm vào lời nhắc xem hạng và kênh, rồi vào trang của từng kênh đóng tay. Không có chuông, nhớ để ý.
 - **Full Day:** đơn theo ngày đã lấp hết một hạng trong ngày đó, trong khi vẫn còn đơn giờ hoặc đêm. App chỉ nhắc, không chặn đặt: kiểm trước khi nhận thêm đơn cho hạng và ngày đó.
 

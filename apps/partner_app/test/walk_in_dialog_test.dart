@@ -80,6 +80,34 @@ void main() {
     expect(find.textContaining('1 lượt đã đặt hạng này'), findsOneWidget);
   });
 
+  testWidgets(
+    'hết phòng: đơn vào đúng giờ khách ra cũng được kể, vì còn phút dọn',
+    (tester) async {
+      DateTime at(int hour, [int minute = 0]) =>
+          DateTime.utc(2026, 12, 12, hour, minute);
+      await open(
+        tester,
+        bookings: [
+          // Dọn 15 phút: khách mới ra 17:00 thì phòng bận tới hết khối 17:00.
+          booking('a', [stay('a1', at(17), at(19), occupiedUntil: at(19, 15))]),
+          // Khối sau: không kể.
+          booking('b', [
+            stay('b1', at(17, 30), at(19), occupiedUntil: at(19, 15)),
+          ]),
+          // Không có phút dọn: đơn nối giờ không chiếm phòng, không kể.
+          booking('c', [stay('c1', at(17), at(19), occupiedUntil: at(19))]),
+        ],
+      );
+      api.actionFailure = const ApiException(
+        'Hạng phòng đã hết trong khung giờ này',
+        statusCode: 409,
+        errorCode: 'sold_out',
+      );
+      await tap(tester, key('walk-in'));
+      expect(find.textContaining('1 lượt đã đặt hạng này'), findsOneWidget);
+    },
+  );
+
   testWidgets('đổi số giờ thì giờ ra đổi theo', (tester) async {
     await open(tester);
     await tap(tester, find.text('4 giờ'));

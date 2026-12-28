@@ -1,6 +1,6 @@
 # Bật thông báo đơn mới qua Firebase (FCM)
 
-Mục đích: app Lễ tân **đang đóng** vẫn hiện thông báo "Có đơn mới". Thiếu các file dưới đây thì app và máy chủ vẫn chạy bình thường, chỉ không có thông báo đẩy (vẫn còn chuông khi app mở và tin nhắn dự phòng sau 60 giây).
+Mục đích: app Lễ tân **đang đóng** vẫn hiện thông báo "Có đơn mới". Thiếu các file dưới đây thì app và máy chủ vẫn chạy bình thường, chỉ không có thông báo đẩy (chỉ còn chuông khi app mở; tin nhắn dự phòng sau 60 giây hiện chưa bật).
 
 Cần 2 file, **cả hai đều không được commit lên git** (đã chặn trong `.gitignore`):
 

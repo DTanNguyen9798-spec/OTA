@@ -453,13 +453,36 @@ class DemoBackend {
       case ('GET', ['room-locks']):
         return _locks.values.toList();
       case ('PUT', ['room-locks', final id]):
-        _locks[id] = {
+        // Đang khoá rồi thì giữ lần khoá cũ, không ghi nhật ký (như máy chủ thật).
+        final created = !_locks.containsKey(id);
+        if (created) {
+          _locks[id] = {
+            'roomId': id,
+            'roomCode': _room(id)['code'],
+            'lockedAt': _now,
+            'lockedBy': {'displayName': hotelName},
+          };
+          _log('room.locked');
+        }
+        return {
           'roomId': id,
-          'roomCode': _room(id)['code'],
-          'lockedAt': _now,
-          'lockedBy': {'displayName': hotelName},
+          'created': created,
+          'lockedAt': _locks[id]!['lockedAt'],
         };
-        _log('room.locked');
+      case ('POST', ['room-locks', final id, 'undo']):
+        final lock = _locks[id];
+        final asked = DateTime.parse(body['lockedAt']! as String);
+        if (lock == null ||
+            !DateTime.parse(lock['lockedAt'] as String)
+                .isAtSameMomentAs(asked) ||
+            (lock['lockedBy'] as Json)['displayName'] != hotelName) {
+          throw const _Fail(
+            409,
+            'Khoá đã đổi hoặc không phải khoá của bạn nên không hoàn tác được. Tải lại rồi xem.',
+          );
+        }
+        _locks.remove(id);
+        _log('room.unlocked');
         return null;
       case ('DELETE', ['room-locks', final id]):
         _locks.remove(id);

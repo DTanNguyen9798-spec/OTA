@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Header,
+  HttpCode,
   Param,
   Post,
   Put,
@@ -13,7 +14,12 @@ import { Can } from '@nestjs/authorization';
 import { StaffPolicy } from '../staff/staff.policy.js';
 import { idSchema } from '../staff/staff.schemas.js';
 import type { StaffUser } from '../staff/staff.types.js';
-import { type SaleCapInput, saleCapSchema } from './room-sales.schemas.js';
+import {
+  type SaleCapInput,
+  saleCapSchema,
+  type UndoRoomLock,
+  undoRoomLockSchema,
+} from './room-sales.schemas.js';
 import { RoomSalesService } from './room-sales.service.js';
 
 /** Khoá tạm từng phòng: chỉ chặn đơn mới của app Khách. */
@@ -34,6 +40,17 @@ export class RoomLockController {
     @Param('roomId', { schema: idSchema }) roomId: string,
   ) {
     return this.sales.lock(user, roomId);
+  }
+
+  /** Hoàn tác khoá vừa tạo (có kiểm tra giờ khoá và người khoá). */
+  @Post(':roomId/undo')
+  @HttpCode(200)
+  undo(
+    @CurrentUser() user: StaffUser,
+    @Param('roomId', { schema: idSchema }) roomId: string,
+    @Body({ schema: undoRoomLockSchema }) body: UndoRoomLock,
+  ) {
+    return this.sales.undoLock(user, roomId, body.lockedAt);
   }
 
   @Delete(':roomId')

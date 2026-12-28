@@ -234,3 +234,63 @@ describe('RoomSalesService: vừa bị hạ vai trò', () => {
     expect(audit.record).not.toHaveBeenCalled();
   });
 });
+
+describe('RoomSalesService hoàn tác khoá', () => {
+  const LOCKED_AT = new Date('2026-12-28T02:00:00.123Z');
+
+  it('lock: khoá mới báo created, khoá sẵn có báo không', async () => {
+    const created = setup([
+      { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [{ roomId: ROOM, locked: true }] },
+    ]);
+    expect(await created.service.lock(actor, ROOM)).toMatchObject({
+      created: true,
+    });
+    const again = setup([
+      { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ roomId: ROOM, locked: true }] },
+    ]);
+    expect(await again.service.lock(actor, ROOM)).toMatchObject({
+      created: false,
+    });
+  });
+
+  it('undo: đúng khoá của mình thì xoá và ghi nhật ký có undo', async () => {
+    const { service, audit, query } = setup([
+      { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [{ roomId: ROOM, locked: false }] },
+    ]);
+    await service.undoLock(actor, ROOM, LOCKED_AT);
+    const [sql, params] = query.mock.calls[2];
+    expect(sql).toContain('locked_by = $2');
+    expect(sql).toContain("date_trunc('milliseconds', locked_at)");
+    expect(params).toEqual([ROOM, actor.id, LOCKED_AT]);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'room.unlocked',
+        details: expect.objectContaining({ undo: true }),
+      }),
+    );
+  });
+
+  it('undo: khoá đã đổi hoặc của người khác thì 409, không ghi nhật ký', async () => {
+    const { service, audit } = setup([
+      { rows: [{ code: 'P101', roomTypeId: TYPE }] },
+      { rows: [{}], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(
+      service.undoLock(actor, ROOM, LOCKED_AT),
+    ).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});

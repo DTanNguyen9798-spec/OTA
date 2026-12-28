@@ -38,8 +38,18 @@ class FakeSales implements RoomSalesApi {
   }
 
   @override
-  Future<void> lockRoom(String roomId) =>
-      _record('lock $roomId', () => locked[roomId] = roomId.substring(1));
+  Future<RoomLockResult> lockRoom(String roomId) async {
+    final had = locked.containsKey(roomId);
+    await _record('lock $roomId', () => locked[roomId] = roomId.substring(1));
+    return RoomLockResult(
+      created: !had,
+      lockedAt: DateTime.utc(2026, 12, 12, 9, 30),
+    );
+  }
+
+  @override
+  Future<void> undoRoomLock(String roomId, DateTime lockedAt) =>
+      _record('undo $roomId', () => locked.remove(roomId));
 
   @override
   Future<void> unlockRoom(String roomId) =>
@@ -289,11 +299,20 @@ void main() {
         Uri.parse('https://api.example/'),
         client: MockClient((request) async {
           seen.add('${request.method} ${request.url.path} ${request.body}');
+          if (request.method == 'PUT') {
+            return http.Response(
+              '{"roomId":"r1","created":true,"lockedAt":"2026-12-12T09:00:00+07:00"}',
+              200,
+            );
+          }
           return http.Response('{}', 200);
         }),
       ),
     );
-    await api.lockRoom('r1');
+    final made = await api.lockRoom('r1');
+    expect(made.created, isTrue);
+    expect(made.lockedAt, DateTime.utc(2026, 12, 12, 9));
+    await api.undoRoomLock('r1', made.lockedAt!);
     await api.unlockRoom('r1');
     await api.setSaleCap(
       roomTypeId: 't',
@@ -303,6 +322,7 @@ void main() {
     );
     expect(seen, [
       'PUT /room-locks/r1 {}',
+      'POST /room-locks/r1/undo {"lockedAt":"2026-12-12T02:00:00.000Z"}',
       'DELETE /room-locks/r1 ',
       'POST /sale-caps {"roomTypeId":"t",'
           '"startsAt":"2026-12-12T08:00:00.000Z",'

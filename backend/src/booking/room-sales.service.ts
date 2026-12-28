@@ -105,8 +105,14 @@ export class RoomSalesService {
     );
   }
 
-  /** Khoá phòng. Đang khoá rồi thì giữ nguyên lần khoá cũ, không ghi nhật ký. */
-  lock(actor: StaffUser, roomId: string): Promise<RoomLockView> {
+  /**
+   * Khoá phòng. `created` cho app biết lần này có tạo khoá mới không: đang khoá rồi thì
+   * giữ nguyên lần khoá cũ, không ghi nhật ký, và app không được hiện "Hoàn tác".
+   */
+  lock(
+    actor: StaffUser,
+    roomId: string,
+  ): Promise<RoomLockView & { created: boolean }> {
     return this.db.transaction(async (tx) => {
       await this.authorize(tx, actor);
       const room = await this.lockRoom(tx, actor.hotelId, roomId);
@@ -124,6 +130,46 @@ export class RoomSalesService {
           details: { roomCode: room.code, roomTypeId: room.roomTypeId },
         });
       }
+      const view = await this.lockView(tx, roomId);
+      return { ...view, created: rowCount === 1 };
+    });
+  }
+
+  /**
+   * Hoàn tác đúng lần khoá vừa tạo: chỉ mở khi khoá vẫn là của người này và giờ khoá
+   * khớp (đến mili-giây, vì JSON chỉ có mili-giây). Khác thì từ chối, không đè khoá khác.
+   */
+  undoLock(
+    actor: StaffUser,
+    roomId: string,
+    lockedAt: Date,
+  ): Promise<RoomLockView> {
+    return this.db.transaction(async (tx) => {
+      await this.authorize(tx, actor);
+      const room = await this.lockRoom(tx, actor.hotelId, roomId);
+      const { rowCount } = await tx.query(
+        `DELETE FROM room_locks
+          WHERE room_id = $1 AND locked_by = $2
+            AND date_trunc('milliseconds', locked_at) = date_trunc('milliseconds', $3::timestamptz)`,
+        [roomId, actor.id, lockedAt],
+      );
+      if (!rowCount) {
+        throw new ConflictException(
+          'Khoá đã đổi hoặc không phải khoá của bạn nên không hoàn tác được. Tải lại rồi xem.',
+        );
+      }
+      await this.audit.record(tx, {
+        hotelId: actor.hotelId,
+        actorId: actor.id,
+        action: 'room.unlocked',
+        target: { type: 'room', id: roomId },
+        details: {
+          roomCode: room.code,
+          roomTypeId: room.roomTypeId,
+          undo: true,
+          lockedAt: lockedAt.toISOString(),
+        },
+      });
       return this.lockView(tx, roomId);
     });
   }

@@ -19,6 +19,18 @@ class _TimedSales extends FakeSales {
   final lockedAt = <String, DateTime>{};
   int _tick = 0;
 
+  /// Như máy chủ: hoàn tác chỉ khi giờ khoá vẫn là lần đã nhận.
+  @override
+  Future<void> undoRoomLock(String roomId, DateTime at) async {
+    if (lockedAt[roomId] != at) {
+      throw const ApiException(
+        'Khoá đã đổi hoặc không phải khoá của bạn nên không hoàn tác được.',
+        statusCode: 409,
+      );
+    }
+    await super.undoRoomLock(roomId, at);
+  }
+
   @override
   Future<List<RoomLock>> roomLocks() async => [
     for (final e in locked.entries)
@@ -36,10 +48,11 @@ class _TimedSales extends FakeSales {
       lockedAt[roomId] = DateTime.utc(2026, 12, 12, 15, _tick++);
 
   @override
-  Future<void> lockRoom(String roomId) async {
+  Future<RoomLockResult> lockRoom(String roomId) async {
     final had = locked.containsKey(roomId);
-    await super.lockRoom(roomId);
+    final result = await super.lockRoom(roomId);
     if (!had) stamp(roomId);
+    return RoomLockResult(created: result.created, lockedAt: lockedAt[roomId]);
   }
 }
 
@@ -75,11 +88,7 @@ void main() {
     await desk.refresh();
     await tester.pumpWidget(
       MaterialApp(
-        home: RoomSalesScreen(
-          sales: RoomSalesStore(sales),
-          desk: desk,
-          staffName: 'Hà',
-        ),
+        home: RoomSalesScreen(sales: RoomSalesStore(sales), desk: desk),
       ),
     );
     await tester.pumpAndSettle();
@@ -105,20 +114,23 @@ void main() {
     await tester.tap(find.text('Hoàn tác'));
     await tester.tap(find.text('Hoàn tác'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(sales.calls, ['lock r101', 'unlock r101']);
+    expect(sales.calls, ['lock r101', 'undo r101']);
     expect(find.text('101 · đang khoá'), findsNothing);
     expect(find.text('Đã hoàn tác: mở khoá phòng 101'), findsOneWidget);
   });
 
-  testWidgets('máy chủ giữ khoá của người khác: không có hoàn tác', (
-    tester,
-  ) async {
-    final sales = _TimedSales()..lockedBy = 'Nam';
-    await openSales(tester, sales);
-    await tap(tester, key('lock-r101'));
-    expect(sales.calls, ['lock r101']);
-    expect(find.text('Hoàn tác'), findsNothing);
-  });
+  testWidgets(
+    'phòng đang khoá của người khác: bấm là mở khoá, không có hoàn tác',
+    (tester) async {
+      final sales = _TimedSales();
+      sales.locked['r101'] = 'Nam';
+      sales.stamp('r101');
+      await openSales(tester, sales);
+      await tap(tester, key('lock-r101'));
+      expect(sales.calls, ['unlock r101']);
+      expect(find.text('Hoàn tác'), findsNothing);
+    },
+  );
 
   testWidgets('mở khoá không có hoàn tác', (tester) async {
     final sales = _TimedSales()..locked['r101'] = '101';
@@ -135,10 +147,12 @@ void main() {
     final sales = _TimedSales();
     await openSales(tester, sales);
     await tap(tester, key('lock-r101'));
+    // Máy chủ đổi giờ khoá: lệnh hoàn tác bị từ chối, không đè khoá mới.
     sales.stamp('r101');
     await tap(tester, find.text('Hoàn tác'));
     expect(sales.calls, ['lock r101']);
-    expect(find.textContaining('đã được đổi ở nơi khác'), findsOneWidget);
+    expect(find.text('Chưa thực hiện được'), findsOneWidget);
+    expect(find.textContaining('Khoá đã đổi'), findsOneWidget);
     expect(sales.locked, contains('r101'));
   });
 

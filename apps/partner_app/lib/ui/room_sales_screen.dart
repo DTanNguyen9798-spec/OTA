@@ -13,20 +13,12 @@ const saleCapHint =
 
 /// Bán trên app Khách: số phòng mở bán theo hạng và khoá tạm từng phòng.
 class RoomSalesScreen extends StatefulWidget {
-  const RoomSalesScreen({
-    super.key,
-    required this.sales,
-    required this.desk,
-    this.staffName,
-  });
+  const RoomSalesScreen({super.key, required this.sales, required this.desk});
 
   final RoomSalesStore sales;
 
   /// Lấy danh sách phòng.
   final FrontDeskStore desk;
-
-  /// Người đang đăng nhập: chỉ hoàn tác khoá do chính người này tạo.
-  final String? staffName;
 
   @override
   State<RoomSalesScreen> createState() => _RoomSalesScreenState();
@@ -169,9 +161,6 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
     });
   }
 
-  static RoomLock? _lockOf(List<RoomLock>? locks, String roomId) =>
-      locks?.where((l) => l.roomId == roomId).firstOrNull;
-
   /// Chỉ chiều khoá có "Hoàn tác": mở khoá trả đúng trạng thái cũ. Khoá lại sau
   /// khi mở thì người khoá và giờ khoá đã khác, nên chiều mở không có.
   Future<void> _toggleLock(String roomId, String code, bool locked) {
@@ -181,35 +170,26 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
         () => 'Đã mở khoá phòng $code',
       );
     }
-    var wasOpen = false;
+    // Chỉ khoá mới tạo mới có "Hoàn tác"; máy chủ kiểm tra giờ khoá và người khoá.
+    RoomLockResult? made;
     return _write(
-      (api) async {
-        // Máy khác vừa khoá mà màn chưa biết thì không được hoàn tác khoá của họ.
-        try {
-          // Đọc chậm thì khoá luôn: trong lúc chờ app Khách vẫn bán phòng này.
-          final locks = await api.roomLocks().timeout(
-            const Duration(milliseconds: 1500),
-          );
-          wasOpen = _lockOf(locks, roomId) == null;
-        } catch (_) {
-          // Không đọc được thì vẫn khoá, chỉ không có nút hoàn tác.
-        }
-        await api.lockRoom(roomId);
-      },
+      (api) async => made = await api.lockRoom(roomId),
       () => 'Đã khoá phòng $code',
       undo: () {
-        final mine = _lockOf(_sales.locks, roomId);
-        if (!wasOpen || mine == null || _sales.stale) return null;
-        // Máy khác khoá đúng lúc đó thì máy chủ giữ khoá của họ.
-        if (mine.lockedByName != widget.staffName) return null;
-        return () => _undoLock(mine, code);
+        final at = made;
+        // Dữ liệu cũ thì không hiện nút: máy chủ vẫn kiểm tra, nhưng màn không biết đúng trạng thái.
+        if (at == null || !at.created || at.lockedAt == null || _sales.stale) {
+          return null;
+        }
+        return () => _undoLock(roomId, code, at.lockedAt!);
       },
     );
   }
 
-  /// Mở lại đúng khoá vừa tạo; khoá đã đổi thì không đè.
-  Future<void> _undoLock(RoomLock mine, String code) async {
+  /// Mở lại đúng khoá vừa tạo. Máy chủ từ chối nếu khoá đã đổi, không đè khoá khác.
+  Future<void> _undoLock(String roomId, String code, DateTime lockedAt) async {
     if (!mounted) return;
+    // Đang gửi lệnh khác hoặc dữ liệu cũ: nói rõ, không im lặng bỏ qua.
     if (!_sales.canWrite) {
       await _dialog(
         'Chưa hoàn tác được',
@@ -217,27 +197,15 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       );
       return;
     }
-    String? refused;
     await _write((api) async {
-      final RoomLock? current;
       try {
-        current = _lockOf(await api.roomLocks(), mine.roomId);
-      } catch (_) {
-        refused = 'Chưa đọc được trạng thái phòng $code nên chưa mở khoá.';
-        return;
+        await api.undoRoomLock(roomId, lockedAt);
+      } on ApiException catch (e) {
+        // Khoá đã đổi (409): tải lại để màn không còn hiện người khoá cũ.
+        if (e.statusCode == 409) await _sales.load();
+        rethrow;
       }
-      if (current == null ||
-          current.lockedAt != mine.lockedAt ||
-          current.lockedByName != mine.lockedByName) {
-        refused =
-            'Trạng thái phòng $code đã được đổi ở nơi khác, nên giữ nguyên.';
-        return;
-      }
-      await api.unlockRoom(mine.roomId);
-    }, () => refused == null ? 'Đã hoàn tác: mở khoá phòng $code' : null);
-    if (refused case final message?) {
-      await _dialog('Chưa hoàn tác được', message);
-    }
+    }, () => 'Đã hoàn tác: mở khoá phòng $code');
   }
 
   /// Hết hôm nay: 0 giờ ngày hôm sau của ngày khách sạn.

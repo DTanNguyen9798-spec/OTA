@@ -35,3 +35,7 @@ export const saleCapSchema = z
     },
   );
 export type SaleCapInput = z.infer<typeof saleCapSchema>;
+
+// Hoàn tác khoá: gửi đúng giờ khoá đã nhận từ PUT, để máy chủ chắc đó là lần khoá đó.
+export const undoRoomLockSchema = z.strictObject({ lockedAt: instant });
+export type UndoRoomLock = z.infer<typeof undoRoomLockSchema>;

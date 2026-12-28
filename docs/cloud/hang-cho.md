@@ -163,6 +163,7 @@ Trống (28/12, 10h): đã đi hết bước 1-5, xem dòng cuối sổ việc.
 - Lưu ý trước 31/12 (đã rà sang năm mới, tính tiền và kỳ đối soát đúng): giá lễ khai "31/12–31/12" không kèm khung giờ thì khách nhận phòng sau 0 giờ ngày 01/01 tính giá thường (đúng quy tắc đã chốt). Muốn phủ cả đêm thì khai khung qua nửa đêm, vd. 18:00–06:00, hoặc khai tới 01/01.
 - Đã xét 27/12 tối, không làm: thanh đơn trên sơ đồ giờ cao 35 px, ô "Chưa dọn" 43 px (dưới mức 48 px nên có cho ngón tay); tăng thì sơ đồ thấy ít phòng hơn. `npm run db:migrate` lỗi thì in hàng dữ liệu ra màn hình: đã nhắc trong hướng dẫn cập nhật, chưa viết lệnh bọc.
 Giao diện (G1–G14) đã xong ngày 24/12, chưa thử máy thật; đã chụp ảnh sau khi đổi, không có ảnh trước.
+- PR 419–421 (máy, 28/12): đang có phiên máy làm, cloud không đụng và chưa gộp. Góp ý cloud, làm sau khi gộp nếu máy chưa sửa: `payments_dialog.dart` `_record()` thêm chặn bấm đúp; `audit_details.dart` thêm nhãn cho `undo`; khoá phòng trả `created:false` thì báo "đã khoá từ trước"; lưới tồn phòng ghi rõ chưa trừ phòng khoá và số mở bán app; trước khi bật cọc, số "Còn lại" phải trừ tiền cọc app Khách. | app Đối tác | Sonnet
 
 ## Bị chặn (không làm)
 - Phụ thu quá giờ, tiền gia hạn: quầy nhập tay (chủ dự án 24/12), chưa cần app tự tính.

@@ -87,6 +87,23 @@ export interface HoldRequest {
   confirmEndedPeriod?: boolean;
 }
 
+/** Một ô của lưới tồn phòng: hạng × block 30 phút. */
+export interface RoomTypeInventory {
+  roomTypeId: string;
+  code: string;
+  name: string;
+  blockStart: Date;
+  /** Số phòng đang tính cho block (dòng tồn phòng, hoặc số phòng đang hoạt động). */
+  total: number;
+  booked: number;
+  held: number;
+  blocked: number;
+  /** Khách quá giờ vẫn ở trong block. */
+  overstay: number;
+  /** Còn bán được cho block này. */
+  sellable: number;
+}
+
 export interface RoomTypeAvailability {
   roomTypeId: string;
   code: string;
@@ -146,6 +163,52 @@ export class BookingService {
        ) cur
        WHERE rt.hotel_id = $1
        ORDER BY rt.sort_order, rt.code`,
+      [hotelId, startsAt, endsAt, this.overstayMinutes],
+    );
+  }
+
+  /**
+   * Lưới tồn phòng: từng hạng, từng block 30 phút trong khoảng giờ. Số còn bán cho từng
+   * block cùng cách tính với `findAvailability` (đã trừ khách quá giờ), nhưng KHÔNG cộng
+   * phút dọn của đơn sắp đặt, và trả cả block đã qua. Vì vậy các ô "còn bán" liền nhau
+   * chưa chắc giữ được chỗ nếu block sau kín. Block chưa có dòng `room_availability` nghĩa
+   * là chưa có ai đặt.
+   */
+  async findInventory(
+    hotelId: string,
+    startsAt: Date,
+    endsAt: Date,
+  ): Promise<RoomTypeInventory[]> {
+    this.checkPeriod(startsAt, endsAt);
+    await this.releaseExpiredHolds(hotelId);
+    return this.db.query<RoomTypeInventory>(
+      `WITH overstay AS MATERIALIZED (${overstayBlocksSql('br.hotel_id = $1', '$4')}),
+       blocks AS (
+         SELECT generate_series(
+           date_bin('30 minutes', $2::timestamptz, 'epoch'::timestamptz),
+           $3::timestamptz - interval '1 microsecond',
+           interval '30 minutes') AS blk
+       )
+       SELECT rt.id AS "roomTypeId", rt.code, rt.name,
+         s.blk AS "blockStart",
+         COALESCE(a.total_rooms, n.active)::int AS total,
+         COALESCE(a.booked, 0)::int AS booked,
+         COALESCE(a.held, 0)::int AS held,
+         COALESCE(a.blocked, 0)::int AS blocked,
+         COALESCE(o.n, 0)::int AS overstay,
+         GREATEST(0, LEAST(n.active, COALESCE(a.total_rooms, n.active)
+           - COALESCE(a.booked, 0) - COALESCE(a.held, 0)
+           - COALESCE(a.blocked, 0) - COALESCE(o.n, 0)))::int AS sellable
+       FROM room_types rt
+       CROSS JOIN LATERAL (
+         SELECT count(*) AS active FROM rooms r WHERE r.room_type_id = rt.id AND r.is_active
+       ) n
+       CROSS JOIN blocks s
+       LEFT JOIN room_availability a
+         ON a.room_type_id = rt.id AND a.block_start = s.blk
+       LEFT JOIN overstay o ON o.room_type_id = rt.id AND o.block_start = s.blk
+       WHERE rt.hotel_id = $1
+       ORDER BY rt.sort_order, rt.code, s.blk`,
       [hotelId, startsAt, endsAt, this.overstayMinutes],
     );
   }

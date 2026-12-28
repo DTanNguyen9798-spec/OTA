@@ -23,6 +23,8 @@ import {
   assignRoomSchema,
   type AvailabilityQuery,
   availabilityQuerySchema,
+  inventoryQuerySchema,
+  type InventoryQuery,
   type BookingList,
   bookingListSchema,
   type CheckIn,
@@ -84,6 +86,19 @@ export class BookingController {
     @Query({ schema: availabilityQuerySchema }) query: AvailabilityQuery,
   ) {
     return this.bookings.findAvailability(
+      user.hotelId,
+      query.startsAt,
+      query.endsAt,
+    );
+  }
+
+  @Get('inventory')
+  @Header('Cache-Control', 'no-store')
+  inventory(
+    @CurrentUser() user: StaffUser,
+    @Query({ schema: inventoryQuerySchema }) query: InventoryQuery,
+  ) {
+    return this.bookings.findInventory(
       user.hotelId,
       query.startsAt,
       query.endsAt,

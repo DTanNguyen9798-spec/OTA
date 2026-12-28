@@ -55,6 +55,12 @@ const availability = (token: string, query: object) =>
     .query(query)
     .set('Authorization', `Bearer ${token}`);
 
+const inventory = (token: string, query: object) =>
+  request(app.getHttpServer())
+    .get('/bookings/inventory')
+    .query(query)
+    .set('Authorization', `Bearer ${token}`);
+
 async function hold(hotel: Hotel, from?: string, to?: string) {
   const response = await post(
     hotel.tokens.LT,
@@ -173,6 +179,10 @@ describe('phân quyền', () => {
     [
       'tra phòng',
       (t) => availability(t, { startsAt: at('14:00'), endsAt: at('16:00') }),
+    ],
+    [
+      'lưới tồn phòng',
+      (t) => inventory(t, { startsAt: at('14:00'), endsAt: at('16:00') }),
     ],
     ['giữ chỗ', (t) => post(t, '/bookings', order(a))],
     ['xác nhận', (t) => post(t, `/bookings/${UNKNOWN}/confirm`)],
@@ -509,5 +519,36 @@ describe('dữ liệu nhập sai', () => {
     expect(response.text).not.toContain('0900');
     expect(printed.map(String).join('\n')).not.toContain('0900');
     expect(await count('bookings')).toBe(0);
+  });
+});
+
+describe('lưới tồn phòng', () => {
+  it('mỗi block 30 phút có đủ số đếm, khớp với giữ chỗ vừa tạo', async () => {
+    await post(a.tokens.LT, '/bookings', order(a)).expect(201);
+    const rows = (
+      await inventory(a.tokens.LT, {
+        startsAt: at('14:00'),
+        endsAt: at('16:00'),
+      }).expect(200)
+    ).body as {
+      roomTypeId: string;
+      blockStart: string;
+      total: number;
+      held: number;
+      sellable: number;
+    }[];
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.roomTypeId).toBe(a.standard);
+      expect(row.held).toBe(1);
+      expect(row.total - row.held).toBe(row.sellable);
+    }
+  });
+
+  it('khoảng quá 7 ngày bị từ chối', async () => {
+    await inventory(a.tokens.LT, {
+      startsAt: at('14:00'),
+      endsAt: new Date(Date.parse(at('14:00')) + 8 * 86_400_000).toISOString(),
+    }).expect(400);
   });
 });

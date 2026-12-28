@@ -576,6 +576,11 @@ class DemoBackend {
           DateTime.parse(query['startsAt']!),
           DateTime.parse(query['endsAt']!),
         );
+      case ('GET', ['inventory']):
+        return _inventory(
+          DateTime.parse(query['startsAt']!),
+          DateTime.parse(query['endsAt']!),
+        );
       case ('GET', [final id]):
         return _bookingView(_booking(id));
       case ('POST', []):
@@ -684,6 +689,40 @@ class DemoBackend {
         'available': _free(t['code'], from, to),
       },
   ];
+
+  /// Lưới mẫu: mỗi block 30 phút. Đã đặt = tổng − còn bán, nên hai số luôn khớp.
+  List<Json> _inventory(DateTime from, DateTime to) => [
+    for (final t in _types)
+      for (
+        var block = from.toUtc();
+        block.isBefore(to.toUtc());
+        block = block.add(const Duration(minutes: 30))
+      )
+        _inventoryCell(t, block),
+  ];
+
+  Json _inventoryCell(Json t, DateTime block) {
+    final total = _rooms
+        .where((r) => r['roomTypeCode'] == t['code'] && r['state'] == 'active')
+        .length;
+    final sellable = _free(
+      t['code'],
+      block,
+      block.add(const Duration(minutes: 30)),
+    );
+    return {
+      'roomTypeId': t['id'],
+      'code': t['code'],
+      'name': t['name'],
+      'blockStart': block.toIso8601String(),
+      'total': total,
+      'booked': total - sellable,
+      'held': 0,
+      'blocked': 0,
+      'overstay': 0,
+      'sellable': sellable,
+    };
+  }
 
   int _free(Object? typeCode, DateTime from, DateTime to) {
     final total = _rooms

@@ -26,6 +26,16 @@ export const availabilityQuerySchema = z
   .refine(notTooLong, TOO_LONG);
 export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
 
+// Lưới tồn phòng: tối đa một tuần mỗi lần, để số ô không phình quá (48 block × hạng × ngày).
+const MAX_INVENTORY_MS = 7 * 24 * 3_600_000;
+export const inventoryQuerySchema = z
+  .strictObject({ startsAt: instant, endsAt: instant })
+  .refine(
+    (p) => p.endsAt.getTime() - p.startsAt.getTime() <= MAX_INVENTORY_MS,
+    'Lưới tồn phòng tối đa 7 ngày mỗi lần',
+  );
+export type InventoryQuery = z.infer<typeof inventoryQuerySchema>;
+
 // Số điện thoại trong biệt danh do database từ chối.
 export const guestNickname = z
   .string()

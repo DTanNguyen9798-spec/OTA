@@ -8,6 +8,7 @@ import {
   extendSchema,
   guestNickname,
   holdSchema,
+  inventoryQuerySchema,
   instant,
   notTooLong,
   walkInSchema,
@@ -401,5 +402,29 @@ describe('amendStaySchema', () => {
           .success,
       ).toBe(false);
     }
+  });
+});
+
+describe('inventoryQuerySchema', () => {
+  it('nhận khoảng tối đa 7 ngày', () => {
+    const r = inventoryQuerySchema.safeParse({
+      startsAt: '2026-12-28T00:00:00+07:00',
+      endsAt: '2027-01-04T00:00:00+07:00',
+    });
+    expect(r.success).toBe(true);
+  });
+  it('chặn khoảng quá 7 ngày', () => {
+    const r = inventoryQuerySchema.safeParse({
+      startsAt: '2026-12-01T00:00:00+07:00',
+      endsAt: '2026-12-20T00:00:00+07:00',
+    });
+    expect(r.success).toBe(false);
+  });
+  it('chặn giờ không có múi giờ', () => {
+    const r = inventoryQuerySchema.safeParse({
+      startsAt: '2026-12-28T00:00:00',
+      endsAt: '2026-12-29T00:00:00+07:00',
+    });
+    expect(r.success).toBe(false);
   });
 });

@@ -27,6 +27,9 @@ abstract interface class FrontDeskApi {
     DateTime endsAt,
   );
 
+  /// Lưới tồn phòng theo block 30 phút, tối đa 7 ngày mỗi lần (`GET /bookings/inventory`).
+  Future<List<RoomTypeInventory>> inventory(DateTime startsAt, DateTime endsAt);
+
   /// Giữ chỗ một phòng cho đơn nhập tay (`POST /bookings`), hết hạn sau 10 phút
   /// nếu không xác nhận. Gửi lại sẽ tạo giữ chỗ thứ hai: máy chủ không chống trùng.
   /// Giữ chỗ một đơn, mỗi phần tử [roomTypeIds] là một phòng (lặp hạng để giữ nhiều
@@ -202,6 +205,17 @@ class HttpFrontDeskApi implements FrontDeskApi {
       'endsAt': _instant(endsAt),
     }),
   ).map(RoomTypeAvailability.fromJson).toList();
+
+  @override
+  Future<List<RoomTypeInventory>> inventory(
+    DateTime startsAt,
+    DateTime endsAt,
+  ) async => _list(
+    await client.get('bookings/inventory', {
+      'startsAt': _instant(startsAt),
+      'endsAt': _instant(endsAt),
+    }),
+  ).map(RoomTypeInventory.fromJson).toList();
 
   @override
   Future<HeldBooking> hold({

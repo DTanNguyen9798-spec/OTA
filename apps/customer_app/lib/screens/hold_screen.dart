@@ -226,6 +226,11 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
     );
 
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final free = MediaQuery.sizeOf(context).height - keyboard;
+    // Màn thấp (bàn phím mở, xoay ngang chữ to): bỏ dòng tóm tắt, chừa chỗ cho ô nhập;
+    // khung giờ và giá vẫn có trong thẻ ở trên.
+    final showSummary = free >= (keyboard > 0 ? 360 : 260) * textScale;
     final screen = Scaffold(
       appBar: AppBar(title: const Text('Giữ chỗ')),
       bottomNavigationBar: _expired
@@ -234,21 +239,44 @@ class _HoldScreenState extends State<HoldScreen> with WidgetsBindingObserver {
           // Màn quá thấp thì thôi, khách xác nhận bằng nút "xong" trên bàn phím.
           : Padding(
               padding: EdgeInsets.only(
-                bottom:
-                    MediaQuery.sizeOf(context).height - keyboard >
-                        200 * MediaQuery.textScalerOf(context).scale(1)
-                    ? keyboard
-                    : 0,
+                bottom: free > 200 * textScale ? keyboard : 0,
               ),
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: FilledButton(
-                    onPressed: _submitting ? null : _confirm,
-                    child: Text(
-                      _submitting ? 'Đang xác nhận...' : 'Xác nhận đặt phòng',
-                      textAlign: TextAlign.center,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (showSummary) ...[
+                        Wrap(
+                          key: const Key('hold-summary'),
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: Space.s,
+                          children: [
+                            Text(
+                              windowLabel,
+                              style: TextStyle(
+                                color: c.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            ),
+                            SamplePrice(price: hold.price, prefix: 'Tổng'),
+                          ],
+                        ),
+                        const SizedBox(height: Space.s),
+                      ],
+                      FilledButton(
+                        onPressed: _submitting ? null : _confirm,
+                        child: Text(
+                          _submitting
+                              ? 'Đang xác nhận...'
+                              : 'Xác nhận đặt phòng',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

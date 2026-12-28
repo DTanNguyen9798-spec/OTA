@@ -74,6 +74,18 @@ Future<void> tapText(WidgetTester tester, String text) async {
   await settle(tester);
 }
 
+/// Ô số giờ trong bảng chọn: thẻ tìm phía sau cũng có chip cùng chữ.
+Future<void> tapHourInSheet(WidgetTester tester, String text) async {
+  final f = find.descendant(
+    of: find.byKey(const Key('hour-row')),
+    matching: find.text(text),
+  );
+  await Scrollable.ensureVisible(tester.element(f), alignment: 0.5);
+  await tester.pump();
+  await tester.tap(f);
+  await settle(tester);
+}
+
 /// Không có lỗi tràn chữ hay lỗi khung hình nào.
 void expectNoOverflow(WidgetTester tester) {
   expect(tester.takeException(), isNull);

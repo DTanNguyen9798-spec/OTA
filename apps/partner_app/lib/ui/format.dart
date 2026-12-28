@@ -1,3 +1,5 @@
+import '../data/models.dart';
+
 String _two(int n) => n.toString().padLeft(2, '0');
 
 String formatTime(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
@@ -38,4 +40,28 @@ String formatVnd(int vnd) {
     out.write(digits[i]);
   }
   return '$out đ';
+}
+
+/// "Theo giờ · 2 giờ", "Qua đêm", "Theo ngày · 3 đêm". Đơn nhiều phòng khác loại
+/// hay khác thời lượng thì liệt kê từng kiểu một lần.
+String describeStayTypes(Booking booking) =>
+    {for (final stay in booking.stays) _describeStay(stay)}.join(', ');
+
+String _describeStay(Stay stay) {
+  final from = stay.startsAt;
+  final to = stay.endsAt;
+  if (stay.stayType == StayType.hour) {
+    return '${stay.stayType.label} · ${formatDuration(to.difference(from))}';
+  }
+  // Số đêm theo ngày lịch của khách sạn; vào sau nửa đêm, ra cùng ngày là 1 đêm.
+  final days = DateTime.utc(
+    to.year,
+    to.month,
+    to.day,
+  ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+  final nights = days < 1 ? 1 : days;
+  if (stay.stayType == StayType.night && nights == 1) {
+    return stay.stayType.label;
+  }
+  return '${stay.stayType.label} · $nights đêm';
 }

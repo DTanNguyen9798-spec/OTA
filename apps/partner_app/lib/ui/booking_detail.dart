@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
+import '../data/payments_api.dart';
 import 'desk_action.dart';
 import 'format.dart';
 import 'new_booking_banner.dart';
@@ -266,6 +267,372 @@ class _FetchedDetailState extends State<_FetchedDetail> {
   );
 }
 
+/// Có được xem giá và khoản thu không: có API và đúng vai trò.
+bool _seesPayments(FrontDeskStore store) =>
+    store.payments != null && canViewPayments(store.role?.call());
+
+/// Mở "Giá và khoản thu" của [booking], theo bản mới nhất của đơn và quyền lúc bấm.
+Future<void> _openPayments(
+  BuildContext context,
+  FrontDeskStore store,
+  Booking booking,
+) async {
+  final api = store.payments;
+  if (api == null || !_seesPayments(store)) return;
+  final current = store.booking(booking.id) ?? booking;
+  final role = store.role?.call();
+  await showPayments(
+    context,
+    api,
+    current.id,
+    canRecord: canRecordPayments(role),
+    canEditLockedPrice: canEditLockedPrice(role),
+    cancelled: current.status == BookingStatus.cancelled,
+    neverConfirmed:
+        current.status == BookingStatus.cancelled &&
+        current.confirmedAt == null,
+    booking: current,
+  );
+}
+
+/// Mọi phòng của đơn cùng giờ và cùng loại đặt: ghi một lần ở thẻ tóm tắt là đủ.
+bool _sameSchedule(Booking booking) => booking.stays.every(
+  (s) =>
+      s.startsAt.isAtSameMomentAs(booking.stays.first.startsAt) &&
+      s.endsAt.isAtSameMomentAs(booking.stays.first.endsAt) &&
+      s.stayType == booking.stays.first.stayType,
+);
+
+/// Thẻ đầu chi tiết đơn: mã và kênh, giờ, thời lượng, loại đặt, phòng, giá đã báo.
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.booking, required this.now});
+
+  final Booking booking;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stays = booking.stays;
+    final byType = <String, int>{};
+    for (final s in stays) {
+      byType.update(s.type.label, (n) => n + 1, ifAbsent: () => 1);
+    }
+    final rooms = byType.length == 1
+        ? '${stays.length} phòng ${byType.keys.first}'
+        : '${stays.length} phòng: '
+              '${byType.entries.map((e) => '${e.value} ${e.key}').join(', ')}';
+    return Container(
+      key: const ValueKey('booking-summary'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text('${booking.code} · ${booking.channel}'),
+          if (stays.isNotEmpty) ...[
+            Text(_time(stays), style: theme.textTheme.titleMedium),
+            Text(
+              '${{for (final s in stays) s.stayType.label}.join(', ')} · $rooms',
+            ),
+          ],
+          if (booking.quotedPriceVnd case final price?)
+            MoneyRow('Giá đã báo khách', formatVnd(price), strong: true),
+        ],
+      ),
+    );
+  }
+
+  String _time(List<Stay> stays) {
+    final from = booking.firstStart;
+    final to = stays
+        .map((s) => s.endsAt)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final range = formatRange(from, to, now);
+    return _sameSchedule(booking)
+        ? '$range · ${formatDuration(to.difference(from))}'
+        : '$range · giờ từng phòng khác nhau';
+  }
+}
+
+enum _StepState { done, waiting, stopped }
+
+/// Tạo → Xác nhận → Nhận phòng → Trả phòng. Chỉ ghi giờ máy chủ có trả; đơn huỷ, hết
+/// hạn, không đến thì dừng ở đó và không ghi giờ (model không có).
+class _BookingSteps extends StatelessWidget {
+  const _BookingSteps({required this.booking, required this.now});
+
+  final Booking booking;
+  final DateTime now;
+
+  /// Bước theo phòng. [time] chỉ dùng cho đơn một phòng: đơn nhiều phòng ghi số phòng,
+  /// giờ của từng phòng ở phần dưới.
+  (String, _StepState) _roomStep(
+    String label,
+    int done,
+    int total,
+    DateTime? time,
+  ) {
+    final state = done == total ? _StepState.done : _StepState.waiting;
+    if (total > 1) return ('$label · $done/$total phòng', state);
+    if (done == 0) return ('$label · chưa', state);
+    return (
+      time == null
+          ? '$label · không rõ giờ'
+          : '$label · ${formatMoment(time, now)}',
+      state,
+    );
+  }
+
+  List<(String, _StepState)> get _steps {
+    final active = [
+      for (final s in booking.stays)
+        if (s.status != StayStatus.cancelled && s.status != StayStatus.noShow)
+          s,
+    ];
+    final noShow = booking.stays
+        .where((s) => s.status == StayStatus.noShow)
+        .length;
+    // Chuyển phòng tạo lượt mới: giờ khách tới nằm ở lượt cũ.
+    final arrivals = [
+      for (final s in [...active, ...booking.vacated]) ?s.checkedInAt,
+    ]..sort();
+    final confirmed = booking.confirmedAt;
+    return [
+      ('Tạo · ${formatMoment(booking.createdAt, now)}', _StepState.done),
+      if (confirmed != null)
+        ('Xác nhận · ${formatMoment(confirmed, now)}', _StepState.done)
+      else if (booking.status == BookingStatus.confirmed)
+        ('Xác nhận · không rõ giờ', _StepState.done)
+      else if (booking.status == BookingStatus.held)
+        ('Xác nhận · chưa', _StepState.waiting),
+      if (booking.status == BookingStatus.cancelled)
+        ('Đơn đã huỷ', _StepState.stopped)
+      else if (booking.status == BookingStatus.expired)
+        ('Đơn hết hạn', _StepState.stopped)
+      else if (active.isEmpty)
+        (noShow > 0 ? 'Đơn không đến' : 'Mọi phòng đã huỷ', _StepState.stopped)
+      else ...[
+        _roomStep(
+          'Nhận phòng',
+          active.where((s) => s.status != StayStatus.reserved).length,
+          active.length,
+          arrivals.firstOrNull,
+        ),
+        _roomStep(
+          'Trả phòng',
+          active.where((s) => s.status == StayStatus.checkedOut).length,
+          active.length,
+          active.first.checkedOutAt,
+        ),
+        if (noShow > 0) ('$noShow phòng không đến', _StepState.stopped),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Wrap(
+      key: const ValueKey('booking-steps'),
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        for (final (label, state) in _steps)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(
+                switch (state) {
+                  _StepState.done => Icons.check_circle,
+                  _StepState.waiting => Icons.radio_button_unchecked,
+                  _StepState.stopped => Icons.cancel,
+                },
+                size: 16,
+                color: switch (state) {
+                  _StepState.done => scheme.primary,
+                  _StepState.waiting => scheme.outline,
+                  _StepState.stopped => scheme.error,
+                },
+              ),
+              Flexible(child: Text(label, style: theme.textTheme.bodySmall)),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Hỏi lại trước khi trả phòng, kèm số tiền của đơn nếu được xem. Số tiền chỉ để
+/// nhìn: đang tải hay lỗi vẫn trả phòng được ngay. Trả về `true` khi đồng ý.
+class _CheckOutDialog extends StatefulWidget {
+  const _CheckOutDialog({
+    required this.store,
+    required this.booking,
+    required this.stay,
+  });
+
+  final FrontDeskStore store;
+  final Booking? booking;
+  final Stay stay;
+
+  @override
+  State<_CheckOutDialog> createState() => _CheckOutDialogState();
+}
+
+class _CheckOutDialogState extends State<_CheckOutDialog> {
+  late final bool _showMoney =
+      widget.booking != null && _seesPayments(widget.store);
+  BookingPayments? _data;
+  bool _failed = false;
+  int _sequence = 0;
+  bool _collecting = false;
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_showMoney) unawaited(_load());
+  }
+
+  /// Bỏ số cũ khi tải lại: vừa thu tiền xong thì số cũ đã sai.
+  Future<void> _load() async {
+    final sequence = ++_sequence;
+    BookingPayments? data;
+    try {
+      data = await widget.store.payments!.list(widget.booking!.id);
+    } catch (_) {
+      // Mọi lỗi như nhau: không có số để xem, trả phòng không bị chặn.
+    }
+    if (!mounted || sequence != _sequence) return;
+    setState(() {
+      _data = data;
+      _failed = data == null;
+    });
+  }
+
+  void _reload() {
+    setState(() {
+      _data = null;
+      _failed = false;
+    });
+    unawaited(_load());
+  }
+
+  Future<void> _collect() async {
+    if (_collecting) return;
+    _collecting = true;
+    await _openPayments(context, widget.store, widget.booking!);
+    _collecting = false;
+    if (mounted) _reload();
+  }
+
+  /// Bấm hai lần trong một khung hình không được đóng luôn hộp phía dưới.
+  void _finish(bool ok) {
+    if (_done) return;
+    _done = true;
+    Navigator.pop(context, ok);
+  }
+
+  List<Widget> _money(Booking booking) {
+    final data = _data;
+    if (data == null) {
+      final text = _failed ? 'Chưa tải được' : 'Đang tải…';
+      return [
+        MoneyRow('Giá', text),
+        MoneyRow('Đã thu', text),
+        if (_failed)
+          TextButton(
+            key: const ValueKey('checkout-money-reload'),
+            onPressed: _reload,
+            child: const Text('Tải lại số tiền'),
+          ),
+      ];
+    }
+    final price = data.price;
+    final refunded = data.payments
+        .where((p) => p.kind == 'booking' && p.amountVnd < 0)
+        .fold(0, (sum, p) => sum + p.amountVnd);
+    final left = remainingToCollect(booking, data);
+    return [
+      MoneyRow('Giá', switch (price.guestTotalVnd) {
+        final total? => formatVnd(total),
+        null => 'Chưa biết',
+      }),
+      if (price.guestTotalVnd == null)
+        if (price.listPriceVnd case final list?)
+          MoneyRow('Giá thật (chưa trừ giảm)', formatVnd(list)),
+      MoneyRow('Đã thu', formatVnd(data.collectedBookingVnd)),
+      if (refunded != 0) MoneyRow('Đã trừ hoàn/sửa bớt', formatVnd(refunded)),
+      if (data.collectedExtraVnd != 0)
+        MoneyRow('Thu thêm (tính riêng)', formatVnd(data.collectedExtraVnd)),
+      if (left.vnd case final vnd?) ...[
+        MoneyRow(
+          'Còn lại',
+          formatVnd(vnd),
+          valueKey: const ValueKey('checkout-remaining'),
+          strong: true,
+        ),
+        Text(
+          'Theo giá đã ghi${booking.stays.length > 1 ? ' của cả đơn' : ''}, '
+          'chưa gồm giờ thêm, phụ thu.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+      if (left.why case final why?) Text(why),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final opened = widget.booking;
+    return AlertDialog(
+      scrollable: true,
+      title: Text('Trả phòng ${widget.stay.roomCode}?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          const Text('Thao tác này chưa có cách hoàn lại.'),
+          if (_showMoney && opened != null) ...[
+            const Divider(),
+            ..._money(store.booking(opened.id) ?? opened),
+            if (canRecordPayments(store.role?.call()))
+              OutlinedButton(
+                key: const ValueKey('checkout-collect'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(64, 48),
+                ),
+                onPressed: _collect,
+                child: const Text('Thu tiền'),
+              ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => _finish(false),
+          child: const Text('Quay lại'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm'),
+          onPressed: () => _finish(true),
+          child: const Text('Trả phòng'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Một việc phụ trong menu "⋯".
 class _Action {
   const _Action(
@@ -327,26 +694,8 @@ class _BookingDetail extends StatelessWidget {
   final FrontDeskStore store;
   final Booking booking;
 
-  /// Việc phụ của cả đơn. "Huỷ đơn" đứng riêng cuối hộp, không nằm ở đây.
+  /// Việc phụ của cả đơn. "Giá và khoản thu" là nút riêng, "Huỷ đơn" đứng cuối hộp.
   List<_Action> _menuActions(Booking booking) => [
-    if (store.payments case final api? when canViewPayments(store.role?.call()))
-      _Action(
-        'payments-${booking.id}',
-        'Giá và khoản thu',
-        needsIdle: false,
-        enabled: true,
-        (context) => showPayments(
-          context,
-          api,
-          booking.id,
-          canRecord: canRecordPayments(store.role?.call()),
-          canEditLockedPrice: canEditLockedPrice(store.role?.call()),
-          cancelled: booking.status == BookingStatus.cancelled,
-          neverConfirmed:
-              booking.status == BookingStatus.cancelled &&
-              booking.confirmedAt == null,
-        ),
-      ),
     if (store.canMarkNonRefundable(booking))
       _Action(
         'toggle-non-refundable',
@@ -419,19 +768,16 @@ class _BookingDetail extends StatelessWidget {
               ),
             ],
           ),
-          Text('${booking.code} · ${booking.channel}'),
+          _SummaryCard(booking: booking, now: store.now),
+          const SizedBox(height: 8),
           if (booking.externalCode != null)
             Text('Mã của kênh: ${booking.externalCode}'),
-          if (store.canAddExternalCode(booking))
-            _AddExternalCode(store: store, booking: booking),
           if (booking.checkinCode != null &&
               booking.status != BookingStatus.cancelled)
             Text(
               'Mã check-in: ${booking.checkinCode}',
               style: text.titleMedium,
             ),
-          if (booking.quotedPriceVnd case final price?)
-            MoneyRow('Giá đã báo khách', formatVnd(price)),
           if (booking.nonRefundable)
             Text(
               booking.paysHotel
@@ -467,6 +813,20 @@ class _BookingDetail extends StatelessWidget {
                   : () => _confirmHold(context, booking),
               child: const Text('Xác nhận đơn'),
             ),
+          if (_seesPayments(store)) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: ValueKey('payments-${booking.id}'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: () => _openPayments(context, store, booking),
+              child: const Text('Giá và khoản thu'),
+            ),
+          ],
+          // Dưới nút chính: ô nhập không được đẩy "Nhận đơn" xuống.
+          if (store.canAddExternalCode(booking))
+            _AddExternalCode(store: store, booking: booking),
+          const SizedBox(height: 12),
+          _BookingSteps(booking: booking, now: store.now),
           for (final stay in booking.stays) ...[
             const Divider(height: 32),
             _StaySection(
@@ -474,6 +834,7 @@ class _BookingDetail extends StatelessWidget {
               bookingId: booking.id,
               stay: stay,
               primary: stay.id == primaryStayId,
+              showSchedule: !_sameSchedule(booking),
             ),
           ],
           if (store.canCancel(booking)) ...[
@@ -779,6 +1140,7 @@ class _StaySection extends StatelessWidget {
     required this.bookingId,
     required this.stay,
     this.primary = false,
+    this.showSchedule = false,
   });
 
   final FrontDeskStore store;
@@ -787,6 +1149,10 @@ class _StaySection extends StatelessWidget {
 
   /// Nút check-in/trả phòng của lượt này là nút chính của hộp.
   final bool primary;
+
+  /// Ghi loại đặt và giờ của lượt: chỉ khi các phòng khác nhau, nếu không thì thẻ tóm
+  /// tắt đã ghi.
+  final bool showSchedule;
 
   /// Việc phụ của lượt ở.
   List<_Action> get _menuActions => [
@@ -900,10 +1266,11 @@ class _StaySection extends StatelessWidget {
               : 'Phòng ${stay.roomCode} · đặt hạng ${stay.type.label}',
           style: text.titleMedium,
         ),
-        Text(
-          '${stay.stayType.label} · '
-          '${formatRange(stay.startsAt, stay.endsAt, store.now)}',
-        ),
+        if (showSchedule)
+          Text(
+            '${stay.stayType.label} · '
+            '${formatRange(stay.startsAt, stay.endsAt, store.now)}',
+          ),
         Text(
           _statusText,
           style: stay.isOverdue(store.now)
@@ -943,23 +1310,7 @@ class _StaySection extends StatelessWidget {
                   if (stay.status == StayStatus.checkedIn)
                     _stageButton(
                       'Trả phòng',
-                      store.busy
-                          ? null
-                          : () => _confirm(
-                              context,
-                              title: 'Trả phòng ${stay.roomCode}?',
-                              body: 'Thao tác này chưa có cách hoàn lại.',
-                              action: 'Trả phòng',
-                              run: () async {
-                                final navigator = Navigator.of(context);
-                                if (await store.checkOut(stay)) {
-                                  await showRushCleaning(
-                                    navigator,
-                                    stay.roomCode,
-                                  );
-                                }
-                              },
-                            ),
+                      store.busy ? null : () => _checkOut(context),
                     ),
                 ],
               ),
@@ -979,6 +1330,24 @@ class _StaySection extends StatelessWidget {
           Text(_overdueMoveHint, key: ValueKey('move-overdue-${stay.id}')),
       ],
     );
+  }
+
+  Future<void> _checkOut(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CheckOutDialog(
+        store: store,
+        booking: store.booking(bookingId),
+        stay: stay,
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await runDeskAction(context, () async {
+      final navigator = Navigator.of(context);
+      if (await store.checkOut(stay)) {
+        await showRushCleaning(navigator, stay.roomCode);
+      }
+    });
   }
 
   /// Máy chủ không cho chuyển phòng khi khách quá giờ: phải dời giờ ra trước.

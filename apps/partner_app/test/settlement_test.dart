@@ -273,8 +273,9 @@ void main() {
       expect(_text(tester, 'reason-b'), contains('huỷ trễ'));
       expect(_text(tester, 'reason-c'), contains('Chưa trả phòng'));
       expect(find.textContaining('Chưa chốt kỳ'), findsOneWidget);
-      // Chỉ đọc: không có ô nhập.
-      expect(find.byType(TextField), findsNothing);
+      // Chỉ đọc: chỉ có ô tìm mã đơn, không có ô nhập số.
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byKey(const ValueKey('searchCode')), findsOneWidget);
     });
 
     testWidgets('đổi kỳ và tháng thì gọi lại đúng tham số', (tester) async {

@@ -702,7 +702,7 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.drag(key('settingsContent'), const Offset(0, -600));
       await tester.pumpAndSettle();
       return api;
     }
@@ -723,7 +723,7 @@ void main() {
 
     testWidgets('không có quyền thì không hiện, không gọi API', (tester) async {
       final api = await open(tester, canManage: true);
-      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await tester.drag(key('settingsContent'), const Offset(0, -2000));
       await tester.pumpAndSettle();
       expect(find.text('Khu vực'), findsNothing);
       expect(api.calls, isNot(contains('areas')));
@@ -1828,6 +1828,8 @@ void main() {
       MaterialApp(home: HotelSettingsScreen(api: api, canManage: true)),
     );
     await tester.pumpAndSettle();
+    // Khối nghe thử chuông đứng đầu màn nên nút lưu nằm dưới mép 600.
+    await tester.ensureVisible(key('saveRules'));
     await tester.tap(key('saveRules'));
     await tester.pumpAndSettle();
     expect(bodies, isEmpty);

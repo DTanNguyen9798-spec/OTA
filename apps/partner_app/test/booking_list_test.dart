@@ -243,7 +243,8 @@ void main() {
     expect(find.text('Đã huỷ'), findsOneWidget);
     expect(find.text('Hết hạn'), findsOneWidget);
     expect(find.text('Đơn mới'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    // Dòng nào cũng có mũi tên, để cột giá thẳng hàng.
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(5));
   });
 
   test('đơn chờ nhận đã quá giờ đứng sau đơn còn hạn', () async {

@@ -24,7 +24,11 @@ class RoomPhoto extends StatelessWidget {
     this.heroTag,
     this.badge,
     this.dimmed = false,
+    this.onError,
   });
+
+  /// Ảnh tải lỗi; gọi trong lúc dựng khung hình, không gọi `setState` thẳng.
+  final VoidCallback? onError;
 
   /// Chuỗi (tên) để chọn màu nền ổn định cho cùng một mục.
   final String seed;
@@ -58,7 +62,10 @@ class RoomPhoto extends StatelessWidget {
                         MediaQuery.devicePixelRatioOf(context))
                     .round(),
             semanticLabel: seed,
-            errorBuilder: (_, _, _) => placeholder,
+            errorBuilder: (_, _, _) {
+              onError?.call();
+              return placeholder;
+            },
             frameBuilder: (context, child, frame, sync) => sync
                 ? child
                 : AnimatedOpacity(

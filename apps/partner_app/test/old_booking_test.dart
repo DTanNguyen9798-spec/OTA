@@ -305,7 +305,7 @@ void main() {
       expect(key('non-refundable'), findsOneWidget);
 
       // Các việc khác của đơn cũ đều có.
-      await expectInMenu(tester, key('payments-cu'), findsOneWidget);
+      expect(key('payments-cu'), findsOneWidget);
       await expectInMenu(tester, key('amend-cu1'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Đóng'));

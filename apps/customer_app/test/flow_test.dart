@@ -362,7 +362,7 @@ void main() {
     expect(find.text('23:30'), findsOneWidget);
 
     await tapText(tester, '00:00');
-    await tapText(tester, '3 giờ');
+    await tapHourInSheet(tester, '3 giờ');
     await tapText(tester, 'Áp dụng');
     expect(find.textContaining('Ngày mai · 00:00 – 03:00'), findsOneWidget);
   });

@@ -13,12 +13,20 @@ const saleCapHint =
 
 /// Bán trên app Khách: số phòng mở bán theo hạng và khoá tạm từng phòng.
 class RoomSalesScreen extends StatefulWidget {
-  const RoomSalesScreen({super.key, required this.sales, required this.desk});
+  const RoomSalesScreen({
+    super.key,
+    required this.sales,
+    required this.desk,
+    this.staffName,
+  });
 
   final RoomSalesStore sales;
 
   /// Lấy danh sách phòng.
   final FrontDeskStore desk;
+
+  /// Người đang đăng nhập: chỉ hoàn tác khoá do chính người này tạo.
+  final String? staffName;
 
   @override
   State<RoomSalesScreen> createState() => _RoomSalesScreenState();
@@ -31,15 +39,71 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
   /// `null` là hết hôm nay theo ngày của khách sạn.
   DateTime? _to;
 
+  /// Số phòng còn trống thật theo hạng trong mốc đang chọn; `null` thì không hiện.
+  Map<String, int>? _free;
+  int _freeSeq = 0;
+  DateTime? _deskLoadedAt;
+
+  /// Thanh có nút "Hoàn tác" đang hiện: rời màn thì dẹp.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoBar;
+  ScaffoldMessengerState? _messenger;
+
   RoomSalesStore get _sales => widget.sales;
 
   @override
   void initState() {
     super.initState();
-    _sales.load();
+    _deskLoadedAt = widget.desk.loadedAt;
+    widget.desk.addListener(_onDesk);
+    _sales.load().then((_) => _loadFree());
   }
 
-  Future<void> _reload() => Future.wait([widget.desk.refresh(), _sales.load()]);
+  @override
+  void dispose() {
+    widget.desk.removeListener(_onDesk);
+    super.dispose();
+  }
+
+  /// Quầy vừa tải lại (đơn mới, khách vào ra): đọc lại số còn trống.
+  void _onDesk() {
+    if (widget.desk.loadedAt == _deskLoadedAt) return;
+    _deskLoadedAt = widget.desk.loadedAt;
+    _loadFree();
+  }
+
+  Future<void> _loadFree() async {
+    final caps = _sales.caps;
+    if (!mounted || caps == null) return;
+    final from = _from ?? widget.desk.now;
+    final to = _to ?? _endOfToday(caps.today);
+    final seq = ++_freeSeq;
+    Map<String, int>? free;
+    if (to.isAfter(from)) {
+      try {
+        free = {
+          for (final t in await widget.desk.availability(from, to))
+            t.roomTypeId: t.available,
+        };
+      } on FrontDeskException {
+        // Chỉ là số tham khảo: không đọc được thì không hiện.
+      }
+    }
+    if (mounted && seq == _freeSeq) setState(() => _free = free);
+  }
+
+  /// Đổi mốc thì bỏ số của mốc cũ trước khi đọc số mới.
+  void _setPeriod(VoidCallback change) {
+    setState(() {
+      change();
+      _free = null;
+    });
+    _loadFree();
+  }
+
+  Future<void> _reload() async {
+    await Future.wait([widget.desk.refresh(), _sales.load()]);
+    await _loadFree();
+  }
 
   Future<void> _dialog(String title, String message) async {
     if (!mounted) return;
@@ -59,10 +123,13 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
     );
   }
 
+  /// [done] trả `null` thì không báo xong. [undo] được hỏi sau khi đã tải lại;
+  /// trả `null` thì không có nút "Hoàn tác".
   Future<void> _write(
     Future<void> Function(RoomSalesApi api) action,
-    String done,
-  ) async {
+    String? Function() done, {
+    VoidCallback? Function()? undo,
+  }) async {
     if (!_sales.canWrite) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -79,9 +146,98 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       if (mounted) await _sales.load();
       return;
     }
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(done)));
+    final text = done();
+    if (text == null || !messenger.mounted) return;
+    final onUndo = mounted ? undo?.call() : null;
+    messenger.hideCurrentSnackBar();
+    final bar = messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: Duration(seconds: onUndo == null ? 4 : 6),
+        // Có nút thì mặc định không tự tắt.
+        persist: false,
+        action: onUndo == null
+            ? null
+            : SnackBarAction(label: 'Hoàn tác', onPressed: onUndo),
+      ),
+    );
+    if (onUndo == null) return;
+    _messenger = messenger;
+    _undoBar = bar;
+    bar.closed.then((_) {
+      if (identical(_undoBar, bar)) _undoBar = null;
+    });
+  }
+
+  static RoomLock? _lockOf(List<RoomLock>? locks, String roomId) =>
+      locks?.where((l) => l.roomId == roomId).firstOrNull;
+
+  /// Chỉ chiều khoá có "Hoàn tác": mở khoá trả đúng trạng thái cũ. Khoá lại sau
+  /// khi mở thì người khoá và giờ khoá đã khác, nên chiều mở không có.
+  Future<void> _toggleLock(String roomId, String code, bool locked) {
+    if (locked) {
+      return _write(
+        (api) => api.unlockRoom(roomId),
+        () => 'Đã mở khoá phòng $code',
+      );
+    }
+    var wasOpen = false;
+    return _write(
+      (api) async {
+        // Máy khác vừa khoá mà màn chưa biết thì không được hoàn tác khoá của họ.
+        try {
+          // Đọc chậm thì khoá luôn: trong lúc chờ app Khách vẫn bán phòng này.
+          final locks = await api.roomLocks().timeout(
+            const Duration(milliseconds: 1500),
+          );
+          wasOpen = _lockOf(locks, roomId) == null;
+        } catch (_) {
+          // Không đọc được thì vẫn khoá, chỉ không có nút hoàn tác.
+        }
+        await api.lockRoom(roomId);
+      },
+      () => 'Đã khoá phòng $code',
+      undo: () {
+        final mine = _lockOf(_sales.locks, roomId);
+        if (!wasOpen || mine == null || _sales.stale) return null;
+        // Máy khác khoá đúng lúc đó thì máy chủ giữ khoá của họ.
+        if (mine.lockedByName != widget.staffName) return null;
+        return () => _undoLock(mine, code);
+      },
+    );
+  }
+
+  /// Mở lại đúng khoá vừa tạo; khoá đã đổi thì không đè.
+  Future<void> _undoLock(RoomLock mine, String code) async {
+    if (!mounted) return;
+    if (!_sales.canWrite) {
+      await _dialog(
+        'Chưa hoàn tác được',
+        'Đang gửi hoặc dữ liệu chưa mới. Xem lại phòng $code rồi bấm trực tiếp.',
+      );
+      return;
+    }
+    String? refused;
+    await _write((api) async {
+      final RoomLock? current;
+      try {
+        current = _lockOf(await api.roomLocks(), mine.roomId);
+      } catch (_) {
+        refused = 'Chưa đọc được trạng thái phòng $code nên chưa mở khoá.';
+        return;
+      }
+      if (current == null ||
+          current.lockedAt != mine.lockedAt ||
+          current.lockedByName != mine.lockedByName) {
+        refused =
+            'Trạng thái phòng $code đã được đổi ở nơi khác, nên giữ nguyên.';
+        return;
+      }
+      await api.unlockRoom(mine.roomId);
+    }, () => refused == null ? 'Đã hoàn tác: mở khoá phòng $code' : null);
+    if (refused case final message?) {
+      await _dialog('Chưa hoàn tác được', message);
+    }
   }
 
   /// Hết hôm nay: 0 giờ ngày hôm sau của ngày khách sạn.
@@ -104,7 +260,7 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
         endsAt: to,
         rooms: rooms,
       ),
-      'Đã mở bán $rooms phòng ${type.name}',
+      () => 'Đã mở bán $rooms phòng ${type.name}',
     );
   }
 
@@ -157,7 +313,7 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
             ),
             onPressed: () async {
               final picked = await _pickMoment(from ?? now);
-              if (picked != null && mounted) setState(() => _from = picked);
+              if (picked != null && mounted) _setPeriod(() => _from = picked);
             },
           ),
           ActionChip(
@@ -170,12 +326,12 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
               final picked = await _pickMoment(
                 to ?? _endOfToday(today).subtract(const Duration(minutes: 1)),
               );
-              if (picked != null && mounted) setState(() => _to = picked);
+              if (picked != null && mounted) _setPeriod(() => _to = picked);
             },
           ),
           if (from != null || to != null)
             TextButton(
-              onPressed: () => setState(() => _from = _to = null),
+              onPressed: () => _setPeriod(() => _from = _to = null),
               child: const Text('Về mặc định'),
             ),
         ],
@@ -191,10 +347,7 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
   Widget _room(String roomId, String code, bool locked) {
     final key = ValueKey('lock-$roomId');
     final onPressed = _sales.canWrite
-        ? () => _write(
-            (api) => locked ? api.unlockRoom(roomId) : api.lockRoom(roomId),
-            locked ? 'Đã mở khoá phòng $code' : 'Đã khoá phòng $code',
-          )
+        ? () => _toggleLock(roomId, code, locked)
         : null;
     if (!locked) {
       return OutlinedButton.icon(
@@ -293,7 +446,8 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       );
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24),
+      // Chừa chỗ để thanh "Hoàn tác" không che phòng cuối.
+      padding: const EdgeInsets.only(bottom: 88),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -323,6 +477,8 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
               key: ValueKey('cap-${type.roomTypeId}'),
               type: type,
               now: widget.desk.now,
+              free: _free?[type.roomTypeId],
+              hasLocks: locks.isNotEmpty,
               onSubmit: _sales.canWrite
                   ? (rooms) => _submit(type, rooms)
                   : null,
@@ -338,7 +494,13 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _sales,
     // Đang gửi thì không cho đóng, để lỗi (nếu có) còn chỗ hiện.
-    builder: (context, child) => PopScope(canPop: !_sales.busy, child: child!),
+    builder: (context, child) => PopScope(
+      canPop: !_sales.busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && _undoBar != null) _messenger?.hideCurrentSnackBar();
+      },
+      child: child!,
+    ),
     child: _screen(context),
   );
 
@@ -372,11 +534,18 @@ class _CapRow extends StatefulWidget {
     super.key,
     required this.type,
     required this.now,
+    required this.free,
+    required this.hasLocks,
     required this.onSubmit,
   });
 
   final SaleCapType type;
   final DateTime now;
+
+  /// Số phòng còn trống suốt mốc đang chọn (máy chủ tính, chưa trừ phòng khoá
+  /// tạm); `null` thì không hiện.
+  final int? free;
+  final bool hasLocks;
 
   /// `null` khi đang khoá thao tác.
   final void Function(int rooms)? onSubmit;
@@ -458,6 +627,13 @@ class _CapRowState extends State<_CapRow> {
             Text(
               'Lần gần nhất: ${latest.rooms} phòng, '
               '${formatRange(latest.startsAt, latest.endsAt, widget.now)}',
+            ),
+          if (widget.free case final free?)
+            Text(
+              'Còn trống suốt mốc đang chọn: $free phòng'
+              '${widget.hasLocks ? ' (chưa trừ phòng đang khoá)' : ''}',
+              key: ValueKey('capFree-${type.roomTypeId}'),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           if (below) input,
         ],

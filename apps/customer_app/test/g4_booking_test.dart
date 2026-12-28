@@ -91,15 +91,15 @@ void main() {
       await pumpNarrow(tester, clock, repo, brightness);
       await openHold(tester);
 
-      // Giá và giờ nằm trong thẻ, thanh đáy chỉ còn nút.
-      expect(find.textContaining('giá mẫu'), findsOneWidget);
-      expect(find.textContaining('20:30 – 22:30'), findsOneWidget);
+      // Giá và giờ ở thẻ và nhắc lại một dòng ở thanh đáy.
+      expect(find.textContaining('giá mẫu'), findsNWidgets(2));
+      expect(find.textContaining('20:30 – 22:30'), findsNWidgets(2));
       await Scrollable.ensureVisible(
-        tester.element(find.textContaining('giá mẫu')),
+        tester.element(find.textContaining('giá mẫu').first),
         alignment: 0.5,
       );
       await tester.pump();
-      expect(find.textContaining('giá mẫu').hitTestable(), findsOneWidget);
+      expect(find.textContaining('giá mẫu').hitTestable(), findsNWidgets(2));
       expectNoTinyText(tester);
       expectNoOverflow(tester);
 

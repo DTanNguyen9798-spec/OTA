@@ -57,6 +57,15 @@ String _tsvText(String value) {
   return text.startsWith(RegExp('[=+@-]')) ? "'$text" : text;
 }
 
+/// Mã đơn: nếu toàn chữ số mà bảng tính sẽ đổi (số 0 đầu mất, hoặc quá 15 chữ số bị
+/// làm tròn) thì gửi dạng công thức `="..."` để giữ nguyên chữ.
+String _tsvCode(String value) {
+  final text = _tsvText(value);
+  final digits = RegExp(r'^\d+$').hasMatch(text);
+  if (digits && (text.startsWith('0') || text.length > 15)) return '="$text"';
+  return text;
+}
+
 /// Bảng TSV của cả kỳ (không theo bộ lọc) để dán vào Google Sheet. Tiền là số thuần.
 /// Đơn chưa tính để trống các cột của tổng, nên cộng các cột đó ra đúng tổng của kỳ;
 /// cột ghi "cả đơn chưa tính" thì không khớp tổng.
@@ -85,8 +94,8 @@ String settlementTsv(G2jReport report) {
           [
             counted ? 'Đã vào tổng' : 'Chưa tính',
             counted ? '' : _tsvText(settlementReason(l)),
-            _tsvText(l.bookingCode),
-            _tsvText(l.externalCode ?? ''),
+            _tsvCode(l.bookingCode),
+            _tsvCode(l.externalCode ?? ''),
             _tsvText(l.settleOn),
             l.nonRefundable ? 'Có' : '',
             counted ? '${l.commissionBaseVnd ?? ''}' : '',
@@ -255,7 +264,10 @@ class _SettlementScreenState extends State<SettlementScreen> {
   Widget _totals(G2jReport r) {
     final t = r.totals;
     // Chưa đơn nào vào tổng mà còn đơn chưa tính: 0 không có nghĩa là hết nợ.
-    final net = t.bookings == 0 && r.lines.any((l) => !l.inTotals)
+    // Đơn "không tính" (huỷ đúng hạn) không phải đơn còn nợ, nên không kể vào.
+    final net =
+        t.bookings == 0 &&
+            r.lines.any((l) => !l.inTotals && l.state != 'not_counted')
         ? null
         : t.channelNetVnd;
     return Card(

@@ -18,13 +18,14 @@ G2jLine _line(
   bool counted = true,
   String? external,
   int? net = 415000,
+  String? state,
 }) => G2jLine(
   bookingId: id,
   bookingCode: 'MA-$id',
   externalCode: external,
   bookingStatus: 'confirmed',
   nonRefundable: false,
-  state: counted ? 'counted' : 'open',
+  state: state ?? (counted ? 'counted' : 'open'),
   settleOn: '2026-12-20',
   commissionBaseVnd: 500000,
   hotelCollectedVnd: 0,
@@ -146,6 +147,28 @@ void main() {
       expect(find.text('Khách sạn trả G2J'), findsOneWidget);
       expect(find.text('G2J trả khách sạn'), findsNothing);
       expect(_text(tester, 'totalNet'), '300.000 đ');
+    });
+
+    testWidgets('đơn huỷ đúng hạn không làm nhãn thành chưa tính được', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        SettlementScreen(
+          api: _Settlements(
+            _report(
+              net: 0,
+              bookings: 0,
+              lines: [
+                _line('d', counted: false, net: null, state: 'not_counted'),
+              ],
+            ),
+          ),
+          now: DateTime.utc(2026, 12, 28),
+        ),
+      );
+      expect(find.text('Chưa tính được ai trả ai'), findsNothing);
+      expect(find.text('Không bên nào phải trả'), findsWidgets);
     });
 
     testWidgets('mọi đơn chưa tính được: không nói là hết nợ', (tester) async {
@@ -278,6 +301,25 @@ void main() {
       expect(rows[3][1], contains('Chưa trả phòng'));
       // Cột của tổng để trống ở đơn chưa tính.
       expect([6, 8, 9, 10, 11].map((i) => rows[3][i]).toSet(), {''});
+    });
+
+    test('mã đơn số: giữ số 0 đầu và số dài, không để bảng tính đổi', () {
+      final tsv = settlementTsv(
+        _report(
+          lines: [
+            _line('e', external: '000123'),
+            _line('f', external: '1234567890123456789'),
+          ],
+        ),
+      );
+      final rows = tsv.split('\n');
+      expect(rows[1].split('\t')[3], '="000123"');
+      expect(rows[2].split('\t')[3], '="1234567890123456789"');
+      // Mã số thường không đổi.
+      final plain = settlementTsv(
+        _report(lines: [_line('g', external: '12345')]),
+      );
+      expect(plain.split('\n')[1].split('\t')[3], '12345');
     });
 
     test('bảng TSV: chặn công thức, bỏ tab và xuống dòng', () {

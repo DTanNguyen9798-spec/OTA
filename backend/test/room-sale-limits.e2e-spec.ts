@@ -329,6 +329,79 @@ describe('khoá tạm từng phòng', () => {
   });
 });
 
+const undo = (room: string, lockedAt: string, who = 'LT') =>
+  http()
+    .post(`/room-locks/${room}/undo`)
+    .set('Authorization', auth(who))
+    .send({ lockedAt });
+
+describe('hoàn tác khoá vừa tạo', () => {
+  it('khoá rồi hoàn tác bằng đúng giờ khoá trong phản hồi: app bán lại, có nhật ký undo', async () => {
+    const made = await lock(rooms.S1).expect(200);
+    expect(made.body).toMatchObject({ created: true, locked: true });
+    expect(await left()).toBe(3);
+
+    const back = await undo(
+      rooms.S1,
+      (made.body as { lockedAt: string }).lockedAt,
+    ).expect(200);
+    expect(back.body).toMatchObject({ roomId: rooms.S1, locked: false });
+    expect(await left()).toBe(4);
+
+    const audit = await auditOf('room.');
+    expect(audit.map((a) => a.action)).toEqual([
+      'room.locked',
+      'room.unlocked',
+    ]);
+    expect(audit[1].details).toMatchObject({ undo: true, roomCode: 'S1' });
+  });
+
+  it('người khác khoá lại hoặc người khác hoàn tác thì 409, khoá còn nguyên', async () => {
+    const made = await lock(rooms.S1, 'LT').expect(200);
+    const lockedAt = (made.body as { lockedAt: string }).lockedAt;
+    const response = await undo(rooms.S1, lockedAt, 'QL').expect(409);
+    expect(response.body).toMatchObject({ message: expect.any(String) });
+    expect(await left()).toBe(3);
+    const audit = await auditOf('room.');
+    expect(audit.map((a) => a.action)).toEqual(['room.locked']);
+  });
+
+  it('mở rồi khoá lại thì giờ khoá đổi: hoàn tác bằng giờ cũ bị 409, khoá mới còn nguyên', async () => {
+    const first = await lock(rooms.S1).expect(200);
+    const oldAt = (first.body as { lockedAt: string }).lockedAt;
+    await unlock(rooms.S1).expect(200);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await lock(rooms.S1).expect(200);
+
+    await undo(rooms.S1, oldAt).expect(409);
+    expect(await left()).toBe(3);
+  });
+
+  it('khoá đã có sẵn thì phản hồi created = false', async () => {
+    await lock(rooms.S1, 'LT').expect(200);
+    const again = await lock(rooms.S1, 'QL').expect(200);
+    expect(again.body).toMatchObject({ created: false, locked: true });
+  });
+
+  it('kế toán hoàn tác thì 403; phòng khách sạn khác là 404', async () => {
+    const made = await lock(rooms.S1).expect(200);
+    const lockedAt = (made.body as { lockedAt: string }).lockedAt;
+    await undo(rooms.S1, lockedAt, 'KT').expect(403);
+    await undo(otherRoom, lockedAt).expect(404);
+    expect(await left()).toBe(3);
+  });
+
+  it('thiếu hoặc sai giờ khoá thì 400', async () => {
+    await lock(rooms.S1).expect(200);
+    await http()
+      .post(`/room-locks/${rooms.S1}/undo`)
+      .set('Authorization', auth('LT'))
+      .send({})
+      .expect(400);
+    await undo(rooms.S1, 'hôm qua').expect(400);
+  });
+});
+
 describe('số phòng mở bán', () => {
   it('trong mốc dùng N, ngoài mốc theo mặc định', async () => {
     await cap(0, 2, 2);

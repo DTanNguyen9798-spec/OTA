@@ -92,3 +92,92 @@ Xếp theo giá trị:
 
 ## 6. Cần người có chuyên môn xem
 Bài scan Agoda trên Drive ghi các điều khoản hợp đồng có thể liên quan tới việc bán giá hoặc ưu đãi riêng trên app (5.1(b), 5.7, 16.8, 18.1(g)). Đây là tóm tắt, chưa phải kết luận pháp lý. Nên hỏi trước khi làm khuyến mãi đặt trực tiếp.
+
+## 7. Câu hỏi cho chủ khách sạn
+Mỗi câu có ví dụ để dễ hình dung. **Claude đề xuất** là cách app đang hiểu hoặc khuyến nghị, chỉ để chủ khách sạn xem và sửa, chưa phải quyết định. Chủ khách sạn ghi câu trả lời vào chỗ trống; không biết thì ghi "chưa rõ".
+
+**A. Bán và giá**
+
+1. Khách sạn có bán theo giờ, qua đêm, theo ngày trên app không? Ví dụ: khách vào 22:00, ra 12:00 hôm sau: tính là "qua đêm" hay 14 giờ?
+   - **Claude đề xuất:** giữ ba loại như hiện có. Qua đêm tính theo đêm, không tính theo giờ.
+   - **Chủ khách sạn trả lời:** ____________________
+
+2. Giá đã báo khách gồm những gì? Ví dụ: 160.000 đ cho 2 giờ, khách ở thêm 30 phút thì thu thế nào? Có phụ thu cuối tuần, phụ thu người thứ ba không?
+   - **Claude đề xuất:** giá đã báo chỉ là tiền phòng cho đúng khung giờ. Giờ thêm và phụ thu ghi riêng, thu tại quầy, không gộp vào giá trên app (đúng với lời ghi hiện nay).
+   - **Chủ khách sạn trả lời:** ____________________
+
+3. Khuyến mãi trên app giảm tối đa bao nhiêu, có cộng dồn với khuyến mãi của Agoda hoặc G2J không? Ví dụ: Agoda giảm 20%, app giảm thêm 10%: khách trả 72% hay 80% giá gốc?
+   - **Claude đề xuất:** chưa làm khuyến mãi trên app. Khi làm, không cộng dồn với kênh khác và phải hỏi luật pháp trước (xem câu 4).
+   - **Chủ khách sạn trả lời:** ____________________
+
+4. Có muốn giá trên app thấp hơn giá trên Agoda không? Hợp đồng Agoda có điều khoản về giá ngang nhau. Bản tóm tắt ghi điều khoản này không áp cho cơ sở ở Việt Nam, nhưng phần còn lại chưa đọc hết. Cần người rành pháp lý đọc bản gốc trước khi làm khuyến mãi đặt trực tiếp.
+   - **Claude đề xuất:** nhờ luật sư đọc trước; đến lúc đó mới quyết giá app.
+   - **Chủ khách sạn trả lời:** ____________________
+
+**B. Tiền**
+
+5. Khách trả tiền vào đâu: thẳng tài khoản khách sạn, hay qua tài khoản trung gian? Ví dụ: khách đặt 160.000 đ trên app, tiền về tài khoản nào, ai giữ?
+   - **Claude đề xuất:** thẳng tài khoản khách sạn, app không giữ tiền (đúng với tài liệu dự án). Cần khách sạn cho biết tài khoản và cách đối soát.
+   - **Chủ khách sạn trả lời:** ____________________
+
+6. Có nhận thẻ không, có cho trả sau không? Ai xuất hoá đơn cho khách trên app?
+   - **Claude đề xuất:** chưa làm trả sau. Hoá đơn do khách sạn xuất theo số tiền khách thực trả.
+   - **Chủ khách sạn trả lời:** ____________________
+
+7. Khách trả trễ hoặc phát sinh tiền tại quầy: ghi vào kỳ đối soát theo giờ quầy bấm, hay theo ngày khách trả?
+   - **Claude đề xuất:** giữ như hiện nay: theo giờ quầy bấm trả. Đơn trả sau nửa đêm ngày 15 sang kỳ sau. Chủ khách sạn có muốn sửa giờ trả thực tế không?
+   - **Chủ khách sạn trả lời:** ____________________
+
+8. Ô giảm giá để trống có phải hiểu là 0 không? Hiện chỉ khi nhập đủ ba ô giá thì app mới tính được số "Còn lại" khi trả phòng.
+   - **Claude đề xuất:** ô trống là 0. Như vậy lễ tân không phải nhập số 0 mỗi lần.
+   - **Chủ khách sạn trả lời:** ____________________
+
+9. App khách có đòi cọc không? Hiện app không thu tiền khi đặt. Nếu cần cọc: bao nhiêu phần trăm, hoàn lại khi nào?
+   - **Claude đề xuất:** chưa cọc. Muốn có thì làm sau, sau khi có cổng thanh toán.
+   - **Chủ khách sạn trả lời:** ____________________
+
+**C. Kênh bán**
+
+10. Agoda, G2J, Trip đang nối với ezCloud thế nào? Ví dụ: app bán phòng 101 lúc 14:00 nhưng Agoda vẫn hiện còn phòng: ai đóng phòng trên kênh, đóng bằng tay hay tự động?
+    - **Claude đề xuất:** hiện lễ tân hoặc ezCloud đóng tay. Hướng đi là app tự đẩy số phòng sang kênh, nhưng chưa làm và chưa rõ kênh nào nhận được.
+    - **Chủ khách sạn trả lời:** ____________________
+
+11. Kênh nào để khách trả thẳng khách sạn, kênh nào thu hộ tiền khách? Hiện app coi quầy, app Khách và tin nhắn là trả thẳng.
+    - **Claude đề xuất:** đúng như hiện nay. Các kênh khác mặc định là có thể đã thu hộ, nên không tự tính "Còn lại".
+    - **Chủ khách sạn trả lời:** ____________________
+
+12. Hoa hồng và phí dịch vụ G2J tính trên giá trước hay sau khuyến mãi? Ví dụ: giá 100 $, khuyến mãi 10%, khách trả 90 $, hoa hồng 18 $ là tính trên 90 $ hay trên 100 $?
+    - **Claude đề xuất:** hỏi kế toán G2J. Trên bảng đối soát, máy chủ đang tính theo số đã trừ khuyến mãi (90 $), nhưng cần xác nhận.
+    - **Chủ khách sạn trả lời:** ____________________
+
+**D. Vận hành**
+
+13. Lễ tân cần nhìn lưới phòng theo bao nhiêu ngày tới: 7 hay 14? Cần thấy những gì: trống, đã đặt, đang khoá, giá?
+    - **Claude đề xuất:** 14 ngày, gồm trống, đã đặt, đang khoá và giá. Việc này cần máy chủ đọc gộp, nên làm sau.
+    - **Chủ khách sạn trả lời:** ____________________
+
+14. Trả phòng sớm thì phòng bán lại được ngay không, hay phải dọn xong trước? Dọn thường mất bao lâu, ví dụ 20 phút?
+    - **Claude đề xuất:** phòng vẫn bán được ngay, dọn trong khoảng thời gian đệm; nếu khách trả muộn và sát khách kế tiếp thì nhắc "Dọn gấp" (đã làm).
+    - **Chủ khách sạn trả lời:** ____________________
+
+15. Khi chuyển phòng hoặc gia hạn giờ, có cần ghi lịch sử không, và ai được làm việc đó?
+    - **Claude đề xuất:** có ghi lịch sử; quản lý và chủ được làm, lễ tân làm được thao tác thường.
+    - **Chủ khách sạn trả lời:** ____________________
+
+16. Nhận khách vãng lai xong, lễ tân có muốn thu tiền ngay ở bước đó không? Hiện lệnh nhận khách chưa trả về mã đơn nên chưa làm được.
+    - **Claude đề xuất:** có, và sẽ làm khi lệnh nhận khách trả về mã đơn. Cần máy chủ đổi, nên giữ Opus.
+    - **Chủ khách sạn trả lời:** ____________________
+
+17. Chuông và thông báo đẩy: máy nào của lễ tân cần bật? Nếu máy không nhận được thông báo quá bao lâu thì nên nhắc?
+    - **Claude đề xuất:** máy để quầy phải bật chuông và thông báo. Nếu quá 5 phút không nhận được thông báo thì hiện nhắc trên màn chính.
+    - **Chủ khách sạn trả lời:** ____________________
+
+**E. Riêng tư và lưu trú**
+
+18. Khi bật ẩn danh, lễ tân có được thấy tên khách không? Tài liệu hiện ghi: chỉ thấy biệt danh, mã đơn, mã check-in.
+    - **Claude đề xuất:** giữ như tài liệu: chỉ biệt danh, mã đơn, mã check-in. Riêng lễ tân vẫn nhập và xem hồ sơ lưu trú của khách đang ở.
+    - **Chủ khách sạn trả lời:** ____________________
+
+19. Hồ sơ lưu trú (giấy tờ khách khai) giữ bao lâu? Ai được xoá hồ sơ nhập nhầm?
+    - **Claude đề xuất:** chưa có thời hạn, cần quy định của cơ quan có thẩm quyền về lưu trú. Tạm thời chỉ chủ được xoá.
+    - **Chủ khách sạn trả lời:** ____________________

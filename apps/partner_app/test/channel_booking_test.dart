@@ -446,6 +446,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'mất mạng cả lúc xác nhận lẫn lúc bỏ đơn: không hứa giữ chỗ tự hết hạn',
+    (tester) async {
+      await open(tester);
+      await fill(tester);
+      api.confirmFailure = network;
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      api.releaseFailure = network;
+      await tap(tester, key('close'));
+      expect(find.byType(ChannelBookingDialog), findsNothing);
+      expect(find.textContaining('Chưa rõ đơn'), findsOneWidget);
+      expect(find.textContaining('không nhập lại'), findsOneWidget);
+      expect(find.textContaining('Chưa bỏ được giữ chỗ'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'giữ chỗ cũ hết hạn rồi giữ lại: không còn nhắc lần xác nhận mất mạng trước',
+    (tester) async {
+      await open(tester);
+      await fill(tester);
+      api.confirmFailure = network;
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      api
+        ..setStatus('h1', BookingStatus.expired)
+        ..confirmFailure = conflict;
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      // Giữ chỗ mới, bị từ chối rõ ràng.
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      api.releaseFailure = network;
+      await tap(tester, key('close'));
+      expect(find.textContaining('Chưa bỏ được giữ chỗ'), findsOneWidget);
+      expect(find.textContaining('Chưa rõ đơn'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'bỏ đơn mất phản hồi nhưng danh sách cho thấy đã xác nhận: báo đúng',
+    (tester) async {
+      await open(tester);
+      await fill(tester);
+      api.confirmFailure = network;
+      await tap(tester, key('save'));
+      await tap(tester, find.text('Đã hiểu'));
+      api
+        ..setStatus('h1', BookingStatus.confirmed)
+        ..releaseFailure = network;
+      await tap(tester, key('close'));
+      expect(find.textContaining('đã được xác nhận trước đó'), findsOneWidget);
+    },
+  );
+
   /// Chọn ngày (và giờ) vào như lễ tân gõ tay.
   Future<void> pickStart(WidgetTester tester, DateTime start) async {
     await tap(tester, key('pickDate'));

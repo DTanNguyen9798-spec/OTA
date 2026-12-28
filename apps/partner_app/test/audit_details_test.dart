@@ -120,6 +120,7 @@ void main() {
     );
     expect(held('direct'), contains('Kênh: Đặt trực tiếp trên app/web'));
     expect(held('walk_in'), contains('Kênh: Tại quầy'));
+    expect(held('other'), contains('Kênh: Khác'));
   });
 
   test('thêm và xoá giá riêng chỉ hiện một phía', () {

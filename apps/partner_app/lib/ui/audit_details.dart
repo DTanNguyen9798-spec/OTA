@@ -132,10 +132,11 @@ const _status = {
   'no_show': 'Không đến',
 };
 
-/// Hai kênh có sẵn mà mã không tự đọc được; kênh khác thì mã đã gần giống tên.
+/// Các kênh có sẵn mà mã không tự đọc được; kênh khác thì mã đã gần giống tên.
 const _channels = {
   'direct': 'Đặt trực tiếp trên app/web',
   'walk_in': 'Tại quầy',
+  'other': 'Khác',
 };
 
 const _party = {'guest': 'Khách', 'hotel': 'Khách sạn'};

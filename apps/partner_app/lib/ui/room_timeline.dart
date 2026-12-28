@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/front_desk_store.dart';
 import '../data/models.dart';
 import 'booking_detail.dart';
+import 'inventory_screen.dart';
 import 'desk_action.dart';
 import 'format.dart';
 import 'motion.dart';
@@ -524,6 +525,16 @@ class _RoomTimelineState extends State<RoomTimeline> {
           tooltip: 'Ngày sau',
           onPressed: () => setState(() => _ahead++),
           icon: const Icon(Icons.chevron_right),
+        ),
+        IconButton(
+          key: const ValueKey('timelineInventory'),
+          tooltip: 'Lưới tồn phòng',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => InventoryScreen(store: widget.store),
+            ),
+          ),
+          icon: const Icon(Icons.grid_on),
         ),
         IconButton(
           key: const ValueKey('timelineNow'),

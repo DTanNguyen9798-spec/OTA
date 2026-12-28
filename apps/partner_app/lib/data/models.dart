@@ -329,6 +329,48 @@ class SaleChannel {
 
 /// Một hạng phòng trong `GET /bookings/availability`: số phòng còn bán được trong
 /// suốt khoảng giờ đã hỏi. Máy chủ đã tính cả phút dọn và khách quá giờ.
+/// Một ô của `GET /bookings/inventory`: hạng × block 30 phút. [sellable] là số
+/// phòng còn bán được; các số khác là lý do vì sao không bán được.
+class RoomTypeInventory {
+  const RoomTypeInventory({
+    required this.roomTypeId,
+    required this.code,
+    required this.name,
+    required this.blockStart,
+    required this.total,
+    required this.booked,
+    required this.held,
+    required this.blocked,
+    required this.overstay,
+    required this.sellable,
+  });
+
+  factory RoomTypeInventory.fromJson(Map<String, Object?> json) =>
+      RoomTypeInventory(
+        roomTypeId: json['roomTypeId'] as String,
+        code: json['code'] as String,
+        name: json['name'] as String,
+        blockStart: DateTime.parse(json['blockStart'] as String).toLocal(),
+        total: json['total'] as int,
+        booked: json['booked'] as int,
+        held: json['held'] as int,
+        blocked: json['blocked'] as int,
+        overstay: json['overstay'] as int,
+        sellable: json['sellable'] as int,
+      );
+
+  final String roomTypeId;
+  final String code;
+  final String name;
+  final DateTime blockStart;
+  final int total;
+  final int booked;
+  final int held;
+  final int blocked;
+  final int overstay;
+  final int sellable;
+}
+
 class RoomTypeAvailability {
   const RoomTypeAvailability({
     required this.roomTypeId,

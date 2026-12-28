@@ -222,6 +222,14 @@ class FakeApi implements FrontDeskApi {
   int _holds = 0;
 
   @override
+  Future<List<RoomTypeInventory>> inventory(
+    DateTime startsAt,
+    DateTime endsAt,
+  ) async => inventoryList;
+
+  List<RoomTypeInventory> inventoryList = [];
+
+  @override
   Future<List<RoomTypeAvailability>> availability(
     DateTime startsAt,
     DateTime endsAt,

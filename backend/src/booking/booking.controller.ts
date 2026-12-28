@@ -23,6 +23,8 @@ import {
   assignRoomSchema,
   type AvailabilityQuery,
   availabilityQuerySchema,
+  inventoryQuerySchema,
+  type InventoryQuery,
   type BookingList,
   bookingListSchema,
   type CheckIn,
@@ -88,6 +90,15 @@ export class BookingController {
       query.startsAt,
       query.endsAt,
     );
+  }
+
+  @Get('inventory')
+  @Header('Cache-Control', 'no-store')
+  inventory(
+    @CurrentUser() user: StaffUser,
+    @Query({ schema: inventoryQuerySchema }) query: InventoryQuery,
+  ) {
+    return this.bookings.findInventory(user.hotelId, query.startsAt, query.endsAt);
   }
 
   // Phải đứng sau 'availability', nếu không ":id" sẽ nuốt mất route đó.

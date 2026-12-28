@@ -818,6 +818,18 @@ class FrontDeskStore extends ChangeNotifier {
     return DateTime.utc(start.year, start.month, start.day + days, 12);
   }
 
+  /// Lưới tồn phòng theo block 30 phút. Máy chủ tính, app chỉ vẽ.
+  Future<List<RoomTypeInventory>> inventory(
+    DateTime startsAt,
+    DateTime endsAt,
+  ) async {
+    try {
+      return await api.inventory(startsAt, endsAt);
+    } catch (error) {
+      throw FrontDeskException(_describe(error));
+    }
+  }
+
   /// Số phòng còn bán được của từng hạng, máy chủ tính.
   Future<List<RoomTypeAvailability>> availability(
     DateTime startsAt,

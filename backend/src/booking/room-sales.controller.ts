@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Header,
+  HttpCode,
   Param,
   Post,
   Put,
@@ -43,6 +44,7 @@ export class RoomLockController {
 
   /** Hoàn tác khoá vừa tạo (có kiểm tra giờ khoá và người khoá). */
   @Post(':roomId/undo')
+  @HttpCode(200)
   undo(
     @CurrentUser() user: StaffUser,
     @Param('roomId', { schema: idSchema }) roomId: string,

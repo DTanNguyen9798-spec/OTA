@@ -356,7 +356,7 @@ describe('hoàn tác khoá vừa tạo', () => {
     expect(audit[1].details).toMatchObject({ undo: true, roomCode: 'S1' });
   });
 
-  it('người khác khoá lại hoặc người khác hoàn tác thì 409, khoá còn nguyên', async () => {
+  it('người khác hoàn tác khoá của mình thì 409, khoá còn nguyên', async () => {
     const made = await lock(rooms.S1, 'LT').expect(200);
     const lockedAt = (made.body as { lockedAt: string }).lockedAt;
     const response = await undo(rooms.S1, lockedAt, 'QL').expect(409);

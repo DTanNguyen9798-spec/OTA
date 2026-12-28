@@ -83,6 +83,7 @@ void main() {
     final (from, to) = api.inventoryAsked.single;
     expect(from.isUtc, isTrue);
     expect(to.isUtc, isTrue);
+    expect(from, DateTime.utc(2026, 12, 28));
     expect(() => hotelInstant(from), returnsNormally);
     expect(to.difference(from), const Duration(hours: 24));
   });

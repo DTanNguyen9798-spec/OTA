@@ -911,17 +911,23 @@ class FrontDeskStore extends ChangeNotifier {
   }
 
   /// Ô phòng còn "Trống" mà máy chủ báo hết: thường do đơn cùng hạng chưa xếp phòng, sơ đồ
-  /// không vẽ các đơn đó.
+  /// không vẽ các đơn đó. Máy chủ tính cả phút dọn rồi làm tròn ra khối 30 phút, nên đơn sát
+  /// giờ cũng chiếm phòng. Phút dọn của khách sắp vào lấy theo phút dọn đã chụp ở lượt kia.
   String _waitingForRoom(RoomType type, DateTime until) {
+    const block = 30 * Duration.millisecondsPerMinute;
+    int from(DateTime at) => at.millisecondsSinceEpoch ~/ block;
+    int to(DateTime at) => (at.millisecondsSinceEpoch + block - 1) ~/ block;
     var held = 0;
     var confirmed = 0;
     for (final booking in _bookings) {
       for (final stay in booking.stays) {
+        final busyUntil = stay.occupiedUntil ?? stay.endsAt;
+        final cleaning = busyUntil.difference(stay.endsAt);
         if (stay.type != type ||
             stay.roomId != null ||
             stay.status != StayStatus.reserved ||
-            !stay.startsAt.isBefore(until) ||
-            !stay.endsAt.isAfter(now)) {
+            from(stay.startsAt) >= to(until.add(cleaning)) ||
+            to(busyUntil) <= from(now)) {
           continue;
         }
         if (booking.status == BookingStatus.held) held++;
@@ -930,7 +936,7 @@ class FrontDeskStore extends ChangeNotifier {
     }
     return [
       if (confirmed > 0)
-        '\nCó thể do $confirmed lượt đã đặt hạng này trùng giờ, chưa xếp phòng.',
+        '\nCó thể do $confirmed lượt đã đặt hạng này trùng hoặc sát giờ, chưa xếp phòng.',
       if (held > 0)
         '\nCó thể do $held lượt đang giữ chỗ hạng này (tối đa 10 phút). Không '
             'ai xác nhận thì phòng tự mở lại.',

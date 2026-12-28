@@ -76,6 +76,9 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
   SaleChannel? _heldChannel;
   bool _sending = false;
 
+  /// Có lần xác nhận mất phản hồi: đơn đang giữ này có thể đã thành.
+  bool _confirmUnknown = false;
+
   /// Đánh dấu đơn không hoàn tiền ngay sau khi xác nhận (ô chỉ hiện khi kênh được bật).
   bool _nonRefundable = false;
 
@@ -407,6 +410,8 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
         if (!(error.outcomeUnknown && seen == BookingStatus.confirmed)) {
           final expired =
               seen == BookingStatus.expired || seen == BookingStatus.cancelled;
+          if (error.outcomeUnknown) _confirmUnknown = true;
+          if (expired) _confirmUnknown = false;
           if (expired && mounted) {
             // Giữ chỗ đã mất: lần bấm sau giữ chỗ lại từ đầu.
             setState(() {
@@ -472,7 +477,10 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
     // Máy chủ chỉ huỷ khi đơn còn đang giữ, nên bấm sau một lần xác nhận chưa rõ kết
     // quả cũng không huỷ nhầm đơn đã thành.
     setState(() => _sending = true);
-    final status = await _store.releaseHold(held.bookingId);
+    // Mất phản hồi mà danh sách tải lại được thì lấy trạng thái trong danh sách.
+    final status =
+        await _store.releaseHold(held.bookingId) ??
+        _store.booking(held.bookingId)?.status;
     // Hết phiên trong lúc chờ thì màn đã bị gỡ (có khi còn đang đóng dở):
     // `pop` lúc này sẽ gỡ nhầm màn chính.
     if (!mounted || !route.isActive) return;
@@ -482,6 +490,11 @@ class _ChannelBookingDialogState extends State<ChannelBookingDialog> {
       BookingStatus.confirmed =>
         'Đơn ${held.code} đã được xác nhận trước đó nên không bỏ. '
             'Muốn huỷ thì huỷ trong danh sách đơn.',
+      // Có thể đã xác nhận: đơn như vậy không tự hết hạn, nhập lại là thành hai đơn.
+      _ when _confirmUnknown =>
+        'Chưa rõ đơn ${held.code} đã lưu hay chưa. Có mạng lại thì xem danh sách '
+            'đơn: đơn đã xác nhận thì không nhập lại, muốn bỏ thì huỷ trong danh '
+            'sách; đơn còn giữ chỗ thì tự hết hạn sau 10 phút.',
       _ =>
         'Chưa bỏ được giữ chỗ đơn ${held.code}. Giữ chỗ tự hết hạn sau '
             '10 phút; hãy xem lại danh sách đơn.',

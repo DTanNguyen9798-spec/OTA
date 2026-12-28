@@ -91,6 +91,15 @@ class SaleCaps {
   final List<SaleCapType> types;
 }
 
+/// Kết quả khoá: [created] là lần này có tạo khoá mới không; chỉ khi có thì mới được
+/// hoàn tác, và [lockedAt] là giờ khoá để gửi kèm lệnh hoàn tác.
+class RoomLockResult {
+  const RoomLockResult({required this.created, this.lockedAt});
+
+  final bool created;
+  final DateTime? lockedAt;
+}
+
 /// Trần số phòng mở bán, giống `MAX_SALE_CAP_ROOMS` của backend.
 const maxSaleCapRooms = 1000;
 
@@ -98,8 +107,11 @@ const maxSaleCapRooms = 1000;
 abstract interface class RoomSalesApi {
   /// Chỉ các phòng đang khoá.
   Future<List<RoomLock>> roomLocks();
-  Future<void> lockRoom(String roomId);
+  Future<RoomLockResult> lockRoom(String roomId);
   Future<void> unlockRoom(String roomId);
+
+  /// Hoàn tác đúng lần khoá vừa tạo; máy chủ từ chối nếu khoá đã đổi.
+  Future<void> undoRoomLock(String roomId, DateTime lockedAt);
   Future<SaleCaps> saleCaps();
   Future<void> setSaleCap({
     required String roomTypeId,
@@ -122,8 +134,24 @@ class HttpRoomSalesApi implements RoomSalesApi {
           .toList();
 
   @override
-  Future<void> lockRoom(String roomId) =>
-      client.put('room-locks/${Uri.encodeComponent(roomId)}', const {});
+  Future<RoomLockResult> lockRoom(String roomId) async {
+    final json = await client.put(
+      'room-locks/${Uri.encodeComponent(roomId)}',
+      const {},
+    ) as Map<String, Object?>;
+    final at = json['lockedAt'] as String?;
+    return RoomLockResult(
+      created: json['created'] as bool,
+      lockedAt: at == null ? null : parseHotelTime(at),
+    );
+  }
+
+  @override
+  Future<void> undoRoomLock(String roomId, DateTime lockedAt) async {
+    await client.post('room-locks/${Uri.encodeComponent(roomId)}/undo', {
+      'lockedAt': hotelInstant(lockedAt),
+    });
+  }
 
   @override
   Future<void> unlockRoom(String roomId) =>

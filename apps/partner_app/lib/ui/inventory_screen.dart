@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
-import '../data/hotel_time.dart';
 import '../data/models.dart';
 
 /// Lưới tồn phòng theo nửa giờ: mỗi hạng một hàng, mỗi ô là 30 phút. Máy chủ tính
@@ -42,8 +41,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _load = _fetch();
   });
 
-  /// Giờ khách sạn bây giờ. Mọi ngày và so sánh "đã qua" đều theo giờ này, không theo máy.
-  DateTime get _wall => toHotelTime(widget.store.now);
+  /// Giờ khách sạn bây giờ: `store.now` đã là giờ khách sạn (clock mặc định `hotelNow`).
+  DateTime get _wall => widget.store.now;
 
   String _dayLabel(int index) {
     final wall = _wall;

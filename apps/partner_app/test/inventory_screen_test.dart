@@ -32,9 +32,11 @@ RoomTypeInventory cell(
 );
 
 void main() {
-  final day = DateTime(2026, 12, 28);
+  // Giờ khách sạn quy ước bằng DateTime.utc (xem hotel_time.dart).
+  final day = DateTime.utc(2026, 12, 28, 20);
   final blocks = [
-    for (var i = 0; i < 4; i++) day.add(Duration(minutes: 30 * i)),
+    for (var i = 0; i < 4; i++)
+      DateTime.utc(2026, 12, 28, 14).add(Duration(minutes: 30 * i)),
   ];
 
   testWidgets('vẽ ô theo hạng và block, bấm ô hiện số liệu', (tester) async {
@@ -81,10 +83,7 @@ void main() {
     expect(from.isUtc, isTrue);
     expect(to.isUtc, isTrue);
     expect(() => hotelInstant(from), returnsNormally);
-    expect(
-      to.difference(from),
-      const Duration(hours: 24) - hotelUtcOffset + hotelUtcOffset,
-    );
+    expect(to.difference(from), const Duration(hours: 24));
   });
 
   testWidgets('chưa có hạng phòng thì báo rỗng', (tester) async {

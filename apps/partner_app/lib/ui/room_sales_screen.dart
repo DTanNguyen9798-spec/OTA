@@ -177,18 +177,36 @@ class _RoomSalesScreenState extends State<RoomSalesScreen> {
       () => 'Đã khoá phòng $code',
       undo: () {
         final at = made;
-        if (at == null || !at.created || at.lockedAt == null) return null;
+        // Dữ liệu cũ thì không hiện nút: máy chủ vẫn kiểm tra, nhưng màn không biết đúng trạng thái.
+        if (at == null || !at.created || at.lockedAt == null || _sales.stale) {
+          return null;
+        }
         return () => _undoLock(roomId, code, at.lockedAt!);
       },
     );
   }
 
   /// Mở lại đúng khoá vừa tạo. Máy chủ từ chối nếu khoá đã đổi, không đè khoá khác.
-  Future<void> _undoLock(String roomId, String code, DateTime lockedAt) =>
-      _write(
-        (api) => api.undoRoomLock(roomId, lockedAt),
-        () => 'Đã hoàn tác: mở khoá phòng $code',
+  Future<void> _undoLock(String roomId, String code, DateTime lockedAt) async {
+    if (!mounted) return;
+    // Đang gửi lệnh khác hoặc dữ liệu cũ: nói rõ, không im lặng bỏ qua.
+    if (!_sales.canWrite) {
+      await _dialog(
+        'Chưa hoàn tác được',
+        'Đang gửi hoặc dữ liệu chưa mới. Xem lại phòng $code rồi bấm trực tiếp.',
       );
+      return;
+    }
+    await _write((api) async {
+      try {
+        await api.undoRoomLock(roomId, lockedAt);
+      } on ApiException catch (e) {
+        // Khoá đã đổi (409): tải lại để màn không còn hiện người khoá cũ.
+        if (e.statusCode == 409) await _sales.load();
+        rethrow;
+      }
+    }, () => 'Đã hoàn tác: mở khoá phòng $code');
+  }
 
   /// Hết hôm nay: 0 giờ ngày hôm sau của ngày khách sạn.
   DateTime _endOfToday(DateTime today) =>

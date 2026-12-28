@@ -141,7 +141,8 @@ class HttpRoomSalesApi implements RoomSalesApi {
     ) as Map<String, Object?>;
     final at = json['lockedAt'] as String?;
     return RoomLockResult(
-      created: json['created'] as bool,
+      // Máy chủ cũ không có trường này: coi như chưa tạo, không hiện hoàn tác.
+      created: json['created'] == true,
       lockedAt: at == null ? null : parseHotelTime(at),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/front_desk_store.dart';
+import 'package:partner_app/data/hotel_time.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/inventory_screen.dart';
 
@@ -62,6 +63,28 @@ void main() {
     expect(find.textContaining('Đã đặt: 1'), findsOneWidget);
     await tester.tap(find.text('Đóng'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('gửi khoảng ngày bằng giờ UTC để máy chủ nhận được', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = FakeApi();
+    final store = FrontDeskStore(api, clock: () => day);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(MaterialApp(home: InventoryScreen(store: store)));
+    await tester.pumpAndSettle();
+    final (from, to) = api.inventoryAsked.single;
+    expect(from.isUtc, isTrue);
+    expect(to.isUtc, isTrue);
+    expect(() => hotelInstant(from), returnsNormally);
+    expect(
+      to.difference(from),
+      const Duration(hours: 24) - hotelUtcOffset + hotelUtcOffset,
+    );
   });
 
   testWidgets('chưa có hạng phòng thì báo rỗng', (tester) async {

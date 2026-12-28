@@ -98,7 +98,11 @@ export class BookingController {
     @CurrentUser() user: StaffUser,
     @Query({ schema: inventoryQuerySchema }) query: InventoryQuery,
   ) {
-    return this.bookings.findInventory(user.hotelId, query.startsAt, query.endsAt);
+    return this.bookings.findInventory(
+      user.hotelId,
+      query.startsAt,
+      query.endsAt,
+    );
   }
 
   // Phải đứng sau 'availability', nếu không ":id" sẽ nuốt mất route đó.

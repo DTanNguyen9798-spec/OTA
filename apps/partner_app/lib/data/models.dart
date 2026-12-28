@@ -327,8 +327,6 @@ class SaleChannel {
       isMessaging ?? const {'zalo', 'facebook'}.contains(code);
 }
 
-/// Một hạng phòng trong `GET /bookings/availability`: số phòng còn bán được trong
-/// suốt khoảng giờ đã hỏi. Máy chủ đã tính cả phút dọn và khách quá giờ.
 /// Một ô của `GET /bookings/inventory`: hạng × block 30 phút. [sellable] là số
 /// phòng còn bán được; các số khác là lý do vì sao không bán được.
 class RoomTypeInventory {
@@ -350,7 +348,7 @@ class RoomTypeInventory {
         roomTypeId: json['roomTypeId'] as String,
         code: json['code'] as String,
         name: json['name'] as String,
-        blockStart: DateTime.parse(json['blockStart'] as String).toLocal(),
+        blockStart: parseHotelTime(json['blockStart'] as String),
         total: json['total'] as int,
         booked: json['booked'] as int,
         held: json['held'] as int,
@@ -371,6 +369,8 @@ class RoomTypeInventory {
   final int sellable;
 }
 
+/// Một hạng phòng trong `GET /bookings/availability`: số phòng còn bán được trong
+/// suốt khoảng giờ đã hỏi. Máy chủ đã tính cả phút dọn và khách quá giờ.
 class RoomTypeAvailability {
   const RoomTypeAvailability({
     required this.roomTypeId,

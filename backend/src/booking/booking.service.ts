@@ -184,7 +184,7 @@ export class BookingService {
        blocks AS (
          SELECT generate_series(
            date_bin('30 minutes', $2::timestamptz, 'epoch'::timestamptz),
-           $3::timestamptz - interval '1 second',
+           $3::timestamptz - interval '1 microsecond',
            interval '30 minutes') AS blk
        )
        SELECT rt.id AS "roomTypeId", rt.code, rt.name,

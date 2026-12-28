@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/front_desk_store.dart';
+import '../data/hotel_time.dart';
 import '../data/models.dart';
 
 /// Lưới tồn phòng theo nửa giờ: mỗi hạng một hàng, mỗi ô là 30 phút. Máy chủ tính
@@ -28,10 +29,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _load = _fetch();
   }
 
+  /// Ngày được dựng bằng DateTime.utc vì `hotelInstant` chỉ nhận giờ UTC.
   Future<List<RoomTypeInventory>> _fetch() {
-    final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day + _dayIndex);
-    final end = DateTime(now.year, now.month, now.day + _dayIndex + 1);
+    final wall = _wall;
+    final start = DateTime.utc(wall.year, wall.month, wall.day + _dayIndex);
+    final end = DateTime.utc(wall.year, wall.month, wall.day + _dayIndex + 1);
     return widget.store.inventory(start, end);
   }
 
@@ -40,17 +42,24 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _load = _fetch();
   });
 
+  /// Giờ khách sạn bây giờ. Mọi ngày và so sánh "đã qua" đều theo giờ này, không theo máy.
+  DateTime get _wall => toHotelTime(widget.store.now);
+
   String _dayLabel(int index) {
-    final day = DateTime.now().add(Duration(days: index));
+    final wall = _wall;
+    final day = DateTime.utc(wall.year, wall.month, wall.day + index);
     final date =
         '${day.day.toString().padLeft(2, '0')}/'
         '${day.month.toString().padLeft(2, '0')}';
     return index == 0 ? 'Hôm nay $date' : date;
   }
 
-  /// Màu ô theo thứ tự ưu tiên: khoá trước, rồi kín, giữ, đã đặt, còn trống.
-  static Color _fill(RoomTypeInventory c, ColorScheme s) {
-    if (c.blocked > 0) return s.outline;
+  /// Màu ô: block đã qua mờ đi; còn lại theo thứ tự kín, giữ, đã đặt, còn trống.
+  /// Khoá trên app Khách không nằm trong số này (máy chủ không ghi vào `blocked`).
+  static Color _fill(RoomTypeInventory c, ColorScheme s, DateTime now) {
+    if (!c.blockStart.add(const Duration(minutes: 30)).isAfter(now)) {
+      return s.surfaceContainer;
+    }
     if (c.sellable == 0) return s.errorContainer;
     if (c.held > 0) return s.tertiaryContainer;
     if (c.booked + c.overstay > 0) return s.surfaceContainerHighest;
@@ -62,7 +71,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     ('Đã đặt', 1),
     ('Đang giữ', 2),
     ('Kín', 3),
-    ('Khoá bán', 4),
+    ('Đã qua', 4),
   ];
 
   Color _legendColor(int kind, ColorScheme s) => switch (kind) {
@@ -70,7 +79,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     1 => s.surfaceContainerHighest,
     2 => s.tertiaryContainer,
     3 => s.errorContainer,
-    _ => s.outline,
+    _ => s.surfaceContainer,
   };
 
   static String _clock(DateTime t) =>
@@ -85,7 +94,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
           'Còn bán: ${c.sellable} / ${c.total} phòng\n'
           'Đã đặt: ${c.booked}\n'
           'Đang giữ (chờ xác nhận): ${c.held}\n'
-          'Khoá bán: ${c.blocked}\n'
           'Khách quá giờ còn ở: ${c.overstay}',
         ),
         actions: [
@@ -162,7 +170,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('${snapshot.error}', textAlign: TextAlign.center),
+                        Text(
+                          snapshot.error is FrontDeskException
+                              ? (snapshot.error! as FrontDeskException).message
+                              : 'Không tải được lưới tồn phòng',
+                          textAlign: TextAlign.center,
+                        ),
                         const SizedBox(height: 8),
                         OutlinedButton(
                           onPressed: () => _select(_dayIndex),
@@ -172,7 +185,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                   );
                 }
-                return _grid(snapshot.data ?? const [], scheme);
+                return _grid(snapshot.data ?? const [], scheme, _wall);
               },
             ),
           ),
@@ -181,7 +194,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  Widget _grid(List<RoomTypeInventory> cells, ColorScheme scheme) {
+  Widget _grid(
+    List<RoomTypeInventory> cells,
+    ColorScheme scheme,
+    DateTime now,
+  ) {
     if (cells.isEmpty) {
       return const Center(child: Text('Chưa có hạng phòng nào'));
     }
@@ -245,7 +262,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           height: 28,
                           margin: const EdgeInsets.only(right: 2),
                           decoration: BoxDecoration(
-                            color: _fill(rows[i], scheme),
+                            color: _fill(rows[i], scheme, now),
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),

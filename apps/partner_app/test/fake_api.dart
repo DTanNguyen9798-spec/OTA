@@ -227,11 +227,13 @@ class FakeApi implements FrontDeskApi {
     DateTime endsAt,
   ) async {
     inventoryAsked.add((startsAt, endsAt));
+    if (inventoryFailure case final failure?) throw failure;
     return inventoryList;
   }
 
   final List<(DateTime, DateTime)> inventoryAsked = [];
   List<RoomTypeInventory> inventoryList = [];
+  Object? inventoryFailure;
 
   @override
   Future<List<RoomTypeAvailability>> availability(

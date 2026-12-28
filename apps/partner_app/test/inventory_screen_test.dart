@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:partner_app/data/front_desk_store.dart';
+import 'package:partner_app/data/api_client.dart';
 import 'package:partner_app/data/hotel_time.dart';
 import 'package:partner_app/data/models.dart';
 import 'package:partner_app/ui/inventory_screen.dart';
@@ -84,6 +85,61 @@ void main() {
     expect(to.isUtc, isTrue);
     expect(() => hotelInstant(from), returnsNormally);
     expect(to.difference(from), const Duration(hours: 24));
+  });
+
+  testWidgets('block đã qua mờ đi, block còn lại thì không', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // 15:10 hôm nay: block 14:30 đã kết thúc, block 15:00 thì chưa.
+    final now = DateTime.utc(2026, 12, 28, 15, 10);
+    final api = FakeApi()
+      ..inventoryList = [
+        for (final b in blocks) cell('A', b, booked: 1, sellable: 3),
+      ];
+    final store = FrontDeskStore(api, clock: () => now);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(MaterialApp(home: InventoryScreen(store: store)));
+    await tester.pumpAndSettle();
+
+    final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+    Color fill(String key) {
+      final box = tester.widget<Container>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(Container),
+        ),
+      );
+      return (box.decoration! as BoxDecoration).color!;
+    }
+
+    expect(fill('inv-A-0'), scheme.surfaceContainer); // 14:00, đã qua
+    expect(fill('inv-A-1'), scheme.surfaceContainer); // 14:30, đã qua
+    expect(fill('inv-A-2'), scheme.surfaceContainerHighest); // 15:00, chưa qua
+  });
+
+  testWidgets('lỗi tải hiện lý do và nút thử lại tải được', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = FakeApi()
+      ..inventoryList = [cell('A', blocks.first)]
+      ..inventoryFailure = const ApiException('Mất mạng, thử lại sau');
+    final store = FrontDeskStore(api, clock: () => day);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(MaterialApp(home: InventoryScreen(store: store)));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Mất mạng'), findsOneWidget);
+    expect(find.textContaining('Instance of'), findsNothing);
+
+    api.inventoryFailure = null;
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inv-A-0')), findsOneWidget);
+    expect(find.textContaining('Mất mạng'), findsNothing);
   });
 
   testWidgets('chưa có hạng phòng thì báo rỗng', (tester) async {

@@ -168,9 +168,11 @@ export class BookingService {
   }
 
   /**
-   * Lưới tồn phòng: từng hạng, từng block 30 phút trong khoảng giờ. Cùng công thức với
-   * `findAvailability` (đã trừ khách quá giờ), nhưng trả số đếm từng loại để lễ tân thấy
-   * vì sao ô bị đóng. Block chưa có dòng `room_availability` nghĩa là chưa có ai đặt.
+   * Lưới tồn phòng: từng hạng, từng block 30 phút trong khoảng giờ. Số còn bán cho từng
+   * block cùng cách tính với `findAvailability` (đã trừ khách quá giờ), nhưng KHÔNG cộng
+   * phút dọn của đơn sắp đặt, và trả cả block đã qua. Vì vậy các ô "còn bán" liền nhau
+   * chưa chắc giữ được chỗ nếu block sau kín. Block chưa có dòng `room_availability` nghĩa
+   * là chưa có ai đặt.
    */
   async findInventory(
     hotelId: string,

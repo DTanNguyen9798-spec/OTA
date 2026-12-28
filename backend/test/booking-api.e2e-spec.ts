@@ -180,6 +180,10 @@ describe('phân quyền', () => {
       'tra phòng',
       (t) => availability(t, { startsAt: at('14:00'), endsAt: at('16:00') }),
     ],
+    [
+      'lưới tồn phòng',
+      (t) => inventory(t, { startsAt: at('14:00'), endsAt: at('16:00') }),
+    ],
     ['giữ chỗ', (t) => post(t, '/bookings', order(a))],
     ['xác nhận', (t) => post(t, `/bookings/${UNKNOWN}/confirm`)],
     ['huỷ', (t) => post(t, `/bookings/${UNKNOWN}/cancel`)],

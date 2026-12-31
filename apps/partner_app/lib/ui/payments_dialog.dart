@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
+import '../data/models.dart';
 import '../data/payments_api.dart';
 import 'desk_action.dart';
 import 'format.dart';
@@ -61,6 +62,75 @@ bool canViewPayments(String? role) =>
 /// Vai trò được sửa giá đơn đã khoá (backend `StaffPolicy.editLockedPrice`).
 bool canEditLockedPrice(String? role) => role == 'owner' || role == 'manager';
 
+/// Khách trả thẳng khách sạn (docs/nghiep-vu-khach-san.md mục 3: khách tại quầy, app
+/// Khách, kênh nhắn tin). Kênh khác có thể đã thu hộ tiền của khách.
+bool guestPaysHotel(Booking booking) =>
+    booking.paysHotel ||
+    const {'walk_in', 'direct'}.contains(booking.channelCode);
+
+/// Tiền phòng khách còn phải trả cho cả đơn. Nơi duy nhất tính số này.
+///
+/// = khách trả (máy chủ tính) - đã thu tiền phòng (máy chủ cộng, đã trừ hoàn/sửa bớt).
+/// Thu thêm là khoản riêng nên không trừ vào đây. Không chắc thì `vnd` là `null`, và
+/// `why` nói vì sao (có thể cũng `null`: giá chưa biết thì dòng giá đã nói).
+({int? vnd, String? why}) remainingToCollect(
+  Booking booking,
+  BookingPayments data,
+) {
+  const unknown = (vnd: null, why: null);
+  final total = data.price.guestTotalVnd;
+  if (booking.status != BookingStatus.confirmed || booking.stays.isEmpty) {
+    return unknown;
+  }
+  if (!guestPaysHotel(booking)) {
+    return (
+      vnd: null,
+      why:
+          'Đơn kênh ${booking.channel}: khách có thể đã trả qua kênh. Kiểm tra '
+          'trước khi thu.',
+    );
+  }
+  if (total == null) return unknown;
+  if (booking.stays.any(
+    (s) => s.status == StayStatus.noShow || s.status == StayStatus.cancelled,
+  )) {
+    return (
+      vnd: null,
+      why: 'Đơn có phòng không đến hoặc đã huỷ: tự xem lại số phải thu.',
+    );
+  }
+  // Chuyển khoản ghi trước khi khách nhận phòng phải chờ duyệt, có thể chưa thấy tiền;
+  // danh sách khoản thu không cho biết đã duyệt chưa.
+  final arrivals = [
+    for (final s in [...booking.stays, ...booking.vacated]) ?s.checkedInAt,
+  ]..sort();
+  // "Khách đã ở xong" lấy giờ đặt làm giờ nhận, không phải giờ quầy bấm: không so được.
+  final guessedArrival = [...booking.stays, ...booking.vacated].any(
+    (s) => s.status == StayStatus.checkedOut && s.checkedInAt == s.startsAt,
+  );
+  if (data.payments.any(
+    (p) =>
+        p.kind == 'booking' &&
+        p.method == 'banking' &&
+        p.amountVnd > 0 &&
+        (guessedArrival ||
+            arrivals.isEmpty ||
+            p.createdAt.isBefore(arrivals.first)),
+  )) {
+    return (
+      vnd: null,
+      why:
+          'Có chuyển khoản ghi trước khi nhận phòng, có thể chưa duyệt. Kiểm '
+          'tra tiền đã về chưa.',
+    );
+  }
+  final left = total - data.collectedBookingVnd;
+  if (left < 0) {
+    return (vnd: null, why: 'Đã thu nhiều hơn giá: xem lại giá và khoản thu.');
+  }
+  return (vnd: left, why: null);
+}
+
 /// Lời giải thích khi nút sửa giá bị khoá.
 const priceLockedText =
     'Đơn đã huỷ hoặc đã có khoản thu: chỉ Chủ hoặc Quản lý sửa được giá.';
@@ -85,6 +155,7 @@ Future<void> showPayments(
   required bool canEditLockedPrice,
   required bool cancelled,
   bool neverConfirmed = false,
+  Booking? booking,
 }) => showDialog<void>(
   context: context,
   builder: (_) => Dialog(
@@ -98,6 +169,7 @@ Future<void> showPayments(
         canEditLockedPrice: canEditLockedPrice,
         cancelled: cancelled,
         neverConfirmed: neverConfirmed,
+        booking: booking,
       ),
     ),
   ),
@@ -112,6 +184,7 @@ class PaymentsPanel extends StatefulWidget {
     required this.canEditLockedPrice,
     required this.cancelled,
     this.neverConfirmed = false,
+    this.booking,
   });
 
   final PaymentsApi api;
@@ -127,6 +200,9 @@ class PaymentsPanel extends StatefulWidget {
   /// Chỗ giữ bị bỏ trước khi xác nhận: máy chủ không nhận giá hay khoản thu mới.
   /// Khoản đã lỡ ghi vẫn hoàn hoặc sửa bớt được.
   final bool neverConfirmed;
+
+  /// Đơn đang xem, để gợi ý số còn lại khi ghi thu. `null` thì không gợi ý.
+  final Booking? booking;
 
   @override
   State<PaymentsPanel> createState() => _PaymentsPanelState();
@@ -307,11 +383,24 @@ class _PaymentsPanelState extends State<PaymentsPanel> {
   /// gửi cùng mã nên máy chủ không ghi trùng. Lỗi chưa rõ kết quả thì danh sách
   /// đã tải lại để lễ tân kiểm tra trước khi ghi lần nữa.
   Future<void> _record() async {
+    // Quầy khác có thể vừa thu: số "Còn lại" phải lấy từ lần tải ngay trước khi mở form.
+    // Tải hỏng thì [_stale] khoá ghi như mọi lần tải hỏng khác, kèm lời báo.
+    if (widget.booking != null) {
+      setState(() => _error = null);
+      if (!await _load() || !mounted) return;
+    }
     final requestId = newRequestId();
+    final left = switch ((widget.booking, _data)) {
+      (final booking?, final data?) => remainingToCollect(booking, data).vnd,
+      _ => null,
+    };
     final form = await showDialog<_AmountResult>(
       context: context,
-      builder: (_) =>
-          const _AmountForm(title: 'Ghi khoản đã thu', withKind: true),
+      builder: (_) => _AmountForm(
+        title: 'Ghi khoản đã thu',
+        withKind: true,
+        remainingVnd: left,
+      ),
     );
     if (form == null || !mounted) return;
     await _write(
@@ -652,11 +741,15 @@ class _AmountForm extends StatefulWidget {
     required this.title,
     required this.withKind,
     this.initialMethod = 'cash',
+    this.remainingVnd,
   });
 
   final String title;
   final bool withKind;
   final String initialMethod;
+
+  /// Tiền phòng còn lại để gợi ý; người dùng tự bấm mới điền.
+  final int? remainingVnd;
 
   @override
   State<_AmountForm> createState() => _AmountFormState();
@@ -727,6 +820,18 @@ class _AmountFormState extends State<_AmountForm> {
           style: const TextStyle(fontFeatures: _tabular),
           decoration: const InputDecoration(labelText: 'Số tiền (VND)'),
         ),
+        // Số này là tiền phòng, không gợi ý cho khoản thu thêm.
+        if (widget.remainingVnd case final left?
+            when left > 0 && _kind == 'booking')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton(
+              key: const ValueKey('fill-remaining'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: () => _amount.text = '$left',
+              child: Text('Còn lại ${formatVnd(left)}'),
+            ),
+          ),
         if (_error case final error?)
           Text(
             error,

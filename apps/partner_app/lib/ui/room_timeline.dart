@@ -17,6 +17,7 @@ const _hourWidth = 56.0;
 const _rowHeight = 44.0;
 const _labelWidth = 64.0;
 const _headerHeight = 28.0;
+const _headingHeight = 28.0;
 const _dayWidth = 24 * _hourWidth;
 
 /// Một thanh trên sơ đồ: lượt ở, khoảng khách dùng phòng và phần dọn phòng sau đó.
@@ -37,6 +38,9 @@ class _Bar {
     return clean != null && clean.isAfter(to) ? clean : to;
   }
 }
+
+/// Một hàng của sơ đồ: tiêu đề hạng ([heading]) hoặc hàng phòng, hàng chưa xếp.
+typedef _Line = ({String? heading, Widget label, Room? room, List<_Bar> bars});
 
 /// Khoảng khách dùng phòng: đến sớm tính từ lúc đến, đã trả tính tới lúc trả, khách
 /// quá giờ còn trong phòng thì tính tới bây giờ.
@@ -286,15 +290,38 @@ class _RoomTimelineState extends State<RoomTimeline> {
     }
 
     final rooms = [...store.rooms]..sort((a, b) => a.code.compareTo(b.code));
-    final rows = <(Widget, Room?, List<_Bar>)>[
+    // Phòng gom theo hạng; hạng xếp theo mã phòng nhỏ nhất của hạng.
+    final types = {for (final r in rooms) r.type};
+    String heading(RoomType type) {
+      if (_ahead != 0) return type.label;
+      final ofType = rooms.where((r) => r.type == type);
+      final free = ofType.where(store.canWalkIn).length;
+      return '${type.label} · Trống $free/${ofType.length}';
+    }
+
+    final rows = <_Line>[
       for (var i = 0; i < lanes.length; i++)
         (
-          Text(i == 0 ? 'Chưa xếp' : '', textAlign: TextAlign.center),
-          null,
-          lanes[i],
+          heading: null,
+          label: Text(i == 0 ? 'Chưa xếp' : '', textAlign: TextAlign.center),
+          room: null,
+          bars: lanes[i],
         ),
-      for (final room in rooms)
-        (_roomLabel(room), room, byRoom[room.id] ?? const <_Bar>[]),
+      for (final type in types) ...[
+        (
+          heading: heading(type),
+          label: const SizedBox(),
+          room: null,
+          bars: const <_Bar>[],
+        ),
+        for (final room in rooms.where((r) => r.type == type))
+          (
+            heading: null,
+            label: _roomLabel(room),
+            room: room,
+            bars: byRoom[room.id] ?? const <_Bar>[],
+          ),
+      ],
     ];
     final line = BorderSide(
       color: Theme.of(context).colorScheme.outlineVariant,
@@ -302,6 +329,14 @@ class _RoomTimelineState extends State<RoomTimeline> {
     // Phóng chữ thì hàng cao theo, chữ không bị cắt.
     final scaler = MediaQuery.textScalerOf(context);
     final rowHeight = scaler.scale(_rowHeight);
+    final headingHeight = scaler.scale(_headingHeight);
+    // Tiêu đề hạng nằm đè lên cả hai cột nên không trôi khi kéo ngang.
+    final headings = <(double, String)>[];
+    var top = 0.0;
+    for (final row in rows) {
+      if (row.heading case final text?) headings.add((top, text));
+      top += row.heading == null ? rowHeight : headingHeight;
+    }
 
     return Column(
       children: [
@@ -350,69 +385,113 @@ class _RoomTimelineState extends State<RoomTimeline> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                SizedBox(
-                  width: _labelWidth,
-                  child: Column(
-                    children: [
-                      for (final (label, room, _) in rows)
-                        Container(
-                          height: rowHeight,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border(bottom: line),
-                          ),
-                          child: _cleanTap(
-                            room,
-                            FittedBox(fit: BoxFit.scaleDown, child: label),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  // Web và máy tính: kéo ngang bằng chuột được.
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-                    child: Scrollbar(
-                      controller: _body,
-                      thumbVisibility: true,
-                      child: SingleChildScrollView(
-                        controller: _body,
-                        scrollDirection: Axis.horizontal,
-                        // Chừa chỗ cho thanh cuộn, không đè lên hàng cuối.
-                        child: Container(
-                          width: _dayWidth,
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            children: [
-                              for (final (_, room, bars) in rows)
-                                RepaintBoundary(
-                                  child: _row(
-                                    room,
-                                    bars,
-                                    day,
-                                    now,
-                                    line,
-                                    rowHeight,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: _labelWidth,
+                      child: Column(
+                        children: [
+                          for (final row in rows)
+                            if (row.heading != null)
+                              SizedBox(height: headingHeight)
+                            else
+                              Container(
+                                height: rowHeight,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  border: Border(bottom: line),
+                                ),
+                                child: _cleanTap(
+                                  row.room,
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: row.label,
                                   ),
                                 ),
-                            ],
+                              ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      // Web và máy tính: kéo ngang bằng chuột được.
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(context).copyWith(
+                          dragDevices: PointerDeviceKind.values.toSet(),
+                        ),
+                        child: Scrollbar(
+                          controller: _body,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _body,
+                            scrollDirection: Axis.horizontal,
+                            // Chừa chỗ cho thanh cuộn, không đè lên hàng cuối.
+                            child: Container(
+                              width: _dayWidth,
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Column(
+                                children: [
+                                  for (final row in rows)
+                                    if (row.heading != null)
+                                      SizedBox(height: headingHeight)
+                                    else
+                                      RepaintBoundary(
+                                        child: _row(
+                                          row.room,
+                                          row.bars,
+                                          day,
+                                          now,
+                                          line,
+                                          rowHeight,
+                                        ),
+                                      ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
+                for (final (top, text) in headings)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: top,
+                    height: headingHeight,
+                    // Không chắn kéo ngang trên sơ đồ bên dưới.
+                    child: IgnorePointer(child: _heading(text)),
+                  ),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _heading(String text) {
+    final theme = Theme.of(context);
+    return ColoredBox(
+      color: theme.colorScheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -624,13 +703,20 @@ class _RoomTimelineState extends State<RoomTimeline> {
       StayStatus.checkedOut => RoomState.inactive,
       _ => RoomState.awaiting,
     };
-    final (background, foreground) = state.colors(scheme);
+    // Hổ phách chỉ cho khách trễ (tới giờ mà chưa nhận); đơn chưa tới giờ dùng màu dịu.
+    final reserved = stay.status == StayStatus.reserved;
+    final late = reserved && !stay.startsAt.isAfter(now);
+    final (background, foreground) = reserved && !late
+        ? (scheme.secondaryContainer, scheme.onSecondaryContainer)
+        : state.colors(scheme);
     final moved = bar.booking.vacated.contains(stay);
     final label = switch (stay.status) {
       _ when moved => 'Đã chuyển phòng',
       StayStatus.checkedOut => 'Đã trả',
       StayStatus.checkedIn => state.label,
-      _ => bar.booking.status == BookingStatus.held ? 'Giữ chỗ' : 'Đã đặt',
+      _ when bar.booking.status == BookingStatus.held =>
+        late ? 'Giữ chỗ, khách trễ' : 'Giữ chỗ',
+      _ => late ? 'Khách trễ' : 'Đã đặt',
     };
     final text =
         '$label · ${bar.booking.guestLabel} · '

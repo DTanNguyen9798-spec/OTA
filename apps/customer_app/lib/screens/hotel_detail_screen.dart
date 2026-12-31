@@ -48,7 +48,34 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
   /// Hạng khách chạm chọn; thanh đáy đặt hạng này nếu còn phòng.
   RoomType? _selected;
 
+  /// Ảnh đầu trang tải lỗi: đầu trang về nền giữ chỗ.
+  final Set<String> _brokenImages = {};
+
   Hotel get _hotel => widget.listing.hotel;
+
+  /// Hạng đầu tiên có ảnh, ưu tiên hạng còn phòng.
+  RoomType? _headerType() {
+    final offers = _shown?.offers ?? const <RoomOffer>[];
+    for (final o in [
+      ...offers.where((o) => o.roomsLeft > 0),
+      ...offers.where((o) => o.roomsLeft == 0),
+    ]) {
+      final url = o.roomType.imageUrl;
+      if (url != null && url.isNotEmpty) {
+        return _brokenImages.contains(url) ? null : o.roomType;
+      }
+    }
+    return null;
+  }
+
+  void _imageFailed(String url) {
+    // Gọi từ lúc đang dựng ảnh: đợi xong khung hình mới dựng lại.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_brokenImages.contains(url)) {
+        setState(() => _brokenImages.add(url));
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -239,6 +266,7 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
     final t = Theme.of(context);
     final c = t.colorScheme;
     final current = offers == null ? null : _current(offers);
+    final header = _headerType();
 
     final Widget list;
     if (offers == null) {
@@ -307,12 +335,18 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(Radii.sheet),
-                // Chưa có ảnh từ backend: truyền imageUrl vào đây khi có.
+                // Chưa có ảnh khách sạn: mượn ảnh hạng phòng, ghi rõ tên hạng.
                 child: RoomPhoto(
+                  key: const Key('header-photo'),
                   seed: _hotel.name,
+                  imageUrl: header?.imageUrl,
                   height: 168,
                   placeholderHeight: 104,
                   heroTag: 'hotel-photo-${_hotel.id}',
+                  badge: header == null ? null : Pill(header.name),
+                  onError: header == null
+                      ? null
+                      : () => _imageFailed(header.imageUrl!),
                 ),
               ),
               const SizedBox(height: Space.l),
@@ -370,18 +404,14 @@ class _HotelDetailScreenState extends State<HotelDetailScreen> {
               ],
               list,
               const SizedBox(height: Space.s),
-              const _CheckInNote(),
+              _BeforeBooking(
+                window: _window,
+                canBook: offers?.any((o) => o.roomsLeft > 0) ?? false,
+              ),
               const SizedBox(height: Space.m),
               // Dưới danh sách hạng phòng để không đẩy phòng ra khỏi màn đầu.
               HotelDirections(_hotel.place),
               HotelCall(_hotel.place),
-              Text(
-                'Giữ chỗ trong ${holdDuration.inMinutes} phút. '
-                '${AppScope.of(context).repository.isSample ? 'Giá là giá mẫu. ' : ''}'
-                'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
-                'sinh tại khách sạn (nếu có).',
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-              ),
             ],
           ),
         ),
@@ -536,34 +566,72 @@ class _BookBar extends StatelessWidget {
   }
 }
 
-/// Giấy tờ lúc nhận phòng: khối riêng để khách thấy trước khi đặt.
-class _CheckInNote extends StatelessWidget {
-  const _CheckInNote();
+/// Các lưu ý trước khi đặt, gom một chỗ.
+class _BeforeBooking extends StatelessWidget {
+  const _BeforeBooking({required this.window, required this.canBook});
+
+  final StayWindow window;
+
+  /// Còn hạng đặt được thì mới nói hạn huỷ.
+  final bool canBook;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final c = t.colorScheme;
+    final muted = TextStyle(color: c.onSurfaceVariant);
+    final sample = AppScope.of(context).repository.isSample;
+    Widget row(IconData icon, Widget child) => Padding(
+      padding: const EdgeInsets.only(top: Space.m),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: c.primary),
+          const SizedBox(width: Space.m),
+          Expanded(child: child),
+        ],
+      ),
+    );
     return Card(
       key: const Key('check-in-note'),
       child: Padding(
         padding: const EdgeInsets.all(Space.l),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.badge_outlined, color: c.primary),
-            const SizedBox(width: Space.m),
-            Expanded(
-              child: Column(
+            Text('Trước khi đặt', style: t.textTheme.titleMedium),
+            row(
+              Icons.timer_outlined,
+              Text(
+                'Giữ chỗ trong ${holdDuration.inMinutes} phút.',
+                style: muted,
+              ),
+            ),
+            if (canBook)
+              row(
+                Icons.event_busy_outlined,
+                Text(cancelDeadlineNote(window), style: muted),
+              ),
+            row(
+              Icons.badge_outlined,
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Khi nhận phòng', style: t.textTheme.titleMedium),
-                  const SizedBox(height: Space.xs),
-                  Text(
-                    idCheckNote,
-                    style: TextStyle(color: c.onSurfaceVariant),
+                  const Text(
+                    'Khi nhận phòng',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
+                  Text(idCheckNote, style: muted),
                 ],
+              ),
+            ),
+            row(
+              Icons.payments_outlined,
+              Text(
+                '${sample ? 'Giá là giá mẫu. ' : ''}'
+                'App chưa thu tiền khi bạn đặt phòng. Giá chưa gồm phụ thu phát '
+                'sinh tại khách sạn (nếu có).',
+                style: muted,
               ),
             ),
           ],

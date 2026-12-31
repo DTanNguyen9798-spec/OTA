@@ -201,7 +201,11 @@ void main() {
     await tester.tap(key('room-101'));
     await tester.pumpAndSettle();
     expect(find.text('MA-a · Zalo'), findsOneWidget);
-    expect(find.text('Mây'), findsOneWidget);
+    // Tên hiện cả trên ô phòng lẫn trong chi tiết đơn.
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: find.text('Mây')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('chạm phòng ngừng dùng không làm gì', (tester) async {

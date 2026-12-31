@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/payments_api.dart' show priceChanged;
 import '../data/room_rates_api.dart';
+import 'discard_guard.dart';
 import 'format.dart';
 import 'rate_rules_screen.dart';
 
@@ -215,40 +216,112 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
     ),
   );
 
-  Widget _tile(RoomTypeRate type) {
+  /// Một hạng một thẻ, các giá cùng vị trí để dễ so giữa các hạng.
+  Widget _card(RoomTypeRate type) {
     final rate = type.rate;
-    return ListTile(
+    final theme = Theme.of(context);
+    String? price(int? vnd) => vnd == null ? null : formatVnd(vnd);
+    return Card(
       key: ValueKey('rate-${type.roomTypeId}'),
-      title: Text('${type.name} (${type.code})'),
-      subtitle: Text(
-        rate == null
-            ? 'Chưa có giá'
-            : '${rate.hourFirstHours} giờ đầu: ${formatVnd(rate.hourFirstVnd)}'
-                  ' · Mỗi giờ thêm: ${formatVnd(rate.hourExtraVnd)}\n'
-                  'Qua đêm: ${formatVnd(rate.nightVnd)}'
-                  ' · Theo ngày: ${formatVnd(rate.dayVnd)}',
-      ),
-      isThreeLine: rate != null,
-      trailing: widget.canManage
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                if (rate != null)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '${type.name} (${type.code})',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+                if (widget.canManage && rate != null)
                   IconButton(
                     key: ValueKey('delete-${type.roomTypeId}'),
                     tooltip: 'Xoá giá',
                     onPressed: _canEdit ? () => _delete(type) : null,
                     icon: const Icon(Icons.delete_outline),
                   ),
-                IconButton(
-                  key: ValueKey('edit-${type.roomTypeId}'),
-                  tooltip: 'Sửa giá',
-                  onPressed: _canEdit ? () => _edit(type) : null,
-                  icon: const Icon(Icons.edit_outlined),
-                ),
+                if (widget.canManage)
+                  IconButton(
+                    key: ValueKey('edit-${type.roomTypeId}'),
+                    tooltip: 'Sửa giá',
+                    onPressed: _canEdit ? () => _edit(type) : null,
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
               ],
-            )
-          : null,
+            ),
+            if (rate == null)
+              Text(
+                'Chưa có giá',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, right: 8),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final columns = box.maxWidth >= 560 ? 4 : 2;
+                  final width =
+                      (box.maxWidth - 8 * (columns - 1)) / columns - 0.01;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (label, value) in [
+                        (
+                          rate == null
+                              ? 'Giờ đầu'
+                              : '${rate.hourFirstHours} giờ đầu',
+                          price(rate?.hourFirstVnd),
+                        ),
+                        ('Mỗi giờ thêm', price(rate?.hourExtraVnd)),
+                        ('Qua đêm', price(rate?.nightVnd)),
+                        ('Theo ngày', price(rate?.dayVnd)),
+                      ])
+                        SizedBox(width: width, child: _price(label, value)),
+                    ],
+                  );
+                },
+              ),
+            ),
+            TextButton.icon(
+              key: ValueKey('rules-${type.roomTypeId}'),
+              onPressed: _busy ? null : () => _openRules(type),
+              icon: const Icon(Icons.event_note_outlined),
+              label: const Text('Giá riêng'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _price(String label, String? value) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: text.labelMedium),
+        // Số quá dài so với ô thì thu nhỏ, không xuống dòng hay cắt.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value ?? 'Chưa đặt',
+            style: value == null
+                ? text.bodyLarge
+                : text.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -295,21 +368,7 @@ class _RoomRatesScreenState extends State<RoomRatesScreen> {
             const ListTile(title: Text('Chỉ chủ hoặc quản lý sửa được.')),
           if (rates.isEmpty)
             const ListTile(title: Text('Chưa có hạng phòng nào.')),
-          for (final t in rates) ...[
-            _tile(t),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: TextButton.icon(
-                  key: ValueKey('rules-${t.roomTypeId}'),
-                  onPressed: _busy ? null : () => _openRules(t),
-                  icon: const Icon(Icons.event_note_outlined),
-                  label: const Text('Giá riêng'),
-                ),
-              ),
-            ),
-          ],
+          for (final t in rates) _card(t),
         ],
       );
     }
@@ -365,6 +424,23 @@ class _RateDialogState extends State<_RateDialog> {
   final _errors = <String, String>{};
 
   static String _text(int? v) => v == null ? '' : '$v';
+
+  late final _fields = [_hours, _hourFirst, _hourExtra, _night, _day];
+  late final List<String> _initial = [for (final c in _fields) c.text];
+
+  bool get _dirty {
+    for (var i = 0; i < _fields.length; i++) {
+      if (_fields[i].text != _initial[i]) return true;
+    }
+    return false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Chụp số lúc mở, trước khi người dùng gõ.
+    _initial;
+  }
 
   @override
   void dispose() {
@@ -430,7 +506,13 @@ class _RateDialogState extends State<_RateDialog> {
   );
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => DiscardGuard(
+    isDirty: () => _dirty,
+    listenable: Listenable.merge(_fields),
+    child: _form(context),
+  );
+
+  Widget _form(BuildContext context) => AlertDialog(
     title: Text('Giá ${widget.type.name}'),
     content: SingleChildScrollView(
       child: Column(
@@ -446,7 +528,7 @@ class _RateDialogState extends State<_RateDialog> {
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: () => Navigator.maybePop(context),
         child: const Text('Huỷ'),
       ),
       FilledButton(

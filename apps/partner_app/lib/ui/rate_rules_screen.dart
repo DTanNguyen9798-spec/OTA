@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api_client.dart';
 import '../data/hotel_time.dart';
 import '../data/room_rates_api.dart';
+import 'discard_guard.dart';
 import 'format.dart';
 
 const rateRulesNote =
@@ -376,6 +377,75 @@ class _RuleDialogState extends State<_RuleDialog> {
   void initState() {
     super.initState();
     _fill(widget.rule?.rate ?? widget.type.rate);
+    _initial = _snapshot();
+  }
+
+  /// Nội dung form lúc mở, để biết đã sửa gì chưa.
+  late final String _initial;
+
+  String _snapshot() => [
+    _typeId,
+    _name.text,
+    _dateFrom,
+    _dateTo,
+    (_weekdays.toList()..sort()).join(','),
+    _timeFrom,
+    _timeTo,
+    for (final c in _prices) c.text,
+  ].join('\n');
+
+  /// Diễn lại điều đang nhập thành một câu, không tính giá cuối. Thiếu hoặc sai
+  /// thì nói còn gì phải làm.
+  String _summary() {
+    final todo = <String>[];
+    if (_name.text.trim().isEmpty) todo.add('nhập tên');
+    if ((_dateFrom == null) != (_dateTo == null)) {
+      todo.add(_dateFrom == null ? 'chọn từ ngày' : 'chọn đến ngày');
+    } else if (_dateFrom != null && _dateTo!.compareTo(_dateFrom!) < 0) {
+      todo.add('sửa đến ngày (đang trước từ ngày)');
+    }
+    if ((_timeFrom == null) != (_timeTo == null)) {
+      todo.add(_timeFrom == null ? 'chọn từ giờ' : 'chọn đến giờ');
+    } else if (_timeFrom != null && _timeFrom == _timeTo) {
+      todo.add('sửa khung giờ (hai giờ đang trùng nhau)');
+    }
+    if (_dateFrom == null &&
+        _dateTo == null &&
+        _weekdays.isEmpty &&
+        _timeFrom == null &&
+        _timeTo == null) {
+      todo.add('chọn ngày, thứ hoặc khung giờ');
+    }
+    int? read(int i, ({int min, int max}) limit, String what) {
+      final v = int.tryParse(_prices[i].text.trim());
+      if (v != null && v >= limit.min && v <= limit.max) return v;
+      todo.add(_prices[i].text.trim().isEmpty ? 'nhập $what' : 'sửa $what');
+      return null;
+    }
+
+    final m = roomRateLimits.vnd;
+    final hours = read(0, roomRateLimits.hourFirstHours, 'số giờ đầu');
+    final first = read(1, m, 'giá gói giờ đầu');
+    final extra = read(2, m, 'giá giờ thêm');
+    final night = read(3, m, 'giá qua đêm');
+    final day = read(4, m, 'giá theo ngày');
+    if (todo.isNotEmpty) return 'Còn phải: ${todo.join('; ')}.';
+
+    final type = widget.types.where((t) => t.roomTypeId == _typeId).firstOrNull;
+    final days = _weekdays.toList()..sort();
+    final when = [
+      if (_dateFrom != null)
+        'từ ngày ${_showDate(_dateFrom!)} đến ${_showDate(_dateTo!)}',
+      if (days.isNotEmpty)
+        'vào ${days.map((d) => _weekdayLabels[d - 1]).join(', ')}',
+      if (_timeFrom != null)
+        'nhận phòng $_timeFrom–$_timeTo'
+            '${_timeTo!.compareTo(_timeFrom!) < 0 ? ' (qua đêm)' : ''}',
+    ].join(', ');
+    return 'Hạng ${type?.name ?? widget.type.name}, $when: '
+        '$hours giờ đầu ${formatVnd(first!)}, '
+        'mỗi giờ thêm ${formatVnd(extra!)}, '
+        'qua đêm ${formatVnd(night!)}, theo ngày ${formatVnd(day!)}.';
   }
 
   void _fill(RoomRate? rate) {
@@ -563,7 +633,13 @@ class _RuleDialogState extends State<_RuleDialog> {
         );
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => DiscardGuard(
+    isDirty: () => _snapshot() != _initial,
+    listenable: Listenable.merge([_name, ..._prices]),
+    child: _form(context),
+  );
+
+  Widget _form(BuildContext context) => AlertDialog(
     title: Text(widget.rule == null ? 'Thêm giá riêng' : 'Sửa giá riêng'),
     content: SingleChildScrollView(
       child: Column(
@@ -655,12 +731,32 @@ class _RuleDialogState extends State<_RuleDialog> {
           _number('hourExtraVnd', _hourExtra, 'Giá mỗi giờ thêm (đ)'),
           _number('nightVnd', _night, 'Giá qua đêm (đ)'),
           _number('dayVnd', _day, 'Giá theo ngày (đ)'),
+          Card.filled(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_name, ..._prices]),
+                builder: (context, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      'Tóm tắt',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(_summary(), key: const ValueKey('ruleSummary')),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: () => Navigator.maybePop(context),
         child: const Text('Huỷ'),
       ),
       FilledButton(

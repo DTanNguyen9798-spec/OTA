@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../alarm/alarm.dart';
 import '../data/api_client.dart';
 import '../data/channel_closing_api.dart';
 import '../data/hotel_settings_api.dart';
@@ -23,6 +25,7 @@ class HotelSettingsScreen extends StatefulWidget {
     this.canAssignArea = false,
     this.canSetNonRefundable = false,
     this.channelApi,
+    this.ring = playAlarm,
   });
 
   final HotelSettingsApi api;
@@ -36,6 +39,9 @@ class HotelSettingsScreen extends StatefulWidget {
 
   /// Ngưỡng đóng kênh: ai cũng xem, sửa theo [canManage]. `null` thì không hiện.
   final ChannelClosingApi? channelApi;
+
+  /// Phát chuông một lần cho nút "Nghe thử chuông".
+  final void Function() ring;
 
   @override
   State<HotelSettingsScreen> createState() => _HotelSettingsScreenState();
@@ -604,6 +610,50 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
     decoration: InputDecoration(labelText: label, helperText: help),
     onChanged: (_) => setState(() {}),
+  );
+
+  /// Đã bấm nghe thử: hiện chỗ cần kiểm tra khi không nghe thấy.
+  bool _rang = false;
+
+  /// Mỗi lần bấm chỉ phát một hồi ngắn, không hẹn giờ lặp: chuông của đơn thật do
+  /// màn chính tự gọi, nút này không đụng tới, và rời màn thì không còn gì phải tắt.
+  void _testRing() {
+    // Trình duyệt chỉ cho bật tiếng ngay trong lúc người dùng chạm.
+    unlockAlarm();
+    widget.ring();
+    setState(() => _rang = true);
+  }
+
+  Widget _readySection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 12,
+    children: [
+      Text(
+        'Máy này đã sẵn sàng nhận đơn chưa',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const Text(
+        'Nghe thử để chắc quầy nghe được chuông khi có đơn mới. '
+        'Đang có đơn chờ thì chuông thật vẫn tự kêu, nút này không tắt.',
+      ),
+      if (!alarmReady && !_rang)
+        const Text(
+          'Trình duyệt chưa cho phát tiếng: bấm nút dưới để bật.',
+          key: ValueKey('alarmBlocked'),
+        ),
+      FilledButton.tonalIcon(
+        key: const ValueKey('testAlarm'),
+        onPressed: _testRing,
+        icon: const Icon(Icons.volume_up_outlined),
+        label: const Text('Nghe thử chuông'),
+      ),
+      if (_rang)
+        const Text(
+          'Không nghe thấy? Tăng âm lượng, tắt chế độ im lặng và Không làm '
+          'phiền, kiểm tra loa hoặc tai nghe rồi bấm lại.',
+          key: ValueKey('alarmHelp'),
+        ),
+    ],
   );
 
   Widget _rulesSection(BookingRules rules) {
@@ -1330,6 +1380,7 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
   Widget _screen(BuildContext context) {
     final rules = _rules;
     final Widget body;
+    PreferredSizeWidget? index;
     if (rules == null) {
       body = Center(
         child: _error == null
@@ -1347,18 +1398,88 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
               ),
       );
     } else {
-      body = ListView(
+      final sections = _sections(rules);
+      final content = SingleChildScrollView(
+        key: const ValueKey('settingsContent'),
         padding: const EdgeInsets.all(16),
+        // Dựng đủ mọi phần (không quá 10) để mục lục nhảy tới được phần chưa cuộn đến.
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, s) in sections.indexed) ...[
+              if (i > 0) const Divider(height: 32),
+              KeyedSubtree(key: _anchors[s.id] ??= GlobalKey(), child: s.child),
+            ],
+          ],
+        ),
+      );
+      if (MediaQuery.sizeOf(context).width >= _sideIndexWidth) {
+        body = Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 220,
+              child: SingleChildScrollView(
+                key: const ValueKey('settingsIndex'),
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final s in sections)
+                      TextButton(
+                        key: ValueKey('goto-${s.id}'),
+                        style: TextButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        onPressed: () => _goTo(s.id),
+                        child: Text(s.label),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: content),
+          ],
+        );
+      } else {
+        body = content;
+        index = _chipIndex(context, sections);
+      }
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cài đặt khách sạn'), bottom: index),
+      body: Column(
         children: [
-          _rulesSection(rules),
-          const Divider(height: 32),
-          _cleaningSection(),
-          if (widget.canManage) ...[
-            const Divider(height: 32),
-            _contactsSection(),
-            const Divider(height: 32),
-            _alertsSection(),
-            const Divider(height: 32),
+          if (_busy) const LinearProgressIndicator(),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  /// Từ bề rộng này mục lục đứng thành cột bên trái, hẹp hơn thì là hàng chip.
+  static const _sideIndexWidth = 1000.0;
+
+  final _anchors = <String, GlobalKey>{};
+
+  /// Các phần vai trò này được xem. Mục lục và thân màn cùng lấy từ đây nên luôn khớp.
+  List<({String id, String label, Widget child})> _sections(
+    BookingRules rules,
+  ) => [
+    (id: 'ready', label: 'Máy này', child: _readySection()),
+    (id: 'rules', label: 'Quy tắc đặt', child: _rulesSection(rules)),
+    (id: 'cleaning', label: 'Dọn phòng', child: _cleaningSection()),
+    if (widget.canManage) ...[
+      (id: 'contacts', label: 'Số nhận tin', child: _contactsSection()),
+      (id: 'alerts', label: 'Tin nhắn báo lại', child: _alertsSection()),
+      (
+        id: 'ackStats',
+        label: 'Số đo nhận đơn',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             _ackStatsSection(),
             Align(
               alignment: Alignment.centerLeft,
@@ -1374,33 +1495,68 @@ class _HotelSettingsScreenState extends State<HotelSettingsScreen> {
               ),
             ),
           ],
-          const Divider(height: 32),
-          _privacySection(),
-          if (widget.canAssignArea) ...[
-            const Divider(height: 32),
-            _areaSection(),
-          ],
-          if (widget.canSetNonRefundable) ...[
-            const Divider(height: 32),
-            _nonRefundableSection(),
-          ],
-          if (widget.channelApi != null) ...[
-            const Divider(height: 32),
-            _thresholdsSection(),
-          ],
-        ],
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Cài đặt khách sạn')),
-      body: Column(
-        children: [
-          if (_busy) const LinearProgressIndicator(),
-          Expanded(child: body),
-        ],
+        ),
+      ),
+    ],
+    (id: 'privacy', label: 'Ẩn danh', child: _privacySection()),
+    if (widget.canAssignArea)
+      (id: 'area', label: 'Gán khu vực', child: _areaSection()),
+    if (widget.canSetNonRefundable)
+      (
+        id: 'nonRefundable',
+        label: 'Không hoàn tiền',
+        child: _nonRefundableSection(),
+      ),
+    if (widget.channelApi != null)
+      (id: 'thresholds', label: 'Đóng kênh', child: _thresholdsSection()),
+  ];
+
+  void _goTo(String id) {
+    final target = _anchors[id]?.currentContext;
+    if (target == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
       ),
     );
   }
+
+  /// Hàng chip nằm trong thanh trên nên không trôi theo nội dung.
+  PreferredSizeWidget _chipIndex(
+    BuildContext context,
+    List<({String id, String label, Widget child})> sections,
+  ) => PreferredSize(
+    // Chữ phóng to thì chip cao lên theo.
+    preferredSize: Size.fromHeight(
+      36 + MediaQuery.textScalerOf(context).scale(20),
+    ),
+    child: ScrollConfiguration(
+      // Mặc định chuột không kéo ngang được trên web, máy tính.
+      behavior: ScrollConfiguration.of(
+        context,
+      ).copyWith(dragDevices: {...PointerDeviceKind.values}, scrollbars: false),
+      child: SingleChildScrollView(
+        key: const ValueKey('settingsIndex'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          spacing: 8,
+          children: [
+            for (final s in sections)
+              ActionChip(
+                key: ValueKey('goto-${s.id}'),
+                label: Text(s.label),
+                onPressed: () => _goTo(s.id),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 enum _Part {

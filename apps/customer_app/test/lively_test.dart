@@ -103,7 +103,12 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     await pump(tester, reduce: true);
-    final banner = find.semantics.byAction(SemanticsAction.scrollLeft);
+    // Hàng chip sắp xếp cũng cuộn ngang được khi chữ rộng: chỉ lấy băng.
+    final banner = find.semantics.byPredicate(
+      (n) =>
+          n.getSemanticsData().hasAction(SemanticsAction.scrollLeft) &&
+          n.label.contains(first),
+    );
     expect(banner, findsOne);
     tester.semantics.scrollLeft(scrollable: banner);
     await tester.pump();

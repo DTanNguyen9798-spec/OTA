@@ -128,7 +128,7 @@ void main() {
     final summary = find.byKey(const Key('search-summary'));
     expect(summary, findsNothing);
 
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
     await settle(tester);
     expect(summary, findsOneWidget);
     expect(tester.getTopLeft(summary).dy, 0);
@@ -230,7 +230,7 @@ void main() {
     );
 
     await tapText(tester, '21:00');
-    await tapText(tester, '4 giờ');
+    await tapHourInSheet(tester, '4 giờ');
     expect(find.text('Nhận 21:00 → Trả 01:00 hôm sau'), findsOneWidget);
     expectNoOverflow(tester);
   });

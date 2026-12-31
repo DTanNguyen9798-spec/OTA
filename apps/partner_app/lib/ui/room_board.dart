@@ -316,7 +316,9 @@ class _FreeSummary extends StatelessWidget {
       final rooms = store.rooms.where((r) => r.type == type);
       // Chưa dọn vẫn bán được (câu 101: A), nên vẫn tính là trống.
       final free = rooms.where(store.canWalkIn);
-      return '${type.label} ${free.length}/${rooms.length}';
+      final dirty = free.where((r) => store.uncleaned(r) != null).length;
+      final note = dirty == 0 ? '' : ' ($dirty chưa dọn)';
+      return '${type.label} ${free.length}/${rooms.length}$note';
     }
 
     return Wrap(
@@ -403,6 +405,11 @@ class _RoomTile extends StatelessWidget {
       RoomState.inactive => null,
       _ => () => showBookingDetail(context, store, currentBooking!.id),
     };
+    // Tên khách của lượt đang ở hoặc đang chờ; [Booking.guestLabel] đã theo ẩn danh.
+    final guestStay = current ?? (state == RoomState.awaiting ? next : null);
+    final guest = guestStay == null
+        ? null
+        : store.bookingOf(guestStay).guestLabel;
     // Ô đang mở đơn mới thì việc theo trạng thái nằm ở nút phụ, không mất đi.
     final otherLabel = newBooking == null || currentBooking?.id == newBooking.id
         ? null
@@ -472,8 +479,17 @@ class _RoomTile extends StatelessWidget {
                     ],
                   ),
                   if (!compact) ...[
+                    // Tên khách chung dòng với hạng để ô không cao thêm: điện thoại vẫn
+                    // thấy phòng khi có nhiều lời nhắc.
                     Text(
-                      room.type.label,
+                      guest == null
+                          ? room.type.label
+                          : '$guest · ${room.type.label}',
+                      key: guest == null
+                          ? null
+                          : ValueKey('room-guest-${room.code}'),
+                      maxLines: guest == null ? null : 1,
+                      overflow: guest == null ? null : TextOverflow.ellipsis,
                       style: text.bodySmall!.copyWith(color: foreground),
                     ),
                     const SizedBox(height: 4),
@@ -487,6 +503,14 @@ class _RoomTile extends StatelessWidget {
                     endingSoon ? 'Sắp hết giờ' : state.label,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
+                  if (compact && guest != null)
+                    Text(
+                      guest,
+                      key: ValueKey('room-guest-${room.code}'),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   if (timing != null) Text(timing),
                   if (uncleaned != null && state != RoomState.uncleaned)
                     const Text('Chưa dọn'),

@@ -14,6 +14,40 @@ import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'hotel_detail_screen.dart';
 
+/// Sắp xếp nhanh trên máy. Máy chủ trả đủ khách sạn của khu vực, không phân trang.
+enum _Sort {
+  preset('Mặc định'),
+  price('Giá thấp'),
+  // Khoảng cách máy chủ tính từ tâm khu vực, không phải từ chỗ khách.
+  near('Gần trung tâm');
+
+  const _Sort(this.label);
+
+  final String label;
+}
+
+/// Hết phòng luôn ở cuối, thiếu giá hoặc khoảng cách thì sau mục có; bằng nhau giữ
+/// thứ tự máy chủ trả về.
+List<HotelListing> _sorted(List<HotelListing> list, _Sort sort) {
+  if (sort == _Sort.preset) return list;
+  num key(HotelListing l) =>
+      (sort == _Sort.price ? l.fromPrice : l.distanceKm) ?? double.infinity;
+  final order = [for (var i = 0; i < list.length; i++) i]
+    ..sort((a, b) {
+      final soldA = list[a].roomsLeft == 0 ? 1 : 0;
+      final soldB = list[b].roomsLeft == 0 ? 1 : 0;
+      if (soldA != soldB) return soldA - soldB;
+      final byKey = key(list[a]).compareTo(key(list[b]));
+      return byKey != 0 ? byKey : a - b;
+    });
+  return [for (final i in order) list[i]];
+}
+
+const _chipPadding = EdgeInsets.symmetric(horizontal: 8);
+
+/// Số giờ chọn nhanh ở thẻ tìm.
+const _quickHours = [2, 3, 4];
+
 /// Màn 1: tìm khách sạn theo khu vực chọn tay, loại ở và khung giờ.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -38,6 +72,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Kéo tải lại khi lần trước chưa xong: chỉ lần sau cùng được dùng.
   int _areasSequence = 0;
+
+  /// Giữ khi đổi khu vực, loại ở hay khung giờ.
+  _Sort _sort = _Sort.preset;
 
   /// Đang mở bảng chọn hoặc màn khách sạn: bấm thêm không mở chồng.
   bool _busy = false;
@@ -488,7 +525,44 @@ class _HomeScreenState extends State<HomeScreen> {
             value: formatWindow(_window, now),
             onTap: _pickWindow,
           ),
+          if (_window.type == StayType.hour) _hourChips(),
         ],
+      ),
+    );
+  }
+
+  /// Đổi nhanh số giờ, giữ giờ vào. Kết quả của lần bấm trước bị bỏ qua ([_reload]).
+  Widget _hourChips() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.s),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: _ChipRow(
+          key: const Key('quick-hours'),
+          chips: [
+            for (final h in _quickHours)
+              if (h >= minHours && h <= _rules.maxHours)
+                ChoiceChip(
+                  // Không dấu tích: ba chip vừa một hàng, không đẩy kết quả xuống.
+                  showCheckmark: false,
+                  labelPadding: _chipPadding,
+                  label: Text('$h giờ'),
+                  selected: _window.hours == h,
+                  onSelected: (_) {
+                    // Chạm lại số giờ đang chọn: không tìm lại.
+                    if (_window.hours == h) return;
+                    _setWindow(
+                      StayWindow(
+                        type: StayType.hour,
+                        start: _window.start,
+                        end: _window.start.add(Duration(hours: h)),
+                      ),
+                      picked: true,
+                    );
+                  },
+                ),
+          ],
+        ),
       ),
     );
   }
@@ -550,36 +624,69 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       );
     }
+    final hasDistance = list.any((l) => l.distanceKm != null);
+    final sort = _sort == _Sort.near && !hasDistance ? _Sort.preset : _sort;
+    final sorted = _sorted(list, sort);
+    final count = '${list.length} khách sạn';
+    final muted = TextStyle(color: c.onSurfaceVariant);
     return SliverMainAxisGroup(
       slivers: [
         if (stale) notice,
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(bottom: Space.m),
-            child: Text(
-              // Máy chủ xếp còn phòng trước; chỉ dữ liệu mẫu theo khoảng cách.
-              AppScope.of(context).repository.isSample &&
-                      list.any((l) => l.distanceKm != null)
-                  ? '${list.length} khách sạn · sắp theo khoảng cách'
-                  : '${list.length} khách sạn · còn phòng xếp trước',
-              style: TextStyle(color: c.onSurfaceVariant),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(switch (sort) {
+                  _Sort.price => '$count · giá thấp xếp trước',
+                  _Sort.near => '$count · gần trung tâm xếp trước',
+                  // Máy chủ xếp còn phòng trước; chỉ dữ liệu mẫu theo khoảng cách.
+                  _Sort.preset
+                      when AppScope.of(context).repository.isSample &&
+                          hasDistance =>
+                    '$count · sắp theo khoảng cách',
+                  _Sort.preset => '$count · còn phòng xếp trước',
+                }, style: muted),
+                // fromPrice là giá của trọn khung giờ (quoteVnd ở backend).
+                if (list.any((l) => l.fromPrice != null))
+                  Text('Giá cho cả khung giờ đã chọn', style: muted),
+                if (list.length > 1) ...[
+                  const SizedBox(height: Space.xs),
+                  _ChipRow(
+                    key: const Key('sort-chips'),
+                    chips: [
+                      for (final s in _Sort.values)
+                        if (s != _Sort.near || hasDistance)
+                          ChoiceChip(
+                            showCheckmark: false,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            labelPadding: _chipPadding,
+                            label: Text(s.label),
+                            selected: s == sort,
+                            onSelected: (_) => setState(() => _sort = s),
+                          ),
+                    ],
+                  ),
+                ],
+              ],
             ),
           ),
         ),
         SliverList.builder(
-          itemCount: list.length,
+          itemCount: sorted.length,
           itemBuilder: (context, i) {
             final card = Padding(
               padding: const EdgeInsets.only(bottom: Space.m),
               child: FadeSlideIn(
                 index: i,
-                animate: _entered.add(list[i].hotel.id),
+                animate: _entered.add(sorted[i].hotel.id),
                 child: _HotelCard(
-                  listing: list[i],
+                  listing: sorted[i],
                   // Chỉ hai thẻ đầu có chấm nhịp, để màn không nhiều chỗ động.
                   pulse: i < 2,
                   window: _window,
-                  onTap: () => _openHotel(list[i]),
+                  onTap: () => _openHotel(sorted[i]),
                 ),
               ),
             );
@@ -600,6 +707,20 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
+}
+
+/// Một hàng chip; không đủ chỗ (màn hẹp, chữ to) thì vuốt ngang, không xuống dòng
+/// đẩy kết quả khỏi màn đầu.
+class _ChipRow extends StatelessWidget {
+  const _ChipRow({super.key, required this.chips});
+
+  final List<Widget> chips;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(spacing: Space.s, children: chips),
+  );
 }
 
 /// Không có kết quả: nói lý do và luôn có nút đi tiếp.

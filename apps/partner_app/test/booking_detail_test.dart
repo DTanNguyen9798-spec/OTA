@@ -9,7 +9,7 @@ import 'package:partner_app/ui/booking_detail.dart';
 import 'fake_api.dart';
 import 'menu_helpers.dart';
 
-/// Chỉ để mục "Giá và khoản thu" hiện trong menu; không test nào gọi vào.
+/// Chỉ để nút "Giá và khoản thu" hiện; không test nào gọi vào.
 class _FakePayments extends Fake implements PaymentsApi {}
 
 void main() {
@@ -982,7 +982,6 @@ void main() {
       expect(key('stayed-a1'), findsNothing);
       expect(find.textContaining(code), findsWidgets);
       expect(find.textContaining('Đã trả'), findsWidgets);
-      await revealInMenu(tester, key('payments-a'));
       expect(key('payments-a'), findsOneWidget);
     });
 

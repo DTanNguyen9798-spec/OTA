@@ -430,7 +430,11 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openRoomSales() => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => RoomSalesScreen(sales: _sales, desk: widget.store),
+      builder: (_) => RoomSalesScreen(
+        sales: _sales,
+        desk: widget.store,
+        staffName: widget.auth.staff?.displayName,
+      ),
     ),
   );
 

@@ -43,6 +43,8 @@ Cùng khung với app Đối tác: thanh bên có chữ, bảng có tìm kiếm,
 - Hiệu ứng không được làm chậm việc nhận đơn, giữ chỗ hay thu tiền.
 
 ## 5. Kết quả nghiên cứu OTA và PMS
+Bổ sung 28/12/2026 (Agoda, Go2Joy, Trip bản đối tác và ezCloud, từ ảnh của chủ dự án): `phan-tich-kenh-ota-pms.md`.
+
 Xem ngày 24/12/2026 bằng trình duyệt, không đăng nhập, không đặt phòng. **[QS]** = nhìn thấy ở họ, **[SL]** = suy luận. Trình duyệt bật giảm chuyển động, nên thời lượng hiệu ứng lấy từ CSS khai báo, chưa ai đo độ mượt thật.
 
 Xem được: Go2Joy, Dayuse, Airbnb, Booking, Trip.com (một phần), Agoda (một phần), KiotViet, Cloudbeds, Mews (chủ yếu chữ). Không xem được: Traveloka, HappyHotel, Luxstay, HANZ, giao diện Little Hotelier và ezCloud. Màn giữ chỗ và đơn của tôi của họ cũng chưa xem.

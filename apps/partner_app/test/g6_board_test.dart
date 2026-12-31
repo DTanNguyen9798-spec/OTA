@@ -123,12 +123,17 @@ void main() {
         find.descendant(of: key('room-101'), matching: find.text(text));
     expect(inTile('Ra 16:30'), findsOneWidget);
     expect(inTile('Còn 1\u00a0giờ\u00a030'), findsOneWidget);
-    expect(inTile('Deluxe'), findsOneWidget);
+    // Phòng đang ở: tên khách chung dòng với hạng, ô không cao thêm.
+    final typeLine = find.descendant(
+      of: key('room-101'),
+      matching: find.textContaining(' · Deluxe'),
+    );
+    expect(typeLine, findsOneWidget);
     final medium = tester.getSize(key('room-101')).height;
 
     await tap(tester, 'room-filter-more');
     await tap(tester, 'cell-compact');
-    expect(inTile('Deluxe'), findsNothing);
+    expect(typeLine, findsNothing);
     expect(inTile('Ra 16:30'), findsOneWidget);
     expect(tester.getSize(key('room-101')).height, lessThan(medium));
   });

@@ -15,7 +15,6 @@ import 'package:partner_app/ui/settlement_locks_screen.dart';
 import 'package:partner_app/ui/settlement_screen.dart';
 
 import 'fake_api.dart';
-import 'menu_helpers.dart';
 
 /// Số lớn nhất hay gặp, để thử chỗ chật.
 const _big = 987654321;
@@ -348,17 +347,17 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Nhận đơn'), findsOneWidget);
     expect(_key('cancel-booking'), findsOneWidget);
     expect(find.text('Xếp phòng'), findsNothing);
-    expect(find.text('Giá và khoản thu'), findsNothing);
 
+    // Nút phụ thấy ngay, không nằm trong menu.
+    expect(find.text('Giá và khoản thu'), findsOneWidget);
     await tester.ensureVisible(_key('booking-menu'));
     await tester.tap(_key('booking-menu'));
     await tester.pumpAndSettle();
-    expect(find.text('Giá và khoản thu'), findsOneWidget);
     expect(find.text('Huỷ đơn'), findsOneWidget); // chỉ nút riêng cuối hộp
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('menu đang mở mà mất quyền: chọn mục cũng không chạy', (
+  testWidgets('nút còn hiện mà vừa mất quyền: bấm cũng không mở', (
     tester,
   ) async {
     var role = 'owner';
@@ -369,7 +368,7 @@ void main() {
       role: () => role,
     );
     final item = _key('payments-a');
-    expect(await revealInMenu(tester, item), isTrue);
+    await tester.ensureVisible(item);
     role = 'housekeeping';
     await tester.tap(item);
     await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
@@ -37,6 +38,79 @@ String settlementReason(G2jLine line) => switch (line.state) {
 
 String _vnd(int? v) => v == null ? '—' : formatVnd(v);
 
+/// Ai trả ai, theo dấu của `channelNetVnd` (tiền G2J thu hộ − hoa hồng − phí dịch vụ):
+/// dương là G2J trả khách sạn, âm là khách sạn trả G2J. Nhãn đã nói chiều nên số đi
+/// kèm luôn hiện không dấu ([_netAmount]).
+String settlementNetLabel(int? net) => switch (net) {
+  null => 'Chưa tính được ai trả ai',
+  0 => 'Không bên nào phải trả',
+  < 0 => 'Khách sạn trả G2J',
+  _ => 'G2J trả khách sạn',
+};
+
+String _netAmount(int? net) => _vnd(net?.abs());
+
+/// Ô chữ cho bảng tính: bỏ tab, xuống dòng; ô mở đầu bằng ký tự công thức thì thêm
+/// dấu nháy đơn để Google Sheet, Excel coi là chữ.
+String _tsvText(String value) {
+  final text = value.replaceAll(RegExp(r'[\s\x00-\x1f]+'), ' ').trim();
+  return text.startsWith(RegExp('[=+@-]')) ? "'$text" : text;
+}
+
+/// Mã đơn: nếu toàn chữ số mà bảng tính sẽ đổi (số 0 đầu mất, hoặc quá 15 chữ số bị
+/// làm tròn) thì gửi dạng công thức `="..."` để giữ nguyên chữ.
+String _tsvCode(String value) {
+  final text = _tsvText(value);
+  final digits = RegExp(r'^\d+$').hasMatch(text);
+  if (digits && (text.startsWith('0') || text.length > 15)) return '="$text"';
+  return text;
+}
+
+/// Bảng TSV của cả kỳ (không theo bộ lọc) để dán vào Google Sheet. Tiền là số thuần.
+/// Đơn chưa tính để trống các cột của tổng, nên cộng các cột đó ra đúng tổng của kỳ;
+/// cột ghi "cả đơn chưa tính" thì không khớp tổng.
+/// Không có tên hay số điện thoại khách: [G2jLine] không mang các trường đó.
+String settlementTsv(G2jReport report) {
+  final rows = <List<String>>[
+    [
+      'Nhóm',
+      'Lý do chưa tính',
+      'Mã đơn',
+      'Mã đơn trên G2J',
+      'Ngày trả phòng',
+      'Không hoàn tiền',
+      'Giá trị tính hoa hồng',
+      'Khách sạn đã thu (cả đơn chưa tính)',
+      'G2J thu hộ',
+      'Hoa hồng',
+      'Phí dịch vụ',
+      'Còn lại (dương: G2J trả khách sạn, âm: khách sạn trả G2J)',
+      'Thu thêm (cả đơn chưa tính)',
+      'Số chuyển khoản chưa duyệt hoặc lệch',
+    ],
+    for (final counted in [true, false])
+      for (final l in report.lines)
+        if (l.inTotals == counted)
+          [
+            counted ? 'Đã vào tổng' : 'Chưa tính',
+            counted ? '' : _tsvText(settlementReason(l)),
+            _tsvCode(l.bookingCode),
+            _tsvCode(l.externalCode ?? ''),
+            _tsvText(l.settleOn),
+            l.nonRefundable ? 'Có' : '',
+            counted ? '${l.commissionBaseVnd ?? ''}' : '',
+            '${l.hotelCollectedVnd}',
+            counted ? '${l.debtVnd ?? ''}' : '',
+            counted ? '${l.commissionVnd ?? ''}' : '',
+            counted ? '${l.serviceFeeVnd ?? ''}' : '',
+            counted ? '${l.channelNetVnd ?? ''}' : '',
+            '${l.extraCollectedVnd}',
+            '${l.bankingUnconfirmed}',
+          ],
+  ];
+  return rows.map((r) => r.join('\t')).join('\n');
+}
+
 /// Báo cáo đối soát G2J theo kỳ nửa tháng (docs/nghiep-vu-khach-san.md, mục
 /// 3 và 12), và lối vào khoá kỳ. Báo cáo chỉ đọc: số do máy chủ tính, app không cộng hay
 /// sửa; muốn sửa giá, khoản thu thì bấm vào dòng để mở đơn.
@@ -75,6 +149,11 @@ class _SettlementScreenState extends State<SettlementScreen> {
   String? _error;
   bool _loading = false;
 
+  final _search = TextEditingController();
+
+  /// Chỉ hiện một nhóm: `true` đã vào tổng, `false` chưa tính, `null` cả hai.
+  bool? _group;
+
   /// Đổi kỳ liên tục: chỉ nhận phản hồi của lần gọi mới nhất.
   int _seq = 0;
 
@@ -88,6 +167,12 @@ class _SettlementScreenState extends State<SettlementScreen> {
     _month = now.month;
     _half = now.day <= 15 ? 1 : 2;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -178,6 +263,13 @@ class _SettlementScreenState extends State<SettlementScreen> {
 
   Widget _totals(G2jReport r) {
     final t = r.totals;
+    // Chưa đơn nào vào tổng mà còn đơn chưa tính: 0 không có nghĩa là hết nợ.
+    // Đơn "không tính" (huỷ đúng hạn) không phải đơn còn nợ, nên không kể vào.
+    final net =
+        t.bookings == 0 &&
+            r.lines.any((l) => !l.inTotals && l.state != 'not_counted')
+        ? null
+        : t.channelNetVnd;
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Padding(
@@ -190,24 +282,33 @@ class _SettlementScreenState extends State<SettlementScreen> {
               key: const ValueKey('periodRange'),
             ),
             const SizedBox(height: 8),
-            MoneyRow('Số đơn vào tổng', '${t.bookings}'),
-            MoneyRow('Gốc hoa hồng', formatVnd(t.commissionBaseVnd)),
-            MoneyRow('Kênh thu hộ (DEBT)', formatVnd(t.debtVnd)),
-            MoneyRow('Hoa hồng', formatVnd(t.commissionVnd)),
-            MoneyRow('Phí dịch vụ', formatVnd(t.serviceFeeVnd)),
             MoneyRow(
-              t.channelNetVnd < 0
-                  ? 'Công nợ ròng (khách sạn nợ kênh)'
-                  : 'Công nợ ròng (kênh trả khách sạn)',
-              formatVnd(t.channelNetVnd),
+              settlementNetLabel(net),
+              _netAmount(net),
               valueKey: const ValueKey('totalNet'),
               strong: true,
             ),
+            const Text('= G2J thu hộ − hoa hồng − phí dịch vụ'),
+            const SizedBox(height: 8),
+            MoneyRow('Số đơn vào tổng', '${t.bookings}'),
+            MoneyRow(
+              'Giá trị đơn tính hoa hồng',
+              formatVnd(t.commissionBaseVnd),
+            ),
+            MoneyRow('G2J thu hộ khách sạn', formatVnd(t.debtVnd)),
+            MoneyRow('Hoa hồng G2J hưởng', formatVnd(t.commissionVnd)),
+            MoneyRow('Phí dịch vụ G2J thu', formatVnd(t.serviceFeeVnd)),
             if (r.pending.extraNotCommissionedVnd > 0)
               MoneyRow(
                 'Thu thêm chưa tính hoa hồng',
                 formatVnd(r.pending.extraNotCommissionedVnd),
               ),
+            const SizedBox(height: 8),
+            Text(
+              'Tổng của cả kỳ, không đổi khi lọc hay tìm đơn bên dưới.',
+              key: const ValueKey('totalsScope'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
@@ -264,19 +365,20 @@ class _SettlementScreenState extends State<SettlementScreen> {
 
   Widget _countedTile(G2jLine l) => _line(l, [
     Text(
-      'Ra ${formatIsoDate(l.settleOn)}'
+      'Trả phòng ${formatIsoDate(l.settleOn)}'
       '${l.nonRefundable ? ' · không hoàn tiền' : ''}',
     ),
     MoneyRow(
-      'Công nợ ròng',
-      _vnd(l.channelNetVnd),
+      settlementNetLabel(l.channelNetVnd),
+      _netAmount(l.channelNetVnd),
       valueKey: ValueKey('net-${l.bookingId}'),
       strong: true,
     ),
-    MoneyRow('Gốc HH', _vnd(l.commissionBaseVnd)),
-    MoneyRow('KS thu', formatVnd(l.hotelCollectedVnd)),
-    MoneyRow('HH', _vnd(l.commissionVnd)),
-    MoneyRow('Phí', _vnd(l.serviceFeeVnd)),
+    MoneyRow('Giá trị tính hoa hồng', _vnd(l.commissionBaseVnd)),
+    MoneyRow('Khách sạn đã thu', formatVnd(l.hotelCollectedVnd)),
+    MoneyRow('G2J thu hộ', _vnd(l.debtVnd)),
+    MoneyRow('Hoa hồng', _vnd(l.commissionVnd)),
+    MoneyRow('Phí dịch vụ', _vnd(l.serviceFeeVnd)),
     if (l.extraCollectedVnd != 0)
       MoneyRow('Thu thêm (chưa tính hoa hồng)', formatVnd(l.extraCollectedVnd)),
     if (l.bankingUnconfirmed > 0)
@@ -285,8 +387,8 @@ class _SettlementScreenState extends State<SettlementScreen> {
 
   Widget _pendingTile(G2jLine l) => _line(l, [
     Text(settlementReason(l), key: ValueKey('reason-${l.bookingId}')),
-    Text('Ra ${formatIsoDate(l.settleOn)}'),
-    MoneyRow('KS thu', formatVnd(l.hotelCollectedVnd)),
+    Text('Trả phòng ${formatIsoDate(l.settleOn)}'),
+    MoneyRow('Khách sạn đã thu', formatVnd(l.hotelCollectedVnd)),
     if (l.extraCollectedVnd != 0)
       MoneyRow(
         'Thu thêm',
@@ -346,22 +448,100 @@ class _SettlementScreenState extends State<SettlementScreen> {
         const ListTile(title: Text('Không có đơn G2J nào trong kỳ này.')),
       ];
     }
+    String plain(String? code) =>
+        (code ?? '').replaceAll(RegExp(r'\s'), '').toLowerCase();
+    final query = plain(_search.text);
+    bool matches(G2jLine l) =>
+        plain(l.bookingCode).contains(query) ||
+        plain(l.externalCode).contains(query);
+    final shownCounted = counted.where(matches).toList();
+    final shownOthers = others.where(matches).toList();
+    String title(String name, List<G2jLine> all, List<G2jLine> shown) =>
+        '$name (${all.length})'
+        '${query.isEmpty ? '' : ' · tìm thấy ${shown.length}'}';
     return [
-      _header(
-        'Đã vào tổng (${counted.length})',
-        key: const ValueKey('countedHeader'),
-      ),
-      if (counted.isEmpty)
-        const ListTile(dense: true, title: Text('Chưa có đơn nào.')),
-      for (final l in counted) _countedTile(l),
-      if (others.isNotEmpty) ...[
+      _filters(counted.length, others.length),
+      if (_group != false) ...[
         _header(
-          'Chưa tính (${others.length})',
+          title('Đã vào tổng', counted, shownCounted),
+          key: const ValueKey('countedHeader'),
+        ),
+        if (counted.isEmpty)
+          const ListTile(dense: true, title: Text('Chưa có đơn nào.')),
+        for (final l in shownCounted) _countedTile(l),
+      ],
+      if (_group == false || (_group == null && others.isNotEmpty)) ...[
+        _header(
+          title('Chưa tính', others, shownOthers),
           key: const ValueKey('pendingHeader'),
         ),
-        for (final l in others) _pendingTile(l),
+        if (others.isEmpty)
+          const ListTile(dense: true, title: Text('Không có đơn nào.')),
+        for (final l in shownOthers) _pendingTile(l),
       ],
     ];
+  }
+
+  Widget _filters(int counted, int others) {
+    Widget chip(String id, String label, bool group) => FilterChip(
+      key: ValueKey(id),
+      label: Text(label),
+      selected: _group == group,
+      // Bấm lại chip đang chọn thì hiện cả hai nhóm.
+      onSelected: (on) => setState(() => _group = on ? group : null),
+    );
+    return Padding(
+      key: const ValueKey('settlementFilters'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          TextField(
+            key: const ValueKey('searchCode'),
+            controller: _search,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Tìm mã đơn',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      key: const ValueKey('clearSearch'),
+                      tooltip: 'Xoá ô tìm',
+                      onPressed: () => setState(_search.clear),
+                      icon: const Icon(Icons.close),
+                    ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              chip('filterCounted', 'Đã vào tổng ($counted)', true),
+              chip('filterPending', 'Chưa tính ($others)', false),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copy(G2jReport report) async {
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      await Clipboard.setData(ClipboardData(text: settlementTsv(report)));
+      message =
+          'Đã sao chép cả ${report.lines.length} đơn của kỳ. '
+          'Mở Google Sheet rồi dán.';
+    } on PlatformException {
+      message = 'Máy không cho sao chép. Thử lại.';
+    }
+    if (!mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -415,6 +595,16 @@ class _SettlementScreenState extends State<SettlementScreen> {
                   if (mounted) await _load();
                 },
                 child: const Text('Khoá kỳ'),
+              ),
+              OutlinedButton(
+                key: const ValueKey('copyTable'),
+                onPressed: switch (_report) {
+                  final r? when !_loading && r.lines.isNotEmpty => () => _copy(
+                    r,
+                  ),
+                  _ => null,
+                },
+                child: const Text('Sao chép bảng'),
               ),
             ],
           ),

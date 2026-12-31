@@ -113,9 +113,6 @@ Chỉ ghi việc còn sống (`LUAT.md` mục 6). Chuyển từ nhánh `cloud/ba
   TL: Khai lưu trú: chỉ ghi "đã khai" kèm hash hồ sơ lúc khai (chưa lưu bản chụp), chưa có nút gỡ, chưa đặt hạn khai hay nhắc trễ.: Đồng ý (22/12, bạn trả lời trong app)
 - 60. Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được.
   TL: Tra khách cũ chỉ khớp đúng số giấy tờ/SĐT/biệt danh, tối đa 5 đơn; lễ tân chưa dùng được. (22/12, bạn trả lời trong app)
-- 77. App Khách gửi mã máy khi tìm phòng để máy đang giữ phòng cuối vẫn thấy phòng đó (chỉ băm để tra, không lưu, không log). Đổi ở `guest-catalog.controller.ts`.
-- 78. App Lễ tân: bấm thông báo đơn mới khi ở màn khác thì hiện nút "Xem đơn mới", không tự đóng màn. Đổi ở `home_shell.dart`.
-- 79. Đơn bị bỏ trước khi xác nhận (giữ chỗ rồi huỷ) không ghi được giá hay khoản thu nữa, vì tiền ghi vào đó không nằm trong báo cáo đối soát nào; khoản lỡ ghi vẫn hoàn/sửa được. Đổi ở `payment.service.ts`.
 - Hạng không còn phòng hoạt động mà còn lượt Full Day: vẫn báo như hiện giờ (PR #172).
   TL: Vẫn báo, không ẩn (23/12, chủ dự án chốt trong chat)
 - 80. App Lễ tân bù giờ theo máy chủ khi đồng hồ máy quầy lệch từ 1 phút, như app Khách; thêm gói `http_parser` (app Khách đã dùng). Đổi ở `apps/partner_app/lib/data/hotel_time.dart`.
